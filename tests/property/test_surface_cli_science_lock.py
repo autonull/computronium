@@ -19,7 +19,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from computronium.experiment.evidence import RecordStore, StoreConfig
 from computronium.experiment.surface import cli as surface_cli
+from tests.unit.experiment.dashboard_store import demo_record
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -112,3 +114,74 @@ def test_hypothesis_campaign_plans_the_templates_it_would_read(
     assert plan["templates"] == str(templates)
     assert plan["bindings"] == []
     assert not templates.exists()
+
+
+def test_stability_analysis_measures_the_recorded_cell(tmp_path: Path) -> None:
+    path = tmp_path / "store.duckdb"
+    with RecordStore(StoreConfig(path=path)) as store:
+        run_id = store.create_run()
+        record = store.append(demo_record(run_id, val_acc=0.5, seed=0))
+    output = tmp_path / "stability.json"
+
+    assert (
+        surface_cli.main([
+            "stability-analysis",
+            "--store",
+            str(path),
+            "--run-id",
+            run_id,
+            "--device",
+            "cpu",
+            "--format",
+            "json",
+            "--output",
+            str(output),
+            "--lyapunov",
+            "--lyapunov-vectors",
+            "2",
+            "--lyapunov-steps",
+            "4",
+            "--basin",
+            "--basin-samples",
+            "1",
+            "--basin-radii",
+            "0.01",
+            "--basin-steps",
+            "2",
+            "--settling",
+            "--settling-steps",
+            "5",
+        ])
+        == 0
+    )
+
+    result = json.loads(output.read_text(encoding="utf-8"))
+
+    assert result["record_id"] == record.record_id
+    assert len(result["lyapunov_spectrum"]) == 2
+    assert result["basin_skipped"] == "not applicable for instantaneous dynamics"
+    assert result["settling_converged"] is True
+
+
+def test_stability_analysis_refuses_an_unknown_record(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "store.duckdb"
+    with RecordStore(StoreConfig(path=path)) as store:
+        run_id = store.create_run()
+        store.append(demo_record(run_id, val_acc=0.5, seed=0))
+
+    assert (
+        surface_cli.main([
+            "stability-analysis",
+            "--store",
+            str(path),
+            "--record-id",
+            "absent",
+            "--device",
+            "cpu",
+        ])
+        == 1
+    )
+
+    assert "absent" in capsys.readouterr().err
