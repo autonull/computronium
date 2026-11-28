@@ -84,11 +84,11 @@ build. The order is a default, not a schedule.
 | Block | State | Evidence |
 |---|---|---|
 | release (S18) | **PASS** | `logs/local_gates_session18.log`, exit 0, 68 min, on `27b6aeb1`; the tree's release evidence. |
-| W87 | **BLOCKED** | two `COVERAGE=1` attempts (`logs/local_gates_todo109_w87.log`); both died in the property shard with zero-byte worker coverage files while an external Vite build held ~30 GB. No new baseline number yet. |
+| W87 | **BLOCKED** | three `COVERAGE=1` attempts (`logs/local_gates_todo109_w87.log`); the last died in the property shard (`5596 errors`, xdist `KeyError`) while unrelated Vite builds held the host at load ~195 with 0 GB available. No new baseline number yet. |
 | W88 | **DONE** | `tests/acceptance/test_repro_real_lock.py`; real host replay of `configs/readiness_cell.yaml` passes at 1e-6. Measured 21.6 s, serial acceptance tier. |
 | W89 | **DONE** | `tests/acceptance/test_resume_lock.py`; 4 declared cells, 2 pre-seeded, re-launch yields 4 unique cells and `completed`. Measured 2.0 s. |
 | W90 | **DONE** | `scripts/run_experiment_smoke.sh`; one cell 9.4 s, campaign 11.2 s, coverage 13.3 s, report 11.9 s, replay 38.5 s; total 92 s. Named release step. |
-| W91 | **PRE-AUDIT** | the four locks already exercise measured record -> gate verdict -> eligible set -> report line (notably `test_claim_report_lock.py` and `test_gate_metric_bar_lock.py`). Confirmation against W94's records remains. |
+| W91 | **DONE (audit)** | the real 40-record readiness campaign reports `claim-eligible cells: 0`, no claim, and `[insufficient_power] ... INSUFFICIENT, not "no effect"`; the four locks derive the verdict and eligibility from registered rules. Session 20. |
 | W92 | OPEN | needs W87's census output. |
 | W94 | OPEN | one SEC rung, not started. |
 | W95 | OPEN | after W88-W94. |
@@ -104,9 +104,99 @@ The coverage pass now deletes `$COVERAGE_FILE.*` suffixes as well as the base
 file: an interrupted pass left zero-byte worker files that poisoned the next
 combine with `no such table: context`.
 
+## Session 20 (2026-11-28)
+
+The host was still contended (load 195, 0 GB available, ~29 GB swap, four
+unrelated Vite builds), so W87 stayed blocked. W91 closed from a read-only
+audit; W94's candidate was priced and specified, not run.
+
+| Block | State | Evidence |
+|---|---|---|
+| W87 | **BLOCKED** | `logs/local_gates_todo109_w87.log`; `5596 errors`, xdist `KeyError`, 329 passed in 69 s. No baseline number. |
+| W91 | **DONE (audit)** | the real readiness store and the four claim locks; no new test was needed. |
+| W92 | OPEN | needs W87's census. |
+| W94 | **ANALYSIS** | `geometry.tile` floor measured at 628,280 params; `geometry.tile_mesh` is already viable (143,345 params, val_acc 0.8453). The fix is specified below. |
+| W95 | OPEN | after W87-W94. |
+
+### W91 audit: the claim path is covered
+
+The audit read the four locks against the real 40-record readiness campaign
+(`/tmp/computronium_release_readiness.duckdb`, run
+`e77ec071-1d81-4311-bf22-96c442a3aa4c`), not a hand-built record list. The
+report derives every line it prints from the store:
+
+- `Gate Verdict Distribution: FAIL 31 / PASS 9` comes from `status.gate_verdict`;
+  `test_gate_metric_bar_lock.py:139,157` proves the verdict is decided by the
+  task's registered ruler, not copied from `payload`.
+- `Claim-Eligible Cells: 0` is decided per cell
+  (`test_claim_report_lock.py:641`), with the short-seed and
+  failed/quarantined refusals locked at `:253` and `:279`; the predicate
+  itself is `test_statistical_protocol_lock.py:343,352,361`.
+- `Claims (none — no claim-eligible cells: need n>=3 seeds, replay_hash,
+  normalized metric, PASS, not quarantined)` is the claim section.
+- `[insufficient_power] ... the verdict is INSUFFICIENT, not "no effect"`
+  names the seed floor and the evidence query; `[no_eligible_claim] no report
+  met the claim eligibility predicates` closes the line.
+
+The four files pass together: **70 passed in 328.88 s** serial (`-n 0`;
+the loaded host put two fixture setups at 109 s, which the timeout-marker
+policy flags as a host artifact, not a body). No missing link was found, so
+W91 spends no implementation session. The `test_claim_ownership_lock.py`
+half of the audit also holds: the scan finds its records and no test reads
+another demo's record.
+
+### W87: why it is still blocked
+
+The third attempt died in the property shard after 329 tests: xdist reported
+`KeyError: <WorkerController gw3>` and `5596 errors` in 69 s, with
+zero-byte worker coverage files. The host held 0 GB available and ~29 GB
+swap; the Vite builds are unrelated to this tree. A coverage pass is a
+68-minute memory hog; starting it again under load repeats the failure and
+competes with the other work. The precondition and the serial fallback are
+now in "Remaining work".
+
+### W94: the input-compression gap, specified
+
+Measured this session from the same compose path the screen uses:
+
+| Cell | Box | Params | State |
+|---|---|---:|---|
+| `geometry.tile` | mnist L0, `param_budget: 1` | **628,280** | floor over the 150,000 ceiling |
+| `geometry.tile` | mnist L0, `param_budget: 150,000` | 628,280 | refused: no width shrinks |
+| `geometry.tile_mesh` | mnist L0, 150,000 | **143,345** (map row) | measured, val_acc 0.8453, 33.5 s |
+
+The floor is one square input projection: `neurons_per_tile=8`,
+`tiles_per_layer=2`, `num_layers=2`, so the layered graph tiles the 784-wide
+input into 98 input tiles and builds `_input_projection: 784 -> 784`
+(615,440 parameters). The mesh does not pay it because its input tiles are
+`tiles_per_layer * neurons_per_tile` (16), so its projection is `784 -> 16`.
+The gap is the layered `tile` builder, not the mesh.
+
+The closing primitive is an input-compression width in the geometry config:
+build the layered tile graph from the compressed width, and let
+`_input_projection` map the task width into the graph's input neurons. The
+width must be chosen by the built count (`geometry_param_count`), not by an
+estimator: `tile` falls back to `_estimate_ff_recurrent`, and the mesh's
+`_estimate_tile_mesh` charges input at `input_dim * npt` and hidden edges at
+`(d-1) * npt * tpl * npt`, while the layered builder pays
+`raw_input * input_neurons` and `(d-1) * tpl * tpl * npt^2`. Neither is the
+layered count; the config is identical at budget 1 and 150,000
+(`784, 10, 2, 8, 2`), which is why the ceiling never shrinks it.
+
+Once the compression lands, `test_a_box_that_cannot_shrink_is_unimplemented`
+loses its premise. Replace it with a contract test that composes `tile` at
+the 150,000 box and asserts the count fits and the compression width is
+narrower than `input_dim`; then run rung 0 (one step: finite loss, non-zero
+update, declared shapes) and rung 1 (one epoch/one seed, above chance) as an
+acceptance-class test and a named probe. Rung 2 is a 3-point ladder on the
+compression width only if rung 1 is ambiguous.
+
 ### Remaining work, in order
 
-1. **W87 on an idle host.** Run
+1. **W87 on an idle host.** Precondition: at least 8 GB available and a
+   1-minute load below 8 (`free -g`, `uptime`). Do not start the 68-minute
+   pass on a loaded host; three attempts have already been lost to the
+   unrelated Vite builds. Run
    `UV_LINK_MODE=copy COVERAGE=1 scripts/run_local_gates.sh >
    logs/local_gates_todo109_w87.log 2>&1`. Then run
    `scripts/probes/probe_fast_suite.py --coverage-file logs/.coverage
@@ -117,9 +207,11 @@ combine with `no such table: context`.
    If the property shard again fails with zero-byte worker coverage files,
    add `-n 0` to the coverage pass's `PYTEST_ADDOPTS` (serial coverage, same
    population) and record the wall; do not start a second population.
-2. **W91** against a W94 campaign's records; close it with the audit if the
-   chain holds.
-3. **W94** one SEC rung; triage every low cell.
+2. **W92** from W87's census: move before deleting, prune by unique lines,
+   and hold the ratchet in the same commit.
+3. **W94** implement the input compression, then run rung 0 and rung 1.
+   The measured floor and the exact code path are below. Rung 2 (the
+   3-point ladder) is the next step only if rung 1 is ambiguous.
 4. **W95** the closing `COVERAGE=1` pass; commit the demo re-pins separately.
 
 ## The readiness contract
@@ -135,8 +227,8 @@ A run is trustworthy when all four hold. None is a coverage percentage.
 4. **Budget**: one cell stays inside the ≤5 min walltime rule, and the
    campaign cost is measured, not guessed.
 
-W88-W91 test these four. W92 makes the suite cheaper without losing the
-contracts that protect them.
+W88-W90 test these four; W91 audits the claim path. W92 makes the suite
+cheaper without losing the contracts that protect them.
 
 ## Test budget and admission rule
 
@@ -272,22 +364,23 @@ otherwise it stays a manual pre-claim gate.
 **Verify.** A missing artifact fails; the printed one-cell wall is under
 5 min; the 40-cell campaign cost comes from the release log, not a guess.
 
-### W91 — The claim path, only if the rung exposes a gap
+### W91 — The claim path: closed by audit
 
 **Symptom.** Gate, claim eligibility, and the report are locked piecewise
 (`test_claim_report_lock.py`, `test_claim_ownership_lock.py`,
 `test_gate_metric_bar_lock.py`, `test_statistical_protocol_lock.py`). The
 end-to-end link may already be covered.
 
-**Fix.** Audit those four files first against a W94 campaign's records.
-The audit is read-only and can run during W87's background pass. Write
-only the missing link: one record → gate verdict → claim-eligible set →
-report line. If the audit shows the link is covered, close W91 with the
-audit as its evidence and spend no session.
+**Fix.** Audit those four files against a real campaign's records. The
+readiness campaign is real (40 records, 20 declared cells), so it settles
+the question without waiting for W94. Write only the missing link: one
+record → gate verdict → claim-eligible set → report line. Session 20 found
+no missing link; the audit is the evidence and W91 spends no session.
 
 **Verify.** A verdict copied from a payload field instead of derived from
 the registered rule fails. The report's line names the seed floor and says
-INSUFFICIENT, not "no effect".
+INSUFFICIENT, not "no effect". Both hold at
+`test_gate_metric_bar_lock.py:139,157` and the store-backed report.
 
 ### W92 — Census and prune: move before deleting
 
@@ -334,13 +427,18 @@ path.
 **Fix.** Pick one filed capability gap or a declared composition. The
 input-compression projection (TODO108 W54e: 628,280 vs 150,000 at the L0
 vision box) is the preferred candidate: it unlocks a family and stresses
-the loop. Run rungs 0-2 from `AGENTS.experimenting.md`: one-step wiring,
-one epoch/seed, a 3-point ladder. Triage every low cell as defect,
-capability gap, or coordinate. File the gaps with the primitive that
-closes them and its cost.
+the loop. Session 20 priced it: the floor is the layered `tile` builder's
+square `784 -> 784` input projection; `tile_mesh` already compresses to
+`784 -> 16` and measures 143,345 params / 0.8453 val_acc. Implement the
+compression in the geometry config, let `_fit_geometry` search the width by
+the built count, and replace the boundary lock with the fitting contract.
+Then run rung 0 (one step: finite loss, non-zero update, declared shapes)
+and rung 1 (one epoch/one seed, above chance). Add rung 2 (3-point ladder)
+only if rung 1 is ambiguous. Triage every low cell as defect, capability
+gap, or coordinate.
 
 **Verify.** A rung-0/1 test, a recorded cell, and a triage row. This is the
-test W88-W91 exist to make possible; if the rung is blocked by the loop,
+test W88-W90 exist to make possible; if the rung is blocked by the loop,
 the loop is the defect, not the primitive.
 
 ### W95 — Closing pass
@@ -367,13 +465,14 @@ commit.
 | 1 | W87 | release PASS log, coverage baseline, test census |
 | 2 | W88 + W89 | real replay and deterministic resume locks |
 | 3 | W90 + W94 | smoke script, cost table, one SEC rung and triage |
-| 4 | W91 + W92 | claim-gap audit (if any), pruned fast list |
+| 4 | W92 (W91 closed by audit) | pruned fast list |
 | 5 | W95 | closing coverage/release pass |
 
 W93 is deferred. If W88's real replay fails, session 2 stops at triage and
 session 3 moves to the fix; the order is a default, not a schedule.
 Session 19 ran W88-W90 before W87 because the baseline pass was blocked by
 host contention; W87 remains the first item of the next session.
+Session 20 closed W91 by audit and priced W94; W87 is still the gate.
 
 ## Acceptance criteria
 
@@ -388,7 +487,7 @@ host contention; W87 remains the first item of the next session.
       SIGINT probe (W89 arm 2) is not written; arm 1 is the gate.
 - [x] `scripts/run_experiment_smoke.sh` exits 0, prints per-step walltime,
       and one cell is under 5 min.
-- [ ] The claim-path audit either closes W91 as covered or adds the one
+- [x] The claim-path audit either closes W91 as covered or adds the one
       missing link.
 - [ ] The test census lists unique lines and seconds per file; the pruned
       fast suite is at its measured floor (target ≤100 s) and the coverage
