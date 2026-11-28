@@ -68,6 +68,8 @@ KNOWN_LONG: tuple[tuple[str, int], ...] = (
         "tests/property/test_hyperparameter_effect_lock.py::test_swept_knob_changes_cell_config",
         600,
     ),
+    ("tests/acceptance/test_resume_lock.py", 120),
+    ("tests/acceptance/test_repro_real_lock.py", 120),
     (
         "tests/acceptance/test_unified_kernel.py::test_legality_same_for_all_policies",
         120,

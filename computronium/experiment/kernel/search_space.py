@@ -808,11 +808,16 @@ def narrow_domain(spec_domain: Domain, harvested: Domain, name: str) -> Domain:
 def _ladder(
     domain: Domain, kind: AxisKind, steps: int = _SWEEP_STEPS
 ) -> tuple[Any, ...]:
-    """Evenly spaced legal values across a domain, log-spaced when it declares LOG."""
+    """Evenly spaced legal values across a domain, log-spaced when it declares LOG.
+
+    A one-point ladder is its low bound: a declaration that sweeps one value
+    still names a cell, and ``steps - 1`` as the spacing denominator would
+    divide by zero instead.
+    """
     if domain.members is not None:
         return tuple(domain.members[:steps])
     lo, hi = float(domain.lo), float(domain.hi)  # type: ignore[arg-type]
-    fractions = [i / (steps - 1) for i in range(steps)]
+    fractions = [0.0] if steps < 2 else [i / (steps - 1) for i in range(steps)]
     if domain.scale is Scale.LOG:
         values = [10 ** _lerp(math.log10(lo), math.log10(hi), t) for t in fractions]
     else:

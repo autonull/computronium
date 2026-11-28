@@ -1,0 +1,29 @@
+# The readiness loop's smallest declaration: one cell, one seed, one epoch.
+# TODO109 W88-W90 read this file so the replay, resume and smoke gates all
+# measure the same cell rather than three hand-written copies of it.
+version: 2
+profile: campaign
+task: digits
+objectives: [validation_accuracy]
+fidelity: L0
+n_seeds: 1
+epochs: 1
+batch_limit: 2
+seed: 0
+param_budget: 10000
+sweep_steps: 1
+budget_seconds: 600
+device: cpu
+axes:
+  - axis: substrate
+    primitives: [digital]
+  - axis: geometry
+    primitives: [feedforward]
+  - axis: dynamics
+    primitives: [instantaneous]
+  - axis: plasticity
+    primitives: ["null"]
+  - axis: update
+    primitives: [euclidean]
+  - axis: credit
+    primitives: [gradient]

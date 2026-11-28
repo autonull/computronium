@@ -111,6 +111,20 @@ def test_a_swept_hyperparameter_yields_more_than_one_value() -> None:
     assert max(values) == pytest.approx(1e-1)
 
 
+def test_a_one_point_sweep_is_the_low_bound() -> None:
+    """A one-step ladder names one cell; it does not divide by ``steps - 1``."""
+    spec = _narrowed_spec(
+        hyperparameters={
+            "dynamics.step_size": Domain(lo=1e-4, hi=1e-1, scale=Scale.LOG)
+        },
+        sweep_steps=1,
+    )
+    cells = generate_candidates(spec, search_space_from_spec(spec), limit=20)
+    values = {c.params["dynamics.step_size"] for c, _ in cells}
+    assert len(values) == 1
+    assert values.pop() == pytest.approx(1e-4)
+
+
 def test_unswept_hyperparameters_carry_no_dead_config() -> None:
     """The coordinate carries only what it sweeps; the harvest fills the rest."""
     spec = _narrowed_spec()

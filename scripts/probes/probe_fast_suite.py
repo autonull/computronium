@@ -81,6 +81,11 @@ def main() -> int:
     parser.add_argument("--durations-log", type=Path, required=True)
     parser.add_argument("--target-seconds", type=float, default=120.0)
     parser.add_argument("--worst", type=int, default=12)
+    parser.add_argument(
+        "--output",
+        type=Path,
+        help="write the chosen files to this path, one per line",
+    )
     args = parser.parse_args()
 
     durations = _durations(args.durations_log)
@@ -146,6 +151,9 @@ def main() -> int:
     print("chosen files:")
     for source in chosen:
         print(f"  {source}")
+    if args.output is not None:
+        args.output.write_text("\n".join(chosen) + "\n", encoding="utf-8")
+        print(f"candidate fast suite written to {args.output}")
     return 0
 
 

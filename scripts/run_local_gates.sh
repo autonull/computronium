@@ -28,8 +28,13 @@ run() {
 # pays nothing for it.
 if [ "${COVERAGE:-0}" = 1 ]; then
     export COVERAGE_FILE="${COVERAGE_FILE:-$PWD/logs/.coverage}"
-    rm -f "$COVERAGE_FILE"
-    export PYTEST_ADDOPTS="${PYTEST_ADDOPTS:-} --cov=computronium --cov-context=test --cov-append --cov-report="
+    # Parallel workers write `$COVERAGE_FILE.<host>.pid<N>.X...`; a pass that
+    # died mid-shard leaves zero-byte ones that poison the next combine.
+    rm -f "$COVERAGE_FILE" "$COVERAGE_FILE".*
+    # TODO109 W87: the census ranks files by seconds per unique line, so the
+    # pass needs every test's wall, not pytest's default slowest 25. A later
+    # --durations wins over the one in addopts.
+    export PYTEST_ADDOPTS="${PYTEST_ADDOPTS:-} --cov=computronium --cov-context=test --cov-append --cov-report= --durations=0 --durations-min=0"
 fi
 
 run uv run ruff format --check .
@@ -80,6 +85,11 @@ run uv run python -m pytest tests/acceptance -q -rf --tb=line \
     --ignore=tests/acceptance/test_campaign_lock.py \
     --ignore=tests/acceptance/test_campaign_evidence_lock.py \
     --deselect=tests/acceptance/test_todo63_scientific_validation.py::TestFromScratchTest
+
+# TODO109 W90: the experiment loop itself, not only its tests. Measured 92 s
+# on this host, with the one-cell step at 9.4 s, so it is a named release
+# step; the script fails if that cell passes 300 s.
+run scripts/run_experiment_smoke.sh
 
 run uv run pip-audit
 run uv run python -m build
