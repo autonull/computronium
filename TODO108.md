@@ -634,6 +634,12 @@ stays locked (W81).
 
 ## Remaining work (in order)
 
+> **Operative plan after session 18: TODO109.** This list is TODO108's
+> debt-closure record. Items 1-2 stop at the evidence (the release pass and
+> one `COVERAGE=1` re-measure); new locks, the real replay, resume,
+> experiment smoke, test pruning and the single hygiene pass move to
+> [`TODO109.md`](TODO109.md).
+
 1. **P2 — coverage and test time** (W64, W65). Session 9 locked the runner,
    wave-pricing and report-front rules (32 tests, `runners` 0% → 45-56%).
    Session 10 locked the local-learning credit/task rules and the report's
@@ -687,6 +693,23 @@ stays locked (W81).
 The 0.277 block is closed, and no further rung is mandated: a second credit
 family is a **new claim**, not a confirmation of this one, and runs only with
 its own pre-registered box.
+
+## Handoff to TODO109 (2026-11-28)
+
+TODO108 is closed for new work. The readiness phase is
+[`TODO109.md`](TODO109.md):
+
+| TODO109 block | Takes over |
+|---|---|
+| W87 | the release pass and the `COVERAGE=1` re-measure that TODO108 item 1 deferred |
+| W88-W91 | the experiment loop: real replay, resume, smoke/cost, claim path |
+| W92 | the fast-suite prune and the test census |
+| W93 | the single static-debt hygiene pass (instead of per-session ruff groups) |
+| W94 | one SEC rung and its triage |
+
+Two TODO108 practices carry forward: D6 (a contract, not a measurement
+copy) and D7 (Docker stays out of the suite). The W46-W86 queue stays as
+history; a defect found by TODO109 opens its own row there.
 
 ## Notes
 
