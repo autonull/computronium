@@ -18,9 +18,10 @@ scientific guarantee — a run reproduces — is still tested against a fake
 subprocess.
 
 The order is experiment-driven, not test-driven: prove a real replay, run
-one SEC rung, and write the resume/claim tests only for the gaps the rung
-exposes. A test for a hypothetical failure costs a session and may guard a
-path no experiment takes.
+one SEC rung, and write the claim test only for the gap the rung exposes.
+Resume is a deterministic store test and is cheap enough to keep in the
+replay session. A test for a hypothetical failure costs a session and may
+guard a path no experiment takes.
 
 Non-goals, so they are not rediscovered:
 
@@ -132,8 +133,9 @@ stale run.
 **Fix.** The session-18 normal pass is the release evidence for this tree;
 do not run another normal release. Run **one** `COVERAGE=1
 scripts/run_local_gates.sh` as the coverage baseline. Make
-`--durations=0` effective in that pass's pytest calls, so the probe has
-every test's wall, not only the slowest 25. From its coverage database and
+`--durations=0` effective in that pass's pytest calls (the coverage block's
+`PYTEST_ADDOPTS` carries it; verify the log has every test), so the probe
+has every test's wall, not only the slowest 25. From its coverage database and
 duration log, run `scripts/probes/probe_fast_suite.py` with a 100 s
 target. Publish:
 
@@ -321,7 +323,7 @@ session 3 moves to the fix; the order is a default, not a schedule.
 - [ ] The session-18 normal release pass exits 0 and its log is named; it is
       this tree's release evidence.
 - [ ] One `COVERAGE=1` pass is the baseline; the ratchet baseline is
-      current and the per-test/import-only split is recorded.
+      current and the per-test and import-only counts are recorded.
 - [ ] A real 1-cell replay passes at tolerance on the host, with no Docker
       and no subprocess fake in the success arm; a shifted metric fails.
 - [ ] A partially written run resumes with exactly the declared cells once,
