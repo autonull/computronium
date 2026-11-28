@@ -255,6 +255,9 @@ def test_an_environment_snapshot_verifies_against_its_machine(
     assert result["matches"] is True
 
 
+@pytest.mark.skip(
+    reason="Docker is out of scope for the test suite (user decision, 2026-11-28)"
+)
 def test_a_docker_command_refuses_by_name_without_the_binary(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:

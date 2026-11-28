@@ -247,6 +247,36 @@ def test_report_html_writes_the_file_it_was_asked_for(
     assert run_id in page
 
 
+@pytest.mark.skip(
+    reason="Docker is out of scope for the test suite (user decision, 2026-11-28)"
+)
+def test_export_with_docker_writes_the_run_dockerfile(
+    store_path: tuple[Path, str], tmp_path: Path
+) -> None:
+    path, run_id = store_path
+    output = tmp_path / "bundle.json"
+
+    assert (
+        _main(
+            "export",
+            "--store",
+            str(path),
+            "--run-id",
+            run_id,
+            "--output",
+            str(output),
+            "--docker",
+        )
+        == 0
+    )
+
+    dockerfile = (tmp_path / "bundle.Dockerfile").read_text(encoding="utf-8")
+
+    assert dockerfile.startswith("# Computronium Experiment Reproduction Dockerfile")
+    assert f"run {run_id}" in dockerfile
+    assert "FROM nvidia/cuda" in dockerfile
+
+
 def test_report_pdf_returns_refused_without_the_converter(
     store_path: tuple[Path, str], tmp_path: Path
 ) -> None:

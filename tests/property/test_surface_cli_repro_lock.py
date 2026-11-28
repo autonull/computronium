@@ -30,6 +30,10 @@ from computronium.experiment.surface._cli._repro import (
 )
 from tests.unit.experiment.dashboard_store import demo_record
 
+_DOCKER_SKIP = pytest.mark.skip(
+    reason="Docker is out of scope for the test suite (user decision, 2026-11-28)"
+)
+
 
 def _main(*argv: str) -> int:
     return surface_cli.main(list(argv))
@@ -257,6 +261,7 @@ def test_a_replay_refuses_a_store_that_was_never_created(
     assert "nothing to read" in capsys.readouterr().err
 
 
+@_DOCKER_SKIP
 def test_a_failed_docker_build_is_a_refusal(
     spec_store: tuple[Path, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -290,6 +295,7 @@ def test_a_failed_docker_build_is_a_refusal(
     )
 
 
+@_DOCKER_SKIP
 def test_a_docker_replay_compares_the_container_store(
     replay_store: tuple[Path, str],
     monkeypatch: pytest.MonkeyPatch,
@@ -304,6 +310,7 @@ def test_a_docker_replay_compares_the_container_store(
     assert json.loads(capsys.readouterr().out)["docker"] is True
 
 
+@_DOCKER_SKIP
 def test_a_failed_container_run_is_a_refusal(
     replay_store: tuple[Path, str],
     monkeypatch: pytest.MonkeyPatch,
