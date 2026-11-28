@@ -372,7 +372,7 @@ the claim-aware one, and the repro comparison is locked.**
 | # | Block | State | Evidence |
 |---|---|---|---|
 | W80 | two HTML report generators and two JSON exporters under one package | **DONE (bug)** | `surface/report.py:generate_html_report` renders claim-eligible records through the objective registry. `experiment/reporters/html.py` (760 lines) re-derived the same report from every record with a second summary/plot stack, and `json.py` (337) duplicated `export_to_json`. `comp report --format html` called the duplicate, so the artifact ignored claim eligibility, and `--output` only set a directory: `--output out/asked.html` logged that path but wrote `out/<run-id>_report.html`. The CLI now calls the one generator with the named path; **1,123 lines deleted**, and the store lock asserts the file it was asked for is the file written. |
-| W81 | `_repro.py`'s comparison path had no lock | **DONE** | `test_surface_cli_repro_lock.py`, 20 tests: a host measurement is not a comparable metric; a replay forces determinism and keeps the cell ceiling; power analysis names what it solved for, requires n when solving for power, returns the smallest n that clears the target, and writes its file; a replay refuses an unknown run, a run without a spec, a store that was never created, a failed dry run, a failed run, and a failed Docker build/container by name; a matching replay passes, a metric outside tolerance fails and names its diff, the tolerance is the ruler, `--metrics` narrows the comparison, and the Docker path compares the container's store. Measured: `_repro.py` **9% → 87%** (218 statements, 28 missing; the remainder is the Dockerfile-copy fallback and two unreachable output arms). |
+| W81 | `_repro.py`'s comparison path had no lock | **DONE** | `test_surface_cli_repro_lock.py`, 20 tests (17 live, 3 Docker skipped): a host measurement is not a comparable metric; a replay forces determinism and keeps the cell ceiling; power analysis names what it solved for, requires n when solving for power, returns the smallest n that clears the target, and writes its file; a replay refuses an unknown run, a run without a spec, a store that was never created, a failed dry run, and a failed run by name; a matching replay passes, a metric outside tolerance fails and names its diff, the tolerance is the ruler, and `--metrics` narrows the comparison. Measured: `_repro.py` **9% → 87%** (218 statements, 28 missing; the remainder is the Dockerfile-copy fallback, the Docker bodies and two unreachable output arms). |
 | W82 | a stale `KNOWN_LONG` row failed the release's policy step | **DONE (bug)** | W63 removed the `@pytest.mark.timeout(600)` marker from `test_cosine_similarity_reasonable` but left its census row, so `tests/test_timeout_marker_policy.py` failed 1 of 124 while the fast suite stayed green. The row is deleted; the test's **8.07 s** is under the 120 s global budget. |
 | W83 | a boolean payload flag was compared as a metric | **DONE (bug)** | `_comparable_metrics` accepted any `int`/`float`, and `bool` is an `int` subclass; a replay then read `quarantine=False` vs `True` as a 1.0 difference and failed. Bools are excluded from the comparison population. |
 
@@ -393,6 +393,28 @@ The `COVERAGE=1` population was not re-measured: this session deleted
 `reporters/html.py`/`json.py`, whose import-time lines were part of the
 38,318 covered statements, and sessions 15-16 added ~194 covered deployment
 lines. Re-run before the next ratchet re-baseline.
+
+## Progress 2026-11-28 (session 18)
+
+**P2/W64 — the stability-analysis real path is locked; Docker leaves the test
+suite by decision.**
+
+| # | Block | State | Evidence |
+|---|---|---|---|
+| W84 | `stability-analysis`'s real path had no lock | **DONE** | `test_surface_cli_science_lock.py` adds 2 tests. A recorded cell is recomposed and the three requested analyses run: a 2-vector Lyapunov spectrum, basin stability skipped for instantaneous dynamics (naming why), and a settling trajectory that converges in 1 step; the output names the record and coordinate. An unknown record is refused by name. Measured alone: `_analysis.py` **23% → 40%**. |
+| W85 | Docker paths in the CLI locks | **FILED (decision)** | the three repro Docker cases, the export `--docker` case and the registry's Docker-refusal case are `pytest.mark.skip` (D7). No test invokes the daemon; `_repro.py`'s Docker bodies and `_generate_dockerfile` stay uncovered. The non-Docker replay comparison remains locked (W81). |
+
+**Session 18 end state.**
+
+| Gate | Command | State |
+|---|---|---|
+| property | `pytest tests/property -q` | **3230 passed, 14 skipped** (286.97 s, after the lint ratchet was restored) |
+| fast | `scripts/run_fast_gates.sh` | **2701 passed, 80 skipped** (111.28 s) |
+| science lock | `test_surface_cli_science_lock.py` | **15 passed** (2 new) |
+| ruff | `ruff check .` | **468** (baseline 468) |
+| format | `ruff format --check .` | green (1732 files) |
+| pyright | the four CLI lock files | clean; ratchet held at 2460 |
+| analysis | `_analysis.py` alone with its lock | **40%** (was 23%) |
 
 ## Coverage and test-time strategy (session 7)
 
@@ -478,6 +500,13 @@ The fast list tolerates a moved file, the affected selection over-approximates
 instead of pinning node ids, and the coverage ratchet is a floor with a
 re-baseline note, not an exact target.
 
+**D7 — Docker stays out of the test suite (2026-11-28).** A Docker command is
+exercised by hand, on the host that has the daemon; a test that stubs every
+docker call asserts the stub, and a test that calls the daemon makes the
+suite depend on the host. The five Docker cases are skipped, not deleted, so
+the decision is visible and reversible; the non-Docker replay comparison
+stays locked (W81).
+
 ## Work batches
 
 | # | Block | Decides | Budget |
@@ -513,7 +542,7 @@ re-baseline note, not an exact target.
 | W61 | 1 | `test_trainer_async_dataloading` failed ~1 run in 8; the first batch was read mid-copy | the wait was enqueued on the default stream, but `train_step` runs under `with torch.cuda.stream(compute_stream)`, so the reader never awaited the load stream | `compute_stream.wait_stream(load_stream)` before consuming the buffer | **12/12 runs pass**; the spy sees batch 0 again |
 | W62 | 2 | coverage was a snapshot, not a direction | no ratchet, and no single population | `COVERAGE=1` adds the flags to the release's own pytest calls; `check_coverage_ratchet.py` holds 38,318 with slack 150 and names the files that lost lines | baseline recorded; a drop fails the step |
 | W63 | 2 | one test sets the fast suite's and the unit shard's wall (178.3 s) | the cosine-similarity test trains two MLPs at a budget larger than its assertion needs | trim its epochs/batches to the smallest that still fails on a broken claim; measure before/after | fast suite wall < 60 s; the assertion still fails when the claim breaks |
-| W64 | 2 | 63.65% overall: surface 44.4%, local_learning 45.1%, wave 37.7%, runners **0%**, deployments 49.1%, documentation 38.0% | the uncovered mass is CLI/report branches and two modules no test imports | contract tests on public behavior (a report from a record, a wave decision, a refusal by name), no copied outputs (D6) | **PARTIAL** (sessions 9-14): runners 0% → 45-56%, report 49% → **60%** (three locks), local_learning 48% (settling step locked), `_commands.py` 9% → 38%, `_stats.py` 5% → 64%, `_registry.py` 5% → 42%, `_analysis.py` 6% → 23%, `_science.py` 4% → 22%, `_campaign.py` 6% → 18%, documentation 38% → **58%**; 151 new tests in thirteen files. Session 15 locked the deployment factories (22 tests; package 49.1% → **75%**), fixed the declared io/task (W73), removed the duplicate hierarchy (W74) and pooled the temporal step (W75). Session 16 locked the domain wrappers and recurrent model (25 tests; package **99%**, 5 structural lines left), deleted the dead variant/build helpers (W76, W77) and fixed the GRU hidden state (W78); the Atari build cost is filed (W79). Session 17 deleted the duplicate `experiment/reporters` package (1,123 lines) and pointed the CLI's HTML report at the claim-aware generator (W80), and locked the replay comparison (20 tests; `_repro.py` 9% → **87%**, W81). Still uncovered: the report's stability-analysis CLI handler, `_cmd_run`, and `_generate_dockerfile` |
+| W64 | 2 | 63.65% overall: surface 44.4%, local_learning 45.1%, wave 37.7%, runners **0%**, deployments 49.1%, documentation 38.0% | the uncovered mass is CLI/report branches and two modules no test imports | contract tests on public behavior (a report from a record, a wave decision, a refusal by name), no copied outputs (D6) | **PARTIAL** (sessions 9-14): runners 0% → 45-56%, report 49% → **60%** (three locks), local_learning 48% (settling step locked), `_commands.py` 9% → 38%, `_stats.py` 5% → 64%, `_registry.py` 5% → 42%, `_analysis.py` 6% → 23%, `_science.py` 4% → 22%, `_campaign.py` 6% → 18%, documentation 38% → **58%**; 151 new tests in thirteen files. Session 15 locked the deployment factories (22 tests; package 49.1% → **75%**), fixed the declared io/task (W73), removed the duplicate hierarchy (W74) and pooled the temporal step (W75). Session 16 locked the domain wrappers and recurrent model (25 tests; package **99%**, 5 structural lines left), deleted the dead variant/build helpers (W76, W77) and fixed the GRU hidden state (W78); the Atari build cost is filed (W79). Session 17 deleted the duplicate `experiment/reporters` package (1,123 lines) and pointed the CLI's HTML report at the claim-aware generator (W80), and locked the replay comparison (20 tests; `_repro.py` 9% → **87%**, W81). Session 18 locked `stability-analysis`'s real path (2 tests; `_analysis.py` 23% → **40%**, W84) and skipped the five Docker cases (D7). Still uncovered: `_cmd_run`; the Docker bodies are out by D7 |
 | W65 | 1 | 113 of 342 files cover no unique line; the demo shard is 777-817 s | demos are artifact producers; capability tests certify floors | keep both out of the fast suite and in the release; do not delete — they answer a different question than coverage | fast suite unchanged; the release keeps the artifacts |
 | W67 | 2 | LaTeX output doubled its own escape characters | **DONE** (session 12): `escape_latex` applied the map sequentially, so the final backslash pass escaped the `\&`/`\_` the earlier passes had written | one pass over the source characters, backslash mapped first | `run_a&b` renders as `run\_a\&b`; the export lock asserts it |
 | W68 | 2 | `comp status --format json` crashed on a run list | **DONE** (session 12): the multi-run branch serialized `started_at` without `default=str` (the single-run branch had it) | `default=str` on the runs payload | `status --format json` lists runs; the store lock asserts it |
@@ -529,9 +558,11 @@ re-baseline note, not an exact target.
 | W78 | 2 | a GRU recurrent model raised `AttributeError: 'tuple' object has no attribute 'dim'` | **DONE** (session 16): `reset_hidden` always stored the LSTM `(h, c)` pair | key the state on `isinstance(self.rnn, nn.LSTM)` | LSTM and GRU both forward a batch |
 | W79 | 2 | `create_atari_model` takes 431 s to build | **FILED**: a 28,224-wide observation becomes 3,528 input tiles, each with per-edge weights | input-compression projection before the head (the W54e box) | the wrapper mapping is locked by a spy; the build cost is a capability gap |
 | W80 | 3 | `experiment/reporters` duplicated the HTML report and the JSON export; the CLI's HTML artifact ignored claim eligibility and `--output` | **DONE** (session 17): only the CLI imported the package, and it passed a directory where it had a path | delete the package; call `surface/report.generate_html_report(store, run_id, output_path)` | the store lock writes `asked.html` and finds it at that path |
-| W81 | 2 | `_repro.py` was 9% covered; the replay comparison had no lock | **DONE** (session 17): the deep bodies were uncovered and no test asserted the identity/tolerance contract | lock the refusals, the pure helpers, power analysis and the Docker/non-Docker comparisons with faked subprocesses | **20 tests**; `_repro.py` **87%** |
+| W81 | 2 | `_repro.py` was 9% covered; the replay comparison had no lock | **DONE** (session 17): the deep bodies were uncovered and no test asserted the identity/tolerance contract | lock the refusals, the pure helpers, power analysis and the non-Docker comparisons with a faked subprocess; the 3 Docker cases are skipped (D7) | **17 live tests**; `_repro.py` **87%** |
 | W82 | 3 | the release's timeout policy failed 1 of 124 | **DONE** (session 17): W63 deleted the marker but left the `KNOWN_LONG` row | delete the stale row; 8.07 s is under the 120 s global budget | policy **123 passed** |
 | W83 | 2 | a replay compared a boolean flag as a metric | **DONE** (session 17): `bool` is an `int` for `isinstance` | exclude bools from `_comparable_metrics` | the repro lock's host-metric case |
+| W84 | 2 | `stability-analysis`'s real path was uncovered | **DONE** (session 18): the dry run was locked but no test recomposed a cell and ran the analyses | run one recorded cell with 2 Lyapunov vectors, a skipped basin and a 5-step settling; refuse an unknown record | `_analysis.py` **23% → 40%**; 2 tests |
+| W85 | 2 | five CLI tests invoke or stub the Docker daemon | **FILED (D7)**: the daemon is a host dependency and a fully stubbed path asserts the stub | `pytest.mark.skip` the five cases; keep the non-Docker replay lock | 5 skips; `_generate_dockerfile` and the Docker bodies stay uncovered |
 
 ## Efficiency rules
 
@@ -555,9 +586,10 @@ re-baseline note, not an exact target.
       11 markers retired in session 8. One body `pytest.xfail` stays in
       `test_primitive_capability.py` (composition failure only).
 - [x] The property skips are the declared-infeasible complex-substrate
-      cells and the experiment-invariant rows (9 skips). The fast suite's
-      75 skips are its declared tier split. The CuPy zero-copy test skips
-      because the suite mocks CuPy (environment refusal, D2).
+      cells and the experiment-invariant rows (9 skips), plus the 5 Docker
+      cases D7 holds out of the suite. The fast suite's 80 skips are that
+      split. The CuPy zero-copy test skips because the suite mocks CuPy
+      (environment refusal, D2).
 - [x] The `input_dim` and `compute_loss` contracts are locked both ways
       (W48, W49).
 - [ ] ruff < 468, with the retired rules named in the ratchet's docstring;
@@ -570,17 +602,17 @@ re-baseline note, not an exact target.
 - [x] The site-build decision is written where the gate lives (W58: a
       missing artifact is "not built", not stale). The pre-registration
       order (W59) is proved on the next claim rung.
-- [x] The fast suite is green in **≤ 2.5 min** (**121.87 s** with 2703
-      passed / 75 skipped; session 17 added the replay lock and the HTML
-      command case),
+- [x] The fast suite is green in **≤ 2.5 min** (**111.28 s** with 2701
+      passed / 80 skipped; session 18 added the stability-analysis cases and
+      skipped the Docker ones),
       reaches **≥ 90%** of the release's covered statements (90.7%), and a
       moved test file does not fail it (W60). The 138.01 s session-8 figure
       was not reproduced on this host.
 - [ ] `COVERAGE=1` holds 38,318 covered statements (63.65%) or rises with a
       re-baseline in the same commit (W62). Not re-measured this session.
 - [ ] The 178 s long pole is trimmed (**8.07 s** standalone), but the fast
-      suite's wall is **121.87 s**, not **< 60 s** (W63). The remaining
-      wall is the schedule of 2703 tests, not one test.
+      suite's wall is **111.28 s**, not **< 60 s** (W63). The remaining
+      wall is the schedule of 2701 tests, not one test.
 - [ ] The named coverage gaps (surface/report, wave, runners,
       local_learning) have contract tests, each named in its change (W64).
       **Runners, wave pricing, the report front, render, export and
@@ -589,10 +621,11 @@ re-baseline note, not an exact target.
       campaign dry runs, and the documentation generators are locked**
       (sessions 9-14, 129 tests), the deployment factories are
       locked (session 15, 22 tests; package 75%; session 16, 25 tests;
-      package 99%), and the replay comparison is locked (session 17, 20
-      tests; `_repro.py` 87%). The report's stability-analysis CLI handler,
-      `_cmd_run`, and `_generate_dockerfile` remain. Re-measure
-      `COVERAGE=1` before the next re-baseline.
+      package 99%), the replay comparison is locked (session 17, 20
+      tests; `_repro.py` 87%), and `stability-analysis`'s real path is
+      locked (session 18, 2 tests; `_analysis.py` 40%). `_cmd_run` remains;
+      the Docker bodies are out by D7. Re-measure `COVERAGE=1` before the
+      next re-baseline.
 
 ## Remaining work (in order)
 
@@ -622,12 +655,14 @@ re-baseline note, not an exact target.
    Session 17 deleted the duplicate reporters package (W80), locked the
    replay comparison (20 tests; `_repro.py` 9% → **87%**, W81), fixed the
    stale timeout census (W82) and the boolean-metric comparison (W83).
-   Still open, in the order they buy lines: the report's stability-analysis
-   CLI handler, `_cmd_run` and `_generate_dockerfile`. Re-measure the
-   coverage ratchet with `COVERAGE=1` before the next re-baseline (the
-   deleted package's import lines and the deployment rise pull in opposite
-   directions); the fast wall is 121.87 s, so the `< 60 s` clause in W63
-   stays open (the 2703-test schedule, not one test).
+   Session 18 locked `stability-analysis`'s real path (2 tests;
+   `_analysis.py` 23% → **40%**, W84) and put the five Docker cases out of
+   the suite (D7, W85). Still open: `_cmd_run`; `_generate_dockerfile` and
+   the Docker bodies are out by D7. Re-measure the coverage ratchet with
+   `COVERAGE=1` before the next re-baseline (the deleted package's import
+   lines and the deployment rise pull in opposite directions); the fast wall
+   is 111.28 s, so the `< 60 s` clause in W63 stays open (the 2701-test
+   schedule, not one test).
 2. **P3 — static debt** (W57). W56 is closed (2460 pyright errors, 0
    warnings; re-baselined in session 17). Ruff is 468 with the baseline at
    468: the next pass retires a named group (E402 56, complexity 119,
