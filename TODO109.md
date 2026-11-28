@@ -134,11 +134,11 @@ do not run another normal release. Run **one** `COVERAGE=1
 scripts/run_local_gates.sh` as the coverage baseline. Make
 `--durations=0` effective in that pass's pytest calls, so the probe has
 every test's wall, not only the slowest 25. From its coverage database and
-duration log, run `scripts/probes/probe_fast_suite.py` with a 120 s
+duration log, run `scripts/probes/probe_fast_suite.py` with a 100 s
 target. Publish:
 
-- the union and per-test split (`31,446` test-executed vs `29,215`
-  import-only at the session-7 measurement);
+- the union count, the per-test count (`31,446` at the session-7
+  measurement) and the import-only count (`29,215`);
 - the 20 files with the most seconds per unique line;
 - the files with zero unique lines, split into artifact producers (keep)
   and copied-output checks (prune candidates);
@@ -223,9 +223,10 @@ otherwise it stays a manual pre-claim gate.
 end-to-end link may already be covered.
 
 **Fix.** Audit those four files first against a W94 campaign's records.
-Write only the missing link: one record → gate verdict → claim-eligible
-set → report line. If the audit shows the link is covered, close W91 with
-the audit as its evidence and spend no session.
+The audit is read-only and can run during W87's background pass. Write
+only the missing link: one record → gate verdict → claim-eligible set →
+report line. If the audit shows the link is covered, close W91 with the
+audit as its evidence and spend no session.
 
 **Verify.** A verdict copied from a payload field instead of derived from
 the registered rule fails. The report's line names the seed floor and says
@@ -239,9 +240,9 @@ tests, many on the operator surface; the wall rose 101 → 132 s.
 
 **Tactics, in order of measured saving:**
 
-1. **Move > 1 s operator tests out of fast.** The report/CLI locks are
-   release evidence, not "is the machine coherent". Keep one refusal test
-   per command in fast; move the format matrix to release.
+1. **Move slow operator-test files out of fast.** A file whose tests run
+   over ~1 s each is release evidence, not "is the machine coherent". Keep
+   one refusal test per command in fast; move the format matrix to release.
 2. **Merge per-branch refusals into one parametrized test per command
    family.** Same assertions and coverage; less collection and fixture
    setup.
@@ -292,8 +293,15 @@ final tree. It is both the release gate and the ratchet check; record the
 log, the exit code, the covered count, and the fast wall. Do not run a
 separate normal release.
 
+The demo shard re-pins `docs/figures/run_records/*` to the emitting
+commit. Commit those as their own `docs(figures)` commit when the figure
+data is unchanged (the figure lock's data hash is the guard), or revert
+them when the tree is not being released. Do not mix them into a code
+commit.
+
 **Verify.** Exit 0; the ratchet holds or re-baselines in the same commit;
-the log is named in the closing commit.
+the log is named in the closing commit; the figure records name a reachable
+commit.
 
 ## Order and budget
 
