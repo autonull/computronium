@@ -97,7 +97,7 @@ import re
 import subprocess
 import sys
 
-BASELINE = 472
+BASELINE = 468
 RUFF_VERSION = "0.17.5"
 
 _TOTAL = re.compile(r"Found (\d+) errors?")

@@ -187,7 +187,6 @@ KNOWN_LONG: tuple[tuple[str, int], ...] = (
         "tests/property/test_undefined_name_lock.py::test_every_cross_module_import_names_a_defined_symbol",
         300,
     ),
-    ("tests/unit/core/test_credit.py::test_cosine_similarity_reasonable", 600),
     ("tests/unit/core/test_nca_geometry.py::test_distill_then_grow", 300),
     ("tests/unit/core/test_ntm_geometry.py::test_bptt_learns_copy_mechanics", 900),
     (
@@ -325,6 +324,10 @@ KNOWN_LONG: tuple[tuple[str, int], ...] = (
     ),
     ("tests/property/test_substrate_reaches_compute_lock.py", 120),
     ("tests/property/test_surface_inventory_lock.py", 120),
+    (
+        "tests/property/test_surface_cli_repro_lock.py::test_a_replay_that_matches_passes",
+        300,
+    ),
     (
         "tests/property/test_hyperparameter_effect_lock.py::test_geometry_width_reaches_every_cell_it_can_size",
         600,
