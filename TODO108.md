@@ -336,6 +336,34 @@ The package rise is ~194 covered statements on the pre-dedupe tree; the
 the ratchet baseline at 38,318 is now likely stale by more than its 150-line
 slack. Re-baseline in the next `COVERAGE=1` run before citing the ratchet.
 
+## Progress 2026-11-28 (session 16)
+
+**P2/W64 — the dead builders are gone, the wrapper mappings are locked,
+and the GRU state is fixed.**
+
+| # | Block | State | Evidence |
+|---|---|---|---|
+| W76 | dead variant builders and a dead config helper | **DONE** | every domain module built five `_register_variant` classes and discarded them (the comment claimed discovery; no registry exists), and `config.py` exported `_build_model_config`, which no caller used. All five blocks and the helper are deleted; **386 lines removed, 8 added** across the package. |
+| W77 | four dead `build` classmethods | **DONE** | each model's `build(spec, …)` read `spec.custom_hyperparams`, a field neither `DomainSpec` nor the lab's `ProblemSpec` declares, and no in-repo caller invokes them (the lab builds through presets/recipes). Deleted with their spec-shape assumptions. |
+| W78 | the GRU branch of the recurrent RL model | **DONE (bug)** | `reset_hidden` always stored an LSTM `(h, c)` pair; `nn.GRU` then received a tuple and raised `AttributeError: 'tuple' object has no attribute 'dim'`. The state now follows `isinstance(self.rnn, nn.LSTM)`. |
+| W64n | the named wrappers and the recurrent model | **DONE** | `test_deployments_wrappers_lock.py`, 25 tests: MNIST/CIFAR/ImageNet config mappings (the last two by an argument spy; a full Atari build takes 431 s), vision's default convolution stack, forecasting horizon, classification step, anomaly reconstruction, molecule/social readouts, Atari flattening and MuJoCo continuity, LSTM and GRU hidden state, kwargs constructors, positional encoding off, forecast extension on both length branches, discrete/continuous `act`/`evaluate_actions`/`get_value`, generic vision and graph steps, unsupported-config refusal, `ModelConfig` validation and `config_to_dict`, the hidden-dim helpers, and a batchless graph readout. Measured with both deployment locks: package **99%** (799 statements, **5 missing**). |
+| W79 | `create_atari_model` is a 431 s build | **FILED** | the 28,224-wide observation is split into 3,528 input tiles at `neurons_per_tile=8`; the tile graph and its per-edge weights are built per tile. Primitive: an input-compression projection before the substrate head (the same box as W54e's 628,280 vs 150,000 gap). The wrapper mapping is locked by a spy; the build remains a capability gap. |
+
+The 5 uncovered lines are structural: two `Protocol` ellipses, two
+`readout` `else` arms unreachable for the declared `Literal` values, and
+the `predict` tuple arm `forward` never returns there.
+
+**Session 16 end state.**
+
+| Gate | Command | State |
+|---|---|---|
+| property | `pytest tests/property -q` | **3211 passed, 9 skipped** (323.00 s) |
+| affected | 11 integration/unit files from `select_affected_tests.py` | **97 passed, 8 skipped** (36.79 s) |
+| ruff | `ruff check .` | **472** (baseline 472; no new finding) |
+| format | `ruff format --check .` | green (1734 files) |
+| pyright | `scripts/check_pyright_ratchet.py` | **2473 errors / 0 warnings**, re-baselined from 2564 (dead-code removal lowered 91) |
+| deployments | both lock files | package **99%** (was 75%) |
+
 ## Coverage and test-time strategy (session 7)
 
 The release population measured once with `--cov-context=test`: **38,318 of
@@ -455,7 +483,7 @@ re-baseline note, not an exact target.
 | W61 | 1 | `test_trainer_async_dataloading` failed ~1 run in 8; the first batch was read mid-copy | the wait was enqueued on the default stream, but `train_step` runs under `with torch.cuda.stream(compute_stream)`, so the reader never awaited the load stream | `compute_stream.wait_stream(load_stream)` before consuming the buffer | **12/12 runs pass**; the spy sees batch 0 again |
 | W62 | 2 | coverage was a snapshot, not a direction | no ratchet, and no single population | `COVERAGE=1` adds the flags to the release's own pytest calls; `check_coverage_ratchet.py` holds 38,318 with slack 150 and names the files that lost lines | baseline recorded; a drop fails the step |
 | W63 | 2 | one test sets the fast suite's and the unit shard's wall (178.3 s) | the cosine-similarity test trains two MLPs at a budget larger than its assertion needs | trim its epochs/batches to the smallest that still fails on a broken claim; measure before/after | fast suite wall < 60 s; the assertion still fails when the claim breaks |
-| W64 | 2 | 63.65% overall: surface 44.4%, local_learning 45.1%, wave 37.7%, runners **0%**, deployments 49.1%, documentation 38.0% | the uncovered mass is CLI/report branches and two modules no test imports | contract tests on public behavior (a report from a record, a wave decision, a refusal by name), no copied outputs (D6) | **PARTIAL** (sessions 9-14): runners 0% → 45-56%, report 49% → **60%** (three locks), local_learning 48% (settling step locked), `_commands.py` 9% → 38%, `_stats.py` 5% → 64%, `_registry.py` 5% → 42%, `_analysis.py` 6% → 23%, `_science.py` 4% → 22%, `_campaign.py` 6% → 18%, documentation 38% → **58%**; 151 new tests in thirteen files. Session 15 locked the deployment factories (22 tests; package 49.1% → **75%**), fixed the declared io/task (W73), removed the duplicate hierarchy (W74) and pooled the temporal step (W75). Still uncovered: the deployment factory wrappers and `config.py` helpers, the report's HTML-v2 path, and the deep `_repro.py` bodies |
+| W64 | 2 | 63.65% overall: surface 44.4%, local_learning 45.1%, wave 37.7%, runners **0%**, deployments 49.1%, documentation 38.0% | the uncovered mass is CLI/report branches and two modules no test imports | contract tests on public behavior (a report from a record, a wave decision, a refusal by name), no copied outputs (D6) | **PARTIAL** (sessions 9-14): runners 0% → 45-56%, report 49% → **60%** (three locks), local_learning 48% (settling step locked), `_commands.py` 9% → 38%, `_stats.py` 5% → 64%, `_registry.py` 5% → 42%, `_analysis.py` 6% → 23%, `_science.py` 4% → 22%, `_campaign.py` 6% → 18%, documentation 38% → **58%**; 151 new tests in thirteen files. Session 15 locked the deployment factories (22 tests; package 49.1% → **75%**), fixed the declared io/task (W73), removed the duplicate hierarchy (W74) and pooled the temporal step (W75). Session 16 locked the domain wrappers and recurrent model (25 tests; package **99%**, 5 structural lines left), deleted the dead variant/build helpers (W76, W77) and fixed the GRU hidden state (W78); the Atari build cost is filed (W79). Still uncovered: the report's HTML-v2 path and the deep `_repro.py` bodies |
 | W65 | 1 | 113 of 342 files cover no unique line; the demo shard is 777-817 s | demos are artifact producers; capability tests certify floors | keep both out of the fast suite and in the release; do not delete — they answer a different question than coverage | fast suite unchanged; the release keeps the artifacts |
 | W67 | 2 | LaTeX output doubled its own escape characters | **DONE** (session 12): `escape_latex` applied the map sequentially, so the final backslash pass escaped the `\&`/`\_` the earlier passes had written | one pass over the source characters, backslash mapped first | `run_a&b` renders as `run\_a\&b`; the export lock asserts it |
 | W68 | 2 | `comp status --format json` crashed on a run list | **DONE** (session 12): the multi-run branch serialized `started_at` without `default=str` (the single-run branch had it) | `default=str` on the runs payload | `status --format json` lists runs; the store lock asserts it |
@@ -466,6 +494,10 @@ re-baseline note, not an exact target.
 | W73 | 2 | the generic factory declared `input_dim=0` for a graph model, `output_dim` (not `pred_len*output_dim`) for forecasting, and a classification head for a forecasting config | **DONE** (session 15): no field carried the graph input width and the `getattr` chain read the per-sample output field; `_input_dim`/`_head_output_dim` and `DeploymentConfig.head_task_type` are the one declaration | the model, head and domain modules read the same config; the deployment lock asserts each domain's width and task |
 | W74 | 3 | `models/deployments` carried two config hierarchies, two head builders and a no-op variant registration | **DONE** (session 15): `deployment.py` re-declared the base classes; `register_deployment_variants` built classes and discarded them; `base.create_deployment_model` was unused | import the base hierarchy/head/extractor; delete the dead factory and helper with their call sites | 360 lines removed; public names unchanged; the property shard passes |
 | W75 | 2 | `TimeSeriesTileNet.train_step` raised a shape error on the first tile | **DONE** (session 15): `forward` pooled the sequence through `_pool_features`, but `train_step` passed the raw `(batch, seq, hidden)` tensor to a 2-D head | pool in `train_step` the same way | a classification step returns a finite loss and accuracy |
+| W76 | 3 | four `_register_variant` helpers built five classes each and discarded them; `config.py` exported an uncalled `_build_model_config` | **DONE** (session 16): no model registry exists and no caller used the helper | delete the five blocks and the helper with their exports | 386 lines removed; the package lock stays green |
+| W77 | 3 | four `build` classmethods read `spec.custom_hyperparams`, a field no declared spec has | **DONE** (session 16): `DomainSpec` and the lab's `ProblemSpec` declare no such field, and the lab builds via presets/recipes | delete the classmethods | no in-repo caller; the affected integration shard passes |
+| W78 | 2 | a GRU recurrent model raised `AttributeError: 'tuple' object has no attribute 'dim'` | **DONE** (session 16): `reset_hidden` always stored the LSTM `(h, c)` pair | key the state on `isinstance(self.rnn, nn.LSTM)` | LSTM and GRU both forward a batch |
+| W79 | 2 | `create_atari_model` takes 431 s to build | **FILED**: a 28,224-wide observation becomes 3,528 input tiles, each with per-edge weights | input-compression projection before the head (the W54e box) | the wrapper mapping is locked by a spy; the build cost is a capability gap |
 
 ## Efficiency rules
 
@@ -520,9 +552,9 @@ re-baseline note, not an exact target.
       steps, the store-reading CLI commands, the registry/analysis/science/
       campaign dry runs, and the documentation generators are locked**
       (sessions 9-14, 129 tests), and the deployment factories are
-      locked (session 15, 22 tests; package 75%); the deployment factory
-      wrappers, the report's HTML-v2 path and the deep `_repro.py` bodies
-      remain. Re-measure
+      locked (session 15, 22 tests; package 75%; session 16, 25 tests;
+      package 99%); the report's HTML-v2 path and the deep `_repro.py`
+      bodies remain. Re-measure
       `COVERAGE=1` before the next re-baseline.
 
 ## Remaining work (in order)
@@ -547,15 +579,17 @@ re-baseline note, not an exact target.
    generators (9 tests; package 58%). Session 15 locked the deployment
    factories (22 tests; package 49.1% → **75%**) and fixed the declared
    io/task (W73), the duplicate hierarchy (W74) and the temporal training
-   step (W75). Still open, in the order they buy lines: the deployment
-   factory wrappers and `config.py` helpers, the report's HTML-v2 path and
+   step (W75). Session 16 locked the domain wrappers and the recurrent
+   model (25 tests; package **99%**), deleted the dead builders (W76,
+   W77) and fixed the GRU state (W78); the Atari build is filed (W79).
+   Still open, in the order they buy lines: the report's HTML-v2 path and
    the deep `_repro.py` bodies. Re-measure the coverage ratchet with
    `COVERAGE=1` before the next re-baseline (the deployment rise likely
    exceeds the 150-line slack); the fast wall is 101.41 s, so the
    `< 60 s` clause in W63 stays open (the 2682-test schedule, not one
    test).
-2. **P3 — static debt** (W57). W56 is closed (2564 pyright errors, 0
-   warnings). Ruff is 472 with the baseline at 472: the next pass retires a
+2. **P3 — static debt** (W57). W56 is closed (2473 pyright errors, 0
+   warnings; re-baselined in session 16). Ruff is 472 with the baseline at 472: the next pass retires a
    named group (E402 56, complexity 119, RUF105 43 via Register C, PLW0717
    36, F841 20, S110 20) and lowers `BASELINE` in the same commit.
 3. **P4 — decisions** (W59): W58 is closed; the registration-before-launch

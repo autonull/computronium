@@ -256,8 +256,9 @@ def test_vision_augmentation_crops_and_normalizes() -> None:
     torch.manual_seed(0)
     assert (jitter(batch) > 0).all()
 
-    flip = VisionAugmentation(normalize=False)
+    flip = VisionAugmentation(random_flip=True, normalize=False)
     torch.manual_seed(0)
+    assert flip(batch).shape == batch.shape
     for _ in range(8):
         flipped = flip._random_flip(batch)
         assert torch.equal(flipped, batch) or torch.equal(flipped, batch.flip(-1))

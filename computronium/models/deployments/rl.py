@@ -15,7 +15,6 @@ RL-specific pieces (actor/critic heads, rollout buffer, GAE).
 
 from __future__ import annotations
 
-import dataclasses
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
@@ -92,44 +91,6 @@ class RLTileNet(BioModel):
     """
 
     algorithm_name = "RLTileNet"
-
-    @classmethod
-    def build(
-        cls,
-        spec,
-        input_dim,
-        output_dim,
-        hidden_dim,
-        num_layers,
-        device,
-        task_type,
-        **kwargs,
-    ):
-        """Build RLTileNet from factory arguments."""
-        config_kwargs = {
-            "obs_dim": input_dim,
-            "action_dim": output_dim,
-            "hidden_dim": hidden_dim,
-            "num_layers": num_layers,
-            "task_type": task_type,
-            "learning_rate": kwargs.get("lr", spec.default_lr),
-            "neurons_per_tile": kwargs.get("neurons_per_tile", 32),
-            "tiles_per_layer": kwargs.get("tiles_per_layer", 4),
-        }
-
-        valid_keys = RLTileNetConfig.__annotations__.keys()
-        for k, v in kwargs.items():
-            if k in valid_keys:
-                config_kwargs[k] = v
-
-        for k, v in spec.custom_hyperparams.items():
-            if k in valid_keys:
-                config_kwargs[k] = v
-
-        config = RLTileNetConfig(**config_kwargs)
-
-        model = cls(config=config)
-        return model.to(device)
 
     def __init__(
         self,
@@ -445,10 +406,12 @@ class RecurrentRLTileNet(RLTileNet):
         self._setup_optimizers()
 
     def reset_hidden(self, batch_size: int, device: torch.device) -> None:
-        """Reset hidden state."""
+        """Reset hidden state (a cell pair for LSTM, one tensor for GRU)."""
+        hidden = torch.zeros(1, batch_size, self.rnn_hidden_dim, device=device)
         self._hidden_state = (
-            torch.zeros(1, batch_size, self.rnn_hidden_dim, device=device),
-            torch.zeros(1, batch_size, self.rnn_hidden_dim, device=device),
+            (hidden, torch.zeros_like(hidden))
+            if isinstance(self.rnn, nn.LSTM)
+            else hidden
         )
 
     def extract_features(self, obs: Tensor) -> Tensor:
@@ -684,36 +647,3 @@ def create_mujoco_model(
         hidden_dim=256,
         **kwargs,
     )
-
-
-# =============================================================================
-# Algorithm-specific Variants (registered separately for discovery)
-# =============================================================================
-
-
-def _register_variant(name: str, algorithm: str, credit_type: str, bio_score: float):
-    """Helper to register algorithm-specific RLTileNet variants."""
-
-    class _RLTileNetVariant(RLTileNet):
-        algorithm_name = f"RLTileNet-{algorithm.upper()}"
-
-        def __init__(
-            self,
-            config: RLTileNetConfig | None = None,
-            **kwargs: object,
-        ) -> None:
-            if config is None:
-                kwargs.setdefault("algorithm", algorithm)
-                config = RLTileNetConfig(**kwargs)
-            elif config.algorithm != algorithm:
-                config = dataclasses.replace(config, algorithm=algorithm)
-            super().__init__(config=config)
-
-    return _RLTileNetVariant
-
-
-# Register algorithm-specific variants (RL primarily uses gradient/backprop)
-_register_variant("rl_tile_fa", "fa", "target", 0.7)
-_register_variant("rl_tile_hebbian", "hebbian", "hebbian", 0.6)
-_register_variant("rl_tile_snn", "snn", "spiking", 0.65)
-_register_variant("rl_tile_pc", "pc", "equilibrium", 0.75)

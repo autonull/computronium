@@ -15,7 +15,6 @@ this module adds the graph-specific model (readout/forward over batches).
 
 from __future__ import annotations
 
-import dataclasses
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
@@ -102,45 +101,6 @@ class GraphTileNet(BioModel):
     """
 
     algorithm_name = "GraphTileNet"
-
-    @classmethod
-    def build(
-        cls,
-        spec,
-        input_dim,
-        output_dim,
-        hidden_dim,
-        num_layers,
-        device,
-        task_type,
-        **kwargs,
-    ):
-        """Build GraphTileNet from factory arguments."""
-        config_kwargs = {
-            "node_features": input_dim,
-            "hidden_dim": hidden_dim,
-            "num_classes": output_dim,
-            "num_layers": num_layers,
-            "task_type": task_type or "classification",
-            "learning_rate": kwargs.get("lr", spec.default_lr),
-            "neurons_per_tile": kwargs.get("neurons_per_tile", 32),
-            "tiles_per_layer": kwargs.get("tiles_per_layer", 4),
-            "attention_heads": kwargs.get("attention_heads", 4),
-        }
-
-        valid_keys = GraphTileNetConfig.__annotations__.keys()
-        for k, v in kwargs.items():
-            if k in valid_keys:
-                config_kwargs[k] = v
-
-        for k, v in spec.custom_hyperparams.items():
-            if k in valid_keys:
-                config_kwargs[k] = v
-
-        config = GraphTileNetConfig(**config_kwargs)
-
-        model = cls(config=config)
-        return model.to(device)
 
     def __init__(
         self,
@@ -326,37 +286,3 @@ def create_social_graph_model(
         aggregation="attention",
         **kwargs,
     )
-
-
-# =============================================================================
-# Algorithm-specific Variants (registered separately for discovery)
-# =============================================================================
-
-
-def _register_variant(name: str, algorithm: str, credit_type: str, bio_score: float):
-    """Helper to register algorithm-specific GraphTileNet variants."""
-
-    class _GraphTileNetVariant(GraphTileNet):
-        algorithm_name = f"GraphTileNet-{algorithm.upper()}"
-
-        def __init__(
-            self,
-            config: GraphTileNetConfig | None = None,
-            **kwargs: object,
-        ) -> None:
-            if config is None:
-                kwargs.setdefault("algorithm", algorithm)
-                config = GraphTileNetConfig(**kwargs)
-            elif config.algorithm != algorithm:
-                config = dataclasses.replace(config, algorithm=algorithm)
-            super().__init__(config=config)
-
-    return _GraphTileNetVariant
-
-
-# Register algorithm-specific variants
-_register_variant("graph_tile_fa", "fa", "target", 0.7)
-_register_variant("graph_tile_tp", "tp", "target", 0.65)
-_register_variant("graph_tile_hebbian", "hebbian", "hebbian", 0.6)
-_register_variant("graph_tile_snn", "snn", "spiking", 0.65)
-_register_variant("graph_tile_pc", "pc", "equilibrium", 0.75)

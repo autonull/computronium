@@ -70,72 +70,6 @@ class ModelConfig:
             raise ValueError(f"output_dim must be > 0, got {self.output_dim}")
 
 
-def _build_model_config(
-    spec,
-    input_dim: int,
-    output_dim: int,
-    hidden_dim: int | None,
-    num_layers: int,
-    kwargs: dict[str, object],
-    *,
-    learning_rate: float | None = None,
-    beta: float | None = None,
-    max_steps: int | None = None,
-    use_spectral_norm: bool | None = None,
-    convergence_threshold: float | None = None,
-    convergence_start: int | None = None,
-) -> ModelConfig:
-    """Construct a ``ModelConfig`` from the standard ``build`` classmethod parameters.
-
-    Handles the common ``spec.name``, ``compute_hidden_dims``, and
-    ``kwargs`` wiring. Optional overrides are passed through to the
-    ``ModelConfig`` constructor; if *not* provided, the corresponding
-    ``ModelConfig`` defaults apply.
-    """
-    # Collect overrides that match ModelConfig fields so they can be applied to
-    # the (frozen) config after construction. ``None`` entries are filtered by
-    # the apply loop below, so named ``build`` params that weren't provided are
-    # harmless; explicit kwargs take precedence over them.
-    overrides: dict[str, object] = {
-        "learning_rate": learning_rate,
-        "beta": beta,
-        "max_steps": max_steps,
-        "convergence_threshold": convergence_threshold,
-        "convergence_start": convergence_start,
-        "use_spectral_norm": use_spectral_norm,
-    }
-
-    kw_beta = kwargs.get("beta")
-    if isinstance(kw_beta, float | int):
-        overrides["beta"] = kw_beta
-
-    kw_max_steps = kwargs.get("max_steps")
-    if isinstance(kw_max_steps, int):
-        overrides["max_steps"] = kw_max_steps
-
-    kw_threshold = kwargs.get("convergence_threshold")
-    if isinstance(kw_threshold, float | int):
-        overrides["convergence_threshold"] = float(kw_threshold)
-
-    kw_start = kwargs.get("convergence_start")
-    if isinstance(kw_start, int):
-        overrides["convergence_start"] = kw_start
-
-    config = ModelConfig(
-        name=spec.name,
-        input_dim=input_dim if input_dim is not None else 0,
-        output_dim=output_dim,
-        hidden_dims=compute_hidden_dims(hidden_dim, num_layers),
-        extra=kwargs,
-    )
-    # Apply overrides after construction (frozen — use object.__setattr__).
-    for field_name, value in overrides.items():
-        if value is not None:
-            object.__setattr__(config, field_name, value)
-
-    return config
-
-
 def resolve_hidden_dims(config: Any | None, hidden_dim: int | None) -> list[int]:
     """Resolve the ``hidden_dims`` list from a config or fallback.
 
@@ -175,7 +109,6 @@ def config_to_dict(obj: Any) -> dict[str, Any]:
 __all__ = [
     "LayerRole",
     "ModelConfig",
-    "_build_model_config",
     "compute_hidden_dims",
     "config_to_dict",
     "resolve_hidden_dims",

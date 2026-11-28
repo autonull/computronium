@@ -15,8 +15,6 @@ adds the vision-specific pieces (augmentation, the registered model).
 
 from __future__ import annotations
 
-import dataclasses
-import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
@@ -96,56 +94,6 @@ class ConvTileNet(BioModel):
     """
 
     algorithm_name = "ConvTileNet"
-
-    @classmethod
-    def build(
-        cls,
-        spec,
-        input_dim,
-        output_dim,
-        hidden_dim,  # ruff: ignore[unused-class-method-argument]
-        num_layers,
-        device,
-        task_type,  # ruff: ignore[unused-class-method-argument]
-        **kwargs,
-    ):
-        """Build ConvTileNet from factory arguments."""
-        # Handle spatial tuple input_dim (e.g., (1, 28, 28) for MNIST)
-        if isinstance(input_dim, tuple):
-            input_dim = math.prod(input_dim)
-        if input_dim == 784:
-            channels, size = 1, 28
-        elif input_dim == 3072:
-            channels, size = 3, 32
-        elif input_dim == 1024:
-            channels, size = 1, 32
-        else:
-            channels = kwargs.get("input_channels", 3)
-            size = kwargs.get("input_size", int((input_dim / channels) ** 0.5))
-
-        config_kwargs = {
-            "input_channels": channels,
-            "input_size": size,
-            "num_classes": output_dim,
-            "learning_rate": kwargs.get("lr", spec.default_lr),
-            "neurons_per_tile": kwargs.get("neurons_per_tile", 64),
-            "tiles_per_layer": kwargs.get("tiles_per_layer", 4),
-            "num_fc_layers": max(1, num_layers - 2),
-        }
-
-        valid_keys = ConvTileNetConfig.__annotations__.keys()
-        for k, v in kwargs.items():
-            if k in valid_keys:
-                config_kwargs[k] = v
-
-        for k, v in spec.custom_hyperparams.items():
-            if k in valid_keys:
-                config_kwargs[k] = v
-
-        config = ConvTileNetConfig(**config_kwargs)
-
-        model = cls(config=config)
-        return model.to(device)
 
     def __init__(
         self,
@@ -381,38 +329,3 @@ def create_imagenet_model(
         use_pooling=True,
         **kwargs,
     )
-
-
-# =============================================================================
-# Algorithm-specific Variants (registered separately for discovery)
-# =============================================================================
-
-
-def _register_variant(name: str, algorithm: str, credit_type: str, bio_score: float):
-    """Helper to register algorithm-specific ConvTileNet variants."""
-
-    class _ConvTileNetVariant(ConvTileNet):
-        algorithm_name = f"ConvTileNet-{algorithm.upper()}"
-
-        def __init__(
-            self,
-            config: ConvTileNetConfig | None = None,
-            **kwargs: object,
-        ) -> None:
-            if config is None:
-                kwargs.setdefault("algorithm", algorithm)
-                config = ConvTileNetConfig(**kwargs)
-            elif config.algorithm != algorithm:
-                # Create new config with the variant's algorithm
-                config = dataclasses.replace(config, algorithm=algorithm)
-            super().__init__(config=config)
-
-    return _ConvTileNetVariant
-
-
-# Register algorithm-specific variants
-_register_variant("conv_tile_fa", "fa", "target", 0.75)
-_register_variant("conv_tile_tp", "tp", "target", 0.7)
-_register_variant("conv_tile_hebbian", "hebbian", "hebbian", 0.65)
-_register_variant("conv_tile_snn", "snn", "spiking", 0.7)
-_register_variant("conv_tile_pc", "pc", "equilibrium", 0.8)
