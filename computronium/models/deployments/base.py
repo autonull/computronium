@@ -10,17 +10,15 @@ submodules for backward-compatible imports.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Literal
+from typing import Literal, cast
 
 from computronium.core.local_learning import (
     TaskHandler,
     TileAlgorithm,
     TileAlgorithmConfig,
 )
-from computronium.core.model import BioModel
 
-if TYPE_CHECKING:
-    from torch import Tensor, nn
+type TaskType = Literal["classification", "regression", "binary", "multilabel"]
 
 __all__ = [
     "ConvDeploymentConfig",
@@ -29,7 +27,6 @@ __all__ = [
     "RLDeploymentConfig",
     "TemporalDeploymentConfig",
     "build_tile_head",
-    "create_deployment_model",
 ]
 
 
@@ -76,6 +73,11 @@ class DeploymentConfig:
     )
     equitile_kwargs: dict = field(default_factory=dict)
 
+    @property
+    def head_task_type(self) -> str:
+        """Task type the deployment head must implement."""
+        return self.task_type
+
 
 @dataclass(frozen=True, slots=True)
 class ConvDeploymentConfig(DeploymentConfig):
@@ -106,6 +108,11 @@ class TemporalDeploymentConfig(DeploymentConfig):
     attention_heads: int = 4
     use_positional_encoding: bool = True
     use_temporal_attention: bool = True
+
+    @property
+    def head_task_type(self) -> str:
+        """Forecasting predicts values; every other temporal model classifies."""
+        return "regression" if self.model_type == "forecasting" else self.task_type
 
 
 @dataclass(frozen=True, slots=True)
@@ -169,6 +176,12 @@ def build_tile_head(
     extra = dict(config.equitile_kwargs)
     extra.update(kwargs)
     algorithm = getattr(config, "algorithm", config.mode)
+    task_type: TaskType = (
+        cast("TaskType", config.head_task_type)
+        if config.head_task_type
+        in {"classification", "regression", "binary", "multilabel"}
+        else "classification"
+    )
     head_config = TileAlgorithmConfig(
         input_dim=input_dim,
         output_dim=output_dim,
@@ -186,54 +199,5 @@ def build_tile_head(
     )
     return TileAlgorithm(
         head_config,
-        task_handler=TaskHandler(task_type=config.task_type, output_dim=output_dim),
+        task_handler=TaskHandler(task_type=task_type, output_dim=output_dim),
     )
-
-
-def create_deployment_model(
-    config: DeploymentConfig,
-    feature_extractor: nn.Module,
-    head_input_dim: int,
-    head_output_dim: int,
-    **kwargs,
-) -> BioModel:
-    """Create a deployment model with a feature extractor and tile-substrate head.
-
-    Args:
-        config: DeploymentConfig subclass instance.
-        feature_extractor: Module that extracts features from raw input.
-        head_input_dim: Input dimension for the tile-substrate head (feature_extractor output).
-        head_output_dim: Output dimension for the tile-substrate head.
-        **kwargs: Additional arguments passed to the substrate head config.
-
-    Returns:
-        A BioModel with feature_extractor and head attributes.
-    """
-    head = build_tile_head(config, head_input_dim, head_output_dim, **kwargs)
-
-    class DeploymentModel(BioModel):
-        def __init__(self) -> None:
-            from computronium.models.deployments.config import ModelConfig
-
-            super().__init__(
-                ModelConfig(  # type: ignore[arg-type]
-                    name=config.__class__.__name__.replace("Config", "").lower(),
-                    input_dim=head_input_dim,
-                    output_dim=head_output_dim,
-                )
-            )
-            self.config = config
-            self.feature_extractor = feature_extractor
-            self.head = head
-            self._step_count = 0
-
-        def forward(self, x: Tensor, **kwargs) -> Tensor:
-            features = self.feature_extractor(x)
-            return self.head(features, **kwargs)
-
-        def train_step(self, x: Tensor, y: Tensor) -> dict[str, float]:
-            self._step_count += 1
-            features = self.feature_extractor(x)
-            return self.head.local_update(features.detach(), y)
-
-    return DeploymentModel()

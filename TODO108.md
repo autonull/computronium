@@ -308,6 +308,34 @@ locked; four bugs fixed.**
 | settling | one lock alone | `settling.py` **30%** (48% with `test_settling.py`) |
 | documentation | one lock alone | package **58%** |
 
+## Progress 2026-11-28 (session 15)
+
+**P2/W64 — the deployment factories declare one io, and the duplicate
+hierarchy is gone; the temporal training step is fixed.**
+
+| # | Block | State | Evidence |
+|---|---|---|---|
+| W73 | the generic factory declared two of its widths from the wrong field | **DONE (bug)** | a graph model got `input_dim=0` (`GraphDeploymentConfig` has no `input_dim`/`obs_dim`), and a forecasting model got `output_dim=1` from the per-sample field while its head produced `pred_len*output_dim=2`; the forecasting config also built a classification head. `_input_dim`/`_head_output_dim` in `deployment.py` and `DeploymentConfig.head_task_type` (overridden by `TemporalDeploymentConfig`: forecasting → regression) are now the one declaration the model, the head and the domain modules read. |
+| W74 | two config hierarchies and two head builders under one package | **DONE** | `deployment.py` re-declared all four config classes, `build_tile_head`, `RLFeatureExtractor`, an unused `base.create_deployment_model`, and `register_deployment_variants` (it built variant classes and discarded them). It now imports the base hierarchy, head and extractor; the dead factory and registration helper are deleted with their four call sites. **360 lines removed**, public names unchanged. |
+| W75 | `TimeSeriesTileNet.train_step` handed 3-D features to a 2-D head | **DONE (bug)** | `forward` pooled the encoded sequence through `_pool_features`, but `train_step` passed the raw `(batch, seq, hidden)` tensor to `local_update` (shape error at the first tile). It now pools the same way, so a classification step returns finite loss and accuracy. |
+| W64m | `models/deployments` 49.1% (537 missing) | **PARTIAL** | `test_deployments_contracts.py`, 22 tests: the four-domain population; each factory's declared input/output width and head task type; an unknown domain refused by name; a registered extractor replacing the default and the lookup normalizing `"VISION"`; the head carrying the config fields and the spilled `equitile_kwargs`; a forecasting head scoring values with MSE (R² = 1 on an exact fit); a vision model's forward/features/step; augmentation crop, normalize, jitter and flip; a temporal model's pooled forward/step; all four graph readouts with batch readout and prediction; a rollout buffer's normalized advantages and a two-step GAE; a PPO step's six metrics. Measured with the new file alone: package **75%** (949 statements, 237 missing). The factory wrappers (`create_mnist_model`, `create_cifar_model`, recurrent RL, forecasting/classification/anomaly wrappers, molecule/social) and `config.py`'s remaining helpers stay uncovered. |
+
+**Session 15 end state.**
+
+| Gate | Command | State |
+|---|---|---|
+| property | `pytest tests/property -q` | **3186 passed, 9 skipped** (282.49 s) |
+| affected | the 14 other files from `select_affected_tests.py` | **162 passed, 7 skipped** (63.70 s) |
+| ruff | `ruff check .` | **472** (baseline 472; no new finding) |
+| format | `ruff format --check .` | green (1733 files) |
+| pyright | `scripts/check_pyright_ratchet.py` | **2564 errors / 0 warnings**, exit 0 |
+| deployments | one lock alone | package **75%** (was 49.1%) |
+
+The package rise is ~194 covered statements on the pre-dedupe tree; the
+`COVERAGE=1` release population was not re-measured (the ~62 min pass), so
+the ratchet baseline at 38,318 is now likely stale by more than its 150-line
+slack. Re-baseline in the next `COVERAGE=1` run before citing the ratchet.
+
 ## Coverage and test-time strategy (session 7)
 
 The release population measured once with `--cov-context=test`: **38,318 of
@@ -427,7 +455,7 @@ re-baseline note, not an exact target.
 | W61 | 1 | `test_trainer_async_dataloading` failed ~1 run in 8; the first batch was read mid-copy | the wait was enqueued on the default stream, but `train_step` runs under `with torch.cuda.stream(compute_stream)`, so the reader never awaited the load stream | `compute_stream.wait_stream(load_stream)` before consuming the buffer | **12/12 runs pass**; the spy sees batch 0 again |
 | W62 | 2 | coverage was a snapshot, not a direction | no ratchet, and no single population | `COVERAGE=1` adds the flags to the release's own pytest calls; `check_coverage_ratchet.py` holds 38,318 with slack 150 and names the files that lost lines | baseline recorded; a drop fails the step |
 | W63 | 2 | one test sets the fast suite's and the unit shard's wall (178.3 s) | the cosine-similarity test trains two MLPs at a budget larger than its assertion needs | trim its epochs/batches to the smallest that still fails on a broken claim; measure before/after | fast suite wall < 60 s; the assertion still fails when the claim breaks |
-| W64 | 2 | 63.65% overall: surface 44.4%, local_learning 45.1%, wave 37.7%, runners **0%**, deployments 49.1%, documentation 38.0% | the uncovered mass is CLI/report branches and two modules no test imports | contract tests on public behavior (a report from a record, a wave decision, a refusal by name), no copied outputs (D6) | **PARTIAL** (sessions 9-14): runners 0% → 45-56%, report 49% → **60%** (three locks), local_learning 48% (settling step locked), `_commands.py` 9% → 38%, `_stats.py` 5% → 64%, `_registry.py` 5% → 42%, `_analysis.py` 6% → 23%, `_science.py` 4% → 22%, `_campaign.py` 6% → 18%, documentation 38% → **58%**; 129 new tests in twelve files. Still uncovered: `deployments` (537), the report's HTML-v2 path, and the deep `_repro.py` bodies |
+| W64 | 2 | 63.65% overall: surface 44.4%, local_learning 45.1%, wave 37.7%, runners **0%**, deployments 49.1%, documentation 38.0% | the uncovered mass is CLI/report branches and two modules no test imports | contract tests on public behavior (a report from a record, a wave decision, a refusal by name), no copied outputs (D6) | **PARTIAL** (sessions 9-14): runners 0% → 45-56%, report 49% → **60%** (three locks), local_learning 48% (settling step locked), `_commands.py` 9% → 38%, `_stats.py` 5% → 64%, `_registry.py` 5% → 42%, `_analysis.py` 6% → 23%, `_science.py` 4% → 22%, `_campaign.py` 6% → 18%, documentation 38% → **58%**; 151 new tests in thirteen files. Session 15 locked the deployment factories (22 tests; package 49.1% → **75%**), fixed the declared io/task (W73), removed the duplicate hierarchy (W74) and pooled the temporal step (W75). Still uncovered: the deployment factory wrappers and `config.py` helpers, the report's HTML-v2 path, and the deep `_repro.py` bodies |
 | W65 | 1 | 113 of 342 files cover no unique line; the demo shard is 777-817 s | demos are artifact producers; capability tests certify floors | keep both out of the fast suite and in the release; do not delete — they answer a different question than coverage | fast suite unchanged; the release keeps the artifacts |
 | W67 | 2 | LaTeX output doubled its own escape characters | **DONE** (session 12): `escape_latex` applied the map sequentially, so the final backslash pass escaped the `\&`/`\_` the earlier passes had written | one pass over the source characters, backslash mapped first | `run_a&b` renders as `run\_a\&b`; the export lock asserts it |
 | W68 | 2 | `comp status --format json` crashed on a run list | **DONE** (session 12): the multi-run branch serialized `started_at` without `default=str` (the single-run branch had it) | `default=str` on the runs payload | `status --format json` lists runs; the store lock asserts it |
@@ -435,6 +463,9 @@ re-baseline note, not an exact target.
 | W70 | 2 | `dataset list --tag env=test` raised a DuckDB conversion error | **DONE** (session 13): `json_extract` was compared to a bound string, which DuckDB casts to JSON | `json_extract_string(tags, ?)` | the campaign lock asserts the tagged row |
 | W71 | 2 | dataset metadata export raised on `created_at` | **DONE** (session 13): the `TIMESTAMP` column is a `datetime`, serialized without `default=str` | `default=str` in `export_metadata` | the registry lock exports and parses the JSON |
 | W72 | 2 | `environment verify --format json` printed the verdict then exited 2 | **DONE** (session 13): the verdict return sat inside the text branch | hoist the return after both branches | the registry lock asserts exit 0 and the JSON result |
+| W73 | 2 | the generic factory declared `input_dim=0` for a graph model, `output_dim` (not `pred_len*output_dim`) for forecasting, and a classification head for a forecasting config | **DONE** (session 15): no field carried the graph input width and the `getattr` chain read the per-sample output field; `_input_dim`/`_head_output_dim` and `DeploymentConfig.head_task_type` are the one declaration | the model, head and domain modules read the same config; the deployment lock asserts each domain's width and task |
+| W74 | 3 | `models/deployments` carried two config hierarchies, two head builders and a no-op variant registration | **DONE** (session 15): `deployment.py` re-declared the base classes; `register_deployment_variants` built classes and discarded them; `base.create_deployment_model` was unused | import the base hierarchy/head/extractor; delete the dead factory and helper with their call sites | 360 lines removed; public names unchanged; the property shard passes |
+| W75 | 2 | `TimeSeriesTileNet.train_step` raised a shape error on the first tile | **DONE** (session 15): `forward` pooled the sequence through `_pool_features`, but `train_step` passed the raw `(batch, seq, hidden)` tensor to a 2-D head | pool in `train_step` the same way | a classification step returns a finite loss and accuracy |
 
 ## Efficiency rules
 
@@ -488,8 +519,10 @@ re-baseline note, not an exact target.
       stability surfaces, the local-learning credit/task and settling
       steps, the store-reading CLI commands, the registry/analysis/science/
       campaign dry runs, and the documentation generators are locked**
-      (sessions 9-14, 129 tests); `deployments` (537), the report's
-      HTML-v2 path and the deep `_repro.py` bodies remain. Re-measure
+      (sessions 9-14, 129 tests), and the deployment factories are
+      locked (session 15, 22 tests; package 75%); the deployment factory
+      wrappers, the report's HTML-v2 path and the deep `_repro.py` bodies
+      remain. Re-measure
       `COVERAGE=1` before the next re-baseline.
 
 ## Remaining work (in order)
@@ -511,10 +544,14 @@ re-baseline note, not an exact target.
    (W70), dataset metadata export (W71) and the environment verify exit
    (W72). Session 14 locked the settling step path (12 tests; `settling.py`
    30% alone, 48% with its property tests) and the documentation
-   generators (9 tests; package 58%). Still open, in the order they buy
-   lines: `deployments` (537), the report's HTML-v2 path and the deep
-   `_repro.py` bodies. Re-measure the coverage ratchet with `COVERAGE=1`
-   before the next re-baseline; the fast wall is 101.41 s, so the
+   generators (9 tests; package 58%). Session 15 locked the deployment
+   factories (22 tests; package 49.1% → **75%**) and fixed the declared
+   io/task (W73), the duplicate hierarchy (W74) and the temporal training
+   step (W75). Still open, in the order they buy lines: the deployment
+   factory wrappers and `config.py` helpers, the report's HTML-v2 path and
+   the deep `_repro.py` bodies. Re-measure the coverage ratchet with
+   `COVERAGE=1` before the next re-baseline (the deployment rise likely
+   exceeds the 150-line slack); the fast wall is 101.41 s, so the
    `< 60 s` clause in W63 stays open (the 2682-test schedule, not one
    test).
 2. **P3 — static debt** (W57). W56 is closed (2564 pyright errors, 0

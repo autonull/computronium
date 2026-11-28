@@ -275,7 +275,7 @@ class TimeSeriesTileNet(BioModel):
         self._step_count += 1
 
         features = self.feature_extractor(x)
-        return self.head.local_update(features.detach(), y)
+        return self.head.local_update(self._pool_features(features).detach(), y)
 
     def forecast(
         self,

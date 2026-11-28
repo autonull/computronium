@@ -1,9 +1,7 @@
 """Substrate-native deployment model classes (vision, graph, RL, timeseries).
 
 These models extend :class:`~computronium.core.local_learning.TileAlgorithm`
-with domain-specific feature extractors and a ``build_tile_head`` head, then
-register under the ``tile`` family (``conv_tile``, ``graph_tile``,
-``rl_tile``, ``timeseries_tile``).
+with domain-specific feature extractors and a shared ``build_tile_head`` head.
 """
 
 from computronium.models.deployments.base import (
@@ -23,7 +21,6 @@ from computronium.models.deployments.deployment import (
     create_rl_model,
     create_timeseries_model,
     create_vision_model,
-    register_deployment_variants,
 )
 from computronium.models.deployments.graph import (
     GraphAttentionLayer,
@@ -126,7 +123,6 @@ __all__ = [
     "create_social_graph_model",
     "create_timeseries_model",
     "create_vision_model",
-    "register_deployment_variants",
     "scatter_max",
     "scatter_mean",
     "scatter_sum",

@@ -135,6 +135,10 @@ class RLFeatureExtractor(nn.Module):
         )
         self.tile_model = TileAlgorithm(head_config)
 
+    @property
+    def output_dim(self) -> int:
+        return self.config.neurons_per_tile * self.config.tiles_per_layer
+
     def forward(self, obs: Tensor) -> Tensor:
         return self.tile_model(obs)
 

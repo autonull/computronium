@@ -22,30 +22,37 @@ Usage:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import TYPE_CHECKING, Protocol, TypeVar
+from typing import TYPE_CHECKING, Protocol
 
 from torch import nn
 
-from computronium.core.local_learning import (
-    TaskHandler,
-    TileAlgorithm,
-    TileAlgorithmConfig,
-)
 from computronium.core.model import BioModel
 from computronium.core.tile.feature_extractors import (
     ConvFeatureExtractor,
     GraphFeatureExtractor,
     TemporalFeatureExtractor,
 )
-from computronium.models.deployments._feature_extractors import tile_model_factory
+from computronium.models.deployments._feature_extractors import (
+    RLFeatureExtractor,
+    tile_model_factory,
+)
+from computronium.models.deployments.base import (
+    ConvDeploymentConfig,
+    DeploymentConfig,
+    GraphDeploymentConfig,
+    RLDeploymentConfig,
+    TemporalDeploymentConfig,
+    build_tile_head,
+)
 from computronium.models.deployments.config import ModelConfig
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from torch import Tensor
+
+    from computronium.core.local_learning import TileAlgorithm
 
 __all__ = [
     "ConvDeploymentConfig",
@@ -61,7 +68,6 @@ __all__ = [
     "create_rl_model",
     "create_timeseries_model",
     "create_vision_model",
-    "register_deployment_variants",
 ]
 
 
@@ -80,95 +86,8 @@ class DeploymentDomain(StrEnum):
 
 
 # =============================================================================
-# Configuration Hierarchy
-# =============================================================================
-
-
-@dataclass(frozen=True, slots=True)
-class DeploymentConfig:
-    """Base configuration shared by all TileNet deployments."""
-
-    neurons_per_tile: int = 64
-    tiles_per_layer: int = 4
-    num_fc_layers: int = 2
-    learning_rate: float = 1e-3
-    dropout: float = 0.1
-    weight_decay: float = 1e-4
-    algorithm: str = "ep"
-    mode: str = "pc"
-    inference_steps: int = 10
-    step_size: float = 0.1
-    beta: float = 0.1
-    activation: str = "gelu"
-    task_type: str = "classification"
-    equitile_kwargs: dict = field(default_factory=dict)
-
-
-@dataclass(frozen=True, slots=True)
-class ConvDeploymentConfig(DeploymentConfig):
-    """Configuration for convolutional (vision) deployments."""
-
-    input_channels: int = 3
-    input_size: int = 32
-    num_classes: int = 10
-    conv_channels: list[int] = field(default_factory=lambda: [32, 64, 128])
-    kernel_sizes: list[int] = field(default_factory=lambda: [3, 3, 3])
-    use_pooling: bool = True
-    pooling_size: int = 2
-
-
-@dataclass(frozen=True, slots=True)
-class TemporalDeploymentConfig(DeploymentConfig):
-    """Configuration for temporal (time series) deployments."""
-
-    seq_len: int = 100
-    pred_len: int = 10
-    input_dim: int = 10
-    output_dim: int = 1
-    model_type: str = "forecasting"
-    hidden_dim: int = 64
-    num_layers: int = 3
-    attention_heads: int = 4
-    use_positional_encoding: bool = True
-    use_temporal_attention: bool = True
-
-
-@dataclass(frozen=True, slots=True)
-class RLDeploymentConfig(DeploymentConfig):
-    """Configuration for RL deployments."""
-
-    obs_dim: int = 8
-    action_dim: int = 4
-    action_type: str = "discrete"
-    hidden_dim: int = 128
-    num_layers: int = 2
-    log_std_init: float = 0.0
-    log_std_min: float = -20
-    log_std_max: float = 2
-    entropy_coef: float = 0.01
-    value_coef: float = 0.5
-    max_grad_norm: float = 0.5
-
-
-@dataclass(frozen=True, slots=True)
-class GraphDeploymentConfig(DeploymentConfig):
-    """Configuration for graph deployments."""
-
-    node_features: int = 10
-    hidden_dim: int = 64
-    num_classes: int = 2
-    num_layers: int = 3
-    attention_heads: int = 4
-    aggregation: str = "mean"
-    readout: str = "mean"
-
-
-# =============================================================================
 # FeatureExtractor Protocol
 # =============================================================================
-
-
-TConfig = TypeVar("TConfig", bound=DeploymentConfig)
 
 
 class FeatureExtractor(Protocol):
@@ -244,43 +163,6 @@ class GraphFeatureExtractorWrapper(nn.Module):
         return self.extractor(x, edge_index)
 
 
-class RLFeatureExtractor(nn.Module):
-    """RL feature extractor using tile substrate."""
-
-    def __init__(self, config: RLDeploymentConfig) -> None:
-        super().__init__()
-        self.config = config
-
-        tile_dim = config.neurons_per_tile * config.tiles_per_layer
-        num_hidden_layers = max(0, config.num_layers - 2)
-
-        substrate_kwargs = dict(config.equitile_kwargs)
-        substrate_kwargs.update({
-            "neurons_per_tile": config.neurons_per_tile,
-            "tiles_per_layer": config.tiles_per_layer,
-            "learning_rate": config.learning_rate,
-            "importance_lr": config.learning_rate * 0.1,
-            "beta": config.beta,
-        })
-
-        head_config = TileAlgorithmConfig(
-            input_dim=config.obs_dim,
-            output_dim=tile_dim,
-            num_hidden_layers=num_hidden_layers,
-            algorithm="ep",
-            mode="backprop",
-            extra=substrate_kwargs,
-        )
-        self.tile_model = TileAlgorithm(head_config)
-
-    @property
-    def output_dim(self) -> int:
-        return self.config.neurons_per_tile * self.config.tiles_per_layer
-
-    def forward(self, obs: Tensor, **kwargs) -> Tensor:
-        return self.tile_model(obs)
-
-
 # =============================================================================
 # Feature Extractor Registry
 # =============================================================================
@@ -294,69 +176,54 @@ def register_feature_extractor(
     extractor_factory: Callable[[DeploymentConfig], FeatureExtractor],
 ) -> None:
     """Register a custom feature extractor for a domain."""
-    _FEATURE_EXTRACTORS[domain] = extractor_factory
+    _FEATURE_EXTRACTORS[DeploymentDomain(domain.lower()).value] = extractor_factory
 
 
 def get_feature_extractor(domain: str, config: DeploymentConfig) -> FeatureExtractor:
     """Get the feature extractor for a domain."""
-    # Default extractors
     default_extractors = {
         DeploymentDomain.VISION: VisionFeatureExtractor,
         DeploymentDomain.RL: RLFeatureExtractor,
         DeploymentDomain.TIMESERIES: TimeSeriesFeatureExtractor,
         DeploymentDomain.GRAPH: GraphFeatureExtractorWrapper,
     }
-
-    # Check registry first, then defaults
     domain_enum = DeploymentDomain(domain.lower())
-    extractor_cls = _FEATURE_EXTRACTORS.get(domain, default_extractors.get(domain_enum))
+    extractor_cls = _FEATURE_EXTRACTORS.get(domain_enum.value)
     if extractor_cls is None:
-        raise ValueError(
-            f"Unknown domain: {domain}. Available: {list(default_extractors.keys())}"
-        )
+        extractor_cls = default_extractors[domain_enum]
     return extractor_cls(config)
 
 
-# =============================================================================
-# Head Builder
-# =============================================================================
+def _input_dim(config: DeploymentConfig) -> int:
+    match config:
+        case ConvDeploymentConfig():
+            return config.input_channels * config.input_size * config.input_size
+        case TemporalDeploymentConfig():
+            return config.input_dim
+        case RLDeploymentConfig():
+            return config.obs_dim
+        case GraphDeploymentConfig():
+            return config.node_features
+        case _:
+            raise ValueError(f"{type(config).__name__} declares no input dimension")
 
 
-def build_tile_head(
-    config: DeploymentConfig,
-    input_dim: int,
-    output_dim: int,
-    **kwargs,
-) -> TileAlgorithm:
-    """Build a substrate TileAlgorithm head from a deployment config."""
-    extra = dict(config.equitile_kwargs)
-    extra.update(kwargs)
-    algorithm = getattr(config, "algorithm", config.mode)
-    # TaskHandler expects Literal["classification", "regression", "binary", "multilabel"]
-    task_type = (
-        config.task_type
-        if config.task_type in ("classification", "regression", "binary", "multilabel")  # ruff: ignore[literal-membership]
-        else "classification"
-    )
-    head_config = TileAlgorithmConfig(
-        input_dim=input_dim,
-        output_dim=output_dim,
-        neurons_per_tile=config.neurons_per_tile,
-        tiles_per_layer=config.tiles_per_layer,
-        num_hidden_layers=config.num_fc_layers,
-        algorithm=algorithm,
-        mode=config.mode,
-        learning_rate=config.learning_rate,
-        beta=config.beta,
-        step_size=config.step_size,
-        free_steps=config.inference_steps,
-        nudged_steps=config.inference_steps,
-        extra=extra,
-    )
-    return TileAlgorithm(
-        head_config,
-        task_handler=TaskHandler(task_type=task_type, output_dim=output_dim),
-    )
+def _head_output_dim(config: DeploymentConfig) -> int:
+    match config:
+        case ConvDeploymentConfig() | GraphDeploymentConfig():
+            return config.num_classes
+        case RLDeploymentConfig():
+            return config.action_dim
+        case TemporalDeploymentConfig():
+            match config.model_type:
+                case "forecasting":
+                    return config.pred_len * config.output_dim
+                case "anomaly_detection":
+                    return config.input_dim
+                case _:
+                    return config.output_dim
+        case _:
+            raise ValueError(f"{type(config).__name__} declares no output dimension")
 
 
 # =============================================================================
@@ -381,24 +248,11 @@ class TileDeploymentModel(BioModel):
         head: TileAlgorithm,
         **model_kwargs,
     ) -> None:
-        # Determine input/output dims for BioModel
-        input_dim = getattr(config, "input_dim", getattr(config, "obs_dim", None))
-        if input_dim is None and hasattr(config, "input_channels"):
-            input_dim = config.input_channels * config.input_size * config.input_size  # type: ignore[attr-defined]
-
-        output_dim = getattr(
-            config,
-            "num_classes",
-            getattr(config, "action_dim", getattr(config, "output_dim", None)),
-        )
-        if output_dim is None and hasattr(config, "pred_len"):
-            output_dim = config.pred_len * config.output_dim  # type: ignore[attr-defined]
-
         super().__init__(
             ModelConfig(  # type: ignore[arg-type]
                 name=f"{domain}_tile",
-                input_dim=input_dim or 0,
-                output_dim=output_dim or 0,
+                input_dim=_input_dim(config),
+                output_dim=_head_output_dim(config),
                 **model_kwargs,
             )
         )
@@ -450,30 +304,12 @@ def create_deployment_model(
     config_class = config_classes[domain_enum]
     config = config_class(**config_kwargs)
 
-    # Get feature extractor
     feature_extractor = get_feature_extractor(domain, config)
+    head = build_tile_head(
+        config, feature_extractor.output_dim, _head_output_dim(config)
+    )
 
-    # Determine head output dimension
-    if domain == DeploymentDomain.VISION:
-        head_output_dim = config.num_classes
-    elif domain == DeploymentDomain.RL:
-        head_output_dim = config.action_dim
-    elif domain == DeploymentDomain.TIMESERIES:
-        if config.model_type == "forecasting":
-            head_output_dim = config.pred_len * config.output_dim
-        elif config.model_type == "anomaly_detection":
-            head_output_dim = config.input_dim
-        else:
-            head_output_dim = config.output_dim
-    elif domain == DeploymentDomain.GRAPH:
-        head_output_dim = config.num_classes
-    else:
-        raise ValueError(f"Unknown domain: {domain}")
-
-    # Build head
-    head = build_tile_head(config, feature_extractor.output_dim, head_output_dim)
-
-    return TileDeploymentModel(domain, config, feature_extractor, head)
+    return TileDeploymentModel(domain_enum.value, config, feature_extractor, head)
 
 
 # =============================================================================
@@ -557,82 +393,3 @@ def create_graph_model(
         num_layers=num_layers,
         **kwargs,
     )
-
-
-# =============================================================================
-# Algorithm Variant Registration
-# =============================================================================
-
-
-def register_deployment_variants(
-    base_name: str,
-    domain: str,
-    config_class: type[DeploymentConfig],
-    bio_score: float = 0.75,
-) -> None:
-    """Register algorithm-specific variants for a deployment model.
-
-    Args:
-        base_name: Base model name (e.g., "conv_tile", "rl_tile")
-        domain: Deployment domain
-        config_class: Config class for the domain
-        bio_score: Base bio-plausibility score
-    """
-    algorithms = {
-        "ep": ("equilibrium", 0.8),
-        "pc": ("equilibrium", 0.8),
-        "fa": ("target", 0.7),
-        "tp": ("target", 0.65),
-        "hebbian": ("hebbian", 0.6),
-        "snn": ("spiking", 0.65),
-        "gnn": ("equilibrium", 0.75),
-    }
-
-    for algorithm, (credit_type, score) in algorithms.items():
-
-        class _DeploymentVariant(TileDeploymentModel):
-            def __init__(self, config=None, **kwargs):
-                if config is None:
-                    kwargs.setdefault("algorithm", algorithm)
-                    config = config_class(**kwargs)
-                elif config.algorithm != algorithm:
-                    config_dict = config.__dict__.copy()
-                    config_dict["algorithm"] = algorithm
-                    config = config_class(**config_dict)
-
-                feature_extractor = get_feature_extractor(domain, config)
-                head_output_dim = getattr(
-                    config,
-                    "num_classes",
-                    getattr(
-                        config,
-                        "action_dim",
-                        getattr(
-                            config, "output_dim", getattr(config, "num_classes", 0)
-                        ),
-                    ),
-                )
-                if (
-                    domain == "timeseries"
-                    and getattr(config, "model_type", "") == "forecasting"
-                ):
-                    head_output_dim = getattr(config, "pred_len", 10) * getattr(
-                        config, "output_dim", 1
-                    )
-                elif (
-                    domain == "timeseries"
-                    and getattr(config, "model_type", "") == "anomaly_detection"
-                ):
-                    head_output_dim = getattr(config, "input_dim", 10)
-
-                head = build_tile_head(
-                    config, feature_extractor.output_dim, head_output_dim
-                )
-                super().__init__(domain, config, feature_extractor, head)
-
-
-# Register default variants for each domain
-register_deployment_variants("conv_tile", "vision", ConvDeploymentConfig)
-register_deployment_variants("rl_tile", "rl", RLDeploymentConfig)
-register_deployment_variants("timeseries_tile", "timeseries", TemporalDeploymentConfig)
-register_deployment_variants("graph_tile", "graph", GraphDeploymentConfig)
