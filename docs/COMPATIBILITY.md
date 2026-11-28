@@ -39,7 +39,7 @@ Counts are from the current working tree, excluding `.venv`, `.git`, `docs/archi
 | Dependency | Declared in | Shipped files importing it | `np.*` / `pd.*` call sites | Notes |
 |---|---:|---:|---:|---|
 | `numpy` | `pyproject.toml:42` | 55 | 589 | 528 in `computronium/`, 40 in `computronium-lab`, 20 in `stability`, 1 in `ceec` |
-| `pandas` | `pyproject.toml:55` | 3 | — | `experiment/reporters/html.py`, `experiment/surface/report.py`, `ceec/builders.py`; all function-local |
+| `pandas` | `pyproject.toml:55` | 2 | — | `experiment/surface/report.py`, `ceec/builders.py`; both function-local |
 | `cupy` | extras only (`pyproject.toml:134`, `:165`) | 4 code + 1 detector | — | `acceleration/backends.py`, `kernels.py`, `triton_kernels.py`, `core/utils/activations.py`, `acceleration/status.py` |
 | `scikit-learn` | not declared in core | 8 shipped (2 top-level) | — | `axis_attribution.py` and `energy_landscape.py` import at module level |
 | `scipy` | `ml`/`dev` extras | 34 | — | mostly function-local |
@@ -218,11 +218,10 @@ Add a property test that imports `computronium.cli.__main__` and asserts
 1. Delete `pandas>=3.0.5` from `[project.dependencies]` (`pyproject.toml:55`).
 2. Add `pandas` to the `ml` extra (already there) and to a new `report` extra if
    Parquet/HTML export should be installable alone.
-3. Keep the three function-local imports; improve the error text in
-   `experiment/surface/report.py:1598` and `experiment/reporters/html.py` to name
-   the extra: `uv sync --extra ml`.
-4. `experiment/reporters/html.py:578` already requires pandas for every HTML
-   report; document that `--format html` needs the extra.
+3. Keep the two function-local imports; improve the error text in
+   `experiment/surface/report.py:1598` to name the extra: `uv sync --extra ml`.
+4. `experiment/surface/report.py` requires plotly for every HTML report (and
+   pandas for the ablation tables); document that `--format html` needs both.
 
 **Blast radius:** 3 files, no numerical code. Default `text`/`json` reports and
 the evidence store are unaffected.

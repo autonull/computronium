@@ -13,9 +13,6 @@ from computronium.core.logging import get_logger
 from computronium.experiment.evidence.store import RecordStore, StoreConfig
 from computronium.experiment.execution.limits import ExecutionLimits
 from computronium.experiment.execution.pipeline import PipelineConfig
-from computronium.experiment.reporters import (
-    generate_html_report as generate_html_report_v2,
-)
 from computronium.experiment.schema.registries import (
     CAPABILITIES_REGISTRY,
     CapabilitySpec,
@@ -25,6 +22,7 @@ from computronium.experiment.surface.report import (
     RunSummary,
     export_to_json,
     export_to_parquet,
+    generate_html_report,
     generate_run_report,
 )
 
@@ -181,10 +179,7 @@ def _cmd_report(args: argparse.Namespace) -> int:  # ruff: ignore[complex-struct
 
         elif args.format == "html":
             output_path = args.output or f"{run_id}.report.html"
-            from computronium.experiment.reporters import ReportConfig
-
-            config = ReportConfig(output_dir=str(Path(output_path).parent))
-            generate_html_report_v2(store, run_id, config)
+            generate_html_report(store, run_id, output_path)
             logger.info(f"HTML report written to {output_path}")
             return 0
 

@@ -218,6 +218,35 @@ def test_report_latex_is_a_document(
     assert output.read_text(encoding="utf-8").startswith(r"\documentclass")
 
 
+def test_report_html_writes_the_file_it_was_asked_for(
+    store_path: tuple[Path, str], tmp_path: Path
+) -> None:
+    """`--output` names the artifact; the run id does not rename it."""
+    path, run_id = store_path
+    output = tmp_path / "report.html"
+
+    assert (
+        _main(
+            "report",
+            "--store",
+            str(path),
+            "--run-id",
+            run_id,
+            "--format",
+            "html",
+            "--output",
+            str(output),
+        )
+        == 0
+    )
+
+    page = output.read_text(encoding="utf-8")
+
+    assert page.lower().startswith("<!doctype html>")
+    assert "plotly-graph-div" in page
+    assert run_id in page
+
+
 def test_report_pdf_returns_refused_without_the_converter(
     store_path: tuple[Path, str], tmp_path: Path
 ) -> None:
