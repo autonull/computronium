@@ -588,8 +588,10 @@ stays locked (W81).
 - [x] `scripts/run_local_gates.sh` exits 0 once on the final tree, and the log
       is named in the closing commit. **PASS**, exit 0, 68 min
       (`logs/local_gates_session18.log`). The pass started on `27b6aeb1`;
-      only docs and the demo's provenance re-pin landed after it, with no
-      code or test change.
+      only docs and the demo's provenance re-pin landed after it. Four
+      untracked TODO109 files (W88-W90) appeared during the pass from a
+      parallel worker; they are not part of this evidence and are not
+      committed.
 - [x] **0 xfails**: 16 retired in session 7 (W50-W52, W55); the remaining
       11 markers retired in session 8. One body `pytest.xfail` stays in
       `test_primitive_capability.py` (composition failure only).

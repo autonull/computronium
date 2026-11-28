@@ -67,6 +67,14 @@ more):
 | `experiment/runners` | 0% | **45-56%** |
 | `documentation` | 38% | **58%** |
 
+**Parallel work (untracked).** Four files implementing W88-W90 appeared
+during the session-18 release pass: `configs/readiness_cell.yaml`,
+`scripts/run_experiment_smoke.sh`,
+`tests/acceptance/test_repro_real_lock.py`, and
+`tests/acceptance/test_resume_lock.py`. They are not committed and were
+not part of the release evidence. The first W88 session reviews them before
+writing a second version; adopt what passes review, delete the rest.
+
 ## The readiness contract
 
 A run is trustworthy when all four hold. None is a coverage percentage.
