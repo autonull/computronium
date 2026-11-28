@@ -204,6 +204,119 @@ def test_status_json_includes_declared_cells(d2_store):
     )
 
 
+def test_a_dry_run_plans_the_cells_and_writes_no_store(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    spec_path = _build_narrowed_spec_path(tmp_path)
+    store = tmp_path / "dry.duckdb"
+
+    assert (
+        cli.main([
+            "run",
+            "--spec",
+            str(spec_path),
+            "--store",
+            str(store),
+            "--dry-run",
+            "--format",
+            "json",
+        ])
+        == 0
+    )
+
+    plan = json.loads(capsys.readouterr().out)
+
+    assert plan["profile"] == "d2_economics"
+    assert plan["axes"]["substrate"] == ["digital"]
+    assert plan["cells"]
+    assert all("selection" in cell for cell in plan["cells"])
+    assert not store.exists()
+
+
+def test_a_text_dry_run_writes_the_file_it_is_given(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    spec_path = _build_narrowed_spec_path(tmp_path)
+    output = tmp_path / "plan.txt"
+
+    assert (
+        cli.main([
+            "run",
+            "--spec",
+            str(spec_path),
+            "--store",
+            str(tmp_path / "store.duckdb"),
+            "--dry-run",
+            "--output",
+            str(output),
+        ])
+        == 0
+    )
+
+    assert capsys.readouterr().out == ""
+
+    plan = output.read_text(encoding="utf-8")
+
+    assert "space:" in plan
+    assert "profile: d2_economics" in plan
+
+
+def test_a_run_with_no_declaration_is_refused(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert (
+        cli.main([
+            "run",
+            "--store",
+            str(tmp_path / "store.duckdb"),
+            "--dry-run",
+        ])
+        == 2
+    )
+
+    assert "needs a profile or --spec" in capsys.readouterr().err
+
+
+def test_a_run_refuses_a_missing_spec(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    missing = tmp_path / "absent.yaml"
+
+    assert (
+        cli.main([
+            "run",
+            "--spec",
+            str(missing),
+            "--store",
+            str(tmp_path / "store.duckdb"),
+            "--dry-run",
+        ])
+        == 2
+    )
+
+    assert "absent.yaml" in capsys.readouterr().err
+
+
+def test_a_spec_cannot_be_edited_by_profile_flags(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    spec_path = _build_narrowed_spec_path(tmp_path)
+
+    assert (
+        cli.main([
+            "run",
+            "--spec",
+            str(spec_path),
+            "--overrides",
+            str(tmp_path / "overrides.yaml"),
+            "--dry-run",
+        ])
+        == 2
+    )
+
+    assert "--spec is the run's declaration" in capsys.readouterr().err
+
+
 def test_falsifiable_by_removing_projection():
     """Falsifiable: if we remove the projection logic, the gate fails.
 

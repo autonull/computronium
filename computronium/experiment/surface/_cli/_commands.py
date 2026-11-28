@@ -107,7 +107,12 @@ def _cmd_run(args: argparse.Namespace) -> int:
             else:
                 print(output)
         else:
-            print(_dry_run_report(spec, policy_name=spec.policy or "round_robin_grid"))
+            plan = _dry_run_report(spec, policy_name=spec.policy or "round_robin_grid")
+            if args.output:
+                Path(args.output).write_text(plan, encoding="utf-8")
+                logger.info(f"Dry run plan written to {args.output}")
+            else:
+                print(plan)
         return 0
 
     limits = ExecutionLimits.from_cli(
