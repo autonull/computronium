@@ -67,13 +67,60 @@ more):
 | `experiment/runners` | 0% | **45-56%** |
 | `documentation` | 38% | **58%** |
 
-**Parallel work (untracked).** Four files implementing W88-W90 appeared
+**Parallel work (adopted).** Four files implementing W88-W90 appeared
 during the session-18 release pass: `configs/readiness_cell.yaml`,
 `scripts/run_experiment_smoke.sh`,
 `tests/acceptance/test_repro_real_lock.py`, and
-`tests/acceptance/test_resume_lock.py`. They are not committed and were
-not part of the release evidence. The first W88 session reviews them before
-writing a second version; adopt what passes review, delete the rest.
+`tests/acceptance/test_resume_lock.py`. They were not part of that
+evidence. Session 19 reviewed and adopted them with the locks named below;
+the committed versions supersede the untracked copies.
+
+## Session 19 (2026-11-28, this tree)
+
+The readiness contracts landed before the baseline could be measured, because
+the baseline pass was blocked twice by host contention from an unrelated
+build. The order is a default, not a schedule.
+
+| Block | State | Evidence |
+|---|---|---|
+| release (S18) | **PASS** | `logs/local_gates_session18.log`, exit 0, 68 min, on `27b6aeb1`; the tree's release evidence. |
+| W87 | **BLOCKED** | two `COVERAGE=1` attempts (`logs/local_gates_todo109_w87.log`); both died in the property shard with zero-byte worker coverage files while an external Vite build held ~30 GB. No new baseline number yet. |
+| W88 | **DONE** | `tests/acceptance/test_repro_real_lock.py`; real host replay of `configs/readiness_cell.yaml` passes at 1e-6. Measured 21.6 s, serial acceptance tier. |
+| W89 | **DONE** | `tests/acceptance/test_resume_lock.py`; 4 declared cells, 2 pre-seeded, re-launch yields 4 unique cells and `completed`. Measured 2.0 s. |
+| W90 | **DONE** | `scripts/run_experiment_smoke.sh`; one cell 9.4 s, campaign 11.2 s, coverage 13.3 s, report 11.9 s, replay 38.5 s; total 92 s. Named release step. |
+| W91 | **PRE-AUDIT** | the four locks already exercise measured record -> gate verdict -> eligible set -> report line (notably `test_claim_report_lock.py` and `test_gate_metric_bar_lock.py`). Confirmation against W94's records remains. |
+| W92 | OPEN | needs W87's census output. |
+| W94 | OPEN | one SEC rung, not started. |
+| W95 | OPEN | after W88-W94. |
+| W93 | DEFERRED | unchanged. |
+
+Defect found by W90's one-cell declaration and fixed here: a
+`sweep_steps: 1` spec reached `_ladder` and divided by `steps - 1`. A
+one-point ladder is now its low bound, locked by
+`test_a_one_point_sweep_is_the_low_bound`. `configs/readiness_cell.yaml`
+therefore declares one bounded cell (`param_budget: 10000`, one sweep point).
+
+The coverage pass now deletes `$COVERAGE_FILE.*` suffixes as well as the base
+file: an interrupted pass left zero-byte worker files that poisoned the next
+combine with `no such table: context`.
+
+### Remaining work, in order
+
+1. **W87 on an idle host.** Run
+   `UV_LINK_MODE=copy COVERAGE=1 scripts/run_local_gates.sh >
+   logs/local_gates_todo109_w87.log 2>&1`. Then run
+   `scripts/probes/probe_fast_suite.py --coverage-file logs/.coverage
+   --durations-log logs/local_gates_todo109_w87.log --target-seconds 100
+   --output configs/fast_suite.candidate.txt` and publish the union,
+   per-test, import-only, worst-20 and zero-unique lists. Re-baseline with
+   `check_coverage_ratchet.py --update` only if the rise passes the slack.
+   If the property shard again fails with zero-byte worker coverage files,
+   add `-n 0` to the coverage pass's `PYTEST_ADDOPTS` (serial coverage, same
+   population) and record the wall; do not start a second population.
+2. **W91** against a W94 campaign's records; close it with the audit if the
+   chain holds.
+3. **W94** one SEC rung; triage every low cell.
+4. **W95** the closing `COVERAGE=1` pass; commit the demo re-pins separately.
 
 ## The readiness contract
 
@@ -325,6 +372,8 @@ commit.
 
 W93 is deferred. If W88's real replay fails, session 2 stops at triage and
 session 3 moves to the fix; the order is a default, not a schedule.
+Session 19 ran W88-W90 before W87 because the baseline pass was blocked by
+host contention; W87 remains the first item of the next session.
 
 ## Acceptance criteria
 
@@ -332,11 +381,12 @@ session 3 moves to the fix; the order is a default, not a schedule.
       this tree's release evidence.
 - [ ] One `COVERAGE=1` pass is the baseline; the ratchet baseline is
       current and the per-test and import-only counts are recorded.
-- [ ] A real 1-cell replay passes at tolerance on the host, with no Docker
+- [x] A real 1-cell replay passes at tolerance on the host, with no Docker
       and no subprocess fake in the success arm; a shifted metric fails.
-- [ ] A partially written run resumes with exactly the declared cells once,
-      tested deterministically; a signal probe records its wall.
-- [ ] `scripts/run_experiment_smoke.sh` exits 0, prints per-step walltime,
+- [x] A partially written run resumes with exactly the declared cells once,
+      tested deterministically (`test_resume_lock.py`, 2.0 s). The optional
+      SIGINT probe (W89 arm 2) is not written; arm 1 is the gate.
+- [x] `scripts/run_experiment_smoke.sh` exits 0, prints per-step walltime,
       and one cell is under 5 min.
 - [ ] The claim-path audit either closes W91 as covered or adds the one
       missing link.
