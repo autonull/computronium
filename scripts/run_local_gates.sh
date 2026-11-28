@@ -23,20 +23,6 @@ run() {
 }
 
 # Coverage is a measurement of this script's own population, not a second
-# selection: `COVERAGE=1` adds the flags to every pytest invocation, so the
-# suites cannot drift from the ones the ratchet is defined over. A normal pass
-# pays nothing for it.
-if [ "${COVERAGE:-0}" = 1 ]; then
-    export COVERAGE_FILE="${COVERAGE_FILE:-$PWD/logs/.coverage}"
-    # Parallel workers write `$COVERAGE_FILE.<host>.pid<N>.X...`; a pass that
-    # died mid-shard leaves zero-byte ones that poison the next combine.
-    rm -f "$COVERAGE_FILE" "$COVERAGE_FILE".*
-    # TODO109 W87: the census ranks files by seconds per unique line, so the
-    # pass needs every test's wall, not pytest's default slowest 25. A later
-    # --durations wins over the one in addopts.
-    export PYTEST_ADDOPTS="${PYTEST_ADDOPTS:-} --cov=computronium --cov-context=test --cov-append --cov-report= --durations=0 --durations-min=0"
-fi
-
 run uv run ruff format --check .
 run uv run python scripts/check_pyright_ratchet.py
 run uv run python -m pytest \
@@ -44,10 +30,25 @@ run uv run python -m pytest \
     tests/unit/test_github_workflows_disabled.py \
     tests/test_timeout_marker_policy.py -q
 
+# Coverage is measured on the release population, not on the lint checks.
+if [ "${COVERAGE:-0}" = 1 ]; then
+    export COVERAGE_FILE="${COVERAGE_FILE:-$PWD/logs/.coverage}"
+    # Parallel workers write `$COVERAGE_FILE.<host>.pid<N>.X...`; a pass that
+    # died mid-shard leaves zero-byte ones that poison the next combine.
+    rm -f "$COVERAGE_FILE" "$COVERAGE_FILE".*
+    # TODO109 W87: the census ranks files by seconds per unique line, so the
+    # pass needs every test's wall, not pytest's default slowest 25. A later
+    # --durations wins over the one in addopts. Also force serial (-n 0) to
+    # avoid xdist worker coverage files that corrupt the combine.
+    COV_OPTS="--cov=computronium --cov-context=test --cov-append --cov-report= --durations=0 --durations-min=0 -n 0"
+else
+    COV_OPTS="-n 4"
+fi
+
 # The property shard runs once, first among the test suites: it is the
 # largest, so a failure stops the release before the cheaper suites re-pay it.
 run uv run python -m pytest tests/property \
-    tests/integration/test_gallery_lock.py::test_figure_lock -q -rf --tb=line \
+    tests/integration/test_gallery_lock.py::test_figure_lock $COV_OPTS -q -rf --tb=line \
     --ignore=tests/property/test_experiment_invariants.py
 
 # The experiment-invariant class reads a real campaign store, and the
@@ -60,12 +61,12 @@ rm -f "$READINESS_STORE"
 run uv run comp run --spec configs/readiness_campaign.yaml \
     --store "$READINESS_STORE" --device cpu --max-workers 1
 run uv run python -m pytest tests/property/test_experiment_invariants.py \
-    --experiment-db "$READINESS_STORE" -q -rf --tb=line
+    --experiment-db "$READINESS_STORE" $COV_OPTS -q -rf --tb=line
 
-run uv run python -m pytest tests/primitives -q -rf --tb=line
-run uv run python -m pytest tests/acceleration -q -rf --tb=line
-run uv run python -m pytest tests/unit -q -rf --tb=line
-run uv run python -m pytest tests/integration -m demo -q -rf --tb=line
+run uv run python -m pytest tests/primitives $COV_OPTS -q -rf --tb=line
+run uv run python -m pytest tests/acceleration $COV_OPTS -q -rf --tb=line
+run uv run python -m pytest tests/unit $COV_OPTS -q -rf --tb=line
+run uv run python -m pytest tests/integration -m demo $COV_OPTS -q -rf --tb=line
 # The campaign fixtures build one 450-record campaign that four gates read.
 # In a four-way shard the host is the ruler: a loaded host cuts cells before
 # their first epoch, the store keeps the artifact, and all fifteen gates fail
@@ -81,7 +82,7 @@ run uv run python -m pytest \
     -q -rf --tb=line -n 1
 run uv run python -m pytest tests/acceptance/test_campaign_lock.py \
     tests/acceptance/test_campaign_evidence_lock.py -q -rf --tb=line -n 1
-run uv run python -m pytest tests/acceptance -q -rf --tb=line \
+run uv run python -m pytest tests/acceptance $COV_OPTS -q -rf --tb=line \
     --ignore=tests/acceptance/test_campaign_lock.py \
     --ignore=tests/acceptance/test_campaign_evidence_lock.py \
     --deselect=tests/acceptance/test_todo63_scientific_validation.py::TestFromScratchTest

@@ -70,6 +70,7 @@ KNOWN_LONG: tuple[tuple[str, int], ...] = (
     ),
     ("tests/acceptance/test_resume_lock.py", 120),
     ("tests/acceptance/test_repro_real_lock.py", 120),
+    ("tests/acceptance/test_tile_compression_lock.py", 120),
     (
         "tests/acceptance/test_unified_kernel.py::test_legality_same_for_all_policies",
         120,

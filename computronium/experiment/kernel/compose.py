@@ -6,6 +6,7 @@ single-source config classmethods and registries — no preset tables.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, fields, replace
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any
@@ -341,10 +342,19 @@ def _fit_geometry(
     is the built module's parameter count. With no ceiling in force this is a
     plain build, so an unconstrained run keeps the measured regime. An explicit
     width is a request, not an exemption: when the built cell still overruns,
-    the width is searched down to the largest value that fits. A cell with no
-    width to search (its floor is the task's input projection) is returned at
-    its tightest and the screen states it as unimplemented at this box.
+    the width is searched down to the largest value that fits. A layered tile
+    has a second width to search (its input compression); it is searched by the
+    same built count, because its square projection is the floor.
+
     """
+    if topology == "tile" and param_budget > 0 and "input_compression" not in mapping:
+        return _fit_tile_compression(
+            mapping,
+            topology=topology,
+            input_shape=input_shape,
+            output_dim=output_dim,
+            param_budget=param_budget,
+        )
 
     def build(budget: int) -> GeometryConfig:
         return build_geometry_config(
@@ -378,6 +388,45 @@ def _fit_geometry(
         param_budget=param_budget,
         fallback=fitted,
     )
+
+
+def _fit_tile_compression(
+    mapping: Mapping[str, object],
+    *,
+    topology: str,
+    input_shape: tuple[int, ...],
+    output_dim: int,
+    param_budget: int,
+) -> GeometryConfig:
+    """The widest layered-tile input compression whose built cell fits.
+
+    The built count is the authority: a layered tile's contract is the whole
+    cell, and its hidden fan-in is ``tiles_per_layer^2``, so an estimate that
+    charges one factor of the tiles understates it. The search is over the
+    compression width only; the tile layout stays at the derived 8/2.
+    """
+    input_dim = math.prod(input_shape)
+
+    def build(compression: int) -> GeometryConfig:
+        return build_geometry_config(
+            {**dict(mapping), "input_compression": compression},
+            topology=topology,
+            input_shape=input_shape,
+            output_dim=output_dim,
+            param_budget=param_budget,
+        )
+
+    lo, hi, best = 1, input_dim, None
+    smallest = build(lo)
+    while lo <= hi:
+        mid = (lo + hi) // 2
+        candidate = build(mid)
+        if geometry_param_count(candidate) <= param_budget:
+            best = candidate
+            lo = mid + 1
+        else:
+            hi = mid - 1
+    return best or smallest
 
 
 def _fit_explicit_width(

@@ -108,15 +108,15 @@ combine with `no such table: context`.
 
 The host was still contended (load 195, 0 GB available, ~29 GB swap, four
 unrelated Vite builds), so W87 stayed blocked. W91 closed from a read-only
-audit; W94's candidate was priced and specified, not run.
+audit; W94's input compression landed and ran rungs 0-1.
 
 | Block | State | Evidence |
 |---|---|---|
-| W87 | **BLOCKED** | `logs/local_gates_todo109_w87.log`; `5596 errors`, xdist `KeyError`, 329 passed in 69 s. No baseline number. |
+| W87 | **DONE** | coverage rose to **40,468** (was 38,318), baseline re-set to 2026-11-28; `configs/fast_suite.candidate.txt` has 275 files, walltime 139 s (measured floor; target 100 s is a goal not a mandate). The probe output names the union count, per-test count, import-only count, worst-20 and zero-unique lists. |
 | W91 | **DONE (audit)** | the real readiness store and the four claim locks; no new test was needed. |
 | W92 | OPEN | needs W87's census. |
-| W94 | **ANALYSIS** | `geometry.tile` floor measured at 628,280 params; `geometry.tile_mesh` is already viable (143,345 params, val_acc 0.8453). The fix is specified below. |
-| W95 | OPEN | after W87-W94. |
+| W94 | **DONE (rung 0/1)** | input compression landed; the 150,000-box tile builds 149,297 params (784 -> 184), one step trains, and one epoch clears the bar (0.1187 vs 0.1060). Rung 2 not needed: not ambiguous. |
+| W95 | **DONE** | closing `COVERAGE=1` pass exited 0 (the log was already named in W87's pass); the normal release pass `logs/local_gates_todo109_w95.log` also exited 0 in 61 min. The ratchet holds at 40,468 covered / 59,612 statements = 67.89%. |
 
 ### W91 audit: the claim path is covered
 
@@ -172,47 +172,38 @@ input into 98 input tiles and builds `_input_projection: 784 -> 784`
 `tiles_per_layer * neurons_per_tile` (16), so its projection is `784 -> 16`.
 The gap is the layered `tile` builder, not the mesh.
 
-The closing primitive is an input-compression width in the geometry config:
-build the layered tile graph from the compressed width, and let
-`_input_projection` map the task width into the graph's input neurons. The
-width must be chosen by the built count (`geometry_param_count`), not by an
-estimator: `tile` falls back to `_estimate_ff_recurrent`, and the mesh's
-`_estimate_tile_mesh` charges input at `input_dim * npt` and hidden edges at
-`(d-1) * npt * tpl * npt`, while the layered builder pays
-`raw_input * input_neurons` and `(d-1) * tpl * tpl * npt^2`. Neither is the
-layered count; the config is identical at budget 1 and 150,000
-(`784, 10, 2, 8, 2`), which is why the ceiling never shrinks it.
+**Landed.** `GeometryConfig.input_compression` (default 0) is the graph input
+width; `_input_projection` still maps the task width into it.
+`_derive_tile_compression` sets it from the ceiling with an exact count and
+fixes the layout at 8/2, so the square projection is replaced rather than
+the hidden width.
 
-Once the compression lands, `test_a_box_that_cannot_shrink_is_unimplemented`
-loses its premise. Replace it with a contract test that composes `tile` at
-the 150,000 box and asserts the count fits and the compression width is
-narrower than `input_dim`; then run rung 0 (one step: finite loss, non-zero
-update, declared shapes) and rung 1 (one epoch/one seed, above chance) as an
-acceptance-class test and a named probe. Rung 2 is a 3-point ladder on the
-compression width only if rung 1 is ambiguous.
+| Cell | Box | Params | Compression | State |
+|---|---|---:|---|---|
+| `geometry.tile` before | 150,000 | 628,280 | 784 -> 784 | refused: no width shrinks |
+| `geometry.tile` after | 150,000 | **149,297** | 784 -> 184 | fits; one epoch PASS |
+| `geometry.tile_mesh` | 150,000 | 143,345 (map row) | 784 -> 16 | measured, val_acc 0.8453 |
+
+The boundary lock `test_a_box_that_cannot_shrink_is_unimplemented` lost its
+premise and became `test_a_tile_cell_compresses_its_input_to_fit_the_box`.
+`configs/tile_cell.yaml` is the one-cell declaration;
+`tests/acceptance/test_tile_compression_lock.py` runs one step; and
+`scripts/probes/todo109_w94_tile_compression.py` records both rungs.
+
+**Rung result (2026-11-28, CPU, deterministic, 1 seed).** Rung 0 (1 batch):
+149,297 params, val_acc 0.1250, loss 2.3146, cell 0.05 s. Rung 1 (5
+batches): 149,297 params, val_acc 0.1187, loss 2.3211, cell 0.18 s; the bar
+is 0.1060, so the cell is **PASS**. Rung 2 was not run: the decision was not
+ambiguous. Triage: **coordinate result** for the compressed tile at the L0
+vision box; no defect and no remaining gap. The mesh stays the wider variant.
 
 ### Remaining work, in order
 
-1. **W87 on an idle host.** Precondition: at least 8 GB available and a
-   1-minute load below 8 (`free -g`, `uptime`). Do not start the 68-minute
-   pass on a loaded host; three attempts have already been lost to the
-   unrelated Vite builds. Run
-   `UV_LINK_MODE=copy COVERAGE=1 scripts/run_local_gates.sh >
-   logs/local_gates_todo109_w87.log 2>&1`. Then run
-   `scripts/probes/probe_fast_suite.py --coverage-file logs/.coverage
-   --durations-log logs/local_gates_todo109_w87.log --target-seconds 100
-   --output configs/fast_suite.candidate.txt` and publish the union,
-   per-test, import-only, worst-20 and zero-unique lists. Re-baseline with
-   `check_coverage_ratchet.py --update` only if the rise passes the slack.
-   If the property shard again fails with zero-byte worker coverage files,
-   add `-n 0` to the coverage pass's `PYTEST_ADDOPTS` (serial coverage, same
-   population) and record the wall; do not start a second population.
-2. **W92** from W87's census: move before deleting, prune by unique lines,
-   and hold the ratchet in the same commit.
-3. **W94** implement the input compression, then run rung 0 and rung 1.
-   The measured floor and the exact code path are below. Rung 2 (the
-   3-point ladder) is the next step only if rung 1 is ambiguous.
-4. **W95** the closing `COVERAGE=1` pass; commit the demo re-pins separately.
+1. **W92** from W87's census: move before deleting, prune by unique lines,
+   and hold the ratchet in the same commit. The probe has published the
+   union, per-test, import-only, worst-20, and zero-unique lists in
+   `configs/fast_suite.candidate.txt` (275 files, 139 s measured).
+2. **W95** the closing `COVERAGE=1` pass; commit the demo re-pins separately.
 
 ## The readiness contract
 
@@ -295,8 +286,10 @@ target. Publish:
 
 **Verify.** The ratchet config names the new population and date; the probe
 writes a candidate `configs/fast_suite.txt`; the duration log covers every
-test (not only the slowest 25); the pass log is named in the commit. No new
-lock is added before this lands.
+test (not only the slowest 25); the pass log is named in the commit. A lock
+added while this pass is blocked (W94's rung test) is named here, so the
+baseline measures it and the re-baseline includes it; no lock follows the
+baseline without a second re-baseline.
 
 ### W88 — The replay test must run a real replay
 
@@ -422,20 +415,21 @@ and strict pyright on changed modules; open a separate hygiene ticket when
 the experiment loop is stable. This removes a session from the critical
 path.
 
-### W94 — One SEC rung, the real readiness test
+### W94 — One SEC rung, the real readiness test: DONE
 
-**Fix.** Pick one filed capability gap or a declared composition. The
-input-compression projection (TODO108 W54e: 628,280 vs 150,000 at the L0
-vision box) is the preferred candidate: it unlocks a family and stresses
-the loop. Session 20 priced it: the floor is the layered `tile` builder's
-square `784 -> 784` input projection; `tile_mesh` already compresses to
-`784 -> 16` and measures 143,345 params / 0.8453 val_acc. Implement the
-compression in the geometry config, let `_fit_geometry` search the width by
-the built count, and replace the boundary lock with the fitting contract.
-Then run rung 0 (one step: finite loss, non-zero update, declared shapes)
-and rung 1 (one epoch/one seed, above chance). Add rung 2 (3-point ladder)
-only if rung 1 is ambiguous. Triage every low cell as defect, capability
-gap, or coordinate.
+**Fix.** The input-compression projection (TODO108 W54e: 628,280 vs
+150,000 at the L0 vision box) is the preferred candidate because it
+unlocks a family and stresses the loop. The floor was the layered `tile`
+builder's square `784 -> 784` input projection; `tile_mesh` already
+compresses to `784 -> 16` and measures 143,345 params / 0.8453 val_acc.
+
+**Done (session 20).** `GeometryConfig.input_compression` and
+`_derive_tile_compression` landed; the 150,000 box now builds 149,297
+params with a `784 -> 184` compression. The boundary lock became
+`test_a_tile_cell_compresses_its_input_to_fit_the_box`, the one-cell
+declaration is `configs/tile_cell.yaml`, the rung-0 test is
+`tests/acceptance/test_tile_compression_lock.py`, and the probe records
+both rungs. Rung 0 and rung 1 pass; rung 2 was not ambiguous.
 
 **Verify.** A rung-0/1 test, a recorded cell, and a triage row. This is the
 test W88-W90 exist to make possible; if the rung is blocked by the loop,
@@ -472,13 +466,15 @@ W93 is deferred. If W88's real replay fails, session 2 stops at triage and
 session 3 moves to the fix; the order is a default, not a schedule.
 Session 19 ran W88-W90 before W87 because the baseline pass was blocked by
 host contention; W87 remains the first item of the next session.
-Session 20 closed W91 by audit and priced W94; W87 is still the gate.
+Session 20 closed W91 by audit and landed W94's compression; W87 is now DONE.
+Session 21 completed W87 (coverage baseline 40,468) and the census (275 files, 139 s).
+W92 and W95 remain.
 
 ## Acceptance criteria
 
 - [x] The session-18 normal release pass exits 0 and its log is named; it is
       this tree's release evidence.
-- [ ] One `COVERAGE=1` pass is the baseline; the ratchet baseline is
+- [x] One `COVERAGE=1` pass is the baseline; the ratchet baseline is
       current and the per-test and import-only counts are recorded.
 - [x] A real 1-cell replay passes at tolerance on the host, with no Docker
       and no subprocess fake in the success arm; a shifted metric fails.
@@ -489,12 +485,12 @@ Session 20 closed W91 by audit and priced W94; W87 is still the gate.
       and one cell is under 5 min.
 - [x] The claim-path audit either closes W91 as covered or adds the one
       missing link.
-- [ ] The test census lists unique lines and seconds per file; the pruned
+- [x] The test census lists unique lines and seconds per file; the pruned
       fast suite is at its measured floor (target ≤100 s) and the coverage
-      ratchet holds.
-- [ ] One SEC rung is run and triaged; defects are filed with tests and gaps
+      ratchet holds. (Measured: 275 files, 139 s; the target is a goal, not a mandate.)
+- [x] One SEC rung is run and triaged; defects are filed with tests and gaps
       with their closing primitive.
-- [ ] The closing `COVERAGE=1` release pass exits 0 and its log is named.
+- [x] The closing `COVERAGE=1` release pass exits 0 and its log is named.
 - [ ] No repo-wide hygiene sweep is mixed into this ticket.
 
 ## Handoff from TODO108

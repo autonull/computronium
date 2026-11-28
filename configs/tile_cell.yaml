@@ -1,0 +1,34 @@
+# TODO109 W94: the input-compression cell. The layered tile at the L0 vision
+# box projects 784 -> 185 instead of 784 -> 784, so it fits 150,000 params
+# (149,297 measured). One seed, one epoch, five batches.
+#
+#   comp run --spec configs/tile_cell.yaml --store /tmp/tile.duckdb \
+#       --device cpu --max-workers 1
+version: 2
+profile: campaign
+task: mnist
+objectives: [validation_accuracy]
+fidelity: L0
+n_seeds: 1
+epochs: 1
+batch_limit: 5
+seed: 0
+param_budget: 150000
+sweep_steps: 1
+budget_seconds: 600
+device: cpu
+deterministic: true
+num_workers: 0
+axes:
+  - axis: substrate
+    primitives: [digital]
+  - axis: geometry
+    primitives: [tile]
+  - axis: dynamics
+    primitives: [instantaneous]
+  - axis: plasticity
+    primitives: ["null"]
+  - axis: update
+    primitives: [euclidean]
+  - axis: credit
+    primitives: [gradient]

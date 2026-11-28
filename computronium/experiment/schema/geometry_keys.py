@@ -27,7 +27,7 @@ COMMON_GEOMETRY_KEYS: Final[frozenset[str]] = frozenset({
 TOPOLOGY_KEYS: Final[dict[str, frozenset[str]]] = {
     "feedforward": frozenset({"residual"}),
     "recurrent": frozenset({"sequence"}),
-    "tile": frozenset({"neurons_per_tile", "tiles_per_layer"}),
+    "tile": frozenset({"neurons_per_tile", "tiles_per_layer", "input_compression"}),
     "tile_mesh": frozenset({"neurons_per_tile", "tiles_per_layer"}),
     "attention": frozenset({"num_heads", "head_dim"}),
     "spatial_lattice": frozenset({"lattice_dims", "connectivity_radius"}),

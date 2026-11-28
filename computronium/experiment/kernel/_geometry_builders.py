@@ -294,6 +294,14 @@ def _derive_tile_params(
     if topology not in _TILE_TOPOLOGIES:
         return 0, 0
 
+    if topology == "tile":
+        # The layered tile keeps the mesh's proven 8/2 layout and lets the
+        # input compression carry the ceiling; its hidden fan-in is tpl^2, so
+        # the budget-derived hidden width would otherwise overrun the box.
+        npt = _as_int(geometry.get("neurons_per_tile"), 0) or 8
+        tpl = _as_int(geometry.get("tiles_per_layer"), 0) or 2
+        return npt, tpl
+
     npt = _as_int(geometry.get("neurons_per_tile"), 0)
     tpl = _as_int(geometry.get("tiles_per_layer"), 0)
     if param_budget > 0 and (npt == 0 or tpl == 0):
@@ -311,6 +319,22 @@ def _derive_tile_params(
     if tpl == 0:
         tpl = _as_int(geometry.get("tiles_per_layer"), 4)
     return npt, tpl
+
+
+def _derive_tile_compression(
+    topology: str,
+    geometry: dict[str, object],
+    input_dim: int,
+) -> int:
+    """The declared input compression (0 = tile the raw input).
+
+    ``_fit_geometry`` searches this width by the built count, so the builder
+    only reads the value it was handed; a plain build keeps the measured
+    regime when nothing is declared.
+    """
+    if topology != "tile":
+        return 0
+    return min(input_dim, _as_int(geometry.get("input_compression"), 0))
 
 
 def _derive_nca_params(
@@ -491,6 +515,7 @@ def build_tile_config(
     init_scale: float,
     npt: int,
     tpl: int,
+    input_compression: int,
 ) -> GeometryConfig:
     return GeometryConfig.tile(
         input_dim=input_dim,
@@ -498,6 +523,7 @@ def build_tile_config(
         num_layers=depth,
         neurons_per_tile=npt,
         tiles_per_layer=tpl,
+        input_compression=input_compression,
         init_scale=init_scale,
     )
 
@@ -894,6 +920,11 @@ def build_geometry_config_dispatch(  # ruff: ignore[complex-structure, too-many-
                 init_scale=init_scale,
                 npt=npt,
                 tpl=tpl,
+                input_compression=_derive_tile_compression(
+                    topology,
+                    geometry,
+                    input_dim,
+                ),
             )
         case "tile_mesh":
             return build_tile_mesh_config(

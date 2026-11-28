@@ -316,15 +316,13 @@ def test_a_box_overrun_fits_its_family_ceiling(
     assert cell.param_count <= schedule.param_budget
 
 
-def test_a_box_that_cannot_shrink_is_unimplemented() -> None:
-    """A cell whose tightest sizing overruns its box is unimplemented, not a defect.
+def test_a_tile_cell_compresses_its_input_to_fit_the_box() -> None:
+    """A layered tile cell buys back its square input projection.
 
-    The screen reads the floor by composing at a one-parameter ceiling: a cell
-    with a width shrinks, a tile mesh (no width; its input projection is the
-    floor) keeps its count, so its row is a box statement. Measured at the L0
-    vision box: 628,280 parameters against a 150,000 budget. The closing
-    primitive is an input compression (a projection narrower than input_dim),
-    so the mesh fits the box.
+    The raw floor is a projection as wide as the task input; the derived cell
+    projects into a narrower tile space, so the built count fits the declared
+    ceiling. Without the compression the config is identical at every ceiling
+    and the box stays unimplemented.
     """
     from computronium.experiment.kernel.evaluate import (
         _compose_cell,
@@ -339,15 +337,17 @@ def test_a_box_that_cannot_shrink_is_unimplemented() -> None:
         "geometry": "tile",
     })
     task_object = _task("mnist", "cpu")
-    floor = _compose_cell(
+    cell = _compose_cell(
         coordinate,
         None,
         _task_shape(task_object),
-        1,
+        schedule.param_budget,
         task_object,
     )
 
-    assert floor.param_count > schedule.param_budget
+    assert cell.param_count <= schedule.param_budget
+    geometry = cell.config.geometry
+    assert 0 < geometry.input_compression < geometry.input_dim
 
 
 def test_the_graph_base_fits_its_declared_ceiling() -> None:

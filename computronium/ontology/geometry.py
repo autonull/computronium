@@ -312,6 +312,11 @@ class GeometryConfig:
     # Tile-mesh topology (single source for geometry_from_config dispatch)
     neurons_per_tile: int = 8
     tiles_per_layer: int = 2
+    # Tile topology: width of the learned input projection into the tile graph.
+    # 0 tiles the raw input (the unconstrained regime); the derived sizing sets
+    # it from the ceiling, so a layered tile cell shrinks its input projection
+    # instead of carrying a square 784 -> 784 one.
+    input_compression: int = 0
     # Routing topology (hard top-k mixture of experts)
     num_experts: int = 4
     top_k: int = 1
@@ -496,6 +501,7 @@ class GeometryConfig:
         num_layers: int,
         neurons_per_tile: int = 48,
         tiles_per_layer: int = 4,
+        input_compression: int = 0,
         init_scale: float = 0.1,
     ) -> GeometryConfig:
         """TileNet with a tile graph the tile count is derived into.
@@ -515,6 +521,7 @@ class GeometryConfig:
             init_scale=init_scale,
             neurons_per_tile=neurons_per_tile,
             tiles_per_layer=tiles_per_layer,
+            input_compression=input_compression,
         )
 
     @classmethod
@@ -2169,8 +2176,11 @@ class TileGeometry(nn.Module):
                     use_skip_connections=use_skip_connections,
                 )
             else:
+                # The layered graph tiles its input; compression replaces the
+                # square input projection with a narrower learned one. The
+                # projection below still maps the task width into the graph.
                 self._graph.build_layered(
-                    input_dim=config.input_dim,
+                    input_dim=config.input_compression or config.input_dim,
                     output_dim=config.output_dim,
                     neurons_per_tile=neurons_per_tile,
                     num_hidden_layers=max(config.num_layers - 2, 1),
