@@ -74,6 +74,28 @@ A run is trustworthy when all four hold. None is a coverage percentage.
 W88-W91 test these four. W92 makes the suite cheaper without losing the
 contracts that protect them.
 
+## Test budget and admission rule
+
+The suite is a budget, not a scoreboard. These rules keep it from growing
+back after W92:
+
+- **Fast tier cap: 100 s and ~2,600 tests** measured after the W92 prune.
+  The cap is the rule; a new fast test either stays under ~1 s or replaces
+  one. The release and experiment tiers are not capped by this number.
+- **A test over 10 s is not fast.** It lives in the release tier or the
+  experiment smoke, and it says why in its docstring.
+- **Admission test**: a new test names the contract, refusal, round-trip,
+  artifact or named defect it guards. "It raises coverage" is not a reason.
+- **Collection is a tax.** Optional heavy imports (plotly, pandas, sklearn)
+  stay function-local in test files; every worker pays a module-scope
+  import.
+- **The coverage floor is the guard, not the test count.**
+  `configs/coverage_ratchet.json` must hold after a prune; the prune is by
+  unique lines from the census, never by guessed value.
+- **One real test beats ten branch locks.** When a branch lock and an
+  end-to-end test assert the same contract, keep the end-to-end test and
+  the cheapest refusal.
+
 ## Work blocks
 
 | # | P | Block | Decides | Budget |
