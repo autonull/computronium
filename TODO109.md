@@ -92,6 +92,8 @@ back after W92:
 - **The coverage floor is the guard, not the test count.**
   `configs/coverage_ratchet.json` must hold after a prune; the prune is by
   unique lines from the census, never by guessed value.
+- **`-n 4` stays.** The wall is the schedule and its long poles; more
+  workers add contention, not throughput. Pruning is the lever.
 - **One real test beats ten branch locks.** When a branch lock and an
   end-to-end test assert the same contract, keep the end-to-end test and
   the cheapest refusal.
@@ -148,7 +150,9 @@ The test is an integration check, not a fast-tier test: mark it, keep it
 under ~20 s, and name it in the release tier.
 
 **Verify.** Deleting `deterministic=True` from `_replay_spec`, or removing
-the task from `_measurement_identity`, must fail the test.
+the task from `_measurement_identity`, must fail the test. If the real
+replay fails, that is the defect the ticket exists to find; do not relax
+the tolerance to make it pass.
 
 ### W89 — Interrupt and resume the same run
 
