@@ -52,7 +52,9 @@ def _comparable_metrics(payload: dict) -> list[str]:
     return [
         k
         for k, v in payload.items()
-        if isinstance(v, int | float) and k not in _HOST_METRICS
+        if isinstance(v, int | float)
+        and not isinstance(v, bool)
+        and k not in _HOST_METRICS
     ]
 
 
