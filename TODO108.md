@@ -418,6 +418,7 @@ suite by decision.**
 | pyright | the changed files | clean; ratchet held at 2460 |
 | analysis | `_analysis.py` alone with its lock | **40%** (was 23%) |
 | commands | `_commands.py` with its locks | **49%** (was 39%) |
+| release | `scripts/run_local_gates.sh` | **PASS**, exit 0 (68 min; `logs/local_gates_session18.log`) |
 
 ## Coverage and test-time strategy (session 7)
 
@@ -584,8 +585,11 @@ stays locked (W81).
 
 ## Closure criteria
 
-- [ ] `scripts/run_local_gates.sh` exits 0 once on the final tree, and the log
-      is named in the closing commit.
+- [x] `scripts/run_local_gates.sh` exits 0 once on the final tree, and the log
+      is named in the closing commit. **PASS**, exit 0, 68 min
+      (`logs/local_gates_session18.log`). The pass started on `27b6aeb1`;
+      only docs and the demo's provenance re-pin landed after it, with no
+      code or test change.
 - [x] **0 xfails**: 16 retired in session 7 (W50-W52, W55); the remaining
       11 markers retired in session 8. One body `pytest.xfail` stays in
       `test_primitive_capability.py` (composition failure only).
@@ -635,10 +639,10 @@ stays locked (W81).
 ## Remaining work (in order)
 
 > **Operative plan after session 18: TODO109.** This list is TODO108's
-> debt-closure record. Items 1-2 stop at the evidence (the release pass and
-> one `COVERAGE=1` re-measure); new locks, the real replay, resume,
-> experiment smoke, test pruning and the single hygiene pass move to
-> [`TODO109.md`](TODO109.md).
+> debt-closure record. Items 1-2 stop at the evidence (the release pass is
+> done; the one `COVERAGE=1` re-measure is W87); new locks, the real
+> replay, resume, experiment smoke, test pruning and the single hygiene
+> pass move to [`TODO109.md`](TODO109.md).
 
 1. **P2 — coverage and test time** (W64, W65). Session 9 locked the runner,
    wave-pricing and report-front rules (32 tests, `runners` 0% → 45-56%).

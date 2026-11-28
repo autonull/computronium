@@ -41,7 +41,7 @@ Non-goals, so they are not rediscovered:
 
 | Gate | State |
 |---|---|
-| release | session-18 pass in flight (`logs/local_gates_session18.log`, at the demo shard); session 1 records the exit code |
+| release | **PASS**, exit 0 (68 min; `logs/local_gates_session18.log`) |
 | property | **3235 passed, 14 skipped** (363.12 s) |
 | fast | **2706 passed, 80 skipped** (132.12 s) |
 | ruff | **468** (baseline 468) |
@@ -320,7 +320,7 @@ session 3 moves to the fix; the order is a default, not a schedule.
 
 ## Acceptance criteria
 
-- [ ] The session-18 normal release pass exits 0 and its log is named; it is
+- [x] The session-18 normal release pass exits 0 and its log is named; it is
       this tree's release evidence.
 - [ ] One `COVERAGE=1` pass is the baseline; the ratchet baseline is
       current and the per-test and import-only counts are recorded.
