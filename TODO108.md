@@ -701,11 +701,12 @@ TODO108 is closed for new work. The readiness phase is
 
 | TODO109 block | Takes over |
 |---|---|
-| W87 | the release pass and the `COVERAGE=1` re-measure that TODO108 item 1 deferred |
-| W88-W91 | the experiment loop: real replay, resume, smoke/cost, claim path |
+| W87 | the coverage baseline and test census (`COVERAGE=1`); the session-18 normal pass is the release evidence |
+| W88-W91 | the experiment loop: real replay, deterministic resume, smoke/cost, claim-gap audit |
 | W92 | the fast-suite prune and the test census |
-| W93 | the single static-debt hygiene pass (instead of per-session ruff groups) |
+| W93 | repo-wide hygiene (deferred; separate ticket) |
 | W94 | one SEC rung and its triage |
+| W95 | the closing `COVERAGE=1` release pass |
 
 Two TODO108 practices carry forward: D6 (a contract, not a measurement
 copy) and D7 (Docker stays out of the suite). The W46-W86 queue stays as

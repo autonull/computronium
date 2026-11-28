@@ -17,22 +17,30 @@ fast suite grew from 101 s to 132 s while coverage locks grew, and the one
 scientific guarantee — a run reproduces — is still tested against a fake
 subprocess.
 
+The order is experiment-driven, not test-driven: prove a real replay, run
+one SEC rung, and write the resume/claim tests only for the gaps the rung
+exposes. A test for a hypothetical failure costs a session and may guard a
+path no experiment takes.
+
 Non-goals, so they are not rediscovered:
 
 - **No new CLI/report coverage locks** after `_commands.py` 49%. The
   operator surface is adequate; the experiment path is not.
-- **No per-session ruff groups.** One hygiene pass with a named scope
-  (W93), not a session per rule.
+- **No repo-wide hygiene sweep in this ticket.** W93 is deferred; keep
+  strict pyright on changed modules and the no-new-findings ratchet.
 - **No Docker tests** (TODO108 D7). A host replay is the test.
-- **No repo-wide coverage chase** until the `COVERAGE=1` re-measure (W87).
+- **No repo-wide coverage chase** beyond the coverage baseline and the
+  closing pass (W87, W95). The session-18 normal release is this tree's
+  release evidence; do not re-run it.
 - **No new claim.** The 0.277 block is closed; a second credit family is a
   new claim with its own pre-registered box.
+- **One SEC rung, not a campaign.** A second rung is a new ticket.
 
 ## State at handoff (2026-11-28, session 18)
 
 | Gate | State |
 |---|---|
-| release | the session-18 pass is in flight (`logs/local_gates_session18.log`); the first session records its exit code |
+| release | session-18 pass in flight (`logs/local_gates_session18.log`, at the demo shard); session 1 records the exit code |
 | property | **3235 passed, 14 skipped** (363.12 s) |
 | fast | **2706 passed, 80 skipped** (132.12 s) |
 | ruff | **468** (baseline 468) |
@@ -79,9 +87,9 @@ contracts that protect them.
 The suite is a budget, not a scoreboard. These rules keep it from growing
 back after W92:
 
-- **Fast tier cap: 100 s and ~2,600 tests** measured after the W92 prune.
-  The cap is the rule; a new fast test either stays under ~1 s or replaces
-  one. The release and experiment tiers are not capped by this number.
+- **Fast target: 100 s.** The measured floor wins over the target: never
+  delete a contract test to hit 100 s; record what the remaining contracts
+  cost.
 - **A test over 10 s is not fast.** It lives in the release tier or the
   experiment smoke, and it says why in its docstring.
 - **Admission test**: a new test names the contract, refusal, round-trip,
@@ -89,49 +97,57 @@ back after W92:
 - **Collection is a tax.** Optional heavy imports (plotly, pandas, sklearn)
   stay function-local in test files; every worker pays a module-scope
   import.
-- **The coverage floor is the guard, not the test count.**
-  `configs/coverage_ratchet.json` must hold after a prune; the prune is by
-  unique lines from the census, never by guessed value.
+- **The coverage floor is the guard, not the test count.** The ratchet must
+  hold after a prune; the prune is by unique lines from the census, never by
+  guessed value.
+- **Move before deleting.** A contract test that is too slow for fast moves
+  to the release tier, where it still counts against the ratchet. Delete
+  only a copied output or a contract another test already asserts.
 - **`-n 4` stays.** The wall is the schedule and its long poles; more
-  workers add contention, not throughput. Pruning is the lever.
-- **One real test beats ten branch locks.** When a branch lock and an
-  end-to-end test assert the same contract, keep the end-to-end test and
+  workers add contention. Pruning is the lever.
+- **One real test beats ten branch locks.** Keep the end-to-end test and
   the cheapest refusal.
 
 ## Work blocks
 
 | # | P | Block | Decides | Budget |
 |---|---|---|---|---|
-| W87 | 0 | Evidence: release, coverage re-measure, test census | the numbers the rest of the ticket is ranked by | one release pass + 15 min |
-| W88 | 1 | A real replay on the host | a run reproduces, not a stub | < 20 s, one session |
-| W89 | 1 | Interrupt and resume | a killed run leaves no duplicate or gap | < 30 s, one session |
-| W90 | 1 | Experiment smoke and cost probe | one cell and a 10-cell campaign fit the budget and leave artifacts | one session |
-| W91 | 2 | Claim path from a campaign's records | a verdict and a claim-eligible cell come from the records | < 30 s, one session |
-| W92 | 2 | Test census and prune | the fast tier stays coherent for less wall | one session |
-| W93 | 3 | One hygiene pass | legacy static debt moves once, not per session | one session |
+| W87 | 0 | Baseline: one `COVERAGE=1` pass and the test census | the numbers the rest is ranked by | one pass, background |
+| W88 | 1 | A real replay on the host | a run reproduces, not a stub | < 20 s test |
+| W89 | 1 | Deterministic resume | a partially written run completes without a duplicate or gap | < 10 s test |
+| W90 | 1 | Experiment smoke and cost | one cell and the readiness campaign fit the budget and leave artifacts | one session |
+| W91 | 2 | Claim path gap audit | the missing link from records to verdict to eligibility, if the rung exposes one | < 30 min |
+| W92 | 2 | Census and prune | the fast tier is coherent for less wall | one session |
+| W93 | 3 | Repo-wide hygiene | **DEFERRED**; separate ticket | none |
 | W94 | 3 | One SEC rung | the tree can do something it could not before | one session |
+| W95 | 0 | Closing `COVERAGE=1` release pass | the final tree is releasable and the ratchet holds | one pass, background |
 
-### W87 — Evidence first: release, coverage, census
+### W87 — Baseline evidence in one pass
 
 **Symptom.** The coverage ratchet is dated 2026-11-27. Since then 1,123
-statements were deleted (the duplicate reporters) and roughly two thousand
-were covered (deployments, CLI, replay, analysis). The ratio is unknown;
-the fast suite's selection is a measurement from the same stale run.
+statements were deleted and roughly two thousand were covered. The ratio is
+unknown, and the fast suite's selection is a measurement from the same
+stale run.
 
-**Fix.** Run `COVERAGE=1 scripts/run_local_gates.sh` once on the final tree.
-From its coverage database and `--durations=0` log, run
-`scripts/probes/probe_fast_suite.py` with a 120 s target. Publish:
+**Fix.** The session-18 normal pass is the release evidence for this tree;
+do not run another normal release. Run **one** `COVERAGE=1
+scripts/run_local_gates.sh` as the coverage baseline. Make
+`--durations=0` effective in that pass's pytest calls, so the probe has
+every test's wall, not only the slowest 25. From its coverage database and
+duration log, run `scripts/probes/probe_fast_suite.py` with a 120 s
+target. Publish:
 
 - the union and per-test split (`31,446` test-executed vs `29,215`
   import-only at the session-7 measurement);
 - the 20 files with the most seconds per unique line;
 - the files with zero unique lines, split into artifact producers (keep)
-  and pure checks (prune candidates);
+  and copied-output checks (prune candidates);
 - the re-baselined `configs/coverage_ratchet.json`.
 
 **Verify.** The ratchet config names the new population and date; the probe
-writes the new `configs/fast_suite.txt`; the release log is named in the
-commit. No new lock is added before this lands.
+writes a candidate `configs/fast_suite.txt`; the duration log covers every
+test (not only the slowest 25); the pass log is named in the commit. No new
+lock is added before this lands.
 
 ### W88 — The replay test must run a real replay
 
@@ -142,30 +158,38 @@ so the host path is the one that must be proven.
 
 **Fix.** Build one store from a tiny CPU spec through `comp run` (digits,
 L0, 1 seed, 1 epoch, batch_limit 2, deterministic). Persist the spec. Run
-`comp repro` on it and assert exit 0 with every comparable metric within
-tolerance. Run it a second time and assert the same result. Keep the
-shifted-metric case as the failing arm.
+`comp repro` once: the command itself runs the spec twice (a dry run and
+the real run), so one invocation is the repetition. Assert exit 0 with
+every comparable metric within tolerance. Keep the shifted-metric case as
+the failing arm.
 
-The test is an integration check, not a fast-tier test: mark it, keep it
-under ~20 s, and name it in the release tier.
+The test is an integration check, not fast-tier: mark it, keep it under
+~20 s, and name it in the release tier.
 
 **Verify.** Deleting `deterministic=True` from `_replay_spec`, or removing
 the task from `_measurement_identity`, must fail the test. If the real
-replay fails, that is the defect the ticket exists to find; do not relax
-the tolerance to make it pass.
+replay fails, that is the defect this ticket exists to find; do not relax
+the tolerance. Stop and triage before W89.
 
-### W89 — Interrupt and resume the same run
+### W89 — Resume is a store test first, a signal probe second
 
 **Symptom.** `comp run --run-id` is the resume path; the store upserts on
-`(cell_key, seed, fidelity, task)`. No test kills a run and relaunches it.
+`(cell_key, seed, fidelity, task)`. No test resumes a partially written
+run. A SIGINT gate is faithful but racy.
 
-**Fix.** Launch a 4-cell spec in a subprocess, wait for the first record,
-send SIGINT, then relaunch with the same `--run-id` and store. Assert the
-final store holds each declared cell exactly once, the run is `completed`,
-and the second launch measures only what the first did not.
+**Fix.** Two arms.
 
-**Verify.** A duplicate row or a missing cell fails. Do not assert an exact
-walltime; assert the cell set and the run status.
+1. **Gate (deterministic).** Create a run whose spec declares four cells;
+   append the first two records through the public `RecordStore.append`;
+   relaunch the CLI with the same `--run-id` and store. Assert the final
+   store holds each declared cell exactly once and the run is `completed`.
+   This tests the resume selection and the upsert key without a signal.
+2. **Probe (optional).** A SIGINT subprocess probe on a 4-cell run, kept
+   in `scripts/probes/` with its measured wall, not in the fast tier. It
+   answers "does a kill leave a coherent store", not "does resume work".
+
+**Verify.** A duplicate row or a missing cell fails arm 1. Do not assert an
+exact walltime; assert the cell set and the run status.
 
 ### W90 — One experiment smoke, one cost table
 
@@ -176,37 +200,38 @@ in `AGENTS.experimenting.md`; nothing measures it.
 **Fix.** Add `scripts/run_experiment_smoke.sh`:
 
 1. one cell (`digits`, L0, 1 seed, 1 epoch, batch 2, CPU) → one record;
-2. a 10-cell campaign → `comp coverage`, `comp report`, `comp repro`;
-3. assert the artifacts exist and the commands exit 0;
-4. print per-step walltime and peak RSS; exit non-zero on any missing
+2. the existing `configs/readiness_campaign.yaml` (40 records) →
+   `comp coverage`, `comp report`;
+3. `comp repro` on the one-cell store;
+4. assert the artifacts exist and the commands exit 0;
+5. print per-step walltime and peak RSS; exit non-zero on a missing
    artifact.
 
-Run it before a claim, not in the fast tier. Add a probe for 1/10/40 cells;
-record the table (device, walls, RSS) in the plan. If the smoke is under
-5 min, add it to the release as a named step; otherwise it stays a manual
-pre-claim gate.
+Reuse the release's readiness campaign; do not invent a second 10-cell
+campaign. The cost table is 1 cell, the 40-cell campaign, and the smoke
+total. If the smoke is under 5 min, add it to the release as a named step;
+otherwise it stays a manual pre-claim gate.
 
-**Verify.** A missing artifact fails; the printed wall for one cell is
-under 5 min; the 40-cell campaign is budgeted from measurement, not guess.
+**Verify.** A missing artifact fails; the printed one-cell wall is under
+5 min; the 40-cell campaign cost comes from the release log, not a guess.
 
-### W91 — The verdict and the claim from the records
+### W91 — The claim path, only if the rung exposes a gap
 
-**Symptom.** Gate, claim eligibility, and the report are locked piecewise.
-No test starts from a campaign's records and follows one record to a gate
-verdict and a claim-eligible cell.
+**Symptom.** Gate, claim eligibility, and the report are locked piecewise
+(`test_claim_report_lock.py`, `test_claim_ownership_lock.py`,
+`test_gate_metric_bar_lock.py`, `test_statistical_protocol_lock.py`). The
+end-to-end link may already be covered.
 
-**Fix.** A two-arm, one-seed campaign with a known difference. Assert:
+**Fix.** Audit those four files first against a W94 campaign's records.
+Write only the missing link: one record → gate verdict → claim-eligible
+set → report line. If the audit shows the link is covered, close W91 with
+the audit as its evidence and spend no session.
 
-- the gate verdict for each record is the one its payload and status imply;
-- the claim-eligible set excludes the single-seed arms;
-- the report's line names the seed floor and says INSUFFICIENT, not "no
-  effect";
-- raising the seed plan changes the eligibility, not the measured value.
+**Verify.** A verdict copied from a payload field instead of derived from
+the registered rule fails. The report's line names the seed floor and says
+INSUFFICIENT, not "no effect".
 
-**Verify.** A verdict that is copied from a payload field instead of
-derived from the registered rule fails the test.
-
-### W92 — Test efficiency: measure, then prune
+### W92 — Census and prune: move before deleting
 
 **Symptom.** The fast suite is 230 files / 2,706 tests / 132 s. Session 7
 found 113 of 342 files cover no unique line. Sessions 12-18 added ~250
@@ -222,76 +247,88 @@ tests, many on the operator surface; the wall rose 101 → 132 s.
    setup.
 3. **Use one module-scoped store/spec fixture** for read-only tests; build
    the DuckDB file once per file, not per test.
-4. **Delete zero-unique-line pure checks** from the census. Keep demos,
-   figure locks and capability floors: their value is the artifact or the
-   floor, not the line (TODO108 W65).
+4. **Review zero-unique-line tests for their contract.** Move a contract
+   test to release; delete only a copied output or a duplicate contract.
+   Keep demos, figure locks and capability floors (TODO108 W65).
 5. **Deduplicate cross-tier contracts.** A contract asserted in unit,
    property and release is one contract; keep the cheapest tier.
-6. **Keep optional heavy imports function-local** in test files so
-   collection does not pay for plotly/pandas in every worker.
+6. **Keep optional heavy imports function-local** so collection does not
+   pay for plotly/pandas in every worker.
 
-**Target.** Fast ≤ 100 s after the first prune; ≤ 60 s only if the
-experiment loop needs it. The aggregate coverage must not fall:
-`COVERAGE=1` and the ratchet are the guard, and the prune is by unique
-lines, not by guessed value.
+**Target.** The measured floor after the move; 100 s is the goal, not a
+deletion mandate. Coverage must hold: `COVERAGE=1` and the ratchet are the
+guard, and the prune is by unique lines, not guessed value.
 
 **Verify.** The new fast log names the wall and the test count; the
-coverage ratchet holds (or rises and re-baselines in the same commit); no
-contract test named in TODO108 was deleted.
+coverage ratchet holds or rises and re-baselines in the same commit; every
+TODO108 contract test still exists in some tier.
 
-### W93 — One hygiene pass, not a session per rule
+### W93 — Repo-wide hygiene: deferred
 
-**Symptom.** Ruff 468 and pyright 2,460 are legacy. Per-session group
-retirement moves a cosmetic number while experiment tests wait.
-
-**Fix.** One pass with a named scope: experiment- and test-facing modules
-first; archived code stays excluded; pyright repo-wide once to classify
-(not to fix all 2,460); the remaining ruff groups in one commit that names
-the rules. Re-baseline both ratchets in that commit with the scope written
-beside the number. No feature work mixed in.
-
-**Verify.** Both ratchets lower once; the experiment-facing findings are
-fixed, the legacy remainder is classified with its scope; no behavior
-change.
+Ruff 468 and pyright 2,460 are legacy. A repo-wide sweep is not experiment
+readiness and does not fit this ticket. Keep the no-new-findings ratchet
+and strict pyright on changed modules; open a separate hygiene ticket when
+the experiment loop is stable. This removes a session from the critical
+path.
 
 ### W94 — One SEC rung, the real readiness test
 
-**Fix.** Pick one new composition or primitive. Run rungs 0-2 from
-`AGENTS.experimenting.md`: one-step wiring, one epoch/seed, a 3-point
-ladder. Triage every low cell as defect, capability gap, or coordinate.
-File the gaps with the primitive that closes them and its cost.
+**Fix.** Pick one filed capability gap or a declared composition. The
+input-compression projection (TODO108 W54e: 628,280 vs 150,000 at the L0
+vision box) is the preferred candidate: it unlocks a family and stresses
+the loop. Run rungs 0-2 from `AGENTS.experimenting.md`: one-step wiring,
+one epoch/seed, a 3-point ladder. Triage every low cell as defect,
+capability gap, or coordinate. File the gaps with the primitive that
+closes them and its cost.
 
 **Verify.** A rung-0/1 test, a recorded cell, and a triage row. This is the
 test W88-W91 exist to make possible; if the rung is blocked by the loop,
 the loop is the defect, not the primitive.
+
+### W95 — Closing pass
+
+After W88-W94, run **one** `COVERAGE=1 scripts/run_local_gates.sh` on the
+final tree. It is both the release gate and the ratchet check; record the
+log, the exit code, the covered count, and the fast wall. Do not run a
+separate normal release.
+
+**Verify.** Exit 0; the ratchet holds or re-baselines in the same commit;
+the log is named in the closing commit.
 
 ## Order and budget
 
 | Session | Blocks | Artifact |
 |---|---|---|
 | 1 | W87 | release PASS log, coverage baseline, test census |
-| 2 | W88 + W89 | real replay and resume locks |
-| 3 | W90 + W91 | smoke script, cost table, claim-path lock |
-| 4 | W92 | pruned fast list, wall ≤ 100 s, coverage held |
-| 5 | W93 + W94 | one hygiene commit, one SEC rung and triage |
+| 2 | W88 + W89 | real replay and deterministic resume locks |
+| 3 | W90 + W94 | smoke script, cost table, one SEC rung and triage |
+| 4 | W91 + W92 | claim-gap audit (if any), pruned fast list |
+| 5 | W95 | closing coverage/release pass |
+
+W93 is deferred. If W88's real replay fails, session 2 stops at triage and
+session 3 moves to the fix; the order is a default, not a schedule.
 
 ## Acceptance criteria
 
-- [ ] `scripts/run_local_gates.sh` exits 0 on the final tree and the log is
-      named in the commit.
-- [ ] `COVERAGE=1` is re-measured once; the ratchet baseline is current; the
-      per-test/import-only split is recorded.
+- [ ] The session-18 normal release pass exits 0 and its log is named; it is
+      this tree's release evidence.
+- [ ] One `COVERAGE=1` pass is the baseline; the ratchet baseline is
+      current and the per-test/import-only split is recorded.
 - [ ] A real 1-cell replay passes at tolerance on the host, with no Docker
       and no subprocess fake in the success arm; a shifted metric fails.
-- [ ] A SIGINT run resumes with exactly the declared cells once.
+- [ ] A partially written run resumes with exactly the declared cells once,
+      tested deterministically; a signal probe records its wall.
 - [ ] `scripts/run_experiment_smoke.sh` exits 0, prints per-step walltime,
       and one cell is under 5 min.
+- [ ] The claim-path audit either closes W91 as covered or adds the one
+      missing link.
 - [ ] The test census lists unique lines and seconds per file; the pruned
-      fast suite is ≤ 100 s and the coverage ratchet holds.
-- [ ] One hygiene pass has lowered the static ratchets once, with a named
-      scope.
+      fast suite is at its measured floor (target ≤100 s) and the coverage
+      ratchet holds.
 - [ ] One SEC rung is run and triaged; defects are filed with tests and gaps
       with their closing primitive.
+- [ ] The closing `COVERAGE=1` release pass exits 0 and its log is named.
+- [ ] No repo-wide hygiene sweep is mixed into this ticket.
 
 ## Handoff from TODO108
 
