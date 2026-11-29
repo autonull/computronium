@@ -140,7 +140,9 @@ class SequentialMNISTTask(DomainTask):
         if not self._setup_done:
             self.setup()
         if split == TaskSplit.TRAIN:
+            assert self._train_loader is not None
             return self._train_loader
+        assert self._val_loader is not None
         return self._val_loader
 
     def evaluate(
@@ -292,7 +294,9 @@ class CopyTask(DomainTask):
         if not self._setup_done:
             self.setup()
         if split == TaskSplit.TRAIN:
+            assert self._train_loader is not None
             return self._train_loader
+        assert self._val_loader is not None
         return self._val_loader
 
     def evaluate(
@@ -436,13 +440,13 @@ class GraphClassificationTask(DomainTask):
         val_ds = dataset[val_idx]
 
         self._train_loader = GeoDataLoader(
-            train_ds,
+            train_ds,  # type: ignore[arg-type]
             batch_size=32 if self.quick_mode else 64,
             shuffle=True,
             num_workers=self.num_workers,
         )
         self._val_loader = GeoDataLoader(
-            val_ds,
+            val_ds,  # type: ignore[arg-type]
             batch_size=32 if self.quick_mode else 64,
             shuffle=False,
             num_workers=self.num_workers,
@@ -454,7 +458,9 @@ class GraphClassificationTask(DomainTask):
         if not self._setup_done:
             self.setup()
         if split == TaskSplit.TRAIN:
+            assert self._train_loader is not None
             return self._train_loader
+        assert self._val_loader is not None
         return self._val_loader
 
     def evaluate(
@@ -592,7 +598,11 @@ class CharNGramTask(DomainTask):
     def get_dataloader(self, split: TaskSplit) -> DataLoader:
         if not self._setup_done:
             self.setup()
-        return self._train_loader if split == TaskSplit.TRAIN else self._val_loader
+        if split == TaskSplit.TRAIN:
+            assert self._train_loader is not None
+            return self._train_loader
+        assert self._val_loader is not None
+        return self._val_loader
 
     def get_batch(
         self, split: str | TaskSplit = "train", batch_size: int = 32

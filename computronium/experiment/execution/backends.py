@@ -531,19 +531,19 @@ class DDPBackend:
             )
 
         # Initialize process group
-        if not dist.is_initialized():
+        if dist is not None and not dist.is_initialized():
             dist.init_process_group(
                 backend=self.config.backend,
                 init_method=self.config.init_method,
                 world_size=self.config.world_size,
                 rank=self.config.rank,
             )
-        self._process_group = dist.group.WORLD
+        self._process_group = dist.group.WORLD if dist is not None else None
         self._initialized = True
 
     def _cleanup_distributed(self) -> None:
         """Clean up distributed process group."""
-        if dist.is_initialized():
+        if dist is not None and dist.is_initialized():
             dist.destroy_process_group()
         self._initialized = False
 
@@ -553,7 +553,7 @@ class DDPBackend:
 
         device = torch.device(f"cuda:{self.config.local_rank}")
 
-        if self.config.use_fsdp:
+        if self.config.use_fsdp and FSDP is not None:
             # FSDP wrapping
             from torch.distributed.fsdp import MixedPrecision
             from torch.distributed.fsdp.wrap import size_based_auto_wrap_policy
@@ -590,7 +590,7 @@ class DDPBackend:
                 cpu_offload=cpu_offload,
                 device_id=self.config.local_rank,
             )
-        else:
+        elif DDP is not None:
             # DDP wrapping
             model = DDP(
                 model.to(device),
@@ -599,6 +599,9 @@ class DDPBackend:
                 process_group=self._process_group,
                 find_unused_parameters=False,
             )
+        else:
+            # No distributed backend available
+            model = model.to(device)
 
         return model
 
