@@ -131,17 +131,17 @@ def compose_system[  # ruff: ignore[complex-structure]
 
     @dataclasses.dataclass(frozen=False, slots=True)
     class _ComposedSystem[
-        TS: Substrate,
-        TG: Geometry,
-        TD: StateDynamics,
-        TC: CreditAssignment,
-        TU: ParameterUpdate,
+        _TS: Substrate,
+        _TG: Geometry,
+        _TD: StateDynamics,
+        _TC: CreditAssignment,
+        _TU: ParameterUpdate,
     ]:
-        substrate: TS
-        geometry: TG
-        dynamics: TD
-        credit: TC
-        update: TU
+        substrate: _TS
+        geometry: _TG
+        dynamics: _TD
+        credit: _TC
+        update: _TU
         _training: bool = True
         # Attached training state (e.g. hyperopt mirrors trainer.optimizer here)
         optimizer: object | None = None
