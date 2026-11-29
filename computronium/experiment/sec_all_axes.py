@@ -1067,7 +1067,7 @@ async def run_primitive_full(
 
         # Create registration if not exists
         if not reg_path.exists():
-            await create_registration(axis, primitive, task_id, reg_path)
+            create_registration(axis, primitive, task_id, reg_path)
 
         result = await run_rung2_comparison(
             axis,
@@ -1215,7 +1215,7 @@ async def run_axis_rung2_all(
         reg_path = reg_dir / f"sec_{axis}_{primitive}.json"
 
         if not reg_path.exists():
-            await create_registration(axis, primitive, task_id, reg_path)
+            create_registration(axis, primitive, task_id, reg_path)
 
         rung2_result = await run_rung2_comparison(
             axis,
@@ -1241,7 +1241,7 @@ async def run_axis_rung2_all(
     return rung2_results
 
 
-async def preregister_axis_primitives(axis: str) -> None:
+def preregister_axis_primitives(axis: str) -> None:
     """Create pre-registration files for all primitives in an axis."""
     primitives = _get_primitives_for_axis(axis)
     for primitive in primitives:
@@ -1256,7 +1256,7 @@ async def preregister_axis_primitives(axis: str) -> None:
         reg_path = reg_dir / f"sec_{axis}_{primitive}.json"
 
         if not reg_path.exists():
-            await create_registration(axis, primitive, task_id, reg_path)
+            create_registration(axis, primitive, task_id, reg_path)
             print(f"Created registration: {reg_path}")
 
 
@@ -1291,7 +1291,7 @@ async def main() -> None:
 
     if args.preregister:
         for axis in axes:
-            await preregister_axis_primitives(axis)
+            preregister_axis_primitives(axis)
         return
 
     for axis in axes:

@@ -178,8 +178,6 @@ class TestWarmStartLock:
 
     def test_warm_start_faster_than_fresh(self) -> None:
         """Warm-start from checkpoint is faster than fresh training (walltime)."""
-        import time
-
         with tempfile.TemporaryDirectory() as tmpdir:
             ckpt_dir = Path(tmpdir)
 
@@ -187,9 +185,7 @@ class TestWarmStartLock:
 
             # Fresh training: 4 epochs from scratch
             sched_fresh = _make_schedule(epochs=4, fidelity="L0", checkpoint_every_n=0)
-            start = time.monotonic()
             eval_fresh = evaluate_cell(coord, sched_fresh)
-            time.monotonic() - start
 
             # Warm-start: 2 epochs + resume 2 epochs
             sched_warm1 = _make_schedule(epochs=2, fidelity="L0", checkpoint_every_n=1)
@@ -199,14 +195,12 @@ class TestWarmStartLock:
             latest_ckpt = max(checkpoint_files, key=lambda p: p.stat().st_mtime)
 
             sched_warm2 = _make_schedule(epochs=4, fidelity="L1", checkpoint_every_n=1)
-            start = time.monotonic()
             eval_warm2 = evaluate_cell(
                 coord,
                 sched_warm2,
                 checkpoint_dir=str(ckpt_dir),
                 resume_checkpoint_path=str(latest_ckpt),
             )
-            time.monotonic() - start
 
             # Warm-start phase 2 should be faster than fresh 4 epochs
             # (It only trains epochs 3-4, not 1-4)

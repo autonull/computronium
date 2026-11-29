@@ -103,7 +103,6 @@ class TestAxesRegistryWiring:
                 f"{class_name} missing hyperparameters() classmethod"
             )
             # Verify it's a classmethod
-            getattr(config_cls, "hyperparameters")
             assert isinstance(
                 inspect.getattr_static(config_cls, "hyperparameters"), classmethod
             ), f"{class_name}.hyperparameters is not a classmethod"
@@ -477,13 +476,7 @@ class TestSeedRegistriesIdempotent:
         from computronium.experiment.schema import seed_all_registries
 
         seed_all_registries()
-        {
-            "objectives": len(CAPABILITIES_REGISTRY),  # Will be overwritten
-        }
         seed_all_registries()
-        {
-            "capabilities": len(CAPABILITIES_REGISTRY),
-        }
         # Just verify it doesn't error and registries are populated
         assert len(CAPABILITIES_REGISTRY) == 88
 

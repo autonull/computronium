@@ -361,7 +361,7 @@ async def run_primitive_full_fixed(
 
             # Create registration if not exists (will use RUNG2_FIDELITY epochs)
             if not reg_path.exists():
-                await create_registration(axis, primitive, task_id, reg_path)
+                create_registration(axis, primitive, task_id, reg_path)
 
             try:
                 result = await run_rung2_comparison(

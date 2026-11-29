@@ -187,7 +187,7 @@ async def run_showcase(
         if not TEXTUAL_AVAILABLE:
             print("Interactive mode requires 'textual'. Install with: uv add textual")
             return 1
-        return await _run_interactive_mode(
+        return _run_interactive_mode(
             store=store,
             device=resolved_device,
             hours=hours,

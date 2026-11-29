@@ -20,7 +20,7 @@ This ticket addresses W93 and prepares for the next experiment rung.
 | fast | **2185 passed, 80 skipped** (56.8 s) |
 | ruff | **0** (baseline 0, was 254; session 23) |
 | format | **clean** (`ruff format --check` exits 0; 14 files reformatted) |
-| pyright | **2460 errors / 0 warnings** (ratchet held) |
+| pyright | **2458 errors / 0 warnings** (ratchet re-baselined; session 24) |
 | coverage | **40,468 / 59,612 = 67.89%** (ratchet current) |
 | toolchain | **ruff 0.17.5 via `uv run`** (system PATH 0.15.9 is not authoritative) |
 
@@ -35,7 +35,7 @@ This ticket addresses W93 and prepares for the next experiment rung.
 | # | P | Block | Decides | Budget | State |
 |---|---|---|---|---|---|
 | W110-1 | 0 | Ruff hygiene pass | reduce 468 → 0 without behavior change | 1-2 sessions | **DONE** |
-| W110-2 | 1 | Pyright hygiene pass | reduce 2460 → 0 on legacy modules (strict on new) | 2-3 sessions | open |
+| W110-2 | 1 | Pyright hygiene pass | reduce 2460 → 0 on legacy modules (strict on new) | 2-3 sessions | **in progress** (2458) |
 | W110-3 | 2 | Next SEC rung | identify the next capability gap the loop exposes | 1 session | open |
 
 ## W110-1 — Ruff hygiene pass
@@ -83,14 +83,50 @@ deliberately in the same commit.
 **Symptom.** 2460 pyright errors (baseline since 2026-11-27). Strict mode is enabled
 on new/rewritten modules; legacy modules run basic mode. The ratchet has held.
 
-**Fix.** Enable strict mode incrementally: pick a module, add type annotations until
-`pyright` passes strict, then add it to the strict list. Do not silence with
+**Progress (2026-11-29, session 24).** Opened W110-2 by repairing the stale
+ratchet, then measured the population:
+
+- The 2026-11-28 baseline (2460 errors / 0 warnings) predated the two ruff
+  sessions. At `5edfa873` the tree measured **2461 / 0**; at session start it
+  measured **2467 / 5**. The regression was real: `RUF029` removed `async` from
+  `create_registration` and `_run_interactive_mode` while four call sites still
+  `await`ed them (7 "not awaitable" errors), and `F841` stripped assignments
+  from five test variables leaving dead expressions (5 warnings).
+- Fixed all of them: removed the four stale `await`s, made
+  `preregister_axis_primitives` sync (its only await was the now-sync
+  registration), and deleted the dead test expressions.
+- Measured **2458 errors / 0 warnings**; re-baselined
+  `configs/pyright_ratchet.json` (`2458`, `2026-11-29`). Ratchet passes.
+
+**Error map for the next sessions** (`computronium/`, 1731 files analyzed;
+`uv run pyright --outputjson .` analyses tests too, which is why the ratchet
+count is larger than the library-only slice):
+
+| Subpackage | Errors | Top file |
+|---|---|---|
+| core | 365 | `core/plasticity/rule_state.py` (56) |
+| acceleration | 251 | `acceleration/kernels.py` (90) |
+| models | 116 | `models/deployments/rl.py` (55) |
+| experiment | 93 | `experiment/sec_all_axes.py` + `surface/report.py` |
+| validation | 68 | `validation/backprop_parity.py` (30) |
+| domains | 51 | `domains/rl.py` (19) |
+
+Rule mix in `computronium/`: `reportAttributeAccessIssue` 401,
+`reportArgumentType` 396, `reportReturnType` 81,
+`reportOptionalMemberAccess` 76, `reportCallIssue` 49.
+
+**Fix (next sessions).** Enable strict mode incrementally: pick a module, add
+type annotations until `pyright` passes strict, then add it to the strict list
+(the `executionEnvironments` roots in `pyrightconfig.json`; `ontology` and
+`stability` already carry the error-level override set). Do not silence with
 `# pyright: ignore` unless the type is genuinely inexpressible (e.g. dynamic
 `getattr` on a protocol). Document any `# pyright: ignore` with a `TODO` linking
-to the hygiene ticket.
+to the hygiene ticket. Start with `core/plasticity/` and `acceleration/kernels.py`
+— the largest clusters and both dense in `reportAttributeAccessIssue` from
+`object`-typed `getattr` results.
 
 **Verify.** The strict-module list grows; the total error count falls. The ratchet
-config is updated with the new baseline.
+config is updated with the new baseline. Baseline now 2458 / 0.
 
 ## W110-3 — Next SEC rung
 
@@ -122,7 +158,7 @@ what W88-W90 exist to make possible.
 | Session | Blocks | Artifact | State |
 |---|---|---|---|
 | 1 | W110-1 | `ruff check .` exits 0; ratchet re-baselined | done (session 23) |
-| 2-3 | W110-2 | pyright error count reduced; strict module list grown | open |
+| 2-3 | W110-2 | pyright error count reduced; strict module list grown | in progress (session 24: 2458/0) |
 | 4 | W110-3 | Next SEC rung box, run record, triage | open |
 
 **Session 23 record.** Completed W110-1: `uv run ruff check .` → `All checks
@@ -131,6 +167,16 @@ and `tests/property/test_lint_count_ratchet.py` 2 passed. One real defect
 (unused `key` in `configs/void_rules_learned.py`) fixed; the other 253 were
 workflow-measuring categories, suppressed per-file with a written reason.
 Next: W110-2 (pyright), starting with the strict-module list; then W110-3.
+
+**Session 24 record.** Opened W110-2 and repaired the stale ratchet: the
+post-ruff tree measured 2467 errors / 5 warnings against the 2460 / 0 baseline.
+Two `RUF029` auto-fixes had made `create_registration` and
+`_run_interactive_mode` sync while their callers still `await`ed them (7
+errors), and five `F841` auto-fixes left dead test expressions (5 warnings).
+Fixed both classes, measured **2458 errors / 0 warnings**, re-baselined
+`configs/pyright_ratchet.json`, and recorded the per-subpackage error map
+above. Next: fix `core/plasticity/` and `acceleration/kernels.py`, then add
+the first strict root.
 
 ## Acceptance criteria
 

@@ -187,46 +187,6 @@ class TestSmartSurveyLock:
         rec_b = make_record(0.5, "L0")
         rec_c = make_record(0.2, "L0")
 
-        # Create mock promotions (coordinate, schedule pairs)
-        [
-            (
-                Coordinate(
-                    substrate=rec_a.substrate,
-                    geometry=rec_a.geometry,
-                    dynamics=rec_a.dynamics,
-                    plasticity=rec_a.plasticity,
-                    credit=rec_a.credit,
-                    update=rec_a.update,
-                    params=rec_a.params,
-                ),
-                rec_a.schedule,
-            ),
-            (
-                Coordinate(
-                    substrate=rec_b.substrate,
-                    geometry=rec_b.geometry,
-                    dynamics=rec_b.dynamics,
-                    plasticity=rec_b.plasticity,
-                    credit=rec_b.credit,
-                    update=rec_b.update,
-                    params=rec_b.params,
-                ),
-                rec_b.schedule,
-            ),
-            (
-                Coordinate(
-                    substrate=rec_c.substrate,
-                    geometry=rec_c.geometry,
-                    dynamics=rec_c.dynamics,
-                    plasticity=rec_c.plasticity,
-                    credit=rec_c.credit,
-                    update=rec_c.update,
-                    params=rec_c.params,
-                ),
-                rec_c.schedule,
-            ),
-        ]
-
         records = [rec_a, rec_b, rec_c]
 
         # Test promotion logic (copied from _apply_smart_survey_promotion)
