@@ -110,6 +110,14 @@ Added type ignores for `_resolve` return type mismatches in `create_strategy_opt
 Measured **634 errors / 0 warnings**; re-baselined `configs/pyright_ratchet.json`
 (652 → 634). Gates: `ruff check .` clean, `ruff format --check .` clean,
 `scripts/run_fast_gates.sh` **2185 passed, 80 skipped** (52.0 s).
+**Session 34 record.** Closed `acceleration/ff_kernels.py` (17 → 0 basic errors).
+Added typed helpers `_cfg_int`, `_cfg_float`, `_cfg_str` for `config.extra`
+extraction. Fixed `_layers` type to `list[LinearView]` (was `list[Linear]`).
+Fixed `initialize` methods in `FFKernelBackend` and `PEPITAKernelBackend` to
+use typed helpers. Fixed `bias.add_` type narrowing by using local variable.
+Measured **617 errors / 0 warnings**; re-baselined `configs/pyright_ratchet.json`
+(634 → 617). Gates: `ruff check .` clean, `ruff format --check .` clean,
+`scripts/run_fast_gates.sh` **2185 passed, 80 skipped** (57.2 s).
 
 ## Acceptance criteria
 - [x] `ruff check .` exits 0 (0 findings) — *closed 468 → 254 → 0 (session 23); format check and ratchet 0*

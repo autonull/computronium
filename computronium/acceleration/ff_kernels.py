@@ -46,6 +46,24 @@ if TYPE_CHECKING:
     from computronium.ontology import System
 
 
+def _cfg_int(config: KernelConfig, key: str, default: int) -> int:
+    """Extract int from config.extra with default."""
+    val = config.extra.get(key, default)
+    return int(val)  # type: ignore[return-value]
+
+
+def _cfg_float(config: KernelConfig, key: str, default: float) -> float:
+    """Extract float from config.extra with default."""
+    val = config.extra.get(key, default)
+    return float(val)  # type: ignore[return-value]
+
+
+def _cfg_str(config: KernelConfig, key: str, default: str) -> str:
+    """Extract str from config.extra with default."""
+    val = config.extra.get(key, default)
+    return str(val)  # type: ignore[return-value]
+
+
 class WeightedLayer(Protocol):
     """A dense layer the lockstep reads: callable, with weight and bias."""
 
@@ -159,9 +177,11 @@ class FFKernelBackend:
 
     def __init__(self) -> None:
         self._config: KernelConfig | None = None
-        self._layers: list[torch.nn.Linear] = []
+        self._layers: list[LinearView] = []
         self._threshold: float = 1.0
         self._num_layers: int = 0
+        self._input_dim: int = 784
+        self._output_dim: int = 10
         self._device: torch.device = torch.device("cpu")
         self._dtype: torch.dtype = torch.float32
         self._activation: torch.nn.Module = torch.nn.ReLU()
@@ -173,12 +193,11 @@ class FFKernelBackend:
         self._device = torch.device("cuda" if is_cuda else "cpu")
         self._dtype = config.dtype
 
-        extra = config.extra
-        self._threshold = extra.get("threshold", 1.0)
-        self._num_layers = extra.get("num_layers", 3)
-        self._input_dim = extra.get("input_dim", 784)
-        self._output_dim = extra.get("output_dim", 10)
-        self._activation = get_activation(extra.get("activation", "relu"))
+        self._threshold = _cfg_float(config, "threshold", 1.0)
+        self._num_layers = _cfg_int(config, "num_layers", 3)
+        self._input_dim = _cfg_int(config, "input_dim", 784)
+        self._output_dim = _cfg_int(config, "output_dim", 10)
+        self._activation = get_activation(_cfg_str(config, "activation", "relu"))
 
     def set_model_ref(
         self,
@@ -340,8 +359,9 @@ class FFKernelBackend:
                     self._layers[layer_idx].weight.add_(lr * grad)
                 elif "bias" in name:
                     layer_idx = int(name.split(".")[1])
-                    if self._layers[layer_idx].bias is not None:
-                        self._layers[layer_idx].bias.add_(lr * grad)
+                    bias = self._layers[layer_idx].bias
+                    if bias is not None:
+                        bias.add_(lr * grad)
 
     def get_memory_stats(self) -> dict[str, float | None]:
         total_params = sum(
@@ -453,12 +473,13 @@ class PEPITAKernelBackend:
 
     def __init__(self) -> None:
         self._config: KernelConfig | None = None
-        self._layers: list[torch.nn.Linear] = []
+        self._layers: list[LinearView] = []
         self._feedback_matrix: Tensor | None = None
         self._scale: float = 1.0
         self._device: torch.device = torch.device("cpu")
         self._dtype: torch.dtype = torch.float32
         self._activation: torch.nn.Module = torch.nn.ReLU()
+        self._output_dim: int = 10
 
     def initialize(self, config: KernelConfig) -> None:
         """Initialize backend with configuration."""
@@ -467,13 +488,12 @@ class PEPITAKernelBackend:
         self._device = torch.device("cuda" if is_cuda else "cpu")
         self._dtype = config.dtype
 
-        extra = config.extra
-        self._scale = extra.get("feedback_matrix_scale", 1.0)
-        self._activation = get_activation(extra.get("activation", "relu"))
-        self._output_dim = int(extra.get("output_dim", 10))
+        self._scale = _cfg_float(config, "feedback_matrix_scale", 1.0)
+        self._activation = get_activation(_cfg_str(config, "activation", "relu"))
+        self._output_dim = _cfg_int(config, "output_dim", 10)
 
         # Create fixed random feedback matrix
-        input_dim = extra.get("input_dim", 784)
+        input_dim = _cfg_int(config, "input_dim", 784)
         output_dim = self._output_dim
         self._feedback_matrix = (
             torch.randn(input_dim, output_dim, device=self._device, dtype=self._dtype)
@@ -683,8 +703,9 @@ class PEPITAKernelBackend:
                     self._layers[layer_idx].weight.add_(lr * grad)
                 elif "bias" in name:
                     layer_idx = int(name.split(".")[1])
-                    if self._layers[layer_idx].bias is not None:
-                        self._layers[layer_idx].bias.add_(lr * grad)
+                    bias = self._layers[layer_idx].bias
+                    if bias is not None:
+                        bias.add_(lr * grad)
 
     def get_memory_stats(self) -> dict[str, float | None]:
         total_params = sum(
