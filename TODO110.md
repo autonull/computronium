@@ -46,11 +46,11 @@
 **Status: ✅ ALL 4 PROPERTY TEST FILES CREATED AND PASSING (64 tests)**
 
 ### Phase 4: Ratchet Completion (Hygiene)
-- Finish remaining ~290 errors with <10% ignores (was 355)
+- Finish remaining ~281 errors with <10% ignores (was 355)
 - Re-baseline `configs/pyright_ratchet.json` to 0
 - Document strict roots: `core/plasticity`, `acceleration/kernels.py`, `core/substrates`, `core/system_trainer`
 
-**Progress:** Reduced pyright errors from 355 → 290 by fixing:
+**Progress:** Reduced pyright errors from 355 → 281 by fixing:
 - `LinearView` vs `Linear` type mismatches in kernel backends
 - Dynamic attribute issues in `HebbianKernelBackend`, `SNNKernelBackend`, `O1MemoryEPv2KernelBackend`
 - Triton constexpr parameter type ignores in `dfa_kernels.py`, `tile_kernels.py`, `triton_launch.py`
@@ -72,10 +72,14 @@
   - `dist` None checks before `is_initialized`/`init_process_group`/`destroy_process_group`
   - `FSDP`/`DDP` None checks before wrapping
   - Fallback to `model.to(device)` when no distributed backend
+- `experiment/registry/loop.py`:
+  - `_as_float` helper for numpy float → Python float conversion
+  - `spec.n_seeds` Optional handling in `_settle`, `_get_or_discover_backprop_baseline`
+  - Local `n_seeds` variable with default of 5
 
 ### Updated Acceptance Criteria
 - [x] `ruff check .` exits 0 (0 findings)
-- [x] Pyright error count < 2460 (355 → 290, target 0)
+- [x] Pyright error count < 2460 (355 → 281, target 0)
 - [x] **One SEC rung run and triaged** (box config, rung record, triage row) -- *Phase 2*
 - [x] **Root-cause type fixes** eliminate ignore clusters -- *Phase 1* (5/5 done)
 - [x] **Property tests** for critical contracts -- *Phase 3* (4/4 done, 64 tests)
@@ -83,7 +87,7 @@
 - [ ] No new claim without a pre-registered box
 
 ## Next Actions (Priority Order)
-1. **Complete ratchet to <100 errors, <20 ignores** -- final hygiene (currently 290 errors)
+1. **Complete ratchet to <100 errors, <20 ignores** -- final hygiene (currently 281 errors)
 2. Re-baseline `configs/pyright_ratchet.json` to 0
 
 ## Session 44 Summary (2026-11-29)
@@ -121,3 +125,11 @@
   - Fallback to `model.to(device)` when no distributed backend
 - All 64 property tests still passing
 - Reduced pyright errors from 306 to 290
+
+## Session 47 Summary (2026-11-29)
+- Fixed `experiment/registry/loop.py`:
+  - Added `_as_float` helper for numpy float → Python float conversion
+  - Fixed `spec.n_seeds` Optional handling in `_settle`, `_get_or_discover_backprop_baseline`
+  - Local `n_seeds` variable with default of 5
+- All 64 property tests still passing
+- Reduced pyright errors from 290 to 281

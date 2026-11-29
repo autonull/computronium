@@ -239,12 +239,12 @@ def check_superiority_gate(
         else 1.0
     )
 
-    effect_size = (cell_mean - baseline_mean) / max(pooled_std, 1e-12)
+    effect_size = float((cell_mean - baseline_mean) / max(pooled_std, 1e-12))
 
     # Calculate achieved power (C1: verdict reports power_achieved)
     from computronium.core.statistics import power_for_two_sample
 
-    power_achieved = (
+    power_achieved = float(
         power_for_two_sample(
             effect_size, min(len(cell_values), len(baseline_values)), thresholds.alpha
         )
@@ -287,7 +287,7 @@ def check_superiority_gate(
     return GateResult(
         gate_name="superiority",
         passed=passed,
-        statistic=cell_mean - baseline_mean,
+        statistic=float(cell_mean - baseline_mean),
         threshold=thresholds.superiority_margin,
         reason=(
             f"Cell mean {cell_mean:.4f} vs baseline {baseline_mean:.4f}: "
@@ -328,12 +328,12 @@ def check_ci_width_gate(
     ci_width = ci_upper - ci_lower
     relative_width = ci_width / max(abs(mean), 1e-12)
 
-    passed = relative_width < thresholds.ci_width_threshold
+    passed = bool(relative_width < thresholds.ci_width_threshold)
 
     return GateResult(
         gate_name="ci_width",
         passed=passed,
-        statistic=relative_width,
+        statistic=float(relative_width),
         threshold=thresholds.ci_width_threshold,
         reason=(
             f"CI [{ci_lower:.4f}, {ci_upper:.4f}] width={ci_width:.4f} "
@@ -373,7 +373,7 @@ def check_train_val_gap_gate(
     return GateResult(
         gate_name="train_val_gap",
         passed=passed,
-        statistic=relative_gap,
+        statistic=float(relative_gap),
         threshold=thresholds.train_val_gap_threshold,
         reason=(
             f"Train={train_mean:.4f}, Val={val_mean:.4f}, "
@@ -407,7 +407,7 @@ def check_rho_band_gate(
     return GateResult(
         gate_name="rho_band",
         passed=passed,
-        statistic=rho_mean,
+        statistic=float(rho_mean),
         threshold=float(rho_max - rho_min),  # Band width as single threshold
         reason=(
             f"ρ={rho_mean:.4f} band=[{rho_min}, {rho_max}] "
@@ -663,7 +663,8 @@ def _evaluate_l2_confirmation(
 
     # C1: re-measure with fresh confirmation seeds, never the discovery seeds.
     seed_ctx = SeedContext(spec.seed)
-    confirmation_seeds = seed_ctx.confirmation_seeds(cycle, 1, spec.n_seeds)[0]
+    n_seeds = spec.n_seeds or 5
+    confirmation_seeds = seed_ctx.confirmation_seeds(cycle, 1, n_seeds)[0]
 
     try:
         confirmation_records = confirmation_evaluator(group, confirmation_seeds)
