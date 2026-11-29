@@ -46,11 +46,11 @@
 **Status: ✅ ALL 4 PROPERTY TEST FILES CREATED AND PASSING (64 tests)**
 
 ### Phase 4: Ratchet Completion (Hygiene)
-- Finish remaining ~306 errors with <10% ignores (was 355)
+- Finish remaining ~290 errors with <10% ignores (was 355)
 - Re-baseline `configs/pyright_ratchet.json` to 0
 - Document strict roots: `core/plasticity`, `acceleration/kernels.py`, `core/substrates`, `core/system_trainer`
 
-**Progress:** Reduced pyright errors from 355 → 306 by fixing:
+**Progress:** Reduced pyright errors from 355 → 290 by fixing:
 - `LinearView` vs `Linear` type mismatches in kernel backends
 - Dynamic attribute issues in `HebbianKernelBackend`, `SNNKernelBackend`, `O1MemoryEPv2KernelBackend`
 - Triton constexpr parameter type ignores in `dfa_kernels.py`, `tile_kernels.py`, `triton_launch.py`
@@ -65,10 +65,17 @@
 - `cached` dict typing in `LazyToEnergyAdapter`
 - `_free_energy_history` access with `getattr`
 - Distillation `mse_loss` None handling
+- `domains/factory.py` get_dataloader None returns with assertions
+- `GeoDataLoader` arg-type with type ignores
+- `CharNGramTask` get_dataloader None returns
+- `experiment/execution/backends.py` distributed training guards:
+  - `dist` None checks before `is_initialized`/`init_process_group`/`destroy_process_group`
+  - `FSDP`/`DDP` None checks before wrapping
+  - Fallback to `model.to(device)` when no distributed backend
 
 ### Updated Acceptance Criteria
 - [x] `ruff check .` exits 0 (0 findings)
-- [x] Pyright error count < 2460 (355 → 306, target 0)
+- [x] Pyright error count < 2460 (355 → 290, target 0)
 - [x] **One SEC rung run and triaged** (box config, rung record, triage row) -- *Phase 2*
 - [x] **Root-cause type fixes** eliminate ignore clusters -- *Phase 1* (5/5 done)
 - [x] **Property tests** for critical contracts -- *Phase 3* (4/4 done, 64 tests)
@@ -76,7 +83,7 @@
 - [ ] No new claim without a pre-registered box
 
 ## Next Actions (Priority Order)
-1. **Complete ratchet to <100 errors, <20 ignores** -- final hygiene (currently 306 errors)
+1. **Complete ratchet to <100 errors, <20 ignores** -- final hygiene (currently 290 errors)
 2. Re-baseline `configs/pyright_ratchet.json` to 0
 
 ## Session 44 Summary (2026-11-29)
@@ -103,3 +110,14 @@
 - Fixed distillation `mse_loss` None handling
 - All 64 property tests still passing
 - Reduced pyright errors from 327 to 306
+
+## Session 46 Summary (2026-11-29)
+- Fixed `domains/factory.py` get_dataloader None returns with assertions
+- Fixed `GeoDataLoader` arg-type with type ignores
+- Fixed `CharNGramTask` get_dataloader None returns
+- Fixed `experiment/execution/backends.py` distributed training guards:
+  - `dist` None checks before `is_initialized`/`init_process_group`/`destroy_process_group`
+  - `FSDP`/`DDP` None checks before wrapping
+  - Fallback to `model.to(device)` when no distributed backend
+- All 64 property tests still passing
+- Reduced pyright errors from 306 to 290

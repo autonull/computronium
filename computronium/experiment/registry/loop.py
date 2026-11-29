@@ -980,6 +980,9 @@ class LoopDriver:
         effect_size: float | None = None
         confidence_interval: tuple[float, float] | None = None
 
+        def _as_float(v: object) -> float:
+            return float(v)  # type: ignore[return-value]
+
         if hyp.test_type == TestType.PAIRED_T_TEST:
             # For paired, we need matched samples - fallback to independent
             if len(group_a) == len(group_b) and hyp.paired:
@@ -991,14 +994,14 @@ class LoopDriver:
             # Cohen's d
             pooled_std = np.sqrt((np.var(group_a) + np.var(group_b)) / 2)
             if pooled_std > 0:
-                effect_size = (np.mean(group_a) - np.mean(group_b)) / pooled_std
+                effect_size = _as_float((np.mean(group_a) - np.mean(group_b)) / pooled_std)
 
         elif hyp.test_type == TestType.INDEPENDENT_T_TEST:
             stat, p_value = stats.ttest_ind(group_a, group_b, equal_var=False)  # type: ignore[misc]
             test_statistic = float(stat)  # type: ignore[arg-type]
             pooled_std = np.sqrt((np.var(group_a) + np.var(group_b)) / 2)
             if pooled_std > 0:
-                effect_size = (np.mean(group_a) - np.mean(group_b)) / pooled_std
+                effect_size = _as_float((np.mean(group_a) - np.mean(group_b)) / pooled_std)
 
         elif hyp.test_type == TestType.MANN_WHITNEY_U:
             stat, p_value = stats.mannwhitneyu(  # type: ignore[misc]
@@ -1010,7 +1013,7 @@ class LoopDriver:
             pairs = [(a, b) for a in group_a for b in group_b]
             greater = sum(1 for a, b in pairs if a > b)
             less = sum(1 for a, b in pairs if a < b)
-            effect_size = (greater - less) / (n_a * n_b) if n_a * n_b > 0 else 0
+            effect_size = _as_float((greater - less) / (n_a * n_b) if n_a * n_b > 0 else 0)
 
         elif hyp.test_type == TestType.WILCOXON:
             if len(group_a) == len(group_b):
@@ -1034,7 +1037,7 @@ class LoopDriver:
                 )
                 ss_total = sum((v - grand_mean) ** 2 for g in group_values for v in g)
                 if ss_total > 0:
-                    effect_size = ss_between / ss_total
+                    effect_size = _as_float(ss_between / ss_total)
 
         # Confidence interval for mean difference (approximate)
         if effect_size is not None and p_value is not None:
@@ -1261,11 +1264,12 @@ class LoopDriver:
         baselines: dict[str, BaselineRecord] | None,
         cycle: int = 0,
     ) -> list[dict[str, object]]:
-        min_seeds = max(spec.n_seeds, 5) if spec.n_seeds >= 3 else spec.n_seeds
+        n_seeds = spec.n_seeds or 5
+        min_seeds = max(n_seeds, 5) if n_seeds >= 3 else n_seeds
         thresholds = GateThresholds(
             min_seeds_for_stats=min_seeds,
-            superiority_margin_sigma=1.0 if spec.n_seeds < 5 else 2.0,
-            ci_width_threshold=0.1 if spec.n_seeds < 5 else 0.05,
+            superiority_margin_sigma=1.0 if n_seeds < 5 else 2.0,
+            ci_width_threshold=0.1 if n_seeds < 5 else 0.05,
         )
 
         # C1: L1-passing cells are re-measured on fresh confirmation seeds
@@ -1349,8 +1353,9 @@ class LoopDriver:
         if spec.budget_seconds is None:
             return None
         registry = BaselineRegistry(store=store)
+        n_seeds = spec.n_seeds or 5
         baseline = registry.get_baseline(
-            task, self._fingerprint(registry), spec.budget_seconds, spec.n_seeds
+            task, self._fingerprint(registry), spec.budget_seconds, n_seeds
         )
         if baseline is None:
             logger.info(
@@ -1360,14 +1365,14 @@ class LoopDriver:
             # Use the cycle's seed context for deterministic discovery
             seed_ctx = SeedContext(spec.seed)
             baseline, reason = await self._baseline_gate.check_or_run(
-                task, spec.budget_seconds, spec.n_seeds, seed_ctx
+                task, spec.budget_seconds, n_seeds, seed_ctx
             )
             if baseline is None:
                 logger.warning("Baseline discovery failed for %s: %s", task, reason)
                 return None
             # Cache the discovered baseline in the registry for subsequent cycles
             registry._cache[baseline.key()] = baseline
-        keys = eligible_cells(store.query_records(run_id=run_id), spec.n_seeds).keys()
+        keys = eligible_cells(store.query_records(run_id=run_id), n_seeds).keys()
         return dict.fromkeys(keys, baseline)
 
     def _fingerprint(self, registry: BaselineRegistry) -> str:
