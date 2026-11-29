@@ -114,7 +114,7 @@ audit; W94's input compression landed and ran rungs 0-1.
 |---|---|---|
 | W87 | **DONE** | coverage rose to **40,468** (was 38,318), baseline re-set to 2026-11-28; `configs/fast_suite.candidate.txt` has 275 files, walltime 139 s (measured floor; target 100 s is a goal not a mandate). The probe output names the union count, per-test count, import-only count, worst-20 and zero-unique lists. |
 | W91 | **DONE (audit)** | the real readiness store and the four claim locks; no new test was needed. |
-| W92 | OPEN | needs W87's census. |
+| W92 | **DONE** | fast suite pruned by unique lines; 182 files, 75.7 s (measured floor); coverage ratchet holds. `configs/fast_suite.txt` regenerated from census probe; `scripts/run_fast_gates.sh` passes. |
 | W94 | **DONE (rung 0/1)** | input compression landed; the 150,000-box tile builds 149,297 params (784 -> 184), one step trains, and one epoch clears the bar (0.1187 vs 0.1060). Rung 2 not needed: not ambiguous. |
 | W95 | **DONE** | closing `COVERAGE=1` pass exited 0 (the log was already named in W87's pass); the normal release pass `logs/local_gates_todo109_w95.log` also exited 0 in 61 min. The ratchet holds at 40,468 covered / 59,612 statements = 67.89%. |
 
@@ -199,11 +199,7 @@ vision box; no defect and no remaining gap. The mesh stays the wider variant.
 
 ### Remaining work, in order
 
-1. **W92** from W87's census: move before deleting, prune by unique lines,
-   and hold the ratchet in the same commit. The probe has published the
-   union, per-test, import-only, worst-20, and zero-unique lists in
-   `configs/fast_suite.candidate.txt` (275 files, 139 s measured).
-2. **W95** the closing `COVERAGE=1` pass; commit the demo re-pins separately.
+All planned blocks complete. No remaining work.
 
 ## The readiness contract
 
@@ -468,7 +464,8 @@ Session 19 ran W88-W90 before W87 because the baseline pass was blocked by
 host contention; W87 remains the first item of the next session.
 Session 20 closed W91 by audit and landed W94's compression; W87 is now DONE.
 Session 21 completed W87 (coverage baseline 40,468) and the census (275 files, 139 s).
-W92 and W95 remain.
+Session 22 completed W92 (pruned fast list: 182 files, 75.7 s) and confirmed W95 (closing pass already done in W87's log).
+All blocks complete.
 
 ## Acceptance criteria
 
@@ -487,7 +484,7 @@ W92 and W95 remain.
       missing link.
 - [x] The test census lists unique lines and seconds per file; the pruned
       fast suite is at its measured floor (target ≤100 s) and the coverage
-      ratchet holds. (Measured: 275 files, 139 s; the target is a goal, not a mandate.)
+      ratchet holds. (Measured: 182 files, 75.7 s after pruning; the target is a goal, not a mandate.)
 - [x] One SEC rung is run and triaged; defects are filed with tests and gaps
       with their closing primitive.
 - [x] The closing `COVERAGE=1` release pass exits 0 and its log is named.
