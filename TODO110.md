@@ -93,6 +93,15 @@ helper. Measured **669 errors / 0 warnings**; re-baselined
 `configs/pyright_ratchet.json` (690 → 669). Gates: `ruff check .` clean,
 `ruff format --check .` clean, `scripts/run_fast_gates.sh` **2185 passed,
 80 skipped** (62.9 s).
+**Session 32 record.** Closed `domains/rl.py` (19 → 0 basic errors).
+Fixed gymnasium import handling with TYPE_CHECKING guards. Added proper
+type annotations for `_env`, `_input_dim`, `_output_dim`. Replaced `assert`
+with explicit `RuntimeError` checks. Fixed `isinstance` checks for `Box`/
+`Discrete` with `None` guards. Fixed `np.zeros` shape typing by declaring
+`_input_dim: int`. Cast numpy scalars to `float` for `Metrics` constructor.
+Measured **652 errors / 0 warnings**; re-baselined `configs/pyright_ratchet.json`
+(669 → 652). Gates: `ruff check .` clean, `ruff format --check .` clean,
+`scripts/run_fast_gates.sh` **2185 passed, 80 skipped** (50.9 s).
 
 ## Acceptance criteria
 - [x] `ruff check .` exits 0 (0 findings) — *closed 468 → 254 → 0 (session 23); format check and ratchet 0*

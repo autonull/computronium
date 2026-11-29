@@ -4,6 +4,8 @@ Reinforcement Learning Domain Tasks
 Standard RL environments (CartPole, Pendulum, etc.)
 """
 
+from typing import TYPE_CHECKING
+
 import numpy as np
 import torch
 from torch import nn
@@ -15,6 +17,19 @@ from computronium.domains.base import (
     Metrics,
     TaskSplit,
 )
+
+if TYPE_CHECKING:
+    import gymnasium as gym
+    from gymnasium.spaces import Box, Discrete, Space
+else:
+    try:
+        import gymnasium as gym
+        from gymnasium.spaces import Box, Discrete, Space
+    except ImportError:
+        gym = None  # type: ignore[assignment]
+        Box = None  # type: ignore[assignment,misc]
+        Discrete = None  # type: ignore[assignment,misc]
+        Space = None  # type: ignore[assignment,misc]
 
 __all__ = [
     "RLTask",
@@ -36,7 +51,9 @@ class RLTask(DomainTask):
         self.env_id = env_id
         self.max_steps = max_steps
         self.gamma = gamma
-        self._env = None
+        self._env: gym.Env | None = None
+        self._input_dim: int = 1
+        self._output_dim: int = 1
 
     @property
     def domain_type(self) -> DomainType:
@@ -56,24 +73,30 @@ class RLTask(DomainTask):
         )
 
     def setup(self) -> None:
-        try:
-            import gymnasium as gym
-        except ImportError:
+        if gym is None:
             raise ImportError(
                 "gymnasium required for RL tasks. Install with: pip install gymnasium"
             )
 
         self._env = gym.make(self.env_id)
+        if self._env is None:
+            raise RuntimeError("Failed to create environment")
         obs_space = self._env.observation_space
         act_space = self._env.action_space
 
-        self._input_dim = (
-            obs_space.shape[0] if hasattr(obs_space, "shape") else obs_space.n
-        )
-        if hasattr(act_space, "n"):
-            self._output_dim = act_space.n
+        if hasattr(obs_space, "shape") and obs_space.shape is not None:
+            self._input_dim = obs_space.shape[0]
+        elif Discrete is not None and isinstance(obs_space, Discrete):
+            self._input_dim = obs_space.n
         else:
+            self._input_dim = 1  # fallback
+
+        if Discrete is not None and isinstance(act_space, Discrete):
+            self._output_dim = act_space.n
+        elif hasattr(act_space, "shape") and act_space.shape is not None:
             self._output_dim = act_space.shape[0]
+        else:
+            self._output_dim = 1  # fallback
 
         self._setup_done = True
 
@@ -93,9 +116,13 @@ class RLTask(DomainTask):
         if self._env is None:
             self.setup()
 
+        if self._env is None:
+            raise RuntimeError("Environment not initialized")
         # Generate random observations from the environment's observation space
         obs_space = self._env.observation_space
-        if hasattr(obs_space, "shape"):
+        from gymnasium.spaces import Box
+
+        if Box is not None and isinstance(obs_space, Box) and obs_space.shape is not None:
             low = obs_space.low if hasattr(obs_space, "low") else -1.0
             high = obs_space.high if hasattr(obs_space, "high") else 1.0
             # Handle unbounded spaces (e.g., CartPole has inf bounds)
@@ -106,11 +133,13 @@ class RLTask(DomainTask):
                 high=high,
                 size=(batch_size, *obs_space.shape),
             ).astype(np.float32)
-        else:
+        elif Discrete is not None and isinstance(obs_space, Discrete):
             # Discrete observation space
             obs = np.random.randint(0, obs_space.n, size=(batch_size,)).astype(
                 np.float32
             )
+        else:
+            obs = np.zeros((batch_size, self._input_dim), dtype=np.float32)
 
         x = torch.from_numpy(obs).to(self.device)
         # Dummy targets (not used in RL training)
@@ -147,6 +176,8 @@ class RLTask(DomainTask):
         if self._env is None:
             self.setup()
 
+        if self._env is None:
+            raise RuntimeError("Environment not initialized")
         model.eval()
         total_rewards = []
         total_lengths = []
@@ -154,10 +185,11 @@ class RLTask(DomainTask):
         # Setup action space handling (same as RLSystemTrainer)
         from gymnasium.spaces import Box
 
-        is_continuous = isinstance(self._env.action_space, Box)
+        act_space = self._env.action_space
+        is_continuous = Box is not None and isinstance(act_space, Box)
         if is_continuous:
-            high = self._env.action_space.high
-            low = self._env.action_space.low
+            high = act_space.high
+            low = act_space.low
             scale = (high - low) / 2.0
             bias = (high + low) / 2.0
             action_scale = torch.tensor(scale, device=self.device).float()
@@ -166,7 +198,7 @@ class RLTask(DomainTask):
         for _ in range(n_episodes):
             obs, _ = self._env.reset()
             done = False
-            episode_reward = 0
+            episode_reward = 0.0
             episode_length = 0
 
             while not done or episode_length < self.max_steps:
@@ -186,7 +218,7 @@ class RLTask(DomainTask):
 
                 obs, reward, terminated, truncated, _ = self._env.step(action)
                 done = terminated or truncated
-                episode_reward += reward
+                episode_reward += float(reward)
                 episode_length += 1
 
             total_rewards.append(episode_reward)
@@ -194,11 +226,12 @@ class RLTask(DomainTask):
 
         import numpy as np
 
+        mean_reward = float(np.mean(total_rewards))
         return Metrics(
-            loss=-np.mean(total_rewards),  # Negative reward as loss
+            loss=-mean_reward,  # Negative reward as loss
             custom={
-                "mean_reward": np.mean(total_rewards),
-                "std_reward": np.std(total_rewards),
-                "mean_length": np.mean(total_lengths),
+                "mean_reward": mean_reward,
+                "std_reward": float(np.std(total_rewards)),
+                "mean_length": float(np.mean(total_lengths)),
             },
         )
