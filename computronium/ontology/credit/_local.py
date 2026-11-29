@@ -47,9 +47,19 @@ class LocalSupervisionCredit:
     boundary, so the peak activation set is O(1) layers.
     """
 
+    config: CreditAssignmentConfig
     phases: ClassVar[tuple[Phase, ...]] = (Phase.FREE,)
     error_blind: ClassVar[bool] = False
     requires_autograd: ClassVar[bool] = True
+
+    def surrogate_objective(
+        self,
+        free_state: SettableState,
+        nudged_state: SettableState,
+        geometry: Geometry,
+    ) -> Tensor:
+        raise NotImplementedError("LocalSupervisionCredit does not implement surrogate_objective")
+
     IDENTITY_CARD = AlgorithmIdentityCard(
         name="LocalSupervisionCredit",
         estimator_kind="local_supervised",

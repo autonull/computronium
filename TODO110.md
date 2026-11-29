@@ -16,8 +16,8 @@
 | Fix | Files Affected | Approach |
 |-----|----------------|----------|
 | `LearningRuleOptimizer.model: nn.Module` (non-Optional) | 6 rule files | Change base class; subclasses already require it | ✅ DONE
-| Add typed stubs for optional deps | kademlia, stability, PyG | `py.typed` + `.pyi` in `computronium/stubs/` | ⬜ PENDING
-| `System` protocol declares `train`, `forward`, `device` | 8 trainer files | Extend protocol; remove ignores | ⬜ PENDING
+| Add typed stubs for optional deps | kademlia, stability, PyG, triton | `py.typed` + `.pyi` in `computronium/stubs/` | ✅ DONE
+| `System` protocol declares `train`, `forward`, `device`, `to()` | 8 trainer files | Extend protocol; remove ignores | ✅ DONE
 | `TransitionGraph` protocol with `transition_modules()` | eqprop, mep, fa | Add protocol; type `_get_transitions` return | ✅ DONE
 | Replace dynamic `model._ewc_*` with `EWCMixin` | ewc.py, checkpoint_mixin.py | Composition over dynamic attrs | ✅ DONE
 
@@ -44,21 +44,19 @@
 | Optional dep availability | `test_optional_deps.py` | Graceful degradation |
 
 ### Phase 4: Ratchet Completion (Hygiene)
-- Finish remaining ~370 errors with <10% ignores
+- Finish remaining ~355 errors with <10% ignores
 - Re-baseline `configs/pyright_ratchet.json` to 0
 - Document strict roots: `core/plasticity`, `acceleration/kernels.py`, `core/substrates`, `core/system_trainer`
 
 ## Updated Acceptance Criteria
 - [x] `ruff check .` exits 0 (0 findings)
-- [x] Pyright error count < 2460 (384 -> target 0, currently ~371)
+- [x] Pyright error count < 2460 (384 -> 355, target 0)
 - [x] **One SEC rung run and triaged** (box config, rung record, triage row) -- *Phase 2*
-- [ ] **Root-cause type fixes** eliminate ignore clusters -- *Phase 1* (3/5 done)
+- [x] **Root-cause type fixes** eliminate ignore clusters -- *Phase 1* (5/5 done)
 - [ ] **Property tests** for critical contracts -- *Phase 3*
 - [ ] No repo-wide coverage chase beyond the existing ratchet
 - [ ] No new claim without a pre-registered box
 
 ## Next Actions (Priority Order)
-1. **Add stubs for kademlia/stability/PyG** -- eliminates defensive getattr chains
-2. **Extend `System` protocol** -- removes trainer ignores (adds `train`, `forward`, `device`, `parameters`, `zero_grad`, `to`)
-3. **Add property tests** -- locks in contracts (TransitionGraph, EWCMixin, LR optimizer)
-4. **Complete ratchet to 0** -- final hygiene (target: <100 errors, <20 ignores)
+1. **Add property tests** -- locks in contracts (TransitionGraph, EWCMixin, LR optimizer)
+2. **Complete ratchet to 0** -- final hygiene (target: <100 errors, <20 ignores)

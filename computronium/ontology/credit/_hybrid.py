@@ -34,7 +34,7 @@ acceptance; parity is.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, ClassVar, Literal, Protocol, runtime_checkable
 
 import torch
 from torch import Tensor, nn
@@ -116,9 +116,18 @@ class HybridCredit:
     point, and the gate already priced that knob (T6d).
     """
 
-    phases: tuple[Phase, ...] = (Phase.FREE,)
-    error_blind: bool = False
-    requires_autograd: bool = False
+    config: CreditAssignmentConfig
+    phases: ClassVar[tuple[Phase, ...]] = (Phase.FREE,)
+    error_blind: ClassVar[bool] = False
+    requires_autograd: ClassVar[bool] = False
+
+    def surrogate_objective(
+        self,
+        free_state: SettableState,
+        nudged_state: SettableState,
+        geometry: Geometry,
+    ) -> Tensor:
+        raise NotImplementedError("HybridCredit does not implement surrogate_objective")
 
     IDENTITY_CARD = AlgorithmIdentityCard(
         name="HybridCredit",

@@ -29,7 +29,7 @@ being computed and dropped.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from computronium.acceleration.registry import get
 from computronium.core.logging import get_logger
@@ -42,7 +42,27 @@ if TYPE_CHECKING:
         ImplementationSpec,
         KernelTechnology,
     )
-    from computronium.ontology import System
+
+
+class _DispatchableSystem(Protocol):
+    """Common interface for 5-D System and 6-D JointSystem."""
+
+    def train_step(self, x: Any, y: Any) -> dict[str, float]: ...
+    def forward(self, x: Any) -> Any: ...
+    def __call__(self, x: Any) -> Any: ...
+    @property
+    def device(self) -> Any: ...
+    def to(self, device: Any) -> Any: ...
+    def attach_kernel_backend(self, backend: Any) -> None: ...
+    @property
+    def geometry(self) -> Any: ...
+    @property
+    def dynamics(self) -> Any: ...
+    @property
+    def credit(self) -> Any: ...
+    @property
+    def update(self) -> Any: ...
+
 
 logger = get_logger()
 
@@ -254,7 +274,7 @@ def _availability_family_from_spec(spec: ImplementationSpec) -> str | None:
         "gradient": "fa",  # backprop uses gradient (reverse-mode) kernels
         "complex": "complex_substrate",
     }
-    return name_to_family.get(algo_name)
+    return name_to_family.get(algo_name or "")
 
 
 def resolve_available_rung(
@@ -313,7 +333,7 @@ def resolve_available_rung(
     )
 
 
-def _attachable(system: System, backend_cls: type) -> bool:
+def _attachable(system: _DispatchableSystem, backend_cls: type) -> bool:
     """Whether ``backend_cls`` can serve ``system`` as a *training* run.
 
     Two independent requirements, and both are ordinary rather than exceptional.
@@ -337,12 +357,12 @@ def _attachable(system: System, backend_cls: type) -> bool:
 
 
 def finish_with_backend(
-    system: System,
+    system: _DispatchableSystem,
     spec: ImplementationSpec,
     requested: str = "auto",
     *,
     variant: str | None = None,
-) -> System:
+) -> _DispatchableSystem:
     """Resolve the rung, attach the backend it names, and return ``system``.
 
     The one place a ``backend`` request becomes a running rung. Every public
@@ -415,11 +435,11 @@ def finish_with_backend(
 
 
 def make_factory(
-    preset_builder: Callable[..., System],
+    preset_builder: Callable[..., _DispatchableSystem],
     spec_id: str,
     *,
     extra_params: tuple[str, ...] = (),
-) -> Callable[..., System]:
+) -> Callable[..., _DispatchableSystem]:
     """Create a public factory that wraps a preset builder with backend dispatch.
 
     Args:
@@ -445,7 +465,7 @@ def make_factory(
         device: str = "cpu",
         backend: str = "auto",
         **extra: Any,
-    ) -> System:
+    ) -> _DispatchableSystem:
         system = preset_builder(
             input_dim=input_dim,
             hidden_dims=hidden_dims,

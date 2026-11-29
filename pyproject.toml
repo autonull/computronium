@@ -374,6 +374,11 @@ ignore = [
     "undefined-export",
     "non-empty-init-module",  # non-empty-init-module — lazy loading pattern by design
 ]
+"computronium/stubs/**/*.pyi" = [
+    "hardcoded-bind-all-interfaces",  # stubs for optional deps; binding to 0.0.0.0 is a stub convention
+    "docstring-in-stub",  # stubs may have module docstrings
+    "missing-newline-at-end-of-file",  # stubs may not have trailing newlines
+]
 "computronium/ontology/dynamics/__init__.py" = [
     "mutable-class-default",  # implicit-namespace-package — DYNAMICS_REGISTRY lives beside its classes (R1.1)
     "implicit-optional",  # non-empty-init-module — the registry is the single-source wiring point by design (TODO18 wiring lock)
@@ -667,3 +672,11 @@ exclude_lines = [
     "if __name__ == .__main__.:",
     "if TYPE_CHECKING:",
 ]
+
+[tool.pyright]
+typeCheckingMode = "basic"
+include = ["computronium"]
+exclude = ["**/tests/**", "**/docs/**", "**/scripts/**", "**/benchmarks/**"]
+stubPath = "computronium/stubs"
+reportMissingTypeStubs = false
+reportMissingImports = false

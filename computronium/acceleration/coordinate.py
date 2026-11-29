@@ -34,6 +34,7 @@ import torch
 if TYPE_CHECKING:
     from torch import Tensor
 
+    from computronium.acceleration.dispatch import _DispatchableSystem
     from computronium.acceleration.kernel_backend import KernelConfig
     from computronium.ontology import System
 
@@ -70,7 +71,7 @@ def _snake(name: str) -> str:
     return _CAMEL_BOUNDARY.sub("_", name).lower()
 
 
-def _plasticity_value(system: System) -> str:
+def _plasticity_value(system: _DispatchableSystem) -> str:
     """The plasticity slot: the coordinate the composed law names.
 
     Read from the config discriminator where the law has one. The two ψ laws
@@ -96,7 +97,7 @@ _PSI_COORDINATES: Final[dict[str, str]] = {
 }
 
 
-def key_of(system: System) -> DispatchKey:
+def key_of(system: _DispatchableSystem) -> DispatchKey:
     """The five dispatch axes of a live system, in :data:`DISPATCH_AXES` order.
 
     Args:
@@ -216,7 +217,7 @@ def _parameter(system: System) -> Tensor | None:
     return next(iter(system.geometry.params.values()), None)
 
 
-def kernel_config_of(system: System, backend_cls: type) -> KernelConfig:
+def kernel_config_of(system: _DispatchableSystem, backend_cls: type) -> KernelConfig:
     """The :class:`KernelConfig` a backend needs to serve ``system``.
 
     Every value is read from the axis configs the system already carries, so the

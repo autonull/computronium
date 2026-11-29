@@ -74,9 +74,18 @@ def _shift(states: Tensor) -> Tensor:
 class _TemporalCredit:
     """Shared unroll, readout signal, and loss for the temporal credit family."""
 
+    config: CreditAssignmentConfig
     phases: ClassVar[tuple[Phase, ...]] = (Phase.FREE,)
     error_blind: ClassVar[bool] = False
     requires_autograd: ClassVar[bool] = False
+
+    def surrogate_objective(
+        self,
+        free_state: SettableState,
+        nudged_state: SettableState,
+        geometry: Geometry,
+    ) -> Tensor:
+        raise NotImplementedError(f"{type(self).__name__} does not implement surrogate_objective")
 
     def __init__(self, config: CreditAssignmentConfig | None = None):
         if config is None:

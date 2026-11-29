@@ -76,9 +76,18 @@ def _functional_names(geometry: Geometry) -> tuple[list[str], list[str]]:
 class _EstimatorCredit:
     """Shared functional evaluator for the three unbiased estimators."""
 
+    config: CreditAssignmentConfig
     phases: ClassVar[tuple[Phase, ...]] = (Phase.FREE,)
     error_blind: ClassVar[bool] = False
     requires_autograd: ClassVar[bool] = False
+
+    def surrogate_objective(
+        self,
+        free_state: SettableState,
+        nudged_state: SettableState,
+        geometry: Geometry,
+    ) -> Tensor:
+        raise NotImplementedError(f"{type(self).__name__} does not implement surrogate_objective")
 
     def __init__(self, config: CreditAssignmentConfig | None = None):
         if config is None:

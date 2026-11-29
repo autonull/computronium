@@ -282,6 +282,15 @@ class System(Protocol[TS, TG, TD, TC, TU]):
         """Iterate over learnable parameters (nn.Module compat)."""
         ...
 
+    @property
+    def device(self) -> torch.device:
+        """Return the device where parameters are located (nn.Module compat)."""
+        ...
+
+    def to(self, device: torch.device | str) -> Self:
+        """Move system to device (nn.Module compat)."""
+        ...
+
     def attach_kernel_backend(self, backend: KernelBackend) -> None:
         """Attach a kernel backend for accelerated training.
 
