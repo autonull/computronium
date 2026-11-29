@@ -461,6 +461,24 @@ class TileShardedBackend:
 # ──────────────────────────────────────────────
 
 
+def _cfg_int(extra: dict[str, object], key: str, default: int) -> int:
+    """Extract int from config extra dict (values are typed as object)."""
+    value = extra.get(key, default)
+    return value if isinstance(value, int) else default
+
+
+def _cfg_float(extra: dict[str, object], key: str, default: float) -> float:
+    """Extract float from config extra dict."""
+    value = extra.get(key, default)
+    return value if isinstance(value, (int, float)) else default
+
+
+def _cfg_bool(extra: dict[str, object], key: str, default: bool) -> bool:
+    """Extract bool from config extra dict."""
+    value = extra.get(key, default)
+    return value if isinstance(value, bool) else default
+
+
 class TileKernelBackend:
     """Tile substrate kernel backend.
 
@@ -505,18 +523,18 @@ class TileKernelBackend:
         self._dtype = config.dtype
 
         extra = config.extra
-        self._neurons_per_tile = extra.get("neurons_per_tile", 32)
-        self._tiles_per_layer = extra.get("tiles_per_layer", 8)
-        self._num_hidden_layers = extra.get("num_hidden_layers", 3)
+        self._neurons_per_tile = _cfg_int(extra, "neurons_per_tile", 32)
+        self._tiles_per_layer = _cfg_int(extra, "tiles_per_layer", 8)
+        self._num_hidden_layers = _cfg_int(extra, "num_hidden_layers", 3)
         self._beta = config.beta
-        self._lr = config.extra.get("learning_rate", 0.01)
+        self._lr = _cfg_float(config.extra, "learning_rate", 0.01)
 
         self._num_tiles = self._tiles_per_layer * self._num_hidden_layers
 
         # Multi-GPU sharding
         if config.hardware in (HardwareTarget.CUDA, HardwareTarget.TRITON):  # ruff: ignore[literal-membership]
-            world_size = extra.get("world_size", 1)
-            rank = extra.get("rank", 0)
+            world_size = _cfg_int(extra, "world_size", 1)
+            rank = _cfg_int(extra, "rank", 0)
             if world_size > 1 and torch.distributed.is_initialized():
                 self._sharded = TileShardedBackend(world_size, rank, self._device)
 

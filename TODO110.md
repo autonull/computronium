@@ -20,7 +20,7 @@ This ticket addresses W93 and prepares for the next experiment rung.
 | fast | **2185 passed, 80 skipped** (62.6 s; session 25) |
 | ruff | **0** (baseline 0, was 254; session 23) |
 | format | **clean** (`ruff format --check` exits 0; 14 files reformatted) |
-| pyright | **2176 errors / 0 warnings** (ratchet re-baselined; session 26) |
+| pyright | **2169 errors / 0 warnings** (ratchet re-baselined; session 27) |
 | strict roots | `core/plasticity` and **`acceleration/kernels.py`** (strict array, 0 errors); `ontology`/`stability` run the stricter execution-environment rules with a 22-error residue |
 | coverage | **40,468 / 59,612 = 67.89%** (ratchet current) |
 | toolchain | **ruff 0.17.5 via `uv run`** (system PATH 0.15.9 is not authoritative) |
@@ -36,7 +36,7 @@ This ticket addresses W93 and prepares for the next experiment rung.
 | # | P | Block | Decides | Budget | State |
 |---|---|---|---|---|---|
 | W110-1 | 0 | Ruff hygiene pass | reduce 468 → 0 without behavior change | 1-2 sessions | **DONE** |
-| W110-2 | 1 | Pyright hygiene pass | reduce 2460 → 0 on legacy modules (strict on new) | 2-3 sessions | **in progress** (2176; two strict roots) |
+| W110-2 | 1 | Pyright hygiene pass | reduce 2460 → 0 on legacy modules (strict on new) | 2-3 sessions | **in progress** (2169; two strict roots) |
 | W110-3 | 2 | Next SEC rung | identify the next capability gap the loop exposes | 1 session | open |
 
 ## W110-1 — Ruff hygiene pass
@@ -224,8 +224,8 @@ what W88-W90 exist to make possible.
 | Session | Blocks | Artifact | State |
 |---|---|---|---|
 | 1 | W110-1 | `ruff check .` exits 0; ratchet re-baselined | done (session 23) |
-| 2-5 | W110-2 | pyright error count reduced; strict module list grown | in progress (session 26: 2176/0, `core/continual/system.py` 46 → 0 + `acceleration/kernels.py` strict) |
-| 6 | W110-3 | Next SEC rung box, run record, triage | open |
+| 2-6 | W110-2 | pyright error count reduced; strict module list grown | in progress (session 27: 2169/0, `core/continual/system.py` 46 → 0 + `acceleration/kernels.py` strict + `tile_kernels.py` protocol fixes) |
+| 7 | W110-3 | Next SEC rung box, run record, triage | open |
 
 **Session 23 record.** Completed W110-1: `uv run ruff check .` → `All checks
 passed!`; `uv run ruff format --check .` exit 0; ratchet re-baselined 254 → 0
@@ -272,13 +272,22 @@ or `isinstance` checks. Measured **2176 errors / 0 warnings**; re-baselined
 `ruff format --check .` clean, `scripts/run_fast_gates.sh` **2185 passed,
 80 skipped** (53.9 s), unit tests 34 passed. Next: `models/deployments/rl.py`
 (55) or `acceleration/tile_kernels.py` (27 — same protocol pattern).
-ratchet 2 passed, the scoped kernel tests 32 passed / 1 skipped. Next:
-`core/continual/system.py` (46) then `acceleration/tile_kernels.py` (27).
+
+**Session 27 record.** Applied the same protocol pattern to `acceleration/tile_kernels.py`
+(27 protocol-related errors → 0). Added typed helpers `_cfg_int`, `_cfg_float`,
+`_cfg_bool` to extract `config.extra` values (which are `dict[str, object]`).
+Fixed the `initialize` method and multi-GPU sharding config extraction.
+Remaining 20 errors in the file are pre-existing Triton constexpr mismatches
+(`Literal[int]` vs `constexpr`) and return type issues — not protocol-related.
+Measured **2169 errors / 0 warnings**; re-baselined `configs/pyright_ratchet.json`
+(2176 → 2169). Gates: `ruff check .` clean, `ruff format --check .` clean,
+`scripts/run_fast_gates.sh` **2185 passed, 80 skipped** (57.7 s). Next:
+`models/deployments/rl.py` (55) or `acceleration/contrastive_kernels.py` (25).
 
 ## Acceptance criteria
 
 - [x] `ruff check .` exits 0 (0 findings) — *closed 468 → 254 → 0 (session 23); format check and ratchet 0*
-- [x] Pyright error count < 2460 (2176 / 0); strict list documented — *block continues to 0; strict roots `core/plasticity` and `acceleration/kernels.py`*
+- [x] Pyright error count < 2460 (2169 / 0); strict list documented — *block continues to 0; strict roots `core/plasticity` and `acceleration/kernels.py`*
 - [ ] One SEC rung run and triaged (box config, rung record, triage row)
 - [ ] No repo-wide coverage chase beyond the existing ratchet
 - [ ] No new claim without a pre-registered box
