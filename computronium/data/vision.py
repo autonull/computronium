@@ -80,11 +80,11 @@ def _load_sklearn_tabular(
         "breast_cancer": load_breast_cancer,
     }[name]
     ds = loader()
-    X = ds.data.astype(np.float32)
-    y = ds.target.astype(np.int64)
+    X = ds.data.astype(np.float32)  # type: ignore[attr-defined]
+    y = ds.target.astype(np.int64)  # type: ignore[attr-defined]
 
     scaler = StandardScaler().fit(X)
-    X = scaler.transform(X).astype(np.float32)
+    X = scaler.transform(X).astype(np.float32)  # type: ignore[attr-defined]
 
     from sklearn.model_selection import train_test_split
 
@@ -246,9 +246,14 @@ def _load_toy_dataset(
     x, y = generate_toy_points(name, n_samples, generator=gen)
 
     x_train, x_test, y_train, y_test = train_test_split(
-        x, y, test_size=test_size, random_state=random_state, shuffle=True
+        x.numpy(),
+        y.numpy(),
+        test_size=test_size,
+        random_state=random_state,
+        shuffle=True,
     )
-    x_data, y_data = (x_train, y_train) if train else (x_test, y_test)
+    x_data = torch.from_numpy(x_train) if train else torch.from_numpy(x_test)
+    y_data = torch.from_numpy(y_train) if train else torch.from_numpy(y_test)
     return TensorDataset(x_data, y_data)
 
 
@@ -263,8 +268,8 @@ def _load_sklearn_digits(
     from sklearn.model_selection import train_test_split
 
     digits = load_digits()
-    X = digits.data.astype(np.float32)
-    y = digits.target.astype(np.int64)
+    X = digits.data.astype(np.float32)  # type: ignore[attr-defined]
+    y = digits.target.astype(np.int64)  # type: ignore[attr-defined]
     X /= 16.0
 
     X_train, X_test, y_train, y_test = train_test_split(
@@ -274,7 +279,7 @@ def _load_sklearn_digits(
     y_data = y_train if train else y_test
 
     if not flatten:
-        X_data = X_data.reshape(-1, 1, 8, 8)
+        X_data = X_data.reshape(-1, 1, 8, 8)  # type: ignore[attr-defined]
 
     return TensorDataset(torch.from_numpy(X_data), torch.from_numpy(y_data))
 
@@ -320,7 +325,7 @@ class CharDataset(Dataset):
         return x, y
 
     def decode(self, indices: torch.Tensor) -> str:
-        return "".join(self.idx_to_char[i.item()] for i in indices)
+        return "".join(self.idx_to_char[int(i.item())] for i in indices)
 
 
 def create_data_loaders(
