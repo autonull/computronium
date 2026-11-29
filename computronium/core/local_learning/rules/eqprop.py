@@ -61,7 +61,7 @@ class EqProp(LearningRuleOptimizer):
         if target is None:
             raise ValueError("EqProp requires target")
 
-        self.model.train()
+        self.model.train()  # type: ignore[union-attr]
 
         layers = self._get_transitions()
         if not layers:
@@ -249,7 +249,7 @@ class EqProp(LearningRuleOptimizer):
                 f"Either implement transition_modules() on your model, "
                 f"or use a whole-model propagator (Backprop, FeedbackAlignment)."
             )
-        return self.model.transition_modules()
+        return self.model.transition_modules()  # type: ignore[union-attr]
 
     def _compute_ep_gradient(
         self,
@@ -327,7 +327,7 @@ class AdamEqProp(EqProp):
         if target is None:
             raise ValueError("AdamEqProp requires target")
 
-        self.model.train()
+        self.model.train()  # type: ignore[union-attr]
 
         pairs_free = self._settle_phase_direct(x, target=None, beta=0.0)
         pairs_nudged = self._settle_phase_direct(x, target=target, beta=self.beta)
@@ -366,8 +366,8 @@ class HolomorphicEqProp(LearningRuleOptimizer):
         if target is None:
             raise ValueError("HolomorphicEqProp requires target")
 
-        self.model.train()
-        output = self.model(x)
+        self.model.train()  # type: ignore[union-attr]
+        output = self.model(x)  # type: ignore[union-attr]
         loss = F.cross_entropy(output, target)
         loss.backward()
 
@@ -402,7 +402,7 @@ class FiniteNudgeEqProp(LearningRuleOptimizer):
         if target is None:
             raise ValueError("FiniteNudgeEqProp requires target")
 
-        self.model.train()
+        self.model.train()  # type: ignore[union-attr]
 
         for param in self.params:
             if param.grad is not None:
@@ -439,8 +439,8 @@ class LazyEqProp(LearningRuleOptimizer):
             self.last_inputs = x.clone()
 
             if target is not None:
-                self.model.train()
-                output = self.model(x)
+                self.model.train()  # type: ignore[union-attr]
+                output = self.model(x)  # type: ignore[union-attr]
                 loss = F.cross_entropy(output, target)
                 loss.backward()
 
@@ -453,4 +453,4 @@ class LazyEqProp(LearningRuleOptimizer):
             return True
 
         change = (x - self.last_inputs).abs().mean()
-        return change > self.threshold
+        return bool(change.item() > self.threshold)
