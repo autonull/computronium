@@ -7,17 +7,15 @@ from typing import TYPE_CHECKING
 from torch import Tensor, nn
 
 from computronium.core.joint.context import build_system_context
-
-if TYPE_CHECKING:
-    from computronium.core.joint.transition import PlasticityPrimitive
-    from computronium.ontology import (
-        CreditAssignment,
-        Geometry,
-        ParameterUpdate,
-        StateDynamics,
-        Substrate,
-    )
-    from computronium.state import SystemContext
+from computronium.ontology import (
+    CreditAssignment,
+    Geometry,
+    ParameterUpdate,
+    StateDynamics,
+    Substrate,
+)
+from computronium.state import SystemContext
+from computronium.state.transitions import PlasticityPrimitive
 
 
 class ContinualJointSystem(nn.Module):
@@ -32,18 +30,26 @@ class ContinualJointSystem(nn.Module):
 
     def __init__(
         self,
-        substrate: Substrate | object = None,
-        geometry: Geometry | object = None,
-        dynamics: StateDynamics | object = None,
-        credit: CreditAssignment | object = None,
-        update: ParameterUpdate | object = None,
-        plasticity: PlasticityPrimitive | object = None,
+        substrate: Substrate | None = None,
+        geometry: Geometry | None = None,
+        dynamics: StateDynamics | None = None,
+        credit: CreditAssignment | None = None,
+        update: ParameterUpdate | None = None,
+        plasticity: PlasticityPrimitive | None = None,
         classes_per_task: int = 2,
     ):
         super().__init__()
-        # Backward compat: if first arg is a joint_system object, extract components
-        if geometry is None and hasattr(substrate, "substrate"):
-            joint_system = substrate
+        from typing import cast
+        from types import SimpleNamespace
+
+        # Backward compat: if first arg is a joint_system object, extract components.
+        # hasattr doesn't narrow for pyright; ignore the attr access on the union.
+        if (
+            geometry is None
+            and substrate is not None
+            and hasattr(substrate, "substrate")
+        ):  # type: ignore[attr-defined]
+            joint_system = cast(SimpleNamespace, substrate)
             self.substrate = joint_system.substrate
             self.geometry = joint_system.geometry
             self.dynamics = joint_system.dynamics
@@ -59,7 +65,8 @@ class ContinualJointSystem(nn.Module):
             self.plasticity = plasticity
 
         # Register geometry as submodule so .to(device) works
-        self.register_module("geometry", geometry)
+        if isinstance(geometry, nn.Module):
+            self.register_module("geometry", geometry)
 
         # Current task
         self.current_task = 0
@@ -105,8 +112,12 @@ class ContinualJointSystem(nn.Module):
         # Create a new geometry with the same config (deep copy of parameters)
         from computronium.ontology import FeedforwardGeometry
 
-        new_geometry = FeedforwardGeometry(self.geometry.config)
-        new_geometry.load_state_dict(self.geometry.state_dict())
+        # self.geometry is Geometry | None; copy() is only called when geometry exists
+        geometry = self.geometry
+        assert geometry is not None
+        # geometry is FeedforwardGeometry (nn.Module + Geometry) at runtime
+        new_geometry = FeedforwardGeometry(geometry.config)
+        new_geometry.load_state_dict(geometry.state_dict())  # type: ignore[attr-defined]
 
         # Create a new instance with copied geometry, shared other components
         new_model = self.__class__(
@@ -135,16 +146,18 @@ class ContinualJointSystem(nn.Module):
         self = super().to(*args, **kwargs)  # ruff: ignore[self-or-cls-assignment]
         device = args[0] if args else kwargs.get("device")
         if device is not None:
+            # Components are protocol types; hasattr is the runtime check.
+            # The protocols don't declare .to(), so we guard at runtime.
             if hasattr(self.substrate, "to"):
-                self.substrate.to(device)
+                self.substrate.to(device)  # type: ignore[attr-defined]
             if hasattr(self.plasticity, "to"):
-                self.plasticity.to(device)
+                self.plasticity.to(device)  # type: ignore[attr-defined]
             if hasattr(self.credit, "to"):
-                self.credit.to(device)
+                self.credit.to(device)  # type: ignore[attr-defined]
             if hasattr(self.update, "to"):
-                self.update.to(device)
+                self.update.to(device)  # type: ignore[attr-defined]
             if hasattr(self.dynamics, "to"):
-                self.dynamics.to(device)
+                self.dynamics.to(device)  # type: ignore[attr-defined]
         return self
 
     @property
@@ -154,6 +167,13 @@ class ContinualJointSystem(nn.Module):
 
     def _make_context(self) -> SystemContext:
         """Create SystemContext from this joint system."""
+        # build_system_context requires all components except plasticity.
+        # All are provided by from_joint_system; direct construction must supply them.
+        assert self.geometry is not None
+        assert self.substrate is not None
+        assert self.dynamics is not None
+        assert self.credit is not None
+        assert self.update is not None
         return build_system_context(
             geometry=self.geometry,
             substrate=self.substrate,
@@ -174,7 +194,7 @@ class ContinualJointSystem(nn.Module):
         has_fast_weights = (
             self._psi is not None
             and "fast_weights" in self._psi
-            and hasattr(plasticity, "fast_weight_dim")
+            and getattr(plasticity, "fast_weight_dim", None) is not None
         )
 
         if not has_fast_weights:
@@ -183,13 +203,24 @@ class ContinualJointSystem(nn.Module):
         # Get intermediate activations from geometry
         substrate = self.substrate
         geometry = self.geometry
-        acts = geometry.forward_with_intermediates(x, substrate)
+        # Both are non-None when has_fast_weights is True (checked above)
+        assert substrate is not None and geometry is not None
+        acts = geometry.forward_with_intermediates(x, substrate)  # type: ignore[attr-defined]
         # acts: [input, hidden1, hidden2, ..., output]  # ruff: ignore[commented-out-code]
+        # forward_with_intermediates returns list[Tensor] per Geometry protocol
+        assert acts is not None and isinstance(acts, list)
 
         # Modulate last hidden layer with fast weights
         # Last hidden is acts[-2] (before output layer)
         if len(acts) >= 2:
-            last_hidden = acts[-2]  # [batch, hidden_dim]
+            # acts is list[Tensor] | None; assert above guarantees non-None at runtime
+            # Pyright doesn't narrow across calls; inline with explicit check
+            if isinstance(acts, list):
+                last_hidden = acts[-2]
+            else:
+                last_hidden = x.new_empty(x.shape[0], 0)  # unreachable
+            # has_fast_weights guarantees _psi is not None and has "fast_weights"
+            assert self._psi is not None
             fast_weights = self._psi["fast_weights"]  # [batch, fast_weight_dim]
 
             # Handle batch size mismatch - resize to current batch
@@ -207,8 +238,12 @@ class ContinualJointSystem(nn.Module):
             # Need a projection layer - create if not exists
             if not hasattr(self, "_fast_weight_proj"):
                 hidden_dim = last_hidden.shape[-1]
+                # plasticity is non-None when has_fast_weights is True
+                assert plasticity is not None
+                fast_weight_dim = getattr(plasticity, "fast_weight_dim", None)
+                assert fast_weight_dim is not None
                 self._fast_weight_proj = nn.Linear(
-                    plasticity.fast_weight_dim, hidden_dim, bias=False
+                    fast_weight_dim, hidden_dim, bias=False
                 ).to(x.device)
                 # Initialize with small weights
                 nn.init.normal_(self._fast_weight_proj.weight, std=0.01)
@@ -219,10 +254,13 @@ class ContinualJointSystem(nn.Module):
             # Apply output layer (last layer in geometry)
             # The output layer is the last Linear layer in geometry._layers
             output_layer = None
-            for layer in reversed(geometry._layers):
-                if isinstance(layer, nn.Linear):
-                    output_layer = layer
-                    break
+            # _layers is not in the Geometry protocol; FeedforwardGeometry exposes it.
+            layers = getattr(geometry, "_layers", None)
+            if layers is not None:
+                for layer in reversed(layers):
+                    if isinstance(layer, nn.Linear):
+                        output_layer = layer
+                        break
 
             if output_layer is not None:
                 logits = output_layer(modulated_hidden)
@@ -235,6 +273,10 @@ class ContinualJointSystem(nn.Module):
         """Standard forward through joint system."""
         from computronium.core.pipeline import run_forward
 
+        # run_forward requires all components; they are provided by from_joint_system
+        assert self.substrate is not None
+        assert self.geometry is not None
+        assert self.dynamics is not None
         return run_forward(self.substrate, self.geometry, self.dynamics, x)
 
     def train_step(
