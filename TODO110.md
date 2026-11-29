@@ -71,6 +71,16 @@ match exists but cross-module protocol inference fails). Measured **720 errors
 / 0 warnings**; re-baselined `configs/pyright_ratchet.json` (766 → 720).
 Gates: `ruff check .` clean, `ruff format --check .` clean,
 `scripts/run_fast_gates.sh` **2185 passed, 80 skipped** (60.3 s).
+**Session 30 record.** Closed `validation/backprop_parity.py` (30 → 0 basic errors).
+Added `TypedDict` definitions (`ProbeMetrics`, `ModelEntry`, `ComparisonEntry`,
+`ParityReportDict`) for the report data structures. Fixed function return
+types (`_run_probe`, `backprop_baseline`, `_collect_probes`,
+`_aggregate_model_entry`, `_make_comparison`, `_run_cell`, `run_parity`).
+Fixed `_match_width` config dict typing (`dict[str, int]` → `dict[str, object]`).
+Fixed `__doc__` potential `None` in `main()`. Measured **690 errors / 0
+warnings**; re-baselined `configs/pyright_ratchet.json` (720 → 690).
+Gates: `ruff check .` clean, `ruff format --check .` clean,
+`scripts/run_fast_gates.sh` **2185 passed, 80 skipped** (72.1 s).
 
 ## Acceptance criteria
 - [x] `ruff check .` exits 0 (0 findings) — *closed 468 → 254 → 0 (session 23); format check and ratchet 0*

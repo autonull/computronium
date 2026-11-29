@@ -54,12 +54,71 @@ import math
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict
 
 from computronium.core.logging import get_logger
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
+
+
+class ProbeMetrics(TypedDict):
+    """Metrics from a single probe run."""
+
+    final_acc: float
+    final_train_loss: float
+    epoch_time_s: float
+    peak_memory_mb: float
+    forward_flops: float
+    backward_flops: float
+
+
+class ModelEntry(TypedDict):
+    """Entry in the models dict."""
+
+    model: str
+    family: str
+    depth: int
+    hidden_dim: int
+    params: int
+    epochs: int
+    seed_count: int
+    mean_accuracy: float
+    mean_loss: float
+    epoch_time_s: float
+    peak_memory_mb: float
+    mean_total_flops: float
+    is_baseline: bool
+    accuracy_ci95: tuple[float, float] | None
+
+
+class ComparisonEntry(TypedDict):
+    """Entry in the comparisons list."""
+
+    contract: str
+    family: str
+    model: str
+    depth: int
+    delta_accuracy: float
+    tier: str
+    param_match: float
+    cohen_d: float | None
+    cliff_delta: float | None
+    bootstrap_p: float | None
+    baseline_total_flops: float
+    model_total_flops: float
+    flops_advantage: bool | None
+    advantage: bool | None
+    baseline_width: int | None
+    baseline_params: int
+    params: int
+    baseline_acc: float
+    model_acc: float
+    baseline_epoch_time_s: float
+    model_epoch_time_s: float
+    baseline_peak_memory_mb: float
+    model_peak_memory_mb: float
+
 
 logger = get_logger()
 
@@ -215,7 +274,7 @@ def _match_width(
 
     best: tuple[int, int] | None = None
     for width in target_widths:
-        cfg = {"hidden_dim": width, "num_layers": depth}
+        cfg: dict[str, object] = {"hidden_dim": width, "num_layers": depth}
         count = estimate_param_count(
             model,
             cfg,
@@ -255,7 +314,7 @@ def _run_probe(  # probe call mirrors the driver contract  # ruff: ignore[too-ma
     seed: int,
     device: str,
     propagator: str | None = None,
-) -> dict[str, object]:
+) -> ProbeMetrics:
     """Train one probe and return its metrics dict.
 
     The probe driver is constructed with ``track_flops=True`` so the primary
@@ -263,7 +322,7 @@ def _run_probe(  # probe call mirrors the driver contract  # ruff: ignore[too-ma
     honest currency for PC/eqprop-style computronium families whose settling
     steps cost more FLOPs than backprop's single forward+backward pass.
     """
-    return driver.train(  # type: ignore[attr-defined]
+    return driver.train(  # type: ignore[attr-defined, return-value]
         model=model,
         task=task,
         config={
@@ -288,7 +347,7 @@ def backprop_baseline(  # baseline signature is the report contract
     device: str,
     learning_rate: float = 1e-3,
     batch_size: int = 64,
-) -> tuple[float, dict[str, object], list[dict[str, float]]]:
+) -> tuple[float, ProbeMetrics, list[dict[str, float]]]:
     """Train the backprop reference.
 
     Returns ``(mean_acc, last_metrics, probes)`` where ``probes`` is the per-
@@ -310,7 +369,14 @@ def backprop_baseline(  # baseline signature is the report contract
         record_results=False,
     )
     probes: list[dict[str, float]] = []
-    metrics: dict[str, object] = {}
+    metrics: ProbeMetrics = ProbeMetrics(
+        final_acc=0.0,
+        final_train_loss=0.0,
+        epoch_time_s=0.0,
+        peak_memory_mb=0.0,
+        forward_flops=0.0,
+        backward_flops=0.0,
+    )
     for seed in range(seeds):
         m = _run_probe(
             driver,
@@ -393,7 +459,7 @@ def _aggregate_model_entry(  # report contract
     params: int,
     epochs: int,
     probes: list[dict[str, float]],
-) -> dict[str, object]:
+) -> ModelEntry:
     """Build the per-model JSON/markdown row from raw per-seed probes."""
     from computronium.validation.statistics import bootstrap_percentile_ci
 
@@ -402,22 +468,22 @@ def _aggregate_model_entry(  # report contract
     total_flops = sum(p["forward_flops"] + p["backward_flops"] for p in probes) / len(
         probes
     )
-    return {
-        "model": model_name,
-        "family": family,
-        "depth": depth,
-        "hidden_dim": width,
-        "params": params,
-        "epochs": epochs,
-        "seed_count": len(accs),
-        "mean_accuracy": sum(accs) / len(accs),
-        "accuracy_ci95": [lo, hi],
-        "mean_loss": sum(p["loss"] for p in probes) / len(probes),
-        "epoch_time_s": sum(p["epoch_time"] for p in probes) / len(probes),
-        "peak_memory_mb": sum(p["peak_mem"] for p in probes) / len(probes),
-        "mean_total_flops": total_flops,
-        "is_baseline": False,
-    }
+    return ModelEntry(
+        model=model_name,
+        family=family,
+        depth=depth,
+        hidden_dim=width,
+        params=params,
+        epochs=epochs,
+        seed_count=len(accs),
+        mean_accuracy=sum(accs) / len(accs),
+        accuracy_ci95=(lo, hi),
+        mean_loss=sum(p["loss"] for p in probes) / len(probes),
+        epoch_time_s=sum(p["epoch_time"] for p in probes) / len(probes),
+        peak_memory_mb=sum(p["peak_mem"] for p in probes) / len(probes),
+        mean_total_flops=total_flops,
+        is_baseline=False,
+    )
 
 
 def _effect_sizes(
@@ -482,7 +548,7 @@ def _make_comparison(  # comparison-record contract  # ruff: ignore[too-many-arg
     baseline_epoch_time: float,
     model_peak_memory: float,
     baseline_peak_memory: float,
-) -> dict[str, object]:
+) -> ComparisonEntry:
     """One comparison row tagged with its §15.4 contract."""
     mean_acc = sum(model_accs) / len(model_accs)
     mean_baseline = sum(baseline_accs) / len(baseline_accs)
@@ -494,26 +560,32 @@ def _make_comparison(  # comparison-record contract  # ruff: ignore[too-many-arg
         if baseline_params
         else 1.0
     )
-    record: dict[str, object] = {
-        "contract": contract.value,
-        "model": model_name,
-        "family": family,
-        "depth": depth,
-        "baseline_params": baseline_params,
-        "params": model_params,
-        "param_match": round(param_match, 3),
-        "delta_accuracy": round(mean_acc - mean_baseline, 4),
-        "tier": parity_tier(mean_acc, mean_baseline, advantage=advantage),
-        "advantage": advantage,
-        "baseline_acc": mean_baseline,
-        "model_acc": mean_acc,
-        "baseline_epoch_time_s": baseline_epoch_time,
-        "model_epoch_time_s": model_epoch_time,
-        "baseline_peak_memory_mb": baseline_peak_memory,
-        "model_peak_memory_mb": model_peak_memory,
-    }
-    record.update(_effect_sizes(model_accs, baseline_accs))
-    return record
+    effects = _effect_sizes(model_accs, baseline_accs)
+    return ComparisonEntry(
+        contract=contract.value,
+        model=model_name,
+        family=family,
+        depth=depth,
+        baseline_params=baseline_params,
+        params=model_params,
+        param_match=round(param_match, 3),
+        delta_accuracy=round(mean_acc - mean_baseline, 4),
+        tier=parity_tier(mean_acc, mean_baseline, advantage=advantage),
+        advantage=advantage,
+        baseline_acc=mean_baseline,
+        model_acc=mean_acc,
+        baseline_epoch_time_s=baseline_epoch_time,
+        model_epoch_time_s=model_epoch_time,
+        baseline_peak_memory_mb=baseline_peak_memory,
+        model_peak_memory_mb=model_peak_memory,
+        cohen_d=effects["cohen_d"],
+        cliff_delta=effects["cliff_delta"],
+        bootstrap_p=effects["bootstrap_p"],
+        baseline_total_flops=0.0,
+        model_total_flops=0.0,
+        flops_advantage=None,
+        baseline_width=None,
+    )
 
 
 def _width_search_backprop_for_bio_params(
@@ -562,7 +634,7 @@ def _run_cell(  # cell bundles the three §15.4 contract arms; locals track per-
     seeds: int,
     learning_rate: float,
     device: str,
-) -> tuple[dict[str, object] | None, list[dict[str, object]], str]:
+) -> tuple[ModelEntry | None, list[ComparisonEntry], str]:
     """Train one (model, depth) cell and return ``(model_entry, comparisons, note)``.
 
     Produces comparison records under three contracts (Plan 8 §15.4):
@@ -608,7 +680,7 @@ def _run_cell(  # cell bundles the three §15.4 contract arms; locals track per-
     baseline_accs = [p["acc"] for p in baseline_probes] or [baseline_acc]
     model_epoch_time = float(entry["epoch_time_s"])
     model_peak_memory = float(entry["peak_memory_mb"])
-    comparisons: list[dict[str, object]] = []
+    comparisons: list[ComparisonEntry] = []
 
     width_record = _make_comparison(
         contract=Contract.WIDTH_MATCHED,
@@ -732,6 +804,21 @@ def _run_cell(  # cell bundles the three §15.4 contract arms; locals track per-
     return entry, comparisons, note
 
 
+class ParityReportDict(TypedDict):
+    """Full parity report dictionary."""
+
+    task: str
+    depths: list[int]
+    epochs: int
+    seeds: int
+    device: str
+    learning_rate: float
+    n_models: int
+    models: dict[str, ModelEntry]
+    comparisons: list[ComparisonEntry]
+    notes: list[str]
+
+
 def run_parity(  # campaign signature; per-depth baseline + cells accumulate locals  # ruff: ignore[too-many-arguments, too-many-locals]
     *,
     task: str,
@@ -745,7 +832,7 @@ def run_parity(  # campaign signature; per-depth baseline + cells accumulate loc
     output_dir: Path,
     width_ladder: tuple[int, ...] = _DEFAULT_WIDTH_LADDER,
     batch_size: int = 64,
-) -> dict[str, object]:
+) -> ParityReportDict:
     """Run the compute-matched parity campaign and write the reports.
 
     Args:
@@ -793,8 +880,8 @@ def run_parity(  # campaign signature; per-depth baseline + cells accumulate loc
         record_results=False,
     )
 
-    models: dict[str, object] = {}
-    comparisons: list[dict[str, object]] = []
+    models: dict[str, ModelEntry] = {}
+    comparisons: list[ComparisonEntry] = []
     notes: list[str] = []
 
     for depth in depths:
@@ -816,26 +903,27 @@ def run_parity(  # campaign signature; per-depth baseline + cells accumulate loc
         baseline_params = _estimate_params("backprop_mlp", hidden_dims[0], depth, task)
         baseline_epoch_time = float(baseline_metrics.get("epoch_time_s", 0.0))
         baseline_peak_memory = float(baseline_metrics.get("peak_memory_mb", 0.0))
-        baseline_metrics_dict: dict[str, object] = {
-            "model": "backprop_mlp",
-            "family": "backprop",
-            "depth": depth,
-            "hidden_dim": hidden_dims[0],
-            "params": baseline_params,
-            "epochs": epochs,
-            "seed_count": seeds,
-            "mean_accuracy": baseline_acc,
-            "mean_loss": float(baseline_metrics.get("final_train_loss", 0.0)),
-            "epoch_time_s": baseline_epoch_time,
-            "peak_memory_mb": baseline_peak_memory,
-            "mean_total_flops": (
+        baseline_metrics_dict: ModelEntry = ModelEntry(
+            model="backprop_mlp",
+            family="backprop",
+            depth=depth,
+            hidden_dim=hidden_dims[0],
+            params=baseline_params,
+            epochs=epochs,
+            seed_count=seeds,
+            mean_accuracy=baseline_acc,
+            mean_loss=float(baseline_metrics.get("final_train_loss", 0.0)),
+            epoch_time_s=baseline_epoch_time,
+            peak_memory_mb=baseline_peak_memory,
+            mean_total_flops=(
                 sum(p["forward_flops"] + p["backward_flops"] for p in baseline_probes)
                 / len(baseline_probes)
                 if baseline_probes
                 else 0.0
             ),
-            "is_baseline": True,
-        }
+            is_baseline=True,
+            accuracy_ci95=None,
+        )
         models[f"backprop_mlp@{depth}"] = baseline_metrics_dict
 
         for family in wanted:
@@ -883,11 +971,12 @@ def run_parity(  # campaign signature; per-depth baseline + cells accumulate loc
         "notes": notes,
     }
 
+    report_typed: ParityReportDict = report  # type: ignore[assignment]
     (output_dir / "results.json").write_text(
-        json.dumps(report, indent=2, sort_keys=True), encoding="utf-8"
+        json.dumps(report_typed, indent=2, sort_keys=True), encoding="utf-8"
     )
-    (output_dir / "report.md").write_text(_render_markdown(report), encoding="utf-8")
-    return report
+    (output_dir / "report.md").write_text(_render_markdown(report_typed), encoding="utf-8")
+    return report_typed
 
 
 def _estimate_params(model: str, hidden_dim: int, depth: int, task: str) -> int:
@@ -914,7 +1003,7 @@ def build_report(
     learning_rate: float = 1e-3,
 ) -> dict[str, object]:
     """Convenience wrapper around :func:`run_parity` for the D3 smoke test."""
-    return run_parity(
+    return dict(run_parity(
         task=task,
         depths=depths,
         epochs=epochs,
@@ -924,10 +1013,10 @@ def build_report(
         learning_rate=learning_rate,
         families=families,
         output_dir=Path(output_dir),
-    )
+    ))
 
 
-def _render_markdown(report: dict[str, object]) -> str:
+def _render_markdown(report: ParityReportDict) -> str:
     """Render the parity report as a Plan 8 §15.4 three-contract summary."""
     lines = [
         "# Compute-Matched Parity Report",
@@ -950,7 +1039,7 @@ def _render_markdown(report: dict[str, object]) -> str:
         "Mean Loss | Epoch s | Peak MB | MFLOPs |",
         "|---|---|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|",
     ]
-    models = report["models"]
+    models: dict[str, ModelEntry] = report["models"]  # type: ignore[assignment]
     for key in sorted(models):
         m = models[key]
         m_flops = float(m.get("mean_total_flops", 0.0)) / 1e6
@@ -968,7 +1057,8 @@ def _render_markdown(report: dict[str, object]) -> str:
         " | Cohen d | Cliff δ | boot p | Base MFLOPs | Model MFLOPs |"
     )
     lines.append("|---|---|---|---:|---:|---|---:|---:|---:|---:|---:|---:|")
-    for c in report["comparisons"]:
+    comparisons: list[ComparisonEntry] = report["comparisons"]  # type: ignore[assignment]
+    for c in comparisons:
         base_flops_m = float(c.get("baseline_total_flops", 0.0)) / 1e6
         model_flops_m = float(c.get("model_total_flops", 0.0)) / 1e6
         contract = c.get("contract", "width_matched")
@@ -981,10 +1071,11 @@ def _render_markdown(report: dict[str, object]) -> str:
             f"{base_flops_m:.1f} | {model_flops_m:.1f} |"
         )
         lines.append(row)
-    if not report["comparisons"]:
+    if not comparisons:
         lines.append("_No comparisons — baseline only._")
     lines.extend(["", "## Notes", ""])
-    lines.extend(f"- {n}" for n in report["notes"] or ["_none_"])
+    notes: list[str] = report["notes"]  # type: ignore[assignment]
+    lines.extend(f"- {n}" for n in notes or ["_none_"])
     lines.append("")
     return "\n".join(lines)
 
@@ -995,14 +1086,14 @@ def _fmt_or_dash(value: object, fmt: str) -> str:
         return "—"
     try:
         f = float(value)  # type: ignore[arg-type]
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         return "—"
     if math.isnan(f):  # parity rows drop the stat when seeds < 2
         return "—"
     return fmt.format(f)
 
 
-def _ci_str(m: dict[str, object]) -> str:
+def _ci_str(m: ModelEntry) -> str:
     ci = m.get("accuracy_ci95")
     if not ci:
         return "—"
@@ -1011,7 +1102,8 @@ def _ci_str(m: dict[str, object]) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    doc = __doc__ or "Compute-matched parity runner"
+    parser = argparse.ArgumentParser(description=doc.splitlines()[0])
     parser.add_argument("--task", default="digits")
     parser.add_argument("--depths", default="2,3")
     parser.add_argument("--hidden-dims", default="256,512")
