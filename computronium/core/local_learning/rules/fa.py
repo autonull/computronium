@@ -65,10 +65,10 @@ class FeedbackAlignment(LearningRuleOptimizer):
         if target is None:
             raise ValueError("FeedbackAlignment requires target")
 
-        self.model.train()
+        self.model.train()  # type: ignore[union-attr]
         self.zero_grad()
 
-        output = self.model(x)
+        output = self.model(x)  # type: ignore[union-attr]
         loss = F.cross_entropy(output, target)
 
         loss.backward()
@@ -133,10 +133,10 @@ class DirectFA(LearningRuleOptimizer):
         if target is None:
             raise ValueError("DirectFA requires target")
 
-        self.model.train()
+        self.model.train()  # type: ignore[union-attr]
         self.zero_grad()
 
-        output = self.model(x)
+        output = self.model(x)  # type: ignore[union-attr]
         loss = F.cross_entropy(output, target)
         loss.backward()
 
@@ -180,10 +180,10 @@ class AdaptiveFA(LearningRuleOptimizer):
         if target is None:
             raise ValueError("AdaptiveFA requires target")
 
-        self.model.train()
+        self.model.train()  # type: ignore[union-attr]
         self.zero_grad()
 
-        output = self.model(x)
+        output = self.model(x)  # type: ignore[union-attr]
         loss = F.cross_entropy(output, target)
         loss.backward()
 
@@ -234,12 +234,12 @@ class StochasticFA(LearningRuleOptimizer):
         if target is None:
             raise ValueError("StochasticFA requires target")
 
-        self.model.train()
+        self.model.train()  # type: ignore[union-attr]
         self.zero_grad()
 
         self._add_noise_to_feedback()
 
-        output = self.model(x)
+        output = self.model(x)  # type: ignore[union-attr]
         loss = F.cross_entropy(output, target)
         loss.backward()
 
@@ -291,15 +291,15 @@ class ContrastiveFA(LearningRuleOptimizer):
         if target is None:
             raise ValueError("ContrastiveFA requires target")
 
-        self.model.train()
+        self.model.train()  # type: ignore[union-attr]
         self.zero_grad()
 
-        output = self.model(x)
+        output = self.model(x)  # type: ignore[union-attr]
         cls_loss = F.cross_entropy(output, target)
 
         contrastive_loss = torch.tensor(0.0, device=x.device)
         if x_augmented is not None:
-            output_aug = self.model(x_augmented)
+            output_aug = self.model(x_augmented)  # type: ignore[union-attr]
             contrastive_loss = self._contrastive_loss(
                 output, output_aug, self.temperature
             )
@@ -376,10 +376,10 @@ class SignSymmetricFA(LearningRuleOptimizer):
         if target is None:
             raise ValueError("SignSymmetricFA requires target")
 
-        self.model.train()
+        self.model.train()  # type: ignore[union-attr]
         self.zero_grad()
 
-        output = self.model(x)
+        output = self.model(x)  # type: ignore[union-attr]
         loss = F.cross_entropy(output, target)
         loss.backward()
 
