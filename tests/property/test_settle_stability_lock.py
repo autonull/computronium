@@ -358,11 +358,10 @@ def test_guard_removal_regression_error_predictive_coding() -> None:
                 )
                 energy = torch.zeros((), device=xf.device, dtype=xf.dtype)
                 for e in eps_:
-                    energy = energy + 0.5 * e.pow(2).sum()
+                    energy += 0.5 * e.pow(2).sum()
                 if target is not None:
-                    energy = (
-                        energy
-                        + self.config.beta
+                    energy += (
+                        self.config.beta
                         * torch.nn.functional.cross_entropy(y_hat, target)
                     )
                 grads = torch.autograd.grad(energy, eps_, allow_unused=True)

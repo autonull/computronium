@@ -1089,7 +1089,7 @@ async def run_primitive_full(
     )
 
 
-async def create_registration(
+def create_registration(
     axis: str,
     primitive: str,
     task_id: str,

@@ -1186,7 +1186,7 @@ def _print_final_summary(
     print("=" * 70)
 
 
-async def _run_interactive_mode(
+def _run_interactive_mode(
     store: str,
     device: str,
     hours: float,

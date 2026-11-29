@@ -325,7 +325,7 @@ class TestCRequirementsMatrix:
     """
 
     # C↔R Matrix: capability_id -> list of requirement IDs from TODO43 §3 / abc3
-    C_R_MATRIX: dict[str, list[str]] = {
+    C_R_MATRIX: dict[str, list[str]] = {  # ruff: ignore[mutable-class-default] constant data matrix
         # Core capabilities (C1-C20) - mapped to R1-R20
         "C1": ["R1", "R4"],  # Six-axis coordinate space
         "C2": ["R2", "R3"],  # Unified record schema

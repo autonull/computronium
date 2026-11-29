@@ -3,9 +3,9 @@ import sys
 import torch
 from computronium.autoscientist.compose import compose_cell_system
 
-import computronium.ontology.update as U
 from computronium.core.system_trainer.train_task import flat_input_dim
 from computronium.domains.factory import create_task
+from computronium.ontology import update
 from computronium.utils import seed_everything
 
 BATCHES = int(sys.argv[1]) if len(sys.argv) > 1 else 200
@@ -21,10 +21,10 @@ MULTIPLIERS = (
 t = create_task("mnist", device="cpu", batch_size=64, quick_mode=True)
 t.setup()
 IN = flat_input_dim(t.input_dim, "mnist")
-base = dict(U._STEP_SIZE_OVERRIDES)
+base = dict(update._STEP_SIZE_OVERRIDES)
 
 for mult in MULTIPLIERS:
-    U._STEP_SIZE_OVERRIDES["energy_minimization", "gradient"] = mult
+    update._STEP_SIZE_OVERRIDES["energy_minimization", "gradient"] = mult
     seed_everything(42)
     s = compose_cell_system(
         dynamics="energy_minimization",
@@ -50,5 +50,5 @@ for mult in MULTIPLIERS:
         flush=True,
     )
 
-U._STEP_SIZE_OVERRIDES.clear()
-U._STEP_SIZE_OVERRIDES.update(base)
+update._STEP_SIZE_OVERRIDES.clear()
+update._STEP_SIZE_OVERRIDES.update(base)

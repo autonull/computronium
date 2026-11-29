@@ -135,22 +135,22 @@ def wait_for_stage_view(
             if canvas.get("w", 0) > 0 and canvas.get("h", 0) > 0 and (
                 expected_view in trained_views or debug.get("ready")
             ):
-                    rect = page.evaluate(
-                        """(id) => {
-                            const dbg = window.__DASHBOARD__;
-                            if (!dbg || !dbg.debug || !dbg.debug.stageRect) return null;
-                            return dbg.debug.stageRect(id);
-                        }""",
-                        instance_id,
-                    )
-                    if rect:
-                        if last_rect and rect == last_rect:
-                            stable_count += 1
-                            if stable_count >= 2:
-                                return debug
-                        else:
-                            stable_count = 0
-                        last_rect = rect
+                rect = page.evaluate(
+                    """(id) => {
+                        const dbg = window.__DASHBOARD__;
+                        if (!dbg || !dbg.debug || !dbg.debug.stageRect) return null;
+                        return dbg.debug.stageRect(id);
+                    }""",
+                    instance_id,
+                )
+                if rect:
+                    if last_rect and rect == last_rect:
+                        stable_count += 1
+                        if stable_count >= 2:
+                            return debug
+                    else:
+                        stable_count = 0
+                    last_rect = rect
 
         time.sleep(0.3)
 

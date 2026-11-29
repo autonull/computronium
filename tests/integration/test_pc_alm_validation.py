@@ -484,7 +484,7 @@ class TestPCALMConfiguration:
 
         with pytest.raises(
             ValueError,
-            match="credit.credit_type='random_projections' requires one of \\['pc_alm', 'thermodynamic_contrast'\\]",
+            match=r"credit\.credit_type='random_projections' requires one of \['pc_alm', 'thermodynamic_contrast'\]",
         ):
             config.validate()
 

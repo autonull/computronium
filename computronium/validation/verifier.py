@@ -232,7 +232,7 @@ class Verifier:
                             result.score,
                         )
 
-                    completed += 1
+                    completed += 1  # ruff: ignore[enumerate-for-loop] manual counter for as_completed
                     elapsed = time.time() - start_time
                     logger.info(
                         "   Progress: %s/%s | Elapsed: %.0fs",

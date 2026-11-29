@@ -457,7 +457,7 @@ class StaticPlanner:
             for record in valid_records[:promoted_count]:
                 coords.append(Coordinate.from_record(record))
             return coords
-        except Exception as exc:
+        except OSError as exc:
             logger.debug(
                 "Prior store unavailable, falling back to random exploration: %s", exc
             )

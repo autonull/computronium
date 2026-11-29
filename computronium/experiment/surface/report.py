@@ -3235,7 +3235,7 @@ def generate_pdf_report(
             raise RuntimeError(f"pandoc failed: {result.stderr}")
     except subprocess.TimeoutExpired:
         raise RuntimeError("pandoc timed out after 120 seconds")
-    except Exception as e:
+    except OSError as e:
         raise RuntimeError(f"PDF generation failed: {e}")
 
     # Clean up .tex file unless requested to keep

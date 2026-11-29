@@ -43,7 +43,7 @@ def _train(train_bias: bool) -> float:
         opt.zero_grad()
         loss.backward()
         opt.step()
-        seen += 1
+        seen += 1  # ruff: ignore[enumerate-for-loop] simple batch counter
         if seen >= 150:
             break
     correct = total = 0

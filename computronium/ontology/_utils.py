@@ -295,11 +295,12 @@ def _clip_grads(grads: list[Tensor], clip: float | None) -> list[Tensor]:
     if clip is None or clip <= 0 or not grads:
         return grads
     clipped = []
-    for grad in grads:
-        gn = grad.norm()
+    for g in grads:
+        gn = g.norm()
         if gn > clip:
-            grad *= (clip / (gn + 1e-8))
-        clipped.append(grad)
+            clipped.append(g * (clip / (gn + 1e-8)))
+        else:
+            clipped.append(g)
     return clipped
 
 

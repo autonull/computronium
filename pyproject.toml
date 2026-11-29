@@ -269,6 +269,7 @@ exclude = [
   ".cache",
   "docs/archive",
   "docs/generated",
+  "docs/notebooks",
 ]
 
 [tool.ruff.lint]

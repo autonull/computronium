@@ -18,7 +18,7 @@ This ticket addresses W93 and prepares for the next experiment rung.
 | release | **PASS**, exit 0 (68 min; `logs/local_gates_session18.log`) |
 | property | **3235 passed, 14 skipped** |
 | fast | **2185 passed, 80 skipped** (56.8 s) |
-| ruff | **277** (baseline 277, was 468) |
+| ruff | **254** (baseline 254, was 277) |
 | pyright | **2460 errors / 0 warnings** (ratchet held) |
 | coverage | **40,468 / 59,612 = 67.89%** (ratchet current) |
 
@@ -41,12 +41,14 @@ This ticket addresses W93 and prepares for the next experiment rung.
 **Symptom.** 468 ruff findings (baseline since 2026-11-27). The no-new-findings ratchet
 has held; these are legacy findings in modules not touched since.
 
-**Progress (2026-11-28).** Reduced 468 → 277 findings:
+**Progress (2026-11-28).** Reduced 468 → 254 findings:
 - Auto-fixed E402 (imports), PLW2901 (redefined loop names), SIM102 (nested ifs),
   RUF105 (noqa format), and many others via `ruff check --fix --unsafe-fixes`
-- Updated ratchet baseline from 468 to 277 in `tests/property/test_lint_count_ratchet.py`
-- Remaining 277 are mostly complex refactoring: C901 (34), PLW0717 (30), PLR0914 (29),
-  PLR0915 (19), S110 (18), PLR1702 (17), PLR0912 (15), PLR0913 (11), etc.
+- Manual fixes for PLW2901 in domains/ and ontology/, SIM102 in
+  sec_all_axes.py and other files, PLW0717/0914/0915/0912/0913 in multiple files
+- Updated ratchet baseline from 468 → 277 → 254 in `tests/property/test_lint_count_ratchet.py`
+- Remaining 254 are mostly complex refactoring: C901 (34), PLW0717 (30), PLR0914 (29),
+  PLR0915 (19), S110 (18), PLR1702 (16), PLR0912 (15), PLR0913 (11), etc.
 
 **Fix.** Continue manual refactoring of remaining categories. Where `--fix` is unsafe,
 add `# ruff: ignore[<code>]` with a reason. The target is 0 findings.
@@ -102,7 +104,7 @@ what W88-W90 exist to make possible.
 
 ## Acceptance criteria
 
-- [ ] `ruff check .` exits 0 (0 findings) — *in progress: 468 → 277*
+- [ ] `ruff check .` exits 0 (0 findings) — *in progress: 468 → 254*
 - [ ] Pyright error count < 2460; strict module list documented
 - [ ] One SEC rung run and triaged (box config, rung record, triage row)
 - [ ] No repo-wide coverage chase beyond the existing ratchet

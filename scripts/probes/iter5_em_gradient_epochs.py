@@ -3,9 +3,9 @@ import sys
 import torch
 from computronium.autoscientist.compose import compose_cell_system
 
-import computronium.ontology.update as U
 from computronium.core.system_trainer.train_task import flat_input_dim
 from computronium.domains.factory import create_task
+from computronium.ontology import update
 from computronium.utils import seed_everything
 
 EPOCHS = int(sys.argv[1]) if len(sys.argv) > 1 else 3
@@ -18,7 +18,7 @@ LR = float(sys.argv[6]) if len(sys.argv) > 6 else 1e-3
 t = create_task("mnist", device="cpu", batch_size=64, quick_mode=True)
 t.setup()
 IN = flat_input_dim(t.input_dim, "mnist")
-U._STEP_SIZE_OVERRIDES[DYN, CRED] = MULT
+update._STEP_SIZE_OVERRIDES[DYN, CRED] = MULT
 seed_everything(42)
 s = compose_cell_system(
     dynamics=DYN,

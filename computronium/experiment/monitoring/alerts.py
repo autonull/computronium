@@ -10,6 +10,7 @@ Provides run-time and post-run alerting for:
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -119,14 +120,14 @@ def check_nonfinite_metrics(
                     if not (
                         isinstance(value, float)
                         and (
-                            value != value
+                            math.isnan(value)
                             or value == float("inf")
                             or value == float("-inf")
                         )
                     ):
                         pass
                     elif isinstance(value, float) and (
-                        value != value or abs(value) == float("inf")
+                        math.isnan(value) or abs(value) == float("inf")
                     ):
                         nonfinite_metrics += 1
                         if r.cell_key not in affected_cells:

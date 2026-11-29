@@ -631,12 +631,13 @@ def _layered_settle_loop_memristive(
     """Memristive substrate predictive settling: differential conductance pair + noise."""
     for _ in range(n_steps):
         new_acts: list[Tensor] = [acts[0]]
-        for i, w in enumerate(weights):
+        for i, weight in enumerate(weights):
             h_upper = acts[i + 1]
             x = acts[i]
             if noise_level > 0:
                 x = x + torch.randn_like(x) * noise_level
             # Memristive: differential pair (g+, g-) with quantization
+            w = weight
             if weight_bounds is not None:
                 w = w.clamp(*weight_bounds)
             g_plus = w.clamp(min=0)

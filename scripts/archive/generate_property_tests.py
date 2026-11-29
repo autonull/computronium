@@ -6,7 +6,7 @@ Creates hypothesis tests for mechanically checkable invariants:
 - state remains finite (no NaN/Inf)
 """
 
-# ruff: noqa: S404,S607
+# ruff: file-ignore: [S404, S607]
 import argparse
 import pathlib
 import sys

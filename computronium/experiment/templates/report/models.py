@@ -5,7 +5,7 @@ Structured data models that feed Jinja2 templates for publication-grade reports.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
@@ -235,7 +235,7 @@ class TemplateConfig:
 
     template_dir: Path
     base_template: str = "base.html.j2"
-    domain_templates: dict[str, str] = Field(default_factory=dict)
+    domain_templates: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self):
         if not self.domain_templates:

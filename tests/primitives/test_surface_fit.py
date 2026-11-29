@@ -143,7 +143,8 @@ def test_the_plastic_step_carries_the_substrate_state() -> None:
 
     # Provide a minimal context with theta (persistent parameters) like a real SystemContext
     class _Ctx:
-        theta: dict[str, torch.Tensor] = {"weight": torch.randn(16, 8)}
+        def __init__(self) -> None:
+            self.theta: dict[str, torch.Tensor] = {"weight": torch.randn(16, 8)}
 
     _step_psi(
         reader,
