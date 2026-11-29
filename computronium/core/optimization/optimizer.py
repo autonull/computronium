@@ -71,7 +71,7 @@ class StrategyOptimizer(Optimizer):
         momentum: float = 0.9,
         weight_decay: float = 0.0005,
         model: nn.Module | None = None,
-        max_grad_norm: float = 10.0,
+        max_grad_norm: float | None = 10.0,
         energy_fn: Callable | None = None,
     ):
         if lr <= 0:

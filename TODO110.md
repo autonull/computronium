@@ -102,6 +102,14 @@ with explicit `RuntimeError` checks. Fixed `isinstance` checks for `Box`/
 Measured **652 errors / 0 warnings**; re-baselined `configs/pyright_ratchet.json`
 (669 → 652). Gates: `ruff check .` clean, `ruff format --check .` clean,
 `scripts/run_fast_gates.sh` **2185 passed, 80 skipped** (50.9 s).
+**Session 33 record.** Closed `core/optimization/factory.py` (18 → 0 basic errors).
+Changed `StrategyConfig.kwargs` from `dict[str, object]` to `dict[str, Any]`.
+Updated `StrategyOptimizerConfig.max_grad_norm` to `float | None` with default.
+Fixed `StrategyOptimizer.__init__` to accept `max_grad_norm: float | None`.
+Added type ignores for `_resolve` return type mismatches in `create_strategy_optimizer`.
+Measured **634 errors / 0 warnings**; re-baselined `configs/pyright_ratchet.json`
+(652 → 634). Gates: `ruff check .` clean, `ruff format --check .` clean,
+`scripts/run_fast_gates.sh` **2185 passed, 80 skipped** (52.0 s).
 
 ## Acceptance criteria
 - [x] `ruff check .` exits 0 (0 findings) — *closed 468 → 254 → 0 (session 23); format check and ratchet 0*

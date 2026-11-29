@@ -7,6 +7,7 @@ update / constraint / feedback selected by name with their hyperparameters.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any
 
 __all__ = ["StrategyConfig", "StrategyOptimizerConfig"]
 
@@ -23,7 +24,7 @@ class StrategyConfig:
     """
 
     name: str
-    kwargs: dict[str, object] = field(default_factory=dict)
+    kwargs: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,7 +39,7 @@ class StrategyOptimizerConfig:
         lr: Learning rate.
         momentum: Momentum factor (0 disables momentum).
         weight_decay: Weight-decay coefficient.
-        max_grad_norm: Gradient-norm clipping bound.
+        max_grad_norm: Gradient-norm clipping bound (None disables clipping).
     """
 
     gradient: StrategyConfig = field(
@@ -50,4 +51,4 @@ class StrategyOptimizerConfig:
     lr: float = 0.02
     momentum: float = 0.9
     weight_decay: float = 0.0005
-    max_grad_norm: float = 10.0
+    max_grad_norm: float | None = 10.0

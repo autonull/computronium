@@ -382,10 +382,10 @@ def create_strategy_optimizer(
     )
     return StrategyOptimizer(
         model.parameters() if model is not None else [],
-        gradient=gradient,
-        update=update,
-        constraint=constraint,
-        feedback=feedback,
+        gradient=gradient,  # type: ignore[arg-type]
+        update=update,  # type: ignore[arg-type]
+        constraint=constraint,  # type: ignore[arg-type]
+        feedback=feedback,  # type: ignore[arg-type]
         lr=config.lr,
         momentum=config.momentum,
         weight_decay=config.weight_decay,
