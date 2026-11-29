@@ -63,11 +63,11 @@ class TileLMExtras:
     def from_config(config: TileAlgorithmConfig) -> TileLMExtras:
         extra = config.extra
         return TileLMExtras(
-            vocab_size=int(extra.get("vocab_size", 1000)),
-            max_seq_len=int(extra.get("max_seq_len", 256)),
-            pad_token_id=int(extra.get("pad_token_id", 0)),
-            embed_dropout=float(extra.get("embed_dropout", 0.1)),
-            output_scale=float(extra.get("output_scale", 2.0)),
+            vocab_size=int(extra.get("vocab_size", 1000)),  # type: ignore[arg-type]
+            max_seq_len=int(extra.get("max_seq_len", 256)),  # type: ignore[arg-type]
+            pad_token_id=int(extra.get("pad_token_id", 0)),  # type: ignore[arg-type]
+            embed_dropout=float(extra.get("embed_dropout", 0.1)),  # type: ignore[arg-type]
+            output_scale=float(extra.get("output_scale", 2.0)),  # type: ignore[arg-type]
         )
 
 
@@ -155,6 +155,8 @@ class TileLM(TileAlgorithm):
         # autograd BPTT (mode="backprop") over its internal parameters.
         flat = hidden.reshape(-1, self.config.input_dim)
         out = super().forward_logits(flat, detach_input=False)
+        if isinstance(out, tuple):
+            out = out[0]
         return out.reshape(hidden.shape)
 
     def _forward_logits(self, input_ids: Tensor) -> Tensor:
@@ -179,7 +181,9 @@ class TileLM(TileAlgorithm):
 
     # `forward_logits` / `forward` of the substrate operate on flat (batch,
     # input_dim) tensors; LM callers must go through TileLM.forward instead.
-    def forward_logits(self, x: Tensor, *, detach_input: bool = True) -> Tensor:
+    def forward_logits(
+        self, x: Tensor, *, detach_input: bool = True
+    ) -> Tensor | tuple[Tensor, dict[str, object]]:
         """Substrate-shaped forward (kept for head consumers).
 
         Accepts already-embedded ``(batch, embed_dim)`` tensors for downstream
