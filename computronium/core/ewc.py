@@ -40,31 +40,32 @@ def update_fisher(
 
     # Store in model's EWC buffers (assumed to exist via register_ewc)
     if not hasattr(model, "_ewc_fisher"):
-        model._ewc_fisher = {}
+        model._ewc_fisher = {}  # type: ignore[attr-defined]
     if not hasattr(model, "_ewc_optimal_params"):
-        model._ewc_optimal_params = {}
+        model._ewc_optimal_params = {}  # type: ignore[attr-defined]
 
-    model._ewc_fisher[task_id] = fisher
-    model._ewc_optimal_params[task_id] = {
+    model._ewc_fisher[task_id] = fisher  # type: ignore[attr-defined]
+    model._ewc_optimal_params[task_id] = {  # type: ignore[attr-defined]
         id(p): p.data.clone() for p in model.parameters()
     }
 
 
 def register_ewc(model: torch.nn.Module) -> None:
     """Register EWC buffers on a model."""
-    model._ewc_fisher = {}
-    model._ewc_optimal_params = {}
+    model._ewc_fisher = {}  # type: ignore[attr-defined]
+    model._ewc_optimal_params = {}  # type: ignore[attr-defined]
 
 
 def compute_ewc_loss(
     model: torch.nn.Module, task_id: int, ewc_lambda: float = 0.1
 ) -> torch.Tensor:
     """Compute EWC regularization loss for a task."""
-    if not hasattr(model, "_ewc_fisher") or task_id not in model._ewc_fisher:
+    ewc_fisher = getattr(model, "_ewc_fisher", None)
+    if ewc_fisher is None or task_id not in ewc_fisher:
         return torch.tensor(0.0, device=next(model.parameters()).device)
 
-    fisher = model._ewc_fisher[task_id]
-    optimal = model._ewc_optimal_params[task_id]
+    fisher = ewc_fisher[task_id]
+    optimal = getattr(model, "_ewc_optimal_params", {})[task_id]
     loss = torch.tensor(0.0, device=next(model.parameters()).device)
 
     for p in model.parameters():
