@@ -12,7 +12,7 @@ from __future__ import annotations
 import itertools
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 import torch
 from torch import Tensor
@@ -28,6 +28,33 @@ from computronium.acceleration.kernel_backend import (
     KernelRegistry,
     LocalityLevel,
 )
+
+if TYPE_CHECKING:
+    from torch.nn import Linear, Module
+
+
+def _cfg_int(config: ContrastiveConfig, key: str, default: int) -> int:
+    """Extract int from config.extra with default."""
+    val = config.extra.get(key, default)
+    return int(val)  # type: ignore[return-value]
+
+
+def _cfg_float(config: ContrastiveConfig, key: str, default: float) -> float:
+    """Extract float from config.extra with default."""
+    val = config.extra.get(key, default)
+    return float(val)  # type: ignore[return-value]
+
+
+def _cfg_bool(config: ContrastiveConfig, key: str, default: bool) -> bool:
+    """Extract bool from config.extra with default."""
+    val = config.extra.get(key, default)
+    return bool(val)  # type: ignore[return-value]
+
+
+def _cfg_str(config: ContrastiveConfig, key: str, default: str) -> str:
+    """Extract str from config.extra with default."""
+    val = config.extra.get(key, default)
+    return str(val)  # type: ignore[return-value]
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,7 +151,9 @@ class BaseContrastiveKernel(ABC):
         self._settle_steps = config.settle_steps
         self._gamma = config.gamma
 
-    def set_model_ref(self, *args: object, **kwargs: object) -> None:
+    def set_model_ref(
+        self, layers: list[Linear], activation: Module | None = None
+    ) -> None:
         """Bind the kernel to a model's linear layer stack.
 
         Base implementation expects: layers (list[nn.Linear]), activation (nn.Module, optional)
@@ -133,14 +162,12 @@ class BaseContrastiveKernel(ABC):
         ``hardware`` hint can disagree with where the trainer moved the layers,
         so ``_device``/``_dtype`` are derived from the first bound layer.
         """
-        if args:
-            layers = args[0]  # type: ignore[assignment]
-            self._layers = layers  # type: ignore[assignment]
-            if layers:
-                self._device = layers[0].weight.device
-                self._dtype = layers[0].weight.dtype
-        if len(args) > 1 and args[1] is not None:
-            self._activation = args[1]  # type: ignore[assignment]
+        self._layers = layers
+        if layers:
+            self._device = layers[0].weight.device
+            self._dtype = layers[0].weight.dtype
+        if activation is not None:
+            self._activation = activation
 
     def _forward_pass(
         self, x: Tensor, layers: list[torch.nn.Linear] | None = None
@@ -284,10 +311,10 @@ class FAContrastiveKernel(BaseContrastiveKernel):
 
     def initialize(self, config: ContrastiveConfig) -> None:
         super().initialize(config)
-        self._feedback_seed = config.extra.get("feedback_seed", 42)
+        self._feedback_seed = _cfg_int(config, "feedback_seed", 42)
 
     def set_model_ref(
-        self, layers: list[torch.nn.Linear], activation: torch.nn.Module = None
+        self, layers: list[Linear], activation: Module | None = None
     ) -> None:
         super().set_model_ref(layers, activation)
         # The bound model is the source of truth for placement: the config
@@ -388,7 +415,7 @@ class HebbianContrastiveKernel(BaseContrastiveKernel):
 
     def initialize(self, config: ContrastiveConfig) -> None:
         super().initialize(config)
-        self._use_oja = config.extra.get("use_oja", False)
+        self._use_oja = _cfg_bool(config, "use_oja", False)
 
     def free_phase(self, x: Tensor) -> list[Tensor]:
         return self._forward_pass(x)
@@ -457,8 +484,8 @@ class FFContrastiveKernel(BaseContrastiveKernel):
 
     def initialize(self, config: ContrastiveConfig) -> None:
         super().initialize(config)
-        self._threshold = config.extra.get("threshold", 1.0)
-        self._num_classes = config.extra.get("num_classes", 10)
+        self._threshold = _cfg_float(config, "threshold", 1.0)
+        self._num_classes = _cfg_int(config, "num_classes", 10)
 
     def free_phase(self, x: Tensor) -> list[Tensor]:
         """Positive pass: input with label embedded."""
@@ -509,10 +536,10 @@ class PEPITAContrastiveKernel(BaseContrastiveKernel):
 
     def initialize(self, config: ContrastiveConfig) -> None:
         super().initialize(config)
-        self._feedback_scale = config.extra.get("feedback_matrix_scale", 0.1)
+        self._feedback_scale = _cfg_float(config, "feedback_matrix_scale", 0.1)
 
     def set_model_ref(
-        self, layers: list[torch.nn.Linear], activation: torch.nn.Module = None
+        self, layers: list[Linear], activation: Module | None = None
     ) -> None:
         super().set_model_ref(layers, activation)
         # Build feedback matrix for error modulation
@@ -592,18 +619,18 @@ class TPContrastiveKernel(BaseContrastiveKernel):
 
     def __init__(self) -> None:
         super().__init__()
-        self._inverse_layers: list[torch.nn.Linear] = []
+        self._inverse_layers: list[Linear] = []
         self._target_lr: float = 0.1
 
     def initialize(self, config: ContrastiveConfig) -> None:
         super().initialize(config)
-        self._target_lr = config.extra.get("target_lr", 0.1)
+        self._target_lr = _cfg_float(config, "target_lr", 0.1)
 
     def set_model_ref(
         self,
-        forward_layers: list[torch.nn.Linear],
-        inverse_layers: list[torch.nn.Linear],
-        activation: torch.nn.Module = None,
+        forward_layers: list[Linear],
+        inverse_layers: list[Linear],
+        activation: Module | None = None,
     ) -> None:
         self._layers = forward_layers
         self._inverse_layers = inverse_layers
@@ -670,8 +697,8 @@ class PCContrastiveKernel(BaseContrastiveKernel):
 
     def initialize(self, config: ContrastiveConfig) -> None:
         super().initialize(config)
-        self._infer_steps = config.extra.get("infer_steps", 4)
-        self._eta_infer = config.extra.get("eta_infer", 0.1)
+        self._infer_steps = _cfg_int(config, "infer_steps", 4)
+        self._eta_infer = _cfg_float(config, "eta_infer", 0.1)
 
     def free_phase(self, x: Tensor) -> list[Tensor]:
         """Free inference: no output clamping."""
@@ -760,10 +787,10 @@ class SNNContrastiveKernel(BaseContrastiveKernel):
 
     def initialize(self, config: ContrastiveConfig) -> None:
         super().initialize(config)
-        self._num_steps = config.extra.get("num_steps", 5)
-        self._tau_mem = config.extra.get("tau_mem", 20.0)
-        self._tau_syn = config.extra.get("tau_syn", 5.0)
-        self._threshold = config.extra.get("threshold", 1.0)
+        self._num_steps = _cfg_int(config, "num_steps", 5)
+        self._tau_mem = _cfg_float(config, "tau_mem", 20.0)
+        self._tau_syn = _cfg_float(config, "tau_syn", 5.0)
+        self._threshold = _cfg_float(config, "threshold", 1.0)
 
     def free_phase(self, x: Tensor) -> list[Tensor]:
         """Free spiking phase."""
@@ -891,8 +918,8 @@ class TileContrastiveKernel(BaseContrastiveKernel):
 
     def initialize(self, config: ContrastiveConfig) -> None:
         super().initialize(config)
-        self._neurons_per_tile = config.extra.get("neurons_per_tile", 8)
-        self._tiles_per_layer = config.extra.get("tiles_per_layer", 2)
+        self._neurons_per_tile = _cfg_int(config, "neurons_per_tile", 8)
+        self._tiles_per_layer = _cfg_int(config, "tiles_per_layer", 2)
 
     def free_phase(self, x: Tensor) -> list[Tensor]:
         """Free settle (beta=0)."""
@@ -969,16 +996,16 @@ class MEPContrastiveKernel(BaseContrastiveKernel):
 
     def __init__(self) -> None:
         super().__init__()
-        self._transition_modules: list[torch.nn.Module] = []
+        self._transition_modules: list[Module] = []
         self._ns_steps: int = 5
         self._rank_frac: float = 0.25
         self._fisher_damping: float = 1e-3
 
     def initialize(self, config: ContrastiveConfig) -> None:
         super().initialize(config)
-        self._ns_steps = config.extra.get("ns_steps", 5)
-        self._rank_frac = config.extra.get("rank_frac", 0.25)
-        self._fisher_damping = config.extra.get("fisher_damping", 1e-3)
+        self._ns_steps = _cfg_int(config, "ns_steps", 5)
+        self._rank_frac = _cfg_float(config, "rank_frac", 0.25)
+        self._fisher_damping = _cfg_float(config, "fisher_damping", 1e-3)
 
     def set_model_ref(self, transition_modules: list[torch.nn.Module]) -> None:
         self._transition_modules = transition_modules
@@ -1063,14 +1090,14 @@ class O1MemoryContrastiveKernel(BaseContrastiveKernel):
 
     def __init__(self) -> None:
         super().__init__()
-        self._transition_modules: list[torch.nn.Module] = []
+        self._transition_modules: list[Module] = []
         self._loss_type: str = "mse"
         self._softmax_temp: float = 1.0
 
     def initialize(self, config: ContrastiveConfig) -> None:
         super().initialize(config)
-        self._loss_type = config.extra.get("loss_type", "mse")
-        self._softmax_temp = config.extra.get("softmax_temperature", 1.0)
+        self._loss_type = _cfg_str(config, "loss_type", "mse")
+        self._softmax_temp = _cfg_float(config, "softmax_temperature", 1.0)
 
     def set_model_ref(self, transition_modules: list[torch.nn.Module]) -> None:
         self._transition_modules = transition_modules
@@ -1125,12 +1152,16 @@ class O1MemoryContrastiveKernel(BaseContrastiveKernel):
             state = states[i]
 
             if hasattr(module, "weight"):
-                grad = grads[-1] @ module.weight.data
+                # Type narrowing: module has weight attribute (e.g., Linear)
+                weight = module.weight  # type: ignore[attr-defined]
+                if weight is None:  # pragma: no cover
+                    raise RuntimeError("Expected weight to be set")
+                grad = grads[-1] @ weight.data  # type: ignore[operator]
             else:
                 grad = grads[-1]
 
             if hasattr(module, "activation"):
-                act = module.activation
+                act = module.activation  # type: ignore[attr-defined]
                 if act == "relu":
                     grad *= (state > 0).float()
                 elif act == "tanh":

@@ -16,11 +16,11 @@ RL-specific pieces (actor/critic heads, rollout buffer, GAE).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal
+from typing import Any, Literal
 
 import torch
 import torch.nn.functional as F  # ruff: ignore[lowercase-imported-as-non-lowercase]
-from torch import nn
+from torch import Tensor, nn
 from torch.distributions import Categorical, Normal
 
 from computronium.core.local_learning import (
@@ -48,8 +48,6 @@ __all__ = [
     "create_recurrent_rl_model",
     "create_rl_model",
 ]
-if TYPE_CHECKING:
-    from torch import Tensor
 
 
 # =============================================================================
@@ -215,6 +213,8 @@ class RLTileNet(BioModel):
 
         # Actor head forward
         action_logits = self.actor_head.forward_logits(features, detach_input=False)
+        if not isinstance(action_logits, Tensor):  # pragma: no cover
+            raise TypeError("Expected Tensor from forward_logits")
 
         if self.config.action_type == "discrete":
             dist = Categorical(logits=action_logits)
@@ -237,9 +237,10 @@ class RLTileNet(BioModel):
             action = dist.sample()
 
         # Critic head forward
-        value = self.critic_head.forward_logits(features, detach_input=False).squeeze(
-            -1
-        )
+        value = self.critic_head.forward_logits(features, detach_input=False)
+        if not isinstance(value, Tensor):  # pragma: no cover
+            raise TypeError("Expected Tensor from forward_logits")
+        value = value.squeeze(-1)
 
         if self.config.action_type == "discrete":
             log_prob = dist.log_prob(action)
@@ -260,6 +261,8 @@ class RLTileNet(BioModel):
 
         # Actor head forward
         action_logits = self.actor_head.forward_logits(features, detach_input=False)
+        if not isinstance(action_logits, Tensor):  # pragma: no cover
+            raise TypeError("Expected Tensor from forward_logits")
 
         if self.config.action_type == "discrete":
             dist = Categorical(logits=action_logits)
@@ -278,16 +281,20 @@ class RLTileNet(BioModel):
             entropy = dist.entropy().sum(dim=-1)
 
         # Critic head forward
-        value = self.critic_head.forward_logits(features, detach_input=False).squeeze(
-            -1
-        )
+        value = self.critic_head.forward_logits(features, detach_input=False)
+        if not isinstance(value, Tensor):  # pragma: no cover
+            raise TypeError("Expected Tensor from forward_logits")
+        value = value.squeeze(-1)
 
         return log_prob, entropy, value
 
     def get_value(self, obs: Tensor) -> Tensor:
         """Get value estimate."""
         features = self.extract_features(obs)
-        return self.critic_head.forward_logits(features, detach_input=False).squeeze(-1)
+        value = self.critic_head.forward_logits(features, detach_input=False)
+        if not isinstance(value, Tensor):  # pragma: no cover
+            raise TypeError("Expected Tensor from forward_logits")
+        return value.squeeze(-1)
 
     def forward(self, obs: Tensor) -> Tensor:
         """Forward pass (return logits).
@@ -295,7 +302,10 @@ class RLTileNet(BioModel):
         Compatible with generic RLTrainer (REINFORCE).
         """
         features = self.extract_features(obs)
-        return self.actor_head.forward_logits(features, detach_input=False)
+        logits = self.actor_head.forward_logits(features, detach_input=False)
+        if not isinstance(logits, Tensor):  # pragma: no cover
+            raise TypeError("Expected Tensor from forward_logits")
+        return logits
 
     def compute_loss(
         self,
@@ -585,7 +595,7 @@ def create_rl_model(
     action_dim: int,
     action_type: Literal["discrete", "continuous"] = "discrete",
     hidden_dim: int = 128,
-    **kwargs: object,
+    **kwargs: Any,
 ) -> RLTileNet:
     """Create RLTileNet model."""
     config = RLTileNetConfig(
@@ -603,7 +613,7 @@ def create_recurrent_rl_model(
     action_dim: int,
     action_type: Literal["discrete", "continuous"] = "discrete",
     rnn_hidden_dim: int = 128,
-    **kwargs: object,
+    **kwargs: Any,
 ) -> RecurrentRLTileNet:
     """Create RecurrentRLTileNet model."""
     config = RLTileNetConfig(
@@ -618,7 +628,7 @@ def create_recurrent_rl_model(
 def create_atari_model(
     obs_shape: tuple[int, int, int] = (4, 84, 84),
     action_dim: int = 4,
-    **kwargs: object,
+    **kwargs: Any,
 ) -> RLTileNet:
     """Create RLTileNet for Atari games.
 
@@ -637,7 +647,7 @@ def create_atari_model(
 def create_mujoco_model(
     obs_dim: int,
     action_dim: int,
-    **kwargs: object,
+    **kwargs: Any,
 ) -> RLTileNet:
     """Create RLTileNet for MuJoCo environments (continuous action space)."""
     return create_rl_model(

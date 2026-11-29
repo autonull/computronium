@@ -2,20 +2,24 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from torch import Tensor, nn
 
 from computronium.core.joint.context import build_system_context
-from computronium.ontology import (
-    CreditAssignment,
-    Geometry,
-    ParameterUpdate,
-    StateDynamics,
-    Substrate,
-)
-from computronium.state import SystemContext
-from computronium.state.transitions import PlasticityPrimitive
+
+if TYPE_CHECKING:
+    from types import SimpleNamespace
+
+    from computronium.ontology import (
+        CreditAssignment,
+        Geometry,
+        ParameterUpdate,
+        StateDynamics,
+        Substrate,
+    )
+    from computronium.state import SystemContext
+    from computronium.state.transitions import PlasticityPrimitive
 
 
 class ContinualJointSystem(nn.Module):
@@ -39,8 +43,6 @@ class ContinualJointSystem(nn.Module):
         classes_per_task: int = 2,
     ):
         super().__init__()
-        from typing import cast
-        from types import SimpleNamespace
 
         # Backward compat: if first arg is a joint_system object, extract components.
         # hasattr doesn't narrow for pyright; ignore the attr access on the union.
@@ -49,7 +51,7 @@ class ContinualJointSystem(nn.Module):
             and substrate is not None
             and hasattr(substrate, "substrate")
         ):  # type: ignore[attr-defined]
-            joint_system = cast(SimpleNamespace, substrate)
+            joint_system = cast("SimpleNamespace", substrate)
             self.substrate = joint_system.substrate
             self.geometry = joint_system.geometry
             self.dynamics = joint_system.dynamics
@@ -114,7 +116,8 @@ class ContinualJointSystem(nn.Module):
 
         # self.geometry is Geometry | None; copy() is only called when geometry exists
         geometry = self.geometry
-        assert geometry is not None
+        if geometry is None:
+            raise RuntimeError("Cannot copy: geometry is None")
         # geometry is FeedforwardGeometry (nn.Module + Geometry) at runtime
         new_geometry = FeedforwardGeometry(geometry.config)
         new_geometry.load_state_dict(geometry.state_dict())  # type: ignore[attr-defined]
@@ -169,11 +172,16 @@ class ContinualJointSystem(nn.Module):
         """Create SystemContext from this joint system."""
         # build_system_context requires all components except plasticity.
         # All are provided by from_joint_system; direct construction must supply them.
-        assert self.geometry is not None
-        assert self.substrate is not None
-        assert self.dynamics is not None
-        assert self.credit is not None
-        assert self.update is not None
+        if self.geometry is None:
+            raise RuntimeError("geometry must be set")
+        if self.substrate is None:
+            raise RuntimeError("substrate must be set")
+        if self.dynamics is None:
+            raise RuntimeError("dynamics must be set")
+        if self.credit is None:
+            raise RuntimeError("credit must be set")
+        if self.update is None:
+            raise RuntimeError("update must be set")
         return build_system_context(
             geometry=self.geometry,
             substrate=self.substrate,
@@ -200,83 +208,90 @@ class ContinualJointSystem(nn.Module):
         if not has_fast_weights:
             return self._joint_forward(x)
 
-        # Get intermediate activations from geometry
+        return self._forward_with_fast_weights(x, plasticity)
+
+    def _forward_with_fast_weights(self, x: Tensor, plasticity) -> Tensor:
+        """Forward pass when fast weights are available."""
         substrate = self.substrate
         geometry = self.geometry
-        # Both are non-None when has_fast_weights is True (checked above)
-        assert substrate is not None and geometry is not None
+        if substrate is None or geometry is None:
+            raise RuntimeError(
+                "substrate and geometry must be set when has_fast_weights is True"
+            )
+
         acts = geometry.forward_with_intermediates(x, substrate)  # type: ignore[attr-defined]
-        # acts: [input, hidden1, hidden2, ..., output]  # ruff: ignore[commented-out-code]
-        # forward_with_intermediates returns list[Tensor] per Geometry protocol
-        assert acts is not None and isinstance(acts, list)
+        if acts is None or not isinstance(acts, list):
+            raise RuntimeError(
+                "Expected list of activations from forward_with_intermediates"
+            )
 
-        # Modulate last hidden layer with fast weights
-        # Last hidden is acts[-2] (before output layer)
-        if len(acts) >= 2:
-            # acts is list[Tensor] | None; assert above guarantees non-None at runtime
-            # Pyright doesn't narrow across calls; inline with explicit check
-            if isinstance(acts, list):
-                last_hidden = acts[-2]
+        if len(acts) < 2:
+            return self._joint_forward(x)
+
+        last_hidden = acts[-2]
+        if self._psi is None:
+            raise RuntimeError("Expected _psi to be set when has_fast_weights is True")
+        fast_weights = self._psi["fast_weights"]  # [batch, fast_weight_dim]
+
+        # Handle batch size mismatch - resize to current batch
+        batch_size = x.shape[0]
+        if fast_weights.shape[0] != batch_size:
+            if fast_weights.shape[0] == 1:
+                fast_weights = fast_weights.expand(batch_size, -1)
+            elif fast_weights.shape[0] > batch_size:
+                fast_weights = fast_weights[:batch_size]
             else:
-                last_hidden = x.new_empty(x.shape[0], 0)  # unreachable
-            # has_fast_weights guarantees _psi is not None and has "fast_weights"
-            assert self._psi is not None
-            fast_weights = self._psi["fast_weights"]  # [batch, fast_weight_dim]
+                return self._joint_forward(x)
 
-            # Handle batch size mismatch - resize to current batch
-            batch_size = x.shape[0]
-            if fast_weights.shape[0] != batch_size:
-                if fast_weights.shape[0] == 1:
-                    fast_weights = fast_weights.expand(batch_size, -1)
-                elif fast_weights.shape[0] > batch_size:
-                    fast_weights = fast_weights[:batch_size]
-                else:
-                    # Cannot expand smaller batch to larger - fallback to standard forward
-                    return self._joint_forward(x)
+        # Project fast weights to hidden_dim and add
+        if not hasattr(self, "_fast_weight_proj"):
+            self._init_fast_weight_proj(last_hidden, plasticity)
 
-            # Project fast weights to hidden_dim and add
-            # Need a projection layer - create if not exists
-            if not hasattr(self, "_fast_weight_proj"):
-                hidden_dim = last_hidden.shape[-1]
-                # plasticity is non-None when has_fast_weights is True
-                assert plasticity is not None
-                fast_weight_dim = getattr(plasticity, "fast_weight_dim", None)
-                assert fast_weight_dim is not None
-                self._fast_weight_proj = nn.Linear(
-                    fast_weight_dim, hidden_dim, bias=False
-                ).to(x.device)
-                # Initialize with small weights
-                nn.init.normal_(self._fast_weight_proj.weight, std=0.01)
+        modulation = self._fast_weight_proj(fast_weights)
+        modulated_hidden = last_hidden + modulation
 
-            modulation = self._fast_weight_proj(fast_weights)
-            modulated_hidden = last_hidden + modulation
+        # Apply output layer (last layer in geometry)
+        output_layer = self._get_output_layer(geometry)
+        if output_layer is not None:
+            return output_layer(modulated_hidden)
 
-            # Apply output layer (last layer in geometry)
-            # The output layer is the last Linear layer in geometry._layers
-            output_layer = None
-            # _layers is not in the Geometry protocol; FeedforwardGeometry exposes it.
-            layers = getattr(geometry, "_layers", None)
-            if layers is not None:
-                for layer in reversed(layers):
-                    if isinstance(layer, nn.Linear):
-                        output_layer = layer
-                        break
-
-            if output_layer is not None:
-                logits = output_layer(modulated_hidden)
-                return logits
-
-        # Fallback to standard forward
         return self._joint_forward(x)
+
+    def _init_fast_weight_proj(self, last_hidden: Tensor, plasticity) -> None:
+        """Initialize fast weight projection layer."""
+        hidden_dim = last_hidden.shape[-1]
+        if plasticity is None:
+            raise RuntimeError(
+                "Expected plasticity to be set when has_fast_weights is True"
+            )
+        fast_weight_dim = getattr(plasticity, "fast_weight_dim", None)
+        if fast_weight_dim is None:
+            raise RuntimeError("Expected plasticity.fast_weight_dim to be set")
+        self._fast_weight_proj = nn.Linear(fast_weight_dim, hidden_dim, bias=False).to(
+            last_hidden.device
+        )
+        nn.init.normal_(self._fast_weight_proj.weight, std=0.01)
+
+    def _get_output_layer(self, geometry) -> nn.Linear | None:
+        """Get the output Linear layer from geometry."""
+        layers = getattr(geometry, "_layers", None)
+        if layers is not None:
+            for layer in reversed(layers):
+                if isinstance(layer, nn.Linear):
+                    return layer
+        return None
 
     def _joint_forward(self, x: Tensor) -> Tensor:
         """Standard forward through joint system."""
         from computronium.core.pipeline import run_forward
 
         # run_forward requires all components; they are provided by from_joint_system
-        assert self.substrate is not None
-        assert self.geometry is not None
-        assert self.dynamics is not None
+        if self.substrate is None:
+            raise RuntimeError("substrate must be set")
+        if self.geometry is None:
+            raise RuntimeError("geometry must be set")
+        if self.dynamics is None:
+            raise RuntimeError("dynamics must be set")
         return run_forward(self.substrate, self.geometry, self.dynamics, x)
 
     def train_step(
