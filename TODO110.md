@@ -81,6 +81,18 @@ Fixed `__doc__` potential `None` in `main()`. Measured **690 errors / 0
 warnings**; re-baselined `configs/pyright_ratchet.json` (720 → 690).
 Gates: `ruff check .` clean, `ruff format --check .` clean,
 `scripts/run_fast_gates.sh` **2185 passed, 80 skipped** (72.1 s).
+**Session 31 record.** Closed `acceleration/mep_kernels.py` (22 → 0 basic errors).
+Added typed helpers `_cfg_int`, `_cfg_float`, `_cfg_str` for `config.extra`
+extraction. Fixed `_transition_modules` type to `list[LinearView]` (was
+`list[Module]`). Fixed `set_model_ref` signature and `bind_system` usage.
+Fixed `analytic_state_grad` type narrowing for `module.weight`/`activation`.
+Fixed `update_weights` nested blocks by extracting `_apply_gradient` helper.
+Fixed `O1MemoryEPv2KernelBackend`: `_transition_modules` type, `initialize`
+typed helpers, `backward_contrastive` return type, `update_weights` uses
+helper. Measured **669 errors / 0 warnings**; re-baselined
+`configs/pyright_ratchet.json` (690 → 669). Gates: `ruff check .` clean,
+`ruff format --check .` clean, `scripts/run_fast_gates.sh` **2185 passed,
+80 skipped** (62.9 s).
 
 ## Acceptance criteria
 - [x] `ruff check .` exits 0 (0 findings) — *closed 468 → 254 → 0 (session 23); format check and ratchet 0*

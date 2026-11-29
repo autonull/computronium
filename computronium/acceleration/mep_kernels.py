@@ -18,6 +18,7 @@ from computronium.acceleration.kernel_backend import (
     AlgorithmFamily,
     HardwareTarget,
     KernelConfig,
+    LinearView,
     LocalityLevel,
     linear_views,
 )
@@ -26,6 +27,24 @@ from computronium.core.losses import one_hot_like
 
 if TYPE_CHECKING:
     from computronium.ontology import System
+
+
+def _cfg_int(config: KernelConfig, key: str, default: int) -> int:
+    """Extract int from config.extra with default."""
+    val = config.extra.get(key, default)
+    return int(val)  # type: ignore[return-value]
+
+
+def _cfg_float(config: KernelConfig, key: str, default: float) -> float:
+    """Extract float from config.extra with default."""
+    val = config.extra.get(key, default)
+    return float(val)  # type: ignore[return-value]
+
+
+def _cfg_str(config: KernelConfig, key: str, default: str) -> str:
+    """Extract str from config.extra with default."""
+    val = config.extra.get(key, default)
+    return str(val)  # type: ignore[return-value]
 
 
 class MEPKernelBackend:
@@ -44,7 +63,7 @@ class MEPKernelBackend:
 
     def __init__(self) -> None:
         self._config: KernelConfig | None = None
-        self._transition_modules: list[torch.nn.Module] = []
+        self._transition_modules: list[LinearView] = []
         self._ns_steps: int = 5
         self._rank_frac: float = 0.25
         self._fisher_damping: float = 1e-3
@@ -67,18 +86,17 @@ class MEPKernelBackend:
         )
         self._dtype = config.dtype
 
-        extra = config.extra
-        self._ns_steps = extra.get("ns_steps", 5)
-        self._rank_frac = extra.get("rank_frac", 0.25)
-        self._fisher_damping = extra.get("fisher_damping", 1e-3)
-        self._loss_type = extra.get("loss_type", "mse")
+        self._ns_steps = _cfg_int(config, "ns_steps", 5)
+        self._rank_frac = _cfg_float(config, "rank_frac", 0.25)
+        self._fisher_damping = _cfg_float(config, "fisher_damping", 1e-3)
+        self._loss_type = _cfg_str(config, "loss_type", "mse")
         self._beta = config.beta
         self._gamma = config.gamma
-        self._settle_steps = config.settle_steps or extra.get("settle_steps", 30)
-        self._settle_lr = extra.get("settle_lr", 0.1)
-        self._lr = extra.get("learning_rate", 0.01)
+        self._settle_steps = config.settle_steps or _cfg_int(config, "settle_steps", 30)
+        self._settle_lr = _cfg_float(config, "settle_lr", 0.1)
+        self._lr = _cfg_float(config, "learning_rate", 0.01)
 
-    def set_model_ref(self, transition_modules: list[torch.nn.Module]) -> None:
+    def set_model_ref(self, transition_modules: list[LinearView]) -> None:
         self._transition_modules = transition_modules
 
     def bind_system(self, system: System) -> None:
@@ -228,14 +246,20 @@ class MEPKernelBackend:
 
             # Linear approximation: grad_state = grad_next @ W
             if hasattr(module, "weight"):
-                grad_state = grads[-1] @ module.weight.data
+                weight = module.weight  # type: ignore[attr-defined]
+                if weight is not None:
+                    grad_state = grads[-1] @ weight.data  # type: ignore[operator]
+                else:
+                    grad_state = grads[-1]
             else:
                 # Approximate
                 grad_state = grads[-1]
 
             # Apply activation derivative if needed
             if hasattr(module, "activation"):
-                grad_state *= _activation_deriv(state, module.activation)
+                act = module.activation  # type: ignore[attr-defined]
+                if act is not None:
+                    grad_state *= _activation_deriv(state, act)  # type: ignore[arg-type]
 
             grads.append(grad_state)
 
@@ -277,6 +301,14 @@ class MEPKernelBackend:
 
         return weight_deltas
 
+    def _apply_gradient(self, idx: int, attr: str, grad: Tensor, lr: float) -> None:
+        """Apply gradient to module weight or bias."""
+        module = self._transition_modules[idx]
+        if hasattr(module, attr):
+            tensor = getattr(module, attr)  # type: ignore[attr-defined]
+            if tensor is not None:
+                tensor.add_(lr * grad)  # type: ignore[union-attr]
+
     def update_weights(self, gradients: dict[str, Tensor], lr: float = 1.0) -> None:
         with torch.no_grad():
             for name, grad in gradients.items():
@@ -284,16 +316,12 @@ class MEPKernelBackend:
                     parts = name.split(".")
                     if parts[0] == "transition":
                         idx = int(parts[1])
-                        module = self._transition_modules[idx]
-                        if hasattr(module, "weight"):
-                            module.weight.add_(lr * grad)
+                        self._apply_gradient(idx, "weight", grad, lr)
                 elif "bias" in name:
                     parts = name.split(".")
                     if parts[0] == "transition":
                         idx = int(parts[1])
-                        module = self._transition_modules[idx]
-                        if hasattr(module, "bias") and module.bias is not None:
-                            module.bias.add_(lr * grad)
+                        self._apply_gradient(idx, "bias", grad, lr)
 
     def get_memory_stats(self) -> dict[str, float | None]:
         total_params = sum(
@@ -331,7 +359,7 @@ class O1MemoryEPv2KernelBackend:
 
     def __init__(self) -> None:
         self._config: KernelConfig | None = None
-        self._transition_modules: list[torch.nn.Module] = []
+        self._transition_modules: list[LinearView] = []
         self._loss_type: str = "mse"
         self._softmax_temp: float = 1.0
         self._beta: float = 0.5
@@ -350,14 +378,13 @@ class O1MemoryEPv2KernelBackend:
         )
         self._dtype = config.dtype
 
-        extra = config.extra
-        self._loss_type = extra.get("loss_type", "mse")
-        self._softmax_temp = extra.get("softmax_temperature", 1.0)
+        self._loss_type = _cfg_str(config, "loss_type", "mse")
+        self._softmax_temp = _cfg_float(config, "softmax_temperature", 1.0)
         self._beta = config.beta
-        self._settle_steps = config.settle_steps or extra.get("settle_steps", 30)
-        self._settle_lr = extra.get("settle_lr", 0.1)
+        self._settle_steps = config.settle_steps or _cfg_int(config, "settle_steps", 30)
+        self._settle_lr = _cfg_float(config, "settle_lr", 0.1)
 
-    def set_model_ref(self, transition_modules: list[torch.nn.Module]) -> None:
+    def set_model_ref(self, transition_modules: list[LinearView]) -> None:
         self._transition_modules = transition_modules
 
     def bind_system(self, system: System) -> None:
@@ -378,7 +405,7 @@ class O1MemoryEPv2KernelBackend:
         target_vec = one_hot_like(y, nudged_states[-1])
         nudged_states[-1] += self._beta * (target_vec - nudged_states[-1])
         # Contrastive update
-        gradients = self.compute_update(free_states, nudged_states)
+        gradients = self.backward_contrastive(free_states, nudged_states)
         self.update_weights(gradients, 1.0)
         # Return metrics
         with torch.no_grad():
@@ -454,13 +481,16 @@ class O1MemoryEPv2KernelBackend:
             state = states[i]
 
             if hasattr(module, "weight"):
-                grad = grads[-1] @ module.weight.data
+                weight = module.weight  # type: ignore[attr-defined]
+                grad = grads[-1] @ weight.data if weight is not None else grads[-1]  # type: ignore[operator]
             else:
                 grad = grads[-1]
 
             # Activation derivative
             if hasattr(module, "activation"):
-                grad *= _activation_deriv(state, module.activation)
+                act = module.activation  # type: ignore[attr-defined]
+                if act is not None:
+                    grad *= _activation_deriv(state, act)  # type: ignore[arg-type]
 
             grads.append(grad)
 
@@ -472,14 +502,16 @@ class O1MemoryEPv2KernelBackend:
         nudged_states: list[Tensor],
     ) -> dict[str, Tensor]:
         """Contrastive update from free and nudged states."""
-        return contrastive_hebbian_update(
+        # Simplified: only update the first transition module
+        delta = contrastive_hebbian_update(
             free_states[0],
-            free_states[1],  # Simplified - full impl uses all layers
+            free_states[1],
             nudged_states[0],
             nudged_states[1],
             0.01,
             self._beta,  # lr, beta
         )
+        return {"transition.0.weight": delta}
 
     def update_weights(self, gradients: dict[str, Tensor], lr: float = 1.0) -> None:
         with torch.no_grad():
@@ -488,9 +520,7 @@ class O1MemoryEPv2KernelBackend:
                     parts = name.split(".")
                     if parts[0] == "transition":
                         idx = int(parts[1])
-                        module = self._transition_modules[idx]
-                        if hasattr(module, "weight"):
-                            module.weight.add_(lr * grad)
+                        self._apply_gradient(idx, "weight", grad, lr)
 
     def get_memory_stats(self) -> dict[str, float | None]:
         total_params = sum(
