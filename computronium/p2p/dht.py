@@ -70,6 +70,9 @@ class DHTNode:
         self.loop = asyncio.new_event_loop()
         asyncio.set_event_loop(self.loop)
 
+        if Server is None:
+            logger.error("Kademlia not installed")
+            return
         self.server = Server()
         self.loop.run_until_complete(self.server.listen(self.port))
 
@@ -90,15 +93,19 @@ class DHTNode:
         except Exception:  # broad: async loop best-effort
             logger.exception("DHT Loop Error")
         finally:
-            self.server.stop()
+            if self.server:
+                self.server.stop()
             self.loop.close()
 
     def get(self, key: str) -> object | None:
         """Synchronous get wrapper."""
-        if not self.running:
+        if not self.running or self.server is None or self.loop is None:
             return None
         try:
-            future = asyncio.run_coroutine_threadsafe(self.server.get(key), self.loop)
+            future = asyncio.run_coroutine_threadsafe(
+                self.server.get(key),
+                self.loop,  # type: ignore[arg-type]
+            )
             result = future.result(timeout=10)
             if result:
                 return json.loads(result)
@@ -109,12 +116,13 @@ class DHTNode:
 
     def set(self, key: str, value: object):
         """Synchronous set wrapper."""
-        if not self.running:
+        if not self.running or self.server is None or self.loop is None:
             return
         try:
             val_str = json.dumps(value)
             future = asyncio.run_coroutine_threadsafe(
-                self.server.set(key, val_str), self.loop
+                self.server.set(key, val_str),
+                self.loop,  # type: ignore[arg-type]
             )
             future.result(timeout=5)
         except Exception:  # broad: best-effort
@@ -123,7 +131,8 @@ class DHTNode:
     def get_best_model(self, task: str) -> dict | None:
         """Retrieve the best model for a task."""
         key = f"best_model_{task}"
-        return self.get(key)
+        result = self.get(key)
+        return result if isinstance(result, dict) else None
 
     def publish_best_model(self, task: str, config: dict, score: float):
         """Publish a new best model."""
@@ -131,7 +140,11 @@ class DHTNode:
 
         # Optimistic concurrency check (simple)
         current = self.get(key)
-        if current and current.get("score", -999) >= score:
+        if (
+            current
+            and isinstance(current, dict)
+            and current.get("score", -999) >= score
+        ):
             return  # Someone else is better already
 
         data = {
@@ -148,7 +161,7 @@ class DHTNode:
         Get list of known peers from the routing table.
         Returns [{'id': str, 'ip': str, 'port': int}, ...]
         """
-        if not self.running or not self.server:
+        if not self.running or self.server is None or self.loop is None:
             return []
 
         peers = []
@@ -161,7 +174,16 @@ class DHTNode:
                 # kademlia.protocol.RoutingTable
                 # Accessing buckets
                 p_list = []
-                for bucket in self.server.protocol.router.buckets:
+                server = self.server
+                if server is None:
+                    return p_list
+                protocol = getattr(server, "protocol", None)
+                if protocol is None:
+                    return p_list
+                router = getattr(protocol, "router", None)
+                if router is None:
+                    return p_list
+                for bucket in router.buckets:
                     for node in bucket.get_nodes():
                         p_list.append({
                             "id": node.id.hex(),
@@ -170,7 +192,10 @@ class DHTNode:
                         })
                 return p_list
 
-            future = asyncio.run_coroutine_threadsafe(_get_peers(), self.loop)
+            future = asyncio.run_coroutine_threadsafe(
+                _get_peers(),
+                self.loop,  # type: ignore[arg-type]
+            )
             peers = future.result(timeout=2)
         except Exception as e:  # broad: best-effort
             logger.debug("Error getting peers: %s", e)
