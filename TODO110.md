@@ -196,6 +196,24 @@ Measured **517 errors / 0 warnings**; re-baselined `configs/pyright_ratchet.json
 (529 → 517). Gates: `ruff check .` clean, `ruff format --check .` clean,
 `scripts/run_fast_gates.sh` **2185 passed, 80 skipped** (83.5 s).
 
+**Session 43 record.** Fixed uncommitted ruff issues from previous sessions:
+- `fa_kernels.py`: removed unused `Linear` import
+- `tile_kernels.py`: added type ignores for Triton constexpr parameters
+- `cross_domain.py`: fixed malformed `TYPE_CHECKING` block, extracted helper methods to reduce nesting, fixed optional stability package imports with Protocol types and type ignores
+
+**Session 44 record.** Continued pyright ratchet, closed 8 files:
+- `cross_domain.py` (18 → 0): Defined Protocol types for optional stability package, fixed runtime imports with AttributeError handling
+- `p2p/grpc_service.py` (13 → 0): Used `Any` for protobuf type annotations, added type ignores for dynamic base class
+- `core/substrates/adapters.py` (12 → 0): Added `_complex_source` property for typed ComplexSubstrate access, changed config fields to Literal types
+- `core/system_trainer/trainer.py` (12 → 0): Added `_PyGData` Protocol for PyG Data objects, fixed graph_kwargs dict construction
+- `experiment/surface/report.py` (12 → 0): Fixed optional run_summary access, metrics dict type, Claim/Significance attribute access
+- `core/ewc.py` (11 → 0): Used getattr/setattr with type ignores for dynamic EWC attributes on nn.Module
+- `data/vision.py` (11 → 0): Added type ignores for sklearn Bunch attributes, converted train_test_split output to tensors, fixed CharDataset.decode
+- `core/local_learning/rules/eqprop.py` (10 → 0): Added type ignores for self.model (nn.Module | None), fixed _should_update return type
+- `p2p/dht.py` (10 → 0): Added None checks for Server/self.server/self.loop, type ignores for asyncio loop parameter
+
+Measured **384 errors / 0 warnings** (down from 517); re-baselined `configs/pyright_ratchet.json`. Gates: `ruff check .` clean, `ruff format --check .` clean, `scripts/run_fast_gates.sh` **2185 passed, 80 skipped**.
+
 ## Acceptance criteria
 - [x] `ruff check .` exits 0 (0 findings) — *closed 468 → 254 → 0 (session 23); format check and ratchet 0*
 - [x] Pyright error count < 2460 (766 / 0); strict list documented — *block continues to 0; strict roots `core/plasticity` and `acceleration/kernels.py`*
