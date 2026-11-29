@@ -70,7 +70,7 @@ def safe_triton_launch[T](
     fallback_fn: Callable[..., T] | None = None,
     kernel_name: str = "unknown",
     **kwargs,
-) -> T:
+) -> T | None:
     """
     Launch a Triton kernel with proper exception handling.
 
@@ -98,8 +98,8 @@ def safe_triton_launch[T](
     """
     try:
         if grid is not None:
-            # Triton kernel launch with grid
-            kernel_fn[grid](*args, **kwargs)
+            # Triton kernel launch with grid (subscript notation)
+            kernel_fn[grid](*args, **kwargs)  # type: ignore[operator]
         else:
             # Regular function call
             kernel_fn(*args, **kwargs)

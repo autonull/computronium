@@ -44,11 +44,12 @@ class HebbianKernelBackend:
 
     def __init__(self) -> None:
         self._config: KernelConfig | None = None
-        self._layers: list[torch.nn.Linear] = []
+        self._layers: list[LinearView] = []
         self._use_oja: bool = True
         self._learning_rate: float = 0.01
         self._device: torch.device = torch.device("cpu")
         self._dtype: torch.dtype = torch.float32
+        self._activation: torch.nn.Module = torch.nn.Identity()
 
     def initialize(self, config: KernelConfig) -> None:
         """Initialize backend with configuration."""
@@ -61,10 +62,10 @@ class HebbianKernelBackend:
         self._dtype = config.dtype
 
         extra = config.extra
-        self._use_oja = extra.get("use_oja", True)
-        self._learning_rate = extra.get("learning_rate", 0.01)
+        self._use_oja = bool(extra.get("use_oja", True))  # type: ignore[arg-type]
+        self._learning_rate = float(extra.get("learning_rate", 0.01))  # type: ignore[arg-type]
 
-    def set_model_ref(self, layers: list[torch.nn.Linear]) -> None:
+    def set_model_ref(self, layers: list[LinearView]) -> None:
         """Set reference to model layers."""
         self._layers = layers
 
@@ -229,8 +230,9 @@ class HebbianKernelBackend:
                     self._layers[layer_idx].weight.add_(grad)
                 elif "bias" in name:
                     layer_idx = int(name.split(".")[1])
-                    if self._layers[layer_idx].bias is not None:
-                        self._layers[layer_idx].bias.add_(grad)
+                    bias = self._layers[layer_idx].bias
+                    if bias is not None:
+                        bias.add_(grad)
 
     def get_memory_stats(self) -> dict[str, float | None]:
         total_params = sum(
@@ -265,12 +267,12 @@ class ThreeFactorKernelBackend(HebbianKernelBackend):
 
     def __init__(self) -> None:
         super().__init__()
-        self._out_layer: torch.nn.Linear | None = None
+        self._out_layer: LinearView | None = None
 
     def set_model_ref(
         self,
         layers: list[LinearView],
-        out_layer: torch.nn.Linear,
+        out_layer: LinearView | None,
     ) -> None:
         self._layers = layers
         self._out_layer = out_layer
@@ -318,6 +320,8 @@ class ThreeFactorKernelBackend(HebbianKernelBackend):
         all_grads: dict[str, Tensor] = {}
 
         # Backproject modulator through output weights
+        if self._out_layer is None:
+            return all_grads
         hidden_modulator = output_modulator @ self._out_layer.weight.data
         hidden_modulator /= max(hidden_modulator.abs().max().item(), 1.0)
 

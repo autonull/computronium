@@ -30,7 +30,9 @@ from computronium.acceleration.kernel_backend import (
 )
 
 if TYPE_CHECKING:
-    from torch.nn import Linear, Module
+    from torch.nn import Module
+
+    from computronium.acceleration.kernel_backend import LinearView
 
 
 def _cfg_int(config: ContrastiveConfig, key: str, default: int) -> int:
@@ -152,11 +154,11 @@ class BaseContrastiveKernel(ABC):
         self._gamma = config.gamma
 
     def set_model_ref(
-        self, layers: list[Linear], activation: Module | None = None
+        self, layers: list[LinearView], activation: Module | None = None
     ) -> None:
         """Bind the kernel to a model's linear layer stack.
 
-        Base implementation expects: layers (list[nn.Linear]), activation (nn.Module, optional)
+        Base implementation expects: layers (list[LinearView]), activation (nn.Module, optional)
         Subclasses may override with different signatures.
         The bound model is the source of truth for placement: the config
         ``hardware`` hint can disagree with where the trainer moved the layers,
@@ -314,7 +316,7 @@ class FAContrastiveKernel(BaseContrastiveKernel):
         self._feedback_seed = _cfg_int(config, "feedback_seed", 42)
 
     def set_model_ref(
-        self, layers: list[Linear], activation: Module | None = None
+        self, layers: list[LinearView], activation: Module | None = None
     ) -> None:
         super().set_model_ref(layers, activation)
         # The bound model is the source of truth for placement: the config
@@ -539,7 +541,7 @@ class PEPITAContrastiveKernel(BaseContrastiveKernel):
         self._feedback_scale = _cfg_float(config, "feedback_matrix_scale", 0.1)
 
     def set_model_ref(
-        self, layers: list[Linear], activation: Module | None = None
+        self, layers: list[LinearView], activation: Module | None = None
     ) -> None:
         super().set_model_ref(layers, activation)
         # Build feedback matrix for error modulation
@@ -619,7 +621,7 @@ class TPContrastiveKernel(BaseContrastiveKernel):
 
     def __init__(self) -> None:
         super().__init__()
-        self._inverse_layers: list[Linear] = []
+        self._inverse_layers: list[LinearView] = []
         self._target_lr: float = 0.1
 
     def initialize(self, config: ContrastiveConfig) -> None:
@@ -628,8 +630,8 @@ class TPContrastiveKernel(BaseContrastiveKernel):
 
     def set_model_ref(
         self,
-        forward_layers: list[Linear],
-        inverse_layers: list[Linear],
+        forward_layers: list[LinearView],
+        inverse_layers: list[LinearView],
         activation: Module | None = None,
     ) -> None:
         self._layers = forward_layers
@@ -996,7 +998,7 @@ class MEPContrastiveKernel(BaseContrastiveKernel):
 
     def __init__(self) -> None:
         super().__init__()
-        self._transition_modules: list[Module] = []
+        self._transition_modules: list[LinearView] = []
         self._ns_steps: int = 5
         self._rank_frac: float = 0.25
         self._fisher_damping: float = 1e-3
@@ -1007,7 +1009,7 @@ class MEPContrastiveKernel(BaseContrastiveKernel):
         self._rank_frac = _cfg_float(config, "rank_frac", 0.25)
         self._fisher_damping = _cfg_float(config, "fisher_damping", 1e-3)
 
-    def set_model_ref(self, transition_modules: list[torch.nn.Module]) -> None:
+    def set_model_ref(self, transition_modules: list[LinearView]) -> None:
         self._transition_modules = transition_modules
 
     def free_phase(self, x: Tensor) -> list[Tensor]:
@@ -1090,7 +1092,7 @@ class O1MemoryContrastiveKernel(BaseContrastiveKernel):
 
     def __init__(self) -> None:
         super().__init__()
-        self._transition_modules: list[Module] = []
+        self._transition_modules: list[LinearView] = []
         self._loss_type: str = "mse"
         self._softmax_temp: float = 1.0
 
@@ -1099,7 +1101,7 @@ class O1MemoryContrastiveKernel(BaseContrastiveKernel):
         self._loss_type = _cfg_str(config, "loss_type", "mse")
         self._softmax_temp = _cfg_float(config, "softmax_temperature", 1.0)
 
-    def set_model_ref(self, transition_modules: list[torch.nn.Module]) -> None:
+    def set_model_ref(self, transition_modules: list[LinearView]) -> None:
         self._transition_modules = transition_modules
 
     def free_phase(self, x: Tensor) -> list[Tensor]:

@@ -50,7 +50,7 @@ class SNNKernelBackend:
 
     def __init__(self) -> None:
         self._config: KernelConfig | None = None
-        self._layers: list[torch.nn.Linear] = []
+        self._layers: list[LinearView] = []
         self._num_steps: int = 100
         self._tau_mem: float = 20.0
         self._tau_syn: float = 5.0
@@ -72,15 +72,15 @@ class SNNKernelBackend:
         self._dtype = config.dtype
 
         extra = config.extra
-        self._num_steps = extra.get("num_steps", 100)
-        self._tau_mem = extra.get("tau_mem", 20.0)
-        self._tau_syn = extra.get("tau_syn", 5.0)
-        self._threshold = extra.get("spike_threshold", 1.0)
-        self._refractory = extra.get("refractory_period", 2.0)
-        self._dt = extra.get("dt", 1.0)
-        self._spike_grad = extra.get("spike_grad", "surrogate")
+        self._num_steps = int(extra.get("num_steps", 100))  # type: ignore[arg-type]
+        self._tau_mem = float(extra.get("tau_mem", 20.0))  # type: ignore[arg-type]
+        self._tau_syn = float(extra.get("tau_syn", 5.0))  # type: ignore[arg-type]
+        self._threshold = float(extra.get("spike_threshold", 1.0))  # type: ignore[arg-type]
+        self._refractory = float(extra.get("refractory_period", 2.0))  # type: ignore[arg-type]
+        self._dt = float(extra.get("dt", 1.0))  # type: ignore[arg-type]
+        self._spike_grad = str(extra.get("spike_grad", "surrogate"))  # type: ignore[arg-type]
 
-    def set_model_ref(self, layers: list[torch.nn.Linear]) -> None:
+    def set_model_ref(self, layers: list[LinearView]) -> None:
         self._layers = layers
 
     def bind_system(self, system: System) -> None:
@@ -246,10 +246,9 @@ class SNNKernelBackend:
                     i_syn_list[layer_idx + 1] += (
                         spikes @ self._layers[layer_idx].weight.data.T * self._dt
                     )
-                    if self._layers[layer_idx].bias is not None:
-                        i_syn_list[layer_idx + 1] += (
-                            self._layers[layer_idx].bias.data * self._dt
-                        )
+                    bias = self._layers[layer_idx].bias
+                    if bias is not None:
+                        i_syn_list[layer_idx + 1] += bias.data * self._dt
 
         telemetry = {
             "num_steps": self._num_steps,
@@ -348,8 +347,8 @@ class SNNKernelBackend:
         spike_mb = 0.0
         if self._config is not None:
             extra = self._config.extra
-            batch_size = extra.get("batch_size", 64)
-            hidden_dim = extra.get("hidden_dim", 256)
+            batch_size = int(extra.get("batch_size", 64))  # type: ignore[arg-type]
+            hidden_dim = int(extra.get("hidden_dim", 256))  # type: ignore[arg-type]
             spike_mb = (
                 batch_size
                 * hidden_dim

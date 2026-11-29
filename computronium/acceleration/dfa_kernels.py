@@ -70,10 +70,10 @@ class DFAKernelBackend:
         self._dtype = config.dtype
 
         extra = config.extra
-        self._num_layers = int(extra.get("num_layers", 3))
-        self._lr = float(extra.get("lr", 0.01))
-        self._activation = get_activation(str(extra.get("activation", "relu")))
-        self._beta = float(extra.get("beta", 0.5))
+        self._num_layers = int(extra.get("num_layers", 3))  # type: ignore[arg-type]
+        self._lr = float(extra.get("lr", 0.01))  # type: ignore[arg-type]
+        self._activation = get_activation(str(extra.get("activation", "relu")))  # type: ignore[arg-type]
+        self._beta = float(extra.get("beta", 0.5))  # type: ignore[arg-type]
 
         # Don't create feedback weights here - do it lazily in _init_feedback_weights
         # to match reference RNG state progression
@@ -429,15 +429,15 @@ def dfa_feedback_projection_triton(
     BLOCK_D = 64
     grid = (math.ceil(B / BLOCK_B), math.ceil(D_in / BLOCK_D))
 
-    _dfa_feedback_projection_kernel[grid](
+    _dfa_feedback_projection_kernel[grid](  # type: ignore[call-arg]
         error,
         feedback,
         out,
         B,
         D_in,
         D_out,
-        BLOCK_B=32,
-        BLOCK_D=64,
+        BLOCK_B=32,  # type: ignore[arg-type]
+        BLOCK_D=64,  # type: ignore[arg-type]
     )
     return out
 
@@ -469,15 +469,15 @@ def dfa_batched_outer_triton(
     BLOCK_OUT = 64
     grid = grid_2d(D_out, D_in, BLOCK_OUT, BLOCK_IN)
 
-    _dfa_batched_outer_kernel[grid](
+    _dfa_batched_outer_kernel[grid](  # type: ignore[call-arg]
         pre,
         post,
         out,
         B,
         D_in,
         D_out,
-        BLOCK_IN=64,
-        BLOCK_OUT=64,
+        BLOCK_IN=64,  # type: ignore[arg-type]
+        BLOCK_OUT=64,  # type: ignore[arg-type]
     )
     return out
 

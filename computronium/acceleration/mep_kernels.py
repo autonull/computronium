@@ -513,6 +513,14 @@ class O1MemoryEPv2KernelBackend:
         )
         return {"transition.0.weight": delta}
 
+    def _apply_gradient(self, idx: int, attr: str, grad: Tensor, lr: float) -> None:
+        """Apply gradient to module weight or bias."""
+        module = self._transition_modules[idx]
+        if hasattr(module, attr):
+            tensor = getattr(module, attr)
+            if tensor is not None:
+                tensor.add_(lr * grad)
+
     def update_weights(self, gradients: dict[str, Tensor], lr: float = 1.0) -> None:
         with torch.no_grad():
             for name, grad in gradients.items():
@@ -521,6 +529,11 @@ class O1MemoryEPv2KernelBackend:
                     if parts[0] == "transition":
                         idx = int(parts[1])
                         self._apply_gradient(idx, "weight", grad, lr)
+                elif "bias" in name:
+                    parts = name.split(".")
+                    if parts[0] == "transition":
+                        idx = int(parts[1])
+                        self._apply_gradient(idx, "bias", grad, lr)
 
     def get_memory_stats(self) -> dict[str, float | None]:
         total_params = sum(

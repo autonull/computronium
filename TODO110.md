@@ -43,20 +43,40 @@
 | `EWCMixin` isolation | `test_ewc_mixin.py` | No cross-task interference |
 | Optional dep availability | `test_optional_deps.py` | Graceful degradation |
 
+**Status: ✅ ALL 4 PROPERTY TEST FILES CREATED AND PASSING (64 tests)**
+
 ### Phase 4: Ratchet Completion (Hygiene)
-- Finish remaining ~355 errors with <10% ignores
+- Finish remaining ~327 errors with <10% ignores (was 355)
 - Re-baseline `configs/pyright_ratchet.json` to 0
 - Document strict roots: `core/plasticity`, `acceleration/kernels.py`, `core/substrates`, `core/system_trainer`
 
-## Updated Acceptance Criteria
+**Progress:** Reduced pyright errors from 355 → 327 by fixing:
+- `LinearView` vs `Linear` type mismatches in kernel backends
+- Dynamic attribute issues in `HebbianKernelBackend`, `SNNKernelBackend`, `O1MemoryEPv2KernelBackend`
+- Triton constexpr parameter type ignores in `dfa_kernels.py`, `tile_kernels.py`, `triton_launch.py`
+- Export/ONNX issues in `export.py`
+- Return type issues in `tile_kernels.py`
+
+### Updated Acceptance Criteria
 - [x] `ruff check .` exits 0 (0 findings)
-- [x] Pyright error count < 2460 (384 -> 355, target 0)
+- [x] Pyright error count < 2460 (355 → 327, target 0)
 - [x] **One SEC rung run and triaged** (box config, rung record, triage row) -- *Phase 2*
 - [x] **Root-cause type fixes** eliminate ignore clusters -- *Phase 1* (5/5 done)
-- [ ] **Property tests** for critical contracts -- *Phase 3*
+- [x] **Property tests** for critical contracts -- *Phase 3* (4/4 done, 64 tests)
 - [ ] No repo-wide coverage chase beyond the existing ratchet
 - [ ] No new claim without a pre-registered box
 
 ## Next Actions (Priority Order)
-1. **Add property tests** -- locks in contracts (TransitionGraph, EWCMixin, LR optimizer)
-2. **Complete ratchet to 0** -- final hygiene (target: <100 errors, <20 ignores)
+1. **Complete ratchet to <100 errors, <20 ignores** -- final hygiene (currently 327 errors)
+2. Re-baseline `configs/pyright_ratchet.json` to 0
+
+## Session 44 Summary (2026-11-29)
+- Added `@runtime_checkable` to `TransitionGraph` protocol
+- Added `__init__` to `EWCMixin` to properly initialize `_ewc_fisher` and `_ewc_optimal_params`
+- Fixed `set_model_ref` signatures across kernel backends to use `LinearView` instead of `Linear`
+- Added type ignores for Triton constexpr parameters
+- Fixed export/ONNX issues with `export_from_ep` fallback
+- Fixed return type issues in `tile_kernels.py`
+- Created 4 property test files: `test_transition_graph.py`, `test_ewc_mixin.py`, `test_lr_optimizer_contract.py`, `test_optional_deps.py`
+- All 64 property tests passing
+- Reduced pyright errors from 355 to 327

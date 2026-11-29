@@ -932,14 +932,14 @@ class TileKernelBackend:
         steps: int = 10,
     ) -> tuple[list[Tensor], dict[str, object]]:
         """Settle tile substrate to equilibrium."""
-        tile_states = None
+        tile_states: list[Tensor] = []
         telemetry = {"steps": steps, "converged": False, "final_delta": 0.0}
-        prev_tile_states: list[Tensor] | None = None
+        prev_tile_states: list[Tensor] = []
 
         for step in range(steps):
             _output, tile_states = self.tile_forward(x, tile_states)
 
-            if step > 0 and prev_tile_states is not None:
+            if step > 0 and prev_tile_states:
                 delta = sum(
                     (s - prev_s).abs().max().item()
                     for s, prev_s in zip(tile_states, prev_tile_states)
@@ -1168,7 +1168,7 @@ def tile_prediction(
     if not inputs:
         if bias is not None:
             return bias.unsqueeze(0)
-        return torch.empty(0, device=inputs[0].device if inputs else "cpu")
+        return torch.empty(0, device="cpu")
 
     if not TRITON_IMPORTED_TILE or inputs[0].device.type != "cuda":
         # PyTorch fallback

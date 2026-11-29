@@ -112,7 +112,7 @@ def _strip_spectral_norm(module: nn.Module) -> nn.Module:
     from torch.nn.utils.parametrize import is_parametrized, remove_parametrizations
 
     if is_parametrized(module, "weight"):
-        for parametrization in module.parametrizations.weight:
+        for parametrization in module.parametrizations.weight:  # type: ignore[attr-defined]
             if parametrization.__class__.__name__ == "_SpectralNorm":
                 remove_parametrizations(module, "weight")
                 break
@@ -135,10 +135,13 @@ def _build_export_module(
 
 def _onnx_export(module: nn.Module, input_tensor: torch.Tensor, path: Path) -> None:
     """Best-effort ONNX export using torch.export (PyTorch 2.5+)."""
-    try:
-        # New export path: torch.export.export() -> torch.onnx.export_from_ep()
+
+    def _try_new_export() -> None:
         exported = torch.export.export(module, (input_tensor,))
-        torch.onnx.export_from_ep(
+        export_from_ep = getattr(torch.onnx, "export_from_ep", None)
+        if export_from_ep is None:
+            raise AttributeError("export_from_ep not available")
+        export_from_ep(
             exported,
             str(path),
             opset_version=11,
@@ -146,6 +149,9 @@ def _onnx_export(module: nn.Module, input_tensor: torch.Tensor, path: Path) -> N
             output_names=["output"],
             dynamic_axes={"input": {0: "batch"}, "output": {0: "batch"}},
         )
+
+    try:
+        _try_new_export()
     except AttributeError, RuntimeError, TypeError, ValueError:
         # Fallback to legacy exporter for older PyTorch versions or unsupported ops
         with warnings.catch_warnings():

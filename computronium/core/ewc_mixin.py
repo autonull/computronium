@@ -6,7 +6,7 @@ with a proper mixin that can be composed onto any model.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, cast
 
 import torch
@@ -46,8 +46,12 @@ class EWCMixin:
     """
 
     # Type annotations for expected host attributes (for pyright)
-    _ewc_fisher: dict[int, dict[int, torch.Tensor]] = field(default_factory=dict, init=False)
-    _ewc_optimal_params: dict[int, dict[int, torch.Tensor]] = field(default_factory=dict, init=False)
+    _ewc_fisher: dict[int, dict[int, torch.Tensor]]
+    _ewc_optimal_params: dict[int, dict[int, torch.Tensor]]
+
+    def __init__(self) -> None:
+        self._ewc_fisher = {}
+        self._ewc_optimal_params = {}
 
     def train(self, mode: bool = True): ...  # pragma: no cover
     def parameters(self) -> Iterable[torch.Tensor]: ...  # pragma: no cover

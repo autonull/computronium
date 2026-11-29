@@ -70,7 +70,7 @@ class BackpropKernelBackend:
         self._dtype = config.dtype
         self._activation_name = str(config.extra.get("activation", "relu"))
 
-    def set_model_ref(self, layers: list[nn.Linear]) -> None:
+    def set_model_ref(self, layers: list[LinearView]) -> None:
         """Set reference to the model's linear layer stack."""
         self._layers = layers
 
@@ -92,7 +92,9 @@ class BackpropKernelBackend:
         # Backward pass
         gradients = self.backward(activations, error)
         # Apply updates with learning rate from config
-        lr = self._config.extra.get("learning_rate", 1.0) if self._config else 1.0
+        lr: float = (
+            float(self._config.extra.get("learning_rate", 1.0)) if self._config else 1.0
+        )
         self.update_weights(gradients, lr)
         # Return metrics
         with torch.no_grad():

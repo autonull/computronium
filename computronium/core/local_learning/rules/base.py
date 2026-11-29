@@ -14,7 +14,7 @@ The `step` signature split is intentional:
   It CANNOT be driven by the `loss.backward(); optimizer.step()` idiom.
 """
 
-from typing import TYPE_CHECKING, Protocol, Self, TypeIs
+from typing import TYPE_CHECKING, Protocol, Self, TypeIs, runtime_checkable
 
 import torch
 from torch import nn
@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
 
+@runtime_checkable
 class TransitionGraph(Protocol):
     """Protocol for models that expose their transition modules in forward order.
 
