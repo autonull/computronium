@@ -2657,7 +2657,10 @@ def generate_html_report(
             col=3,
         )
         # Add diagonal line y=x (where σ_max = ρ)
-        max_val = max(*(r["spectral_radius"] for r in stability_records), *(r["max_singular_value"] for r in stability_records))
+        max_val = max(
+            *(r["spectral_radius"] for r in stability_records),
+            *(r["max_singular_value"] for r in stability_records),
+        )
         fig.add_trace(
             go.Scatter(
                 x=[0, max_val],

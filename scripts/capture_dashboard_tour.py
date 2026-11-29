@@ -132,8 +132,10 @@ def wait_for_stage_view(
 
         if debug and debug.get("view") == expected_view:
             canvas = debug.get("canvas", {})
-            if canvas.get("w", 0) > 0 and canvas.get("h", 0) > 0 and (
-                expected_view in trained_views or debug.get("ready")
+            if (
+                canvas.get("w", 0) > 0
+                and canvas.get("h", 0) > 0
+                and (expected_view in trained_views or debug.get("ready"))
             ):
                 rect = page.evaluate(
                     """(id) => {

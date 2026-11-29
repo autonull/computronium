@@ -107,7 +107,9 @@ def test_survivors_have_external_importers() -> None:
     external = _external_importers({})
     missing = []
     for survivor in SURVIVORS:
-        if (survivor not in external or not external[survivor]) and survivor not in KERNEL_PATH:
+        if (
+            survivor not in external or not external[survivor]
+        ) and survivor not in KERNEL_PATH:
             missing.append(survivor)
     assert not missing, (
         f"Surviving lab modules with no external importer and not kernel-path: {missing}. "
@@ -150,8 +152,10 @@ def test_init_exports_only_survivors() -> None:
     # Collect all imported names from computronium_lab submodules
     imported_from = set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith(
-            "computronium_lab."
+        if (
+            isinstance(node, ast.ImportFrom)
+            and node.module
+            and node.module.startswith("computronium_lab.")
         ):
             imported_from.add(node.module)
 
@@ -162,7 +166,9 @@ def test_init_exports_only_survivors() -> None:
             lab_module = ".".join(parts[1:]) + ".py"
             if lab_module not in SURVIVORS:
                 # Allow adaptation and synthesis submodules
-                assert lab_module.startswith(("adaptation", "synthesis")), f"__init__.py imports from retired module: {module}"
+                assert lab_module.startswith(("adaptation", "synthesis")), (
+                    f"__init__.py imports from retired module: {module}"
+                )
 
 
 if __name__ == "__main__":

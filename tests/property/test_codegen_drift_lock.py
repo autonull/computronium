@@ -3,7 +3,6 @@
 These tests exercise the codegen surface and are slow (~100s each).
 """
 
-
 from typing import TYPE_CHECKING
 
 import pytest

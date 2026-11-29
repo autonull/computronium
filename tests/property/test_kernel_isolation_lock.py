@@ -156,12 +156,12 @@ class TestRunScopedState:
         for path in _kernel_files():
             tree = ast.parse(path.read_text(encoding="utf-8"))
             for node in ast.walk(tree):
-                if isinstance(node, (ast.Global, ast.Nonlocal)) and not _is_inside_function(
-                    node, tree
-                ):
+                if isinstance(
+                    node, (ast.Global, ast.Nonlocal)
+                ) and not _is_inside_function(node, tree):
                     violations.append(
-                            f"{path.name}:{node.lineno}: {type(node).__name__.lower()} {node.names}"
-                        )
+                        f"{path.name}:{node.lineno}: {type(node).__name__.lower()} {node.names}"
+                    )
         assert not violations, "module-level global/nonlocal statements:\n" + "\n".join(
             violations
         )

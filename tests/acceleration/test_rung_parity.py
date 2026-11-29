@@ -12,6 +12,7 @@ Kernels that do not compile have no rung to compare — they are §4.5's work, a
 `availability.compile_state` is what decides membership here, so this file cannot
 quietly pass a family whose rung is not running.
 """
+
 import itertools
 
 import pytest

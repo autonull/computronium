@@ -699,7 +699,10 @@ def _update_task_metrics(
                     # "perplexity", "mean_reward"). Map it to the registry's payload_key.
                     # We find which key in task_metrics_dict corresponds to the primary objective.
                     domain_key = _primary_domain_metric_key(task.domain_type)
-                    if domain_key in task_metrics_dict and obj.payload_key not in metrics:
+                    if (
+                        domain_key in task_metrics_dict
+                        and obj.payload_key not in metrics
+                    ):
                         metrics[obj.payload_key] = task_metrics_dict[domain_key]
                     break
         except Exception:

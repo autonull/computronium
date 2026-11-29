@@ -120,7 +120,10 @@ class SpikingMNISTTask(DomainTask):
                 for i, (batch_inputs, batch_targets) in enumerate(loader):
                     if max_batches and i >= max_batches:
                         break
-                    inputs, targets = batch_inputs.to(self.device), batch_targets.to(self.device)
+                    inputs, targets = (
+                        batch_inputs.to(self.device),
+                        batch_targets.to(self.device),
+                    )
                     outputs = model(inputs)
                     loss = self.compute_loss(outputs, targets)
                     total_loss += loss.item() * inputs.size(0)
@@ -240,7 +243,10 @@ class DVSGesturesTask(DomainTask):
                 for i, (batch_inputs, batch_targets) in enumerate(loader):
                     if max_batches and i >= max_batches:
                         break
-                    inputs, targets = batch_inputs.to(self.device), batch_targets.to(self.device)
+                    inputs, targets = (
+                        batch_inputs.to(self.device),
+                        batch_targets.to(self.device),
+                    )
                     outputs = model(inputs)
                     loss = self.compute_loss(outputs, targets)
                     total_loss += loss.item() * inputs.size(0)

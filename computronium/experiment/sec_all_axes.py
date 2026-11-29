@@ -596,14 +596,18 @@ def _build_axis_box(axis: str, primitive: str, task_id: str) -> dict[str, Any]:
                         if field_name.startswith("_") or callable(attr):
                             continue
                         # Only add if this field is available for the current primitive
-                        if (field_name in available_fields or field_name in {
-                            "update_type",
-                            "credit_type",
-                            "dynamics_type",
-                            "substrate_type",
-                            "geometry_type",
-                            "plasticity_type",
-                        }) and isinstance(attr, (int, float, bool, str)):
+                        if (
+                            field_name in available_fields
+                            or field_name
+                            in {
+                                "update_type",
+                                "credit_type",
+                                "dynamics_type",
+                                "substrate_type",
+                                "geometry_type",
+                                "plasticity_type",
+                            }
+                        ) and isinstance(attr, (int, float, bool, str)):
                             box[f"{ax_name}.{field_name}"] = attr
                 except Exception:
                     pass
@@ -1012,11 +1016,13 @@ async def run_rung2_comparison(
 
     # Check claim
     verdict = "coordinate"
-    if (isinstance(registration, EffectSizeRegistration) and paired.passes_effect_size(
-        registration, box=treatment_box
-    )) or (isinstance(registration, ThresholdRegistration) and paired.passes(
-        registration, box=treatment_box
-    )):
+    if (
+        isinstance(registration, EffectSizeRegistration)
+        and paired.passes_effect_size(registration, box=treatment_box)
+    ) or (
+        isinstance(registration, ThresholdRegistration)
+        and paired.passes(registration, box=treatment_box)
+    ):
         verdict = "claim"
 
     effect_dict = {
