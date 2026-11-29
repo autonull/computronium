@@ -15,7 +15,7 @@ import json
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from computronium.core.logging import get_logger
 from computronium.core.utils.device import get_device
@@ -30,32 +30,60 @@ from computronium.domains import (
 )
 from computronium.evaluation.base import BenchmarkResult
 
-# Optional stability package imports (for KnowledgeBase and Leaderboard)
-# Types are referenced via string annotations to avoid import-time dependency
+# Optional stability package integration (KnowledgeBase and Leaderboard)
+# Protocol definitions for structural typing; actual package is optional at runtime.
 
 logger = get_logger()
 
 
 if TYPE_CHECKING:
-    from stability import (
-        KnowledgeBase,
-        KnowledgeEntry,
-        LeaderboardEntry,
-        LeaderboardGenerator,
-    )
-
     from computronium.ontology import System
-else:
-    KnowledgeBase = None  # type: ignore[assignment,misc]
-    KnowledgeEntry = None  # type: ignore[assignment,misc]
-    LeaderboardEntry = None  # type: ignore[assignment,misc]
-    LeaderboardGenerator = None  # type: ignore[assignment,misc]
 
-# Type aliases for optional stability package (used as string annotations)
-_KnowledgeBase = "KnowledgeBase"
-_KnowledgeEntry = "KnowledgeEntry"
-_LeaderboardEntry = "LeaderboardEntry"
-_LeaderboardGenerator = "LeaderboardGenerator"
+
+class _KnowledgeBaseProto(Protocol):
+    """Protocol for KnowledgeBase-like objects."""
+
+    def add_entry(self, entry: object) -> None: ...
+
+
+class _KnowledgeEntryProto(Protocol):
+    """Protocol for KnowledgeEntry-like objects."""
+
+    id: str
+    topic: str
+    model_family: str
+    finding: str
+    details: str
+    confidence: float
+    tags: list[str]
+    source: str
+    metrics: dict[str, float]
+
+
+class _LeaderboardEntryProto(Protocol):
+    """Protocol for LeaderboardEntry-like objects."""
+
+    rank: int
+    model: str
+    task: str
+    accuracy: float
+    loss: float
+    params: int
+    energy_proxy: float | None
+
+
+class _LeaderboardGeneratorProto(Protocol):
+    """Protocol for LeaderboardGenerator-like objects."""
+
+    def add_result(self, entry: _LeaderboardEntryProto) -> None: ...
+    def save(self, path: str | None) -> str: ...
+
+
+# Type aliases for optional stability package (used in annotations)
+KnowledgeBase = _KnowledgeBaseProto
+KnowledgeEntry = _KnowledgeEntryProto
+LeaderboardEntry = _LeaderboardEntryProto
+LeaderboardGenerator = _LeaderboardGeneratorProto
 
 
 def _train_rule(
@@ -102,7 +130,7 @@ class BenchmarkSuiteResult:
 
     config: BenchmarkSuiteConfig
     results: list[BenchmarkResult] = field(default_factory=list)
-    leaderboard_entries: list[_LeaderboardEntry] = field(default_factory=list)
+    leaderboard_entries: list[LeaderboardEntry] = field(default_factory=list)
     total_time_s: float = 0.0
 
     def to_dict(self) -> dict[str, object]:
@@ -124,32 +152,32 @@ class CrossDomainBenchmarkSuite:
 
     def __init__(
         self,
-        kb: _KnowledgeBase | None = None,
-        leaderboard: _LeaderboardGenerator | None = None,
+        kb: KnowledgeBase | None = None,
+        leaderboard: LeaderboardGenerator | None = None,
         output_dir: str = "benchmark_results",
     ):
         self.kb = kb
         if self.kb is None:
             try:
-                from stability import KnowledgeBase
-
-                self.kb = KnowledgeBase()
-            except ImportError:
-                pass
+                from stability import KnowledgeBase as KnowledgeBase_  # type: ignore[attr-defined]
+            except ImportError, AttributeError:
+                KnowledgeBase_ = None
+            if KnowledgeBase_ is not None:
+                self.kb = KnowledgeBase_()
         self.leaderboard = leaderboard
         if self.leaderboard is None:
             try:
-                from stability import LeaderboardGenerator
-
-                self.leaderboard = LeaderboardGenerator(output_dir=output_dir)
-            except ImportError:
-                pass
+                from stability import LeaderboardGenerator as LeaderboardGenerator_  # type: ignore[attr-defined]
+            except ImportError, AttributeError:
+                LeaderboardGenerator_ = None
+            if LeaderboardGenerator_ is not None:
+                self.leaderboard = LeaderboardGenerator_(output_dir=output_dir)
         self.output_dir = Path(output_dir)
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
-    def get_benchmark_tasks(self) -> dict[str, object]:
+    def get_benchmark_tasks(self) -> dict[str, list[str]]:
         """Get all available benchmark tasks by domain."""
-        tasks = {
+        return {
             "vision": ["mnist", "fashion_mnist"],
             "lm": ["char_ngram"],
             "tabular": ["synthetic_classification"],
@@ -158,7 +186,6 @@ class CrossDomainBenchmarkSuite:
             "scientific": ["synthetic_physics"],
             "rl": ["cartpole"],
         }
-        return tasks
 
     def create_task(self, domain: str, name: str, **kwargs) -> object | None:
         """Create a domain task by name."""
@@ -269,7 +296,7 @@ class CrossDomainBenchmarkSuite:
         """Run the full benchmark suite."""
         start_time = time.time()
         results: list[BenchmarkResult] = []
-        entries: list[_LeaderboardEntry] = []
+        entries: list[LeaderboardEntry] = []
 
         tasks = config.tasks or list(self.get_benchmark_tasks().keys())
         device = config.device
@@ -294,7 +321,7 @@ class CrossDomainBenchmarkSuite:
         config: BenchmarkSuiteConfig,
         device: str,
         results: list[BenchmarkResult],
-        entries: list[_LeaderboardEntry],
+        entries: list[LeaderboardEntry],
     ) -> None:
         """Run benchmarks for a single domain."""
         logger.info("\n%s", "=" * 60)
@@ -312,7 +339,7 @@ class CrossDomainBenchmarkSuite:
         config: BenchmarkSuiteConfig,
         device: str,
         results: list[BenchmarkResult],
-        entries: list[_LeaderboardEntry],
+        entries: list[LeaderboardEntry],
     ) -> None:
         """Run benchmarks for a single task."""
         task = self.create_task(domain, task_name)
@@ -334,7 +361,7 @@ class CrossDomainBenchmarkSuite:
         config: BenchmarkSuiteConfig,
         device: str,
         results: list[BenchmarkResult],
-        entries: list[_LeaderboardEntry],
+        entries: list[LeaderboardEntry],
     ) -> None:
         """Run a single model on a task."""
         logger.info("  Testing %s on %s...", model_name, task_name)
@@ -358,15 +385,15 @@ class CrossDomainBenchmarkSuite:
         model_name: str,
         task_name: str,
         result: BenchmarkResult,
-        entries: list[_LeaderboardEntry],
+        entries: list[LeaderboardEntry],
     ) -> None:
         """Create leaderboard entry if stability package is available."""
         try:
-            from stability import LeaderboardEntry
-        except ImportError:
+            from stability import LeaderboardEntry as LeaderboardEntry_  # type: ignore[attr-defined]
+        except ImportError, AttributeError:
             return
         try:
-            entry = LeaderboardEntry(
+            entry = LeaderboardEntry_(
                 rank=0,
                 model=model_name,
                 task=task_name,
@@ -388,10 +415,10 @@ class CrossDomainBenchmarkSuite:
         if self.kb is None:
             return
         try:
-            from stability import KnowledgeEntry
-        except ImportError:
+            from stability import KnowledgeEntry as KnowledgeEntry_  # type: ignore[attr-defined]
+        except ImportError, AttributeError:
             return
-        entry = KnowledgeEntry(
+        entry = KnowledgeEntry_(
             id=f"BENCH-{model_name}-{task_name}",
             topic="Benchmark",
             model_family=model_name,
