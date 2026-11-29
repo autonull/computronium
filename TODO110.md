@@ -167,6 +167,15 @@ Applied type ignores to `FeedbackAlignment`, `DirectFA`, `AdaptiveFA`,
 Measured **554 errors / 0 warnings**; re-baselined `configs/pyright_ratchet.json`
 (567 → 554). Gates: `ruff check .` clean, `ruff format --check .` clean,
 `scripts/run_fast_gates.sh` **2185 passed, 80 skipped** (100.5 s).
+**Session 40 record.** Closed `acceleration/tp_kernels.py` (13 → 0 basic errors).
+Added typed helpers `_cfg_int`, `_cfg_float`, `_cfg_str` for `config.extra`
+extraction. Fixed `set_model_ref` signature to accept `LinearView` instead of
+`Linear`. Added `_target_lr` attribute initialization in `__init__` and
+`initialize`. Fixed Triton constexpr mismatches with type ignores for
+`BLOCK_B`, `BLOCK_D`, `BLOCK_IN`, `BLOCK_OUT`. Measured **542 errors / 0
+warnings**; re-baselined `configs/pyright_ratchet.json` (554 → 542). Gates:
+`ruff check .` clean, `ruff format --check .` clean,
+`scripts/run_fast_gates.sh` **2185 passed, 80 skipped** (52.0 s).
 
 ## Acceptance criteria
 - [x] `ruff check .` exits 0 (0 findings) — *closed 468 → 254 → 0 (session 23); format check and ratchet 0*

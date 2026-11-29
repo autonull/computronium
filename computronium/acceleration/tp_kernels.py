@@ -26,6 +26,24 @@ if TYPE_CHECKING:
     from computronium.ontology import System
 
 
+def _cfg_int(config: KernelConfig, key: str, default: int) -> int:
+    """Extract int from config.extra with default."""
+    val = config.extra.get(key, default)
+    return int(val)  # type: ignore[return-value]
+
+
+def _cfg_float(config: KernelConfig, key: str, default: float) -> float:
+    """Extract float from config.extra with default."""
+    val = config.extra.get(key, default)
+    return float(val)  # type: ignore[return-value]
+
+
+def _cfg_str(config: KernelConfig, key: str, default: str) -> str:
+    """Extract str from config.extra with default."""
+    val = config.extra.get(key, default)
+    return str(val)  # type: ignore[return-value]
+
+
 def _transposed_inverse(layers: list[LinearView]) -> list[torch.nn.Linear]:
     """The inverse network: each forward layer transposed, in reverse order.
 
@@ -77,6 +95,7 @@ class TPKernelBackend:
         self._step_size: float = 0.1
         self._convergence_threshold: float = 1e-4
         self._convergence_start: int = 5
+        self._target_lr: float = 0.1
 
     def initialize(self, config: KernelConfig) -> None:
         """Initialize backend with configuration."""
@@ -88,24 +107,24 @@ class TPKernelBackend:
         )
         self._dtype = config.dtype
 
-        extra = config.extra
-        self._lr = extra.get("lr", 1e-3)
+        self._lr = _cfg_float(config, "lr", 1e-3)
         self._activation = get_activation(
-            extra.get("activation", "tanh"), default=torch.nn.Tanh
+            _cfg_str(config, "activation", "tanh"), default=torch.nn.Tanh
         )
-        self._beta = extra.get("beta", 0.1)
-        self._max_steps = extra.get("max_steps", 10)
-        self._step_size = extra.get("step_size", 0.1)
-        self._convergence_threshold = extra.get("convergence_threshold", 1e-4)
-        self._convergence_start = extra.get("convergence_start", 5)
+        self._beta = _cfg_float(config, "beta", 0.1)
+        self._max_steps = _cfg_int(config, "max_steps", 10)
+        self._step_size = _cfg_float(config, "step_size", 0.1)
+        self._convergence_threshold = _cfg_float(config, "convergence_threshold", 1e-4)
+        self._convergence_start = _cfg_int(config, "convergence_start", 5)
+        self._target_lr = _cfg_float(config, "target_lr", 0.1)
 
     def set_model_ref(
         self,
-        forward_layers: list[torch.nn.Linear],
+        forward_layers: list[LinearView],
         activation: torch.nn.Module | None = None,
     ) -> None:
         """Set reference to forward network layers."""
-        self._forward_layers = forward_layers
+        self._forward_layers = forward_layers  # type: ignore[assignment]
         if activation is not None:
             self._activation = activation
 
@@ -645,8 +664,8 @@ def tp_transpose_feedback_triton(
         B,
         D_in,
         D_out,
-        BLOCK_B=32,
-        BLOCK_D=64,
+        BLOCK_B=32,  # type: ignore[arg-type]
+        BLOCK_D=64,  # type: ignore[arg-type]
     )
     return out
 
@@ -685,8 +704,8 @@ def tp_batched_outer_triton(
         B,
         D_in,
         D_out,
-        BLOCK_IN=64,
-        BLOCK_OUT=64,
+        BLOCK_IN=64,  # type: ignore[arg-type]
+        BLOCK_OUT=64,  # type: ignore[arg-type]
     )
     return out
 
