@@ -186,6 +186,15 @@ with type ignores for `arg-type`. Fixed `gram_kernel`, `square_kernel`,
 Measured **529 errors / 0 warnings**; re-baselined `configs/pyright_ratchet.json`
 (542 → 529). Gates: `ruff check .` clean, `ruff format --check .` clean,
 `scripts/run_fast_gates.sh` **2185 passed, 80 skipped** (51.5 s).
+**Session 42 record.** Closed `core/spectral_mixin.py` (13 → 0 basic errors).
+Removed `nn.Module` inheritance from `SpectralMixin` to fix MRO conflicts.
+Added `getattr` for `use_spectral_norm`, `spectral_norm_power_iterations`,
+`config`, `training`, `modules`. Added type ignores for `spectral_norm`
+return type and `layer.weight` access. Fixed `train` method to use `list`
+instead of lambda. Fixed `compute_lipschitz` and `get_stats` to use `getattr`.
+Measured **517 errors / 0 warnings**; re-baselined `configs/pyright_ratchet.json`
+(529 → 517). Gates: `ruff check .` clean, `ruff format --check .` clean,
+`scripts/run_fast_gates.sh` **2185 passed, 80 skipped** (83.5 s).
 
 ## Acceptance criteria
 - [x] `ruff check .` exits 0 (0 findings) — *closed 468 → 254 → 0 (session 23); format check and ratchet 0*

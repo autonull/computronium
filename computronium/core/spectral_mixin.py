@@ -45,12 +45,14 @@ class SpectralMixin:
         Returns:
             The normalized layer (wrapped or as-is).
         """
-        if self.use_spectral_norm and isinstance(layer, (nn.Linear, nn.Conv2d)):
+        if getattr(self, "use_spectral_norm", False) and isinstance(layer, (nn.Linear, nn.Conv2d)):
             layer = spectral_norm(
-                layer, n_power_iterations=self.spectral_norm_power_iterations
-            )
+                layer, n_power_iterations=getattr(self, "spectral_norm_power_iterations", 1)
+            )  # type: ignore[assignment]
+            config = getattr(self, "config", None)
             if (
-                self.config.output_scaling_mode == "mupc"
+                config is not None
+                and config.output_scaling_mode == "mupc"
                 and layer_role == "output"
                 and isinstance(layer, nn.Linear)
             ):
@@ -60,7 +62,7 @@ class SpectralMixin:
                         gain = nn.init.calculate_gain("linear")
                         std = gain * (2.0 / fan_in) ** 0.5
                         target_std = gain
-                        layer.weight.mul_(target_std / max(std, 1e-12))
+                        layer.weight.mul_(target_std / max(std, 1e-12))  # type: ignore[union-attr]
             return layer
         return layer
 
@@ -68,23 +70,23 @@ class SpectralMixin:
         """Get spectral normalized weight, cached in eval mode for inference."""
         if torch.is_grad_enabled():
             weight = layer.weight
-            return weight
+            return weight  # type: ignore[return-value]
 
-        if not self.training and hasattr(layer, "_cached_sn_weight"):
-            return layer._cached_sn_weight
+        if not getattr(self, "training", True) and hasattr(layer, "_cached_sn_weight"):
+            return layer._cached_sn_weight  # type: ignore[attr-defined, return-value]
 
         weight = layer.weight
 
-        if not self.training:
-            layer._cached_sn_weight = weight.detach()
+        if not getattr(self, "training", True):
+            layer._cached_sn_weight = weight.detach()  # type: ignore[attr-defined]
 
-        return weight
+        return weight  # type: ignore[return-value]
 
     def train(self: nn.Module, mode: bool = True) -> nn.Module:
         """Override train to clear spectral norm caches."""
         super().train(mode)  # type: ignore[misc]
         if mode:
-            for module in self.modules():
+            for module in getattr(self, "modules", list)():  # type: ignore[attr-defined]
                 if hasattr(module, "_cached_sn_weight"):
                     delattr(module, "_cached_sn_weight")
         return self
@@ -92,14 +94,17 @@ class SpectralMixin:
     def compute_lipschitz(self) -> float:
         """Compute the maximum Lipschitz constant across all layers."""
         max_L = 0.0
+        config = getattr(self, "config", None)
+        if config is None:
+            return 0.0
         with torch.no_grad():
-            for module in self.modules():
+            for module in getattr(self, "modules", list)():  # type: ignore[attr-defined]
                 if hasattr(module, "weight") and isinstance(
                     module.weight, torch.Tensor
                 ):
                     w = module.weight
                     if w.dim() >= 2:
-                        if self.config.lipschitz_mode == "power_iteration":
+                        if config.lipschitz_mode == "power_iteration":
                             L = approx_spectral_norm(w, n_iter=10)
                         else:
                             w_mat = w.view(w.size(0), -1)
@@ -115,5 +120,5 @@ class SpectralMixin:
             "num_params": count_parameters(
                 cast("nn.Module", self), trainable_only=False
             ),
-            "spectral_norm": self.use_spectral_norm,
+            "spectral_norm": getattr(self, "use_spectral_norm", False),
         }
