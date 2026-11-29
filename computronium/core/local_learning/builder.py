@@ -582,7 +582,9 @@ class TileAlgorithm(nn.Module, MultiOptimizerMixin, SettleProtocol):  # ruff: ig
         nudged = self._settle_beta > 0 and self._settle_target is not None
 
         if nudged and not hasattr(self, "_output_clamped"):
-            self._clamp_output_to_target(self._settle_target)
+            target = self._settle_target
+            if target is not None:
+                self._clamp_output_to_target(target)
             self._output_clamped = True
 
         # One settle iteration
@@ -709,6 +711,8 @@ class TileAlgorithm(nn.Module, MultiOptimizerMixin, SettleProtocol):  # ruff: ig
         """Autograd BPTT baseline over the same parameters."""
         self.train()
         out = self.forward_logits(x)
+        if isinstance(out, tuple):
+            out = out[0]
         loss = F.cross_entropy(out, y)
         self._optim_io.zero_grad()
         loss.backward()
@@ -758,6 +762,8 @@ class TileAlgorithm(nn.Module, MultiOptimizerMixin, SettleProtocol):  # ruff: ig
     def _eval_metrics(self, x: Tensor, y: Tensor) -> dict[str, float]:
         with torch.no_grad():
             logits = self.forward_logits(x)
+            if isinstance(logits, tuple):
+                logits = logits[0]
             loss = F.cross_entropy(logits, y).item()
         return {"loss": loss, "accuracy": self._accuracy(logits, y)}
 

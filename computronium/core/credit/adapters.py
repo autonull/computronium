@@ -373,11 +373,17 @@ class ThermodynamicToHomeostaticAdapter(CreditAdapter):
 
     def apply_homeostasis(self, geometry: Geometry) -> dict:
         """Apply homeostatic adaptation after gradient computation."""
-        return self._homeostatic_credit.apply_homeostasis(geometry)
+        apply_fn = getattr(self._homeostatic_credit, "apply_homeostasis", None)
+        if callable(apply_fn):
+            return apply_fn(geometry)
+        return {}
 
     def get_stability_report(self) -> str:
         """Get homeostatic stability report."""
-        return self._homeostatic_credit.get_stability_report()
+        report_fn = getattr(self._homeostatic_credit, "get_stability_report", None)
+        if callable(report_fn):
+            return report_fn()
+        return "HomeostaticCredit: no stability report available"
 
 
 # ============================================================

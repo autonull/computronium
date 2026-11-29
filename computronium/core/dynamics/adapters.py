@@ -12,7 +12,7 @@ from dataclasses import replace
 import torch
 from torch import Tensor
 
-from computronium.core.utils.surrogate import surrogate_gradient
+from computronium.core.utils.surrogate import surrogate_gradient, SurrogateType
 from computronium.ontology import (
     EnergyMinimizationDynamics,
     Geometry,
@@ -25,6 +25,7 @@ from computronium.ontology import (
     Substrate,
     SystemState,
 )
+from computronium.ontology.dynamics import SettableState, set_state_field
 
 # ============================================================
 # Base Adapter Class
@@ -56,14 +57,14 @@ class DynamicsAdapter:
 
     def settle(
         self,
-        state: SystemState,
+        state: SettableState,
         geometry: Geometry,
         substrate: Substrate,
         target: Tensor | None = None,
-    ) -> SystemState:
+    ) -> SettableState:
         return self._source.settle(state, geometry, substrate, target)
 
-    def compute_energy(self, state: SystemState, geometry: Geometry) -> Tensor:
+    def compute_energy(self, state: SettableState, geometry: Geometry) -> Tensor:
         return self._source.compute_energy(state, geometry)
 
 
@@ -142,6 +143,8 @@ class EnergyToInstantaneousAdapter(DynamicsAdapter):
             state.activations = geometry.forward(x_batch, substrate)
             state = source.settle(state, geometry, substrate, target=None)
             eq_state = state.activations
+            if eq_state is None:
+                continue
 
             # Predict with distilled model
             pred = distilled(x_batch)
@@ -162,11 +165,11 @@ class EnergyToInstantaneousAdapter(DynamicsAdapter):
 
     def settle(
         self,
-        state: SystemState,
+        state: SettableState,
         geometry: Geometry,
         substrate: Substrate,
         target: Tensor | None = None,
-    ) -> SystemState:
+    ) -> SettableState:
         """Single-pass forward using distilled model."""
         if self._distilled_model is None:
             # Fall back to single-step energy minimization
@@ -182,8 +185,8 @@ class EnergyToInstantaneousAdapter(DynamicsAdapter):
         with torch.no_grad():
             pred = self._distilled_model(x)
 
-        state.activations = pred
-        state.free_state = pred
+        set_state_field(state, "activations", pred)
+        set_state_field(state, "free_state", pred)
         return state
 
 
@@ -208,13 +211,13 @@ class SpikeToInstantaneousAdapter(DynamicsAdapter):
         source_dynamics: SpikeIntegrationDynamics,
         target_config: StateDynamicsConfig | None = None,
         *,
-        surrogate_type: str = "fast_sigmoid",  # "fast_sigmoid", "piecewise", "gaussian"
+        surrogate_type: SurrogateType = "fast_sigmoid",
         beta: float = 10.0,
         time_steps: int = 100,
     ):
         target_config = target_config or StateDynamicsConfig.instantaneous()
         super().__init__(source_dynamics, target_config)
-        self._surrogate_type = surrogate_type
+        self._surrogate_type: SurrogateType = surrogate_type
         self._beta = beta
         self._time_steps = time_steps
 
@@ -224,11 +227,11 @@ class SpikeToInstantaneousAdapter(DynamicsAdapter):
 
     def settle(
         self,
-        state: SystemState,
+        state: SettableState,
         geometry: Geometry,
         substrate: Substrate,
         _target: Tensor | None = None,
-    ) -> SystemState:
+    ) -> SettableState:
         """Rate-coded forward with surrogate gradient support."""
         h = state.activations
         if h is None:
@@ -245,8 +248,8 @@ class SpikeToInstantaneousAdapter(DynamicsAdapter):
         surrogate = self._surrogate_gradient(h_new)
         h_new = h_new * surrogate.detach() + h_new * (1 - surrogate.detach())
 
-        state.activations = h_new
-        state.free_state = h_new
+        set_state_field(state, "activations", h_new)
+        set_state_field(state, "free_state", h_new)
         return state
 
 
@@ -275,25 +278,27 @@ class LazyToEnergyAdapter(DynamicsAdapter):
 
     def settle(
         self,
-        state: SystemState,
+        state: SettableState,
         geometry: Geometry,
         substrate: Substrate,
         target: Tensor | None = None,
-    ) -> SystemState:
+    ) -> SettableState:
         """Run full settling, materializing all lazy activations."""
         # Use source's lazy settle but force full materialization
         state = self._source.settle(state, geometry, substrate, target)
 
-        # Materialize all cached activations
-        cached = self._source.get_cached_activations()
-        if cached and state.activations is not None:
-            # Use the last cached activation as the full settled state
-            last_step = max(cached.keys())
-            state.activations = cached[last_step]
-            if target is None:
-                state.free_state = cached[last_step]
-            else:
-                state.nudged_state = cached[last_step]
+        # Materialize all cached activations (LazyStateDynamics-specific)
+        get_cached = getattr(self._source, "get_cached_activations", None)
+        if callable(get_cached):
+            cached: dict[int, Tensor] = get_cached()  # type: ignore[assignment]
+            if cached and state.activations is not None:
+                # Use the last cached activation as the full settled state
+                last_step = max(cached.keys())
+                set_state_field(state, "activations", cached[last_step])
+                if target is None:
+                    set_state_field(state, "free_state", cached[last_step])
+                else:
+                    set_state_field(state, "nudged_state", cached[last_step])
 
         return state
 
@@ -323,11 +328,11 @@ class PredictiveToEnergyAdapter(DynamicsAdapter):
 
     def settle(
         self,
-        state: SystemState,
+        state: SettableState,
         geometry: Geometry,
         substrate: Substrate,
         target: Tensor | None = None,
-    ) -> SystemState:
+    ) -> SettableState:
         """Run predictive settling, then compute equivalent equilibrium energy."""
         # Run full predictive coding settling
         state = self._source.settle(state, geometry, substrate, target)
@@ -335,12 +340,13 @@ class PredictiveToEnergyAdapter(DynamicsAdapter):
         # The free energy from PC corresponds to equilibrium energy
         # For compatibility, store both
         if hasattr(self._source, "_free_energy_history"):
-            state.metrics = state.metrics or {}
-            state.metrics["free_energy_history"] = self._source._free_energy_history
+            metrics = state.metrics or {}
+            metrics["free_energy_history"] = getattr(self._source, "_free_energy_history", None)  # type: ignore[attr-defined]
+            set_state_field(state, "metrics", metrics)
 
         return state
 
-    def compute_energy(self, state: SystemState, geometry: Geometry) -> Tensor:
+    def compute_energy(self, state: SettableState, geometry: Geometry) -> Tensor:
         """Compute energy as free energy from predictive coding."""
         return self._source.compute_energy(state, geometry)
 
@@ -370,7 +376,7 @@ class InstantaneousToEnergyAdapter(DynamicsAdapter):
         )
         super().__init__(source_dynamics, target_config)
 
-    def compute_energy(self, state: SystemState, geometry: Geometry) -> Tensor:
+    def compute_energy(self, state: SettableState, geometry: Geometry) -> Tensor:
         """Energy proxy: negative log-likelihood for feedforward."""
         return self._source.compute_energy(state, geometry)
 

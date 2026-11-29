@@ -120,20 +120,49 @@ class BioModel(nn.Module, ABC, TrainingMixin, SpectralMixin, CheckpointMixin):
         cls, input_dim: int, hidden_dim: int, output_dim: int, **kwargs
     ) -> tuple[BioModel, BioModel]:
         """Create a pair of models: with and without spectral norm (for ablation)."""
-        with_sn = cls(
+        from computronium.config.experiment import ModelConfig
+
+        base_config = ModelConfig(
+            name=kwargs.pop("name", cls.__name__),
+            model_type=kwargs.pop("model_type", "mlp"),
             input_dim=input_dim,
-            hidden_dim=hidden_dim,
             output_dim=output_dim,
+            hidden_dims=(hidden_dim,),
+            num_layers=kwargs.pop("num_layers", 2),
+            learning_rate=kwargs.pop("learning_rate", 0.01),
+            beta=kwargs.pop("beta", 0.5),
+            max_steps=kwargs.pop("max_steps", 100),
+            convergence_threshold=kwargs.pop("convergence_threshold", 1e-4),
+            convergence_start=kwargs.pop("convergence_start", 5),
             use_spectral_norm=True,
-            **kwargs,
-        )
-        without_sn = cls(
-            input_dim=input_dim,
+            spectral_norm_power_iterations=kwargs.pop("spectral_norm_power_iterations", 5),
+            activation=kwargs.pop("activation", "relu"),
+            lipschitz_mode=kwargs.pop("lipschitz_mode", "power_iteration"),
+            output_scaling_mode=kwargs.pop("output_scaling_mode", "uniform"),
+            dropout=kwargs.pop("dropout", 0.0),
+            neurons_per_tile=kwargs.pop("neurons_per_tile", 32),
+            tiles_per_layer=kwargs.pop("tiles_per_layer", 4),
+            algorithm=kwargs.pop("algorithm", "ep"),
+            mode=kwargs.pop("mode", "ep"),
+            inference_steps=kwargs.pop("inference_steps", 30),
+            step_size=kwargs.pop("step_size", 0.1),
+            input_channels=kwargs.pop("input_channels", 1),
+            input_size=kwargs.pop("input_size", 28),
+            conv_channels=kwargs.pop("conv_channels", (32, 64)),
+            kernel_sizes=kwargs.pop("kernel_sizes", (3, 3)),
+            use_pooling=kwargs.pop("use_pooling", False),
+            pooling_size=kwargs.pop("pooling_size", 2),
+            attention_heads=kwargs.pop("attention_heads", 8),
+            use_positional_encoding=kwargs.pop("use_positional_encoding", True),
+            use_temporal_attention=kwargs.pop("use_temporal_attention", False),
+            seq_len=kwargs.pop("seq_len", 128),
             hidden_dim=hidden_dim,
-            output_dim=output_dim,
-            use_spectral_norm=False,
             **kwargs,
         )
+
+        with_sn = cls(base_config)
+        without_sn_config = ModelConfig(**{**base_config.__dict__, "use_spectral_norm": False})
+        without_sn = cls(without_sn_config)
         return with_sn, without_sn
 
     # ------------------------------------------------------------------
