@@ -67,13 +67,16 @@ def set_all_seeds(seed: int = 42) -> None:
 
 def get_system_info() -> dict[str, str]:
     """Get system information for reproducibility."""
+    cuda_ver = torch.version.cuda if torch.cuda.is_available() else "N/A"
+    if cuda_ver is None:
+        cuda_ver = "N/A"
     return {
         "python_version": torch.__version__,
-        "cuda_version": torch.version.cuda if torch.cuda.is_available() else "N/A",
+        "cuda_version": cuda_ver,
         "gpu_name": (
             torch.cuda.get_device_name(0) if torch.cuda.is_available() else "N/A"
         ),
-        "gpu_memory_gb": (
+        "gpu_memory_gb": str(
             torch.cuda.get_device_properties(0).total_memory / 1e9
             if torch.cuda.is_available()
             else 0

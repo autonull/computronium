@@ -46,11 +46,11 @@
 **Status: ✅ ALL 4 PROPERTY TEST FILES CREATED AND PASSING (64 tests)**
 
 ### Phase 4: Ratchet Completion (Hygiene)
-- Finish remaining ~262 errors with <10% ignores (was 355)
+- Finish remaining ~254 errors with <10% ignores (was 355)
 - Re-baseline `configs/pyright_ratchet.json` to 0
 - Document strict roots: `core/plasticity`, `acceleration/kernels.py`, `core/substrates`, `core/system_trainer`
 
-**Progress:** Reduced pyright errors from 355 → 262 by fixing:
+**Progress:** Reduced pyright errors from 355 → 254 by fixing:
 - `LinearView` vs `Linear` type mismatches in kernel backends
 - Dynamic attribute issues in `HebbianKernelBackend`, `SNNKernelBackend`, `O1MemoryEPv2KernelBackend`
 - Triton constexpr parameter type ignores in `dfa_kernels.py`, `tile_kernels.py`, `triton_launch.py`
@@ -86,10 +86,14 @@
   - Type ignores for extra.get() calls in from_config
   - Fixed forward_logits return type to match parent (Tensor | tuple)
   - Handle tuple return in _substrate_forward
+- `validation/analysis.py`:
+  - Type checks for W_in, W_rec, hidden_dim in compute_energy and estimate_lyapunov
+  - float() cast for numpy mean return in estimate_lyapunov
+  - Raise TypeError with clear message if model doesn't have required attributes
 
 ### Updated Acceptance Criteria
 - [x] `ruff check .` exits 0 (0 findings)
-- [x] Pyright error count < 2460 (355 → 262, target 0)
+- [x] Pyright error count < 2460 (355 → 254, target 0)
 - [x] **One SEC rung run and triaged** (box config, rung record, triage row) -- *Phase 2*
 - [x] **Root-cause type fixes** eliminate ignore clusters -- *Phase 1* (5/5 done)
 - [x] **Property tests** for critical contracts -- *Phase 3* (4/4 done, 64 tests)
@@ -97,7 +101,7 @@
 - [ ] No new claim without a pre-registered box
 
 ## Next Actions (Priority Order)
-1. **Complete ratchet to <100 errors, <20 ignores** -- final hygiene (currently 262 errors)
+1. **Complete ratchet to <100 errors, <20 ignores** -- final hygiene (currently 254 errors)
 2. Re-baseline `configs/pyright_ratchet.json` to 0
 
 ## Session 44 Summary (2026-11-29)
@@ -165,3 +169,11 @@
   - Handle tuple return in _substrate_forward
 - All 64 property tests still passing
 - Reduced pyright errors from 269 to 262
+
+## Session 51 Summary (2026-11-29)
+- Fixed `validation/analysis.py`:
+  - Type checks for W_in, W_rec, hidden_dim in compute_energy and estimate_lyapunov
+  - float() cast for numpy mean return in estimate_lyapunov
+  - Raise TypeError with clear message if model doesn't have required attributes
+- All 64 property tests still passing
+- Reduced pyright errors from 262 to 254

@@ -58,13 +58,12 @@ def _per_epoch_accuracy(history: list[dict[str, float]]) -> list[float]:
     for metrics in history:
         train = metrics.get("train_acc")
         val = metrics.get("val_acc")
-        match train is not None, val is not None:
-            case True, _:
-                acc = float(train)
-            case _, True:
-                acc = float(val)
-            case _:
-                acc = float("nan")
+        if train is not None:
+            acc = float(train)
+        elif val is not None:
+            acc = float(val)
+        else:
+            acc = float("nan")
         out.append(acc)
     return out
 
@@ -97,10 +96,11 @@ def _make_dataloaders(
     task_name: str, batch_size: int, device: str
 ) -> tuple[_FlattenLoader, _FlattenLoader]:
     """Create train and validation DataLoaders for a task with flattening."""
+    from computronium.domains.base import TaskSplit
     task = create_task(task_name, device=device, quick_mode=True)
     task.setup()
-    train_loader = _FlattenLoader(task.get_dataloader("train"))
-    val_loader = _FlattenLoader(task.get_dataloader("val"))
+    train_loader = _FlattenLoader(task.get_dataloader(TaskSplit.TRAIN))
+    val_loader = _FlattenLoader(task.get_dataloader(TaskSplit.VAL))
     return train_loader, val_loader
 
 
@@ -171,7 +171,8 @@ def run_parity(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    doc = __doc__ or "Parity benchmark for computronium configs"
+    parser = argparse.ArgumentParser(description=doc.splitlines()[0])
     parser.add_argument(
         "--config-a", default="backprop", help="First config (baseline)"
     )
