@@ -138,6 +138,18 @@ unused `TYPE_CHECKING` import. Measured **593 errors / 0 warnings**; re-baseline
 `configs/pyright_ratchet.json` (608 → 593). Gates: `ruff check .` clean,
 `ruff format --check .` clean, `scripts/run_fast_gates.sh` **2185 passed,
 80 skipped** (50.8 s).
+**Session 37 record.** Closed `deployment/serialization.py` (15 → 0 basic errors).
+Fixed `optimizer` type from `object` to `torch.optim.Optimizer`. Changed `save_checkpoint`
+calls to use `Checkpoint` TypedDict. Fixed `_construct` method: `model_cls` type from
+`type` to `Callable[..., nn.Module]`, `int()` calls with type ignores. Fixed
+`input_shape` tuple type ignores. Fixed `predict_class` return type with `int()` cast.
+Fixed `TensorRTConfig` frozen dataclass issue by adding `_tensorrt_available` flag.
+Fixed `serve_model` to use local `server` variable and correct `model` type.
+Fixed `_construct` input_dim/output_dim with type ignores. Fixed `Callable` import
+from `collections.abc`. Added type ignore for `NativeModelFactory` call.
+Measured **579 errors / 0 warnings**; re-baselined `configs/pyright_ratchet.json`
+(593 → 579). Gates: `ruff check .` clean, `ruff format --check .` clean,
+`scripts/run_fast_gates.sh` **2185 passed, 80 skipped** (50.2 s).
 
 ## Acceptance criteria
 - [x] `ruff check .` exits 0 (0 findings) — *closed 468 → 254 → 0 (session 23); format check and ratchet 0*

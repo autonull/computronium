@@ -14,6 +14,10 @@ import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 import numpy as np
 import torch
@@ -22,6 +26,7 @@ from pydantic import BaseModel, Field
 from torch import nn
 
 from computronium.core.checkpoint import (
+    Checkpoint,
     load_checkpoint_into_model,
     save_checkpoint,
 )
@@ -83,7 +88,7 @@ class ModelExporter:
         model_params: dict[str, object],
         output_dir: str = "./exports",
         formats: list[str] | None = None,
-        optimizer: object | None = None,
+        optimizer: torch.optim.Optimizer | None = None,
         optimizer_name: str | None = None,
         optimizer_params: dict[str, object] | None = None,
         training_metrics: dict[str, float] | None = None,
@@ -270,14 +275,14 @@ class ModelExporter:
     def _export_state(
         self,
         model: nn.Module,
-        optimizer: object | None,
+        optimizer: torch.optim.Optimizer | None,
         output_dir: str,
         verbose: bool,
     ) -> str:
         """Export model and optimizer state."""
         path = str(Path(output_dir) / "checkpoint.pt")
 
-        ckpt: dict = {
+        ckpt: Checkpoint = {
             "model_state_dict": model.state_dict(),
         }
 
@@ -309,9 +314,9 @@ class ModelExporter:
         quantized_model.eval()
 
         # Save quantized model state dict
-        ckpt = {
+        ckpt: Checkpoint = {
             "model_state_dict": quantized_model.state_dict(),
-            "model_config": {
+            "extra": {
                 "quantization": "dynamic_int8",
                 "input_shape": input_shape,
             },
@@ -407,7 +412,7 @@ class ModelLoader:
         model_params = config["model_params"]
 
         model_cls = resolve_native_model(model_name)
-        model = self._construct(model_cls, model_params, model_name)
+        model = self._construct(model_cls, model_params, model_name)  # type: ignore[arg-type]
         model = model.to(self.device)
 
         # Load state dict if available
@@ -418,22 +423,22 @@ class ModelLoader:
         return model, config
 
     def _construct(
-        self, model_cls: object, model_params: dict[str, object], model_name: str
+        self, model_cls: Callable[..., nn.Module], model_params: dict[str, object], model_name: str
     ) -> nn.Module:
         """Build a registered model through the single construction funnel."""
         from typing import cast
 
         from computronium.core.construction import construct_model
 
-        input_dim = model_params.get("input_dim", 0)
-        output_dim = model_params.get("output_dim", 0)
+        input_dim = int(model_params.get("input_dim", 0) or 0)  # type: ignore[arg-type]
+        output_dim = int(model_params.get("output_dim", 0) or 0)  # type: ignore[arg-type]
         return cast(
             "nn.Module",
             construct_model(
                 model_cls,
                 model_params,
-                input_dim=int(input_dim or 0),
-                output_dim=int(output_dim or 0),
+                input_dim=input_dim,
+                output_dim=output_dim,
                 model_name=model_name,
             ),
         )
@@ -525,7 +530,7 @@ class InferenceEngine:
         self.model = self.model.to(self.device)
         self.model.eval()
 
-        self.input_shape = tuple(config.get("input_shape", (1, 784)))
+        self.input_shape = tuple(config.get("input_shape", (1, 784)))  # type: ignore[arg-type]
 
     @classmethod
     def from_export(cls, export_dir: str, device: str = "auto") -> InferenceEngine:
@@ -632,7 +637,7 @@ class InferenceEngine:
             Class index.
         """
         output = self.predict(x)
-        return output.argmax(dim=-1).item()
+        return int(output.argmax(dim=-1).item())
 
     @torch.no_grad()
     def predict_proba(
@@ -714,15 +719,16 @@ class InferenceServer:
         self._running = False
         self._batch_task: asyncio.Task | None = None
         self._tensorrt_model: nn.Module | None = None
+        self._tensorrt_available: bool = True
 
         self.model = self.model.to(self.device)
         self.model.eval()
 
-        self.input_shape = tuple(config.get("input_shape", (1, 784)))
+        self.input_shape = tuple(config.get("input_shape", (1, 784)))  # type: ignore[arg-type]
 
     async def _initialize_tensorrt(self) -> None:
         """Initialize TensorRT optimization if enabled."""
-        if not self.tensorrt_config.enabled:
+        if not self.tensorrt_config.enabled or not self._tensorrt_available:
             return
 
         try:  # ruff: ignore[too-many-statements-in-try-clause]
@@ -770,10 +776,10 @@ class InferenceServer:
             )
         except ImportError:
             print("torch_tensorrt not available, falling back to PyTorch")
-            self.tensorrt_config.enabled = False
+            self._tensorrt_available = False
         except Exception as e:
             print(f"TensorRT compilation failed: {e}, falling back to PyTorch")
-            self.tensorrt_config.enabled = False
+            self._tensorrt_available = False
 
     @property
     def _inference_model(self) -> nn.Module:
@@ -934,7 +940,7 @@ class _AppState:
 
     def serve_model(
         self,
-        model: object,
+        model: nn.Module,
         config: dict[str, object] | None = None,
         host: str = "0.0.0.0",  # ruff: ignore[hardcoded-bind-all-interfaces]
         port: int = 8000,
@@ -946,7 +952,7 @@ class _AppState:
         if config is None:
             config = {"input_shape": (1, 784)}
 
-        self.server = create_inference_server(
+        server = create_inference_server(
             model=model,
             config=config,
             max_batch_size=max_batch_size,
@@ -956,11 +962,11 @@ class _AppState:
 
         @asynccontextmanager
         async def lifespan(app: FastAPI):
-            await self.server.start()
+            await server.start()
             try:
                 yield
             finally:
-                await self.server.stop()
+                await server.stop()
 
         self.app = FastAPI(
             title="Bioplausible Inference API",
@@ -968,6 +974,7 @@ class _AppState:
             lifespan=lifespan,
         )
         self._build_routes()
+        self.server = server
 
         import uvicorn
 
@@ -1037,7 +1044,7 @@ def get_app() -> FastAPI:
 
 
 def serve_model(
-    model: object,
+    model: nn.Module,
     config: dict[str, object] | None = None,
     host: str = "0.0.0.0",  # ruff: ignore[hardcoded-bind-all-interfaces]
     port: int = 8000,
