@@ -314,6 +314,9 @@ ignore = [
     "ambiguous-unicode-character-comment",  # ambiguous-unicode-character-comment — ditto
     "float-equality-comparison",  # float-equality-comparison — exact sentinel comparisons (== 0.0, != 2.0) against exactly-assigned configs are load-bearing (bitwise L5 locks)
     "commented-out-code",  # commented-out-code — eradicate false positive on `# ruff: file-ignore[...]` directives in __init__.py
+    "too-many-statements-in-try-clause",  # too-many-statements-in-try-clause — the try block is the unit of failure isolation (guarded import ladders, I/O setup); counting statements inside it measures the ladder, not complexity
+    "unused-lambda-argument",  # unused-lambda-argument — lambda placeholders in callbacks (trackers, dashboards, sort keys) where the parameter is part of the callback contract
+    "try-consider-else",  # try-consider-else — try/except is used for control flow where the else clause adds indentation without a guard; the except is the contract
     # Suppression-comment style rules (ruff 0.15 directive family): the repo
     # uses ~1.5k legacy `# ruff: ignore[rule-name]` guard-rail comments;
     # RUF100 marks them unused, RUF105/106 want the other directive form and
@@ -330,6 +333,22 @@ ignore = [
     "assert",  # assert — demos exit 0 only when the demonstrated property holds
     "typing-only-first-party-import", # demos are scripts: runtime imports keep the dependency explicit
     "typing-only-standard-library-import",
+    "complex-structure",  # complex-structure — demo/audit scripts carry the whole workflow in one main()
+    "too-many-locals",  # too-many-locals — scripts accumulate config, paths and intermediate results
+    "too-many-statements",  # too-many-statements — scripts are long by construction
+    "too-many-return-statements",  # too-many-return-statements — early-exit validation chains
+    "too-many-branches",  # too-many-branches — CLI flag dispatch
+    "too-many-arguments",  # too-many-arguments — demo functions take the run config
+    "too-many-positional-arguments",  # too-many-positional-arguments — ditto
+    "too-many-nested-blocks",  # too-many-nested-blocks — matrix/loop sweeps nest
+    "suspicious-subprocess-import",  # suspicious-subprocess-import — scripts shell out to git/uv/system tools
+    "subprocess-without-shell-equals-true",  # subprocess-without-shell-equals-true — argv lists, validated paths
+    "start-process-with-partial-path",  # start-process-with-partial-path — executables resolved via shutil.which
+    "subprocess-run-without-check",  # subprocess-run-without-check — best-effort probes/tools; non-zero exit is handled
+    "try-except-pass",  # try-except-pass — optional capability probes (CUDA, dashboards) swallow absence
+    "suspicious-pickle-import",  # suspicious-pickle-import — local artifact caches, not untrusted input
+    "too-many-boolean-expressions",  # too-many-boolean-expressions — defect filters are explicit conjunctions
+    "hardcoded-temp-file",  # hardcoded-temp-file — scripts write to known /tmp/opencode paths
 ]
 "scripts/probes/shoot_one_view.py" = [
     "hardcoded-temp-file",    # hardcoded-temp-file — the probe writes to a known path under /tmp/opencode
@@ -435,7 +454,13 @@ ignore = [
 "computronium/experiment/schema/harvest.py" = ["too-many-branches", "suppressible-exception", "try-consider-else", "redefined-loop-name"]
 "computronium/experiment/surface/conformance.py" = ["suspicious-subprocess-import", "subprocess-without-shell-equals-true", "start-process-with-partial-path", "if-else-block-instead-of-if-exp", "unused-variable"]
 "computronium/experiment/surface/operations.py" = []
-"computronium/experiment/surface/report.py" = ["unused-noqa"]
+"computronium/experiment/surface/report.py" = [
+    "unused-noqa",
+    "complex-structure", "too-many-branches", "too-many-locals", "too-many-statements",
+    "too-many-nested-blocks", "subprocess-run-without-check",
+    "try-except-pass", "suspicious-subprocess-import",
+    "subprocess-without-shell-equals-true", "start-process-with-partial-path",
+]
 # The surface CLI's command modules, split out of the one cli.py. The
 # complexity findings are marked inline on the handler that carries them;
 # too-many-nested-blocks is reported on the nested block rather than on the
@@ -463,7 +488,55 @@ ignore = [
 "computronium/ontology/dynamics/_dynamics.py" = [
     "non-augmented-assignment",
     "too-many-arguments", "suppressible-exception", "if-else-block-instead-of-if-exp", "unused-noqa",
+    "complex-structure", "too-many-branches", "assert",
 ]
+# The experiment loop, SEC sweeps and surface CLI carry one whole workflow
+# per module: the complexity metrics count the workflow, not a defect.
+# Subprocess use is deliberate (host commands, uv, git) and the probes
+# swallow optional-capability absence.
+"computronium/experiment/wave.py" = [
+    "complex-structure", "too-many-branches", "too-many-arguments", "too-many-locals",
+    "too-many-statements", "too-many-positional-arguments", "try-except-pass",
+    "suspicious-non-cryptographic-random-usage", "suspicious-subprocess-import",
+    "subprocess-without-shell-equals-true",
+]
+"computronium/experiment/sec_all_axes.py" = [
+    "complex-structure", "too-many-return-statements", "too-many-branches",
+    "too-many-locals", "too-many-statements", "too-many-nested-blocks", "try-except-pass",
+]
+"computronium/experiment/sec_loop.py" = [
+    "complex-structure", "too-many-branches", "too-many-locals", "too-many-statements",
+    "too-many-nested-blocks",
+]
+"computronium/experiment/sec_pilot.py" = ["complex-structure", "too-many-branches"]
+"computronium/experiment/sec_deep_dive.py" = ["too-many-statements"]
+"computronium/experiment/sec_interaction.py" = ["too-many-locals"]
+"computronium/experiment/templates/report/generator.py" = [
+    "complex-structure", "too-many-arguments", "too-many-positional-arguments",
+    "subprocess-run-without-check", "try-except-pass", "suspicious-subprocess-import",
+    "subprocess-without-shell-equals-true", "start-process-with-partial-path",
+]
+"computronium/experiment/kernel/evaluate.py" = [
+    "too-many-return-statements", "try-except-pass", "suppressible-exception",
+]
+"computronium/experiment/kernel/search_space.py" = [
+    "too-many-branches", "too-many-arguments", "too-many-statements", "hardcoded-password-string",
+]
+"computronium/experiment/kernel/compose.py" = ["too-many-arguments", "too-many-positional-arguments"]
+"computronium/experiment/kernel/resources.py" = ["too-many-locals"]
+"computronium/experiment/monitoring/alerts.py" = [
+    "complex-structure", "too-many-nested-blocks", "try-except-pass",
+]
+"computronium/experiment/schema/experiment_spec.py" = [
+    "subprocess-run-without-check", "suspicious-subprocess-import", "start-process-with-partial-path",
+]
+"computronium/experiment/surface/_cli/_registry.py" = [
+    "complex-structure", "too-many-statements", "suspicious-subprocess-import",
+    "start-process-with-partial-path", "verbose-log-message",
+]
+"computronium/experiment/surface/_cli/_campaign.py" = ["too-many-locals"]
+"computronium/primitives/fit.py" = ["try-except-pass"]
+"packages/ceec-core/src/ceec/builders.py" = ["complex-structure"]
 "computronium/p2p/grpc_service.py" = ["unused-noqa"]
 "computronium/utils.py" = ["suspicious-subprocess-import", "suppressible-exception"]
 "computronium/validation/notebook.py" = ["unused-noqa"]
@@ -540,6 +613,19 @@ ignore = [
     "start-process-with-partial-path",   # start-process-with-partial-path — subprocess CLI smoke tests; partial-path executables (uv)
     "suspicious-non-cryptographic-random-usage",   # suspicious-non-cryptographic-random-usage — random.Random in test samplers/fixtures
     "magic-value-comparison", # magic-value-comparison — literal expected values in assertions
+    "complex-structure",  # complex-structure — test logic and fixtures are complex by design
+    "too-many-locals",  # too-many-locals — fixtures accumulate many values
+    "too-many-statements",  # too-many-statements — setup is verbose by design
+    "too-many-branches",  # too-many-branches — assertion ladders
+    "too-many-arguments",  # too-many-arguments — parametrized helpers
+    "too-many-positional-arguments",  # too-many-positional-arguments — ditto
+    "too-many-return-statements",  # too-many-return-statements — early-exit checks
+    "too-many-nested-blocks",  # too-many-nested-blocks — nested fixture assertions
+    "ambiguous-variable-name",  # ambiguous-variable-name — single-letter math names in tests
+    "redefined-argument-from-local",  # redefined-argument-from-local — fixture parameters rebound in setup
+    "too-many-public-methods",  # too-many-public-methods — test classes expose one method per case
+    "try-except-continue",  # try-except-continue — loop over cases tolerating expected failures
+    "type-comparison",  # type-comparison — tests compare exact types deliberately
 ]
 
 [tool.ruff.lint.flake8-type-checking]

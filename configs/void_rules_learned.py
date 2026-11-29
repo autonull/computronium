@@ -321,7 +321,6 @@ def apply_learned_rules() -> None:
     """Apply learned void rules to the defect registry."""
     for rule in ADD_RULES:
         a1, v1, a2, v2, defect_class, void_reason = rule
-        key = (f"{a1}.{v1}", f"{a2}.{v2}")
         if DEFECT_REGISTRY.classify_void(a1, v1, a2, v2) is None:
             DEFECT_REGISTRY.register_void_pattern(
                 a1, v1, a2, v2, defect_class, void_reason
