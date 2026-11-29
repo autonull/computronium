@@ -7,7 +7,7 @@ import pickle  # ruff: ignore[suspicious-pickle-import]
 import threading
 import time
 from concurrent import futures
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 import grpc
 import torch
@@ -74,19 +74,19 @@ else:
 logger = get_logger("TileMeshGRPC")
 
 
-def _tensor_to_proto(tensor: torch.Tensor) -> tile_mesh_pb2.TensorProto:
+def _tensor_to_proto(tensor: torch.Tensor) -> Any:
     """Convert torch.Tensor to TensorProto."""
-    return tile_mesh_pb2.TensorProto(  # type: ignore[union-attr]
+    return tile_mesh_pb2.TensorProto(  # type: ignore[attr-defined]
         data=pickle.dumps(tensor.detach().cpu()),
         shape=list(tensor.shape),
         dtype=str(tensor.dtype).replace("torch.", ""),
     )
 
 
-def _proto_to_tensor(proto: tile_mesh_pb2.TensorProto) -> torch.Tensor:
+def _proto_to_tensor(proto: Any) -> torch.Tensor:
     """Convert TensorProto to torch.Tensor."""
-    tensor = pickle.loads(proto.data)  # type: ignore[union-attr]  # ruff: ignore[suspicious-pickle-usage]
-    return tensor.to(dtype=getattr(torch, proto.dtype))  # type: ignore[union-attr]
+    tensor = pickle.loads(proto.data)  # type: ignore[attr-defined]  # ruff: ignore[suspicious-pickle-usage]
+    return tensor.to(dtype=getattr(torch, proto.dtype))  # type: ignore[attr-defined]
 
 
 # Type alias for the servicer base class
@@ -96,7 +96,7 @@ else:
     _ServicerBase = object
 
 
-class TileMeshServicer(_ServicerBase):
+class TileMeshServicer(_ServicerBase):  # type: ignore[misc]
     """gRPC servicer for TileMeshService."""
 
     def __init__(
@@ -114,16 +114,16 @@ class TileMeshServicer(_ServicerBase):
 
     def FetchTileActivation(  # ruff: ignore[invalid-function-name]
         self,
-        request: tile_mesh_pb2.TileActivationRequest,
+        request: Any,
         context: grpc.ServicerContext,
-    ) -> tile_mesh_pb2.TileActivationResponse:
+    ) -> Any:
         """Serve tile activation to remote node."""
         try:
             tile_id = request.tile_id
             tile = self.geometry._graph.tiles.get(tile_id)
 
             if tile is None or tile.activity is None:
-                return tile_mesh_pb2.TileActivationResponse(  # type: ignore[union-attr]
+                return tile_mesh_pb2.TileActivationResponse(  # type: ignore[attr-defined]
                     tile_id=tile_id,
                     request_id=request.request_id,
                     success=False,
@@ -133,7 +133,7 @@ class TileMeshServicer(_ServicerBase):
             # Ensure tensor is on CPU for serialization
             activation = tile.activity.detach().cpu()
 
-            return tile_mesh_pb2.TileActivationResponse(  # type: ignore[union-attr]
+            return tile_mesh_pb2.TileActivationResponse(  # type: ignore[attr-defined]
                 tile_id=tile_id,
                 request_id=request.request_id,
                 activation=_tensor_to_proto(activation),
@@ -141,7 +141,7 @@ class TileMeshServicer(_ServicerBase):
             )
         except Exception as e:
             logger.exception("FetchTileActivation error for tile %s", request.tile_id)
-            return tile_mesh_pb2.TileActivationResponse(  # type: ignore[union-attr]
+            return tile_mesh_pb2.TileActivationResponse(  # type: ignore[attr-defined]
                 tile_id=request.tile_id,
                 request_id=request.request_id,
                 success=False,
@@ -150,9 +150,9 @@ class TileMeshServicer(_ServicerBase):
 
     def SyncBoundaryTiles(  # ruff: ignore[invalid-function-name]
         self,
-        request: tile_mesh_pb2.BoundarySyncRequest,
+        request: Any,
         context: grpc.ServicerContext,
-    ) -> tile_mesh_pb2.BoundarySyncResponse:
+    ) -> Any:
         """Receive boundary tile activations from neighbor."""
         try:  # ruff: ignore[too-many-statements-in-try-clause]
             with self._lock:
@@ -167,44 +167,44 @@ class TileMeshServicer(_ServicerBase):
                     if tile is not None:
                         tile.activity = tensor
 
-            return tile_mesh_pb2.BoundarySyncResponse(success=True)  # type: ignore[union-attr]
+            return tile_mesh_pb2.BoundarySyncResponse(success=True)  # type: ignore[attr-defined]
         except Exception as e:
             logger.exception("SyncBoundaryTiles error")
-            return tile_mesh_pb2.BoundarySyncResponse(  # type: ignore[union-attr]
+            return tile_mesh_pb2.BoundarySyncResponse(  # type: ignore[attr-defined]
                 success=False, error=str(e)
             )
 
     def Heartbeat(  # ruff: ignore[invalid-function-name]
         self,
-        request: tile_mesh_pb2.HeartbeatRequest,
+        request: Any,
         context: grpc.ServicerContext,
-    ) -> tile_mesh_pb2.HeartbeatResponse:
+    ) -> Any:
         """Handle heartbeat from peer."""
         # In a full implementation, this would update a node registry
         # For now, just acknowledge
-        return tile_mesh_pb2.HeartbeatResponse(  # type: ignore[union-attr]
+        return tile_mesh_pb2.HeartbeatResponse(  # type: ignore[attr-defined]
             success=True,
             active_nodes=[self.node_id],  # Simplified
         )
 
     def PushParameterUpdate(  # ruff: ignore[invalid-function-name]
         self,
-        request: tile_mesh_pb2.ParameterUpdateRequest,
+        request: Any,
         context: grpc.ServicerContext,
-    ) -> tile_mesh_pb2.ParameterUpdateResponse:
+    ) -> Any:
         """Receive parameter updates from peer for federated aggregation."""
         # This would integrate with FederatedAggregator
         # For now, just acknowledge
-        return tile_mesh_pb2.ParameterUpdateResponse(  # type: ignore[union-attr]
+        return tile_mesh_pb2.ParameterUpdateResponse(  # type: ignore[attr-defined]
             success=True,
             aggregated_updates={},
         )
 
     def ExecuteStep(  # ruff: ignore[invalid-function-name]
         self,
-        request: tile_mesh_pb2.ExecuteStepRequest,
+        request: Any,
         context: grpc.ServicerContext,
-    ) -> tile_mesh_pb2.ExecuteStepResponse:
+    ) -> Any:
         """Execute a single distributed training step on this worker.
 
         This is a simplified implementation for testing. In a full
@@ -217,7 +217,7 @@ class TileMeshServicer(_ServicerBase):
             # For testing purposes, we'll return a simple success response
             # with dummy data. The actual implementation would require
             # a full System and DistributedSystemTrainer on each worker.
-            return tile_mesh_pb2.ExecuteStepResponse(  # type: ignore[union-attr]
+            return tile_mesh_pb2.ExecuteStepResponse(  # type: ignore[attr-defined]
                 pseudo_grads_data=b"",
                 updates_data=b"",
                 loss=0.0,
@@ -227,7 +227,7 @@ class TileMeshServicer(_ServicerBase):
             )
         except Exception as e:
             logger.exception("ExecuteStep error")
-            return tile_mesh_pb2.ExecuteStepResponse(  # type: ignore[union-attr]
+            return tile_mesh_pb2.ExecuteStepResponse(  # type: ignore[attr-defined]
                 pseudo_grads_data=b"",
                 updates_data=b"",
                 loss=0.0,
