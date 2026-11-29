@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import torch
 from torch import Tensor
@@ -17,7 +17,7 @@ from torch import Tensor
 from computronium.core.substrates.complex_substrate import ComplexSubstrate
 from computronium.core.substrates.sparse_substrate import SparseSubstrate
 from computronium.core.substrates.ternary_substrate import TernarySubstrate
-from computronium.core.utils.surrogate import surrogate_gradient
+from computronium.core.utils.surrogate import SurrogateType, surrogate_gradient
 from computronium.ontology import (
     AnalogSubstrate,
     DigitalSubstrate,
@@ -49,7 +49,7 @@ class TernaryAdapterConfig:
 
     threshold: float = 0.05
     alpha_init: float = 1.0
-    ternary_type: str = "standard"
+    ternary_type: Literal["standard", "delta", "trained_threshold"] = "standard"
     learn_threshold: bool = False
 
 
@@ -57,12 +57,12 @@ class TernaryAdapterConfig:
 class SparseAdapterConfig:
     """Configuration for DigitalToSparseAdapter."""
 
-    sparsity_type: str = "unstructured"
+    sparsity_type: Literal["unstructured", "n_m", "block", "channel"] = "unstructured"
     n_m_ratio: tuple[int, int] = (2, 4)
     block_size: tuple[int, int] = (8, 8)
     update_frequency: int = 100
-    prune_criterion: str = "magnitude"
-    regrow_criterion: str = "gradient"
+    prune_criterion: Literal["magnitude", "gradient", "random", "snip"] = "magnitude"
+    regrow_criterion: Literal["gradient", "random"] = "gradient"
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,7 +71,7 @@ class NeuromorphicAdapterConfig:
 
     time_steps: int = 100
     firing_rate_scale: float = 100.0
-    surrogate_type: str = "fast_sigmoid"
+    surrogate_type: SurrogateType = "fast_sigmoid"
     beta: float = 10.0
 
 
@@ -217,10 +217,15 @@ class ComplexToOpticalAdapter(SubstrateAdapter):
     ):
         source = source_substrate or ComplexSubstrate()
         target_config = config or SubstrateConfig.optical()
-        super().__init__(source, target_config)
+        super().__init__(source, target_config)  # type: ignore[arg-type]
         self._optical_substrate = OpticalSubstrate(target_config)
         self._wavelength = 1550e-9
         self._phase_shifter_range = 2 * math.pi
+
+    @property
+    def _complex_source(self) -> ComplexSubstrate:
+        """Return source substrate typed as ComplexSubstrate for complex-specific methods."""
+        return self._source  # type: ignore[return-value]
 
     def get_forward_operator(self) -> Callable[[Tensor, Tensor], Tensor]:
         """Photonic forward: complex weights -> MZI phases -> interference."""
@@ -229,7 +234,7 @@ class ComplexToOpticalAdapter(SubstrateAdapter):
             # x: complex input (emulated [..., 2*N])
             # w: complex weights (emulated [out, 2*in])
             # Convert complex weights to MZI phases
-            w_complex = self._source.to_complex(w)
+            w_complex = self._complex_source.to_complex(w)
             # Phase = arg(w), Amplitude = |w|
             phases = torch.angle(w_complex)  # [-pi, pi]
             amplitudes = torch.abs(w_complex)
@@ -253,11 +258,11 @@ class ComplexToOpticalAdapter(SubstrateAdapter):
 
         def optical_update(pseudo_grad: Tensor, current_w: Tensor) -> Tensor:
             # Current weights are complex (emulated)
-            w_complex = self._source.to_complex(current_w)
+            w_complex = self._complex_source.to_complex(current_w)
             current_phases = torch.angle(w_complex)
 
             # Gradient is also complex (emulated)
-            grad_complex = self._source.to_complex(pseudo_grad)
+            grad_complex = self._complex_source.to_complex(pseudo_grad)
             # Phase gradient: dL/dphi = Re(dL/dw * conj(w)) / |w|
             phase_grad = (grad_complex * w_complex.conj()).real / (
                 w_complex.abs() + 1e-8
@@ -272,13 +277,13 @@ class ComplexToOpticalAdapter(SubstrateAdapter):
             # Reconstruct complex weights from phases + amplitudes
             amplitudes = w_complex.abs()
             new_w_complex = amplitudes * torch.exp(1j * new_phases)
-            return self._source.to_real(new_w_complex)
+            return self._complex_source.to_real(new_w_complex)
 
         return optical_update
 
     def quantize_weights(self, w: Tensor) -> Tensor:
         """Quantize phases to MZI phase shifter resolution (e.g., 8-bit)."""
-        w_complex = self._source.to_complex(w)
+        w_complex = self._complex_source.to_complex(w)
         phases = torch.angle(w_complex)
         # Quantize to 256 levels (8-bit phase shifters)
         phase_quantized = (
@@ -287,7 +292,7 @@ class ComplexToOpticalAdapter(SubstrateAdapter):
             * (2 * math.pi)
         )
         w_quantized = w_complex.abs() * torch.exp(1j * phase_quantized)
-        return self._source.to_real(w_quantized)
+        return self._complex_source.to_real(w_quantized)
 
 
 # ============================================================
@@ -465,7 +470,7 @@ class DigitalToNeuromorphicAdapter(SubstrateAdapter):
         self._neuromorphic_substrate = NeuromorphicSubstrate(target_config)
         self._time_steps = adapter_config.time_steps
         self._firing_rate_scale = adapter_config.firing_rate_scale
-        self._surrogate_type = adapter_config.surrogate_type
+        self._surrogate_type: SurrogateType = adapter_config.surrogate_type
         self._beta = adapter_config.beta
 
     def _rate_to_spikes(self, rates: Tensor) -> Tensor:
