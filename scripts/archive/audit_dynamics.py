@@ -277,7 +277,7 @@ def scan_inplace_ops(module: nn.Module, path: str = "") -> list[tuple[str, str]]
     # Check module's forward method source for in-place patterns
     import inspect
 
-    try:  # noqa: PLR0915
+    try:  # ruff: ignore[too-many-statements]
         source = inspect.getsource(module.forward)
         # Look for in-place patterns: +=, -=, *=, /=, .add_(), .mul_(), etc.
         lines = source.split("\n")

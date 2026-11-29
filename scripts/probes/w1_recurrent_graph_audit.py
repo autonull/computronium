@@ -173,7 +173,7 @@ def main() -> int:
             }
             # Exact zero is the signature: pseudo-grads are exactly
             # torch.zeros_like when a weight has no credit route.
-            dead = {n for n, d in moved.items() if d == 0.0}  # noqa: RUF069
+            dead = {n for n, d in moved.items() if d == 0.0}  # ruff: ignore[float-equality-comparison]
             finite = all(math.isfinite(d) for d in moved.values())
             expected_zero = (
                 {"recurrent_weight"}

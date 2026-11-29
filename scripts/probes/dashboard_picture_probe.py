@@ -21,10 +21,6 @@ import sys
 import time
 from pathlib import Path
 
-# Add scripts to path
-SCRIPTS_DIR = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(SCRIPTS_DIR))
-
 from dashboard_capture import (
     REPO_ROOT,
     clear_store,
@@ -34,6 +30,11 @@ from dashboard_capture import (
     wait_for_http,
     wait_for_records,
 )
+
+# Add scripts to path
+SCRIPTS_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(SCRIPTS_DIR))
+
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
@@ -154,7 +155,7 @@ def probe_viewport(port: int, viewport: dict) -> dict:
                 timeout=10000,
             )
         except Exception:
-            logger.error(f"Menubar not ready: {menubar_debug}")
+            logger.exception(f"Menubar not ready: {menubar_debug}")
             raise
 
         result = {
@@ -204,7 +205,7 @@ def probe_viewport(port: int, viewport: dict) -> dict:
                 const counts = {};
                 for (const id of ids) counts[id] = (counts[id] || 0) + 1;
                 const duplicates = Object.entries(counts).filter(([,c]) => c > 1).map(([id]) => id);
-                
+
                 // Use debug API for stage panel count
                 const dbg = window.__DASHBOARD__;
                 let stagePanelCount = 0;
@@ -212,7 +213,7 @@ def probe_viewport(port: int, viewport: dict) -> dict:
                     const instances = dbg.debug.instances();
                     stagePanelCount = instances.filter(i => i.type === 'stage').length;
                 }
-                
+
                 return {
                     menubarExists: !!menubar,
                     menuCount: menus.length,
@@ -233,7 +234,7 @@ def probe_viewport(port: int, viewport: dict) -> dict:
                 if (!dbg || !dbg.debug || !dbg.debug.instances) return {};
                 const instances = dbg.debug.instances();
                 const surfaces = dbg.debug.stageSurfaces ? dbg.debug.stageSurfaces() : [];
-                
+
                 const stage = instances.find(i => i.type === 'stage');
                 const leftPanels = instances.filter(i => ['discovery-legend', 'control-panel'].includes(i.type));
                 const rightPanels = instances.filter(i => ['hud', 'pareto-chart', 'ablation-chart', 'variability-chart'].includes(i.type));

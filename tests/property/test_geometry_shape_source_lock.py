@@ -13,18 +13,17 @@ import inspect
 import pytest
 import torch
 
-
-def _geometry_source() -> str:
-    """The geometry module's source (``__import__`` returns the top package)."""
-    module = importlib.import_module("computronium.ontology.geometry")
-    return inspect.getsource(module)
-
-
 from computronium.experiment.kernel._geometry_builders import (
     build_graph_config,
     build_spatial_lattice_config,
 )
 from computronium.ontology.geometry import GeometryConfig
+
+
+def _geometry_source() -> str:
+    """The geometry module's source (``__import__`` returns the top package)."""
+    module = importlib.import_module("computronium.ontology.geometry")
+    return inspect.getsource(module)
 
 
 def test_spatial_lattice_requires_an_extent() -> None:

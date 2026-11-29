@@ -29,6 +29,23 @@ Run:
 """
 
 from __future__ import annotations
+from computronium.ontology import (
+    EuclideanUpdate,
+    InstantaneousDynamics,
+    ParameterUpdateConfig,
+    StateDynamicsConfig,
+)
+from computronium.core.system_trainer import compose_joint_system
+from computronium.core.profiling import estimate_train_step_flops
+from computronium.core.presets import (
+    _default_credit,
+    _default_substrate,
+    _mlp_geometry,
+)
+from computronium.core.plasticity import RoutingPlasticity
+from computronium.core.pipeline import run_train_step
+from computronium.core.joint.transition import NullPlasticity
+from computronium.analysis.training_dynamics import compute_gate_entropy
 
 import argparse
 import json
@@ -42,23 +59,6 @@ from torch import Tensor
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
-from computronium.analysis.training_dynamics import compute_gate_entropy
-from computronium.core.joint.transition import NullPlasticity
-from computronium.core.pipeline import run_train_step
-from computronium.core.plasticity import RoutingPlasticity
-from computronium.core.presets import (
-    _default_credit,
-    _default_substrate,
-    _mlp_geometry,
-)
-from computronium.core.profiling import estimate_train_step_flops
-from computronium.core.system_trainer import compose_joint_system
-from computronium.ontology import (
-    EuclideanUpdate,
-    InstantaneousDynamics,
-    ParameterUpdateConfig,
-    StateDynamicsConfig,
-)
 
 N_SEEDS = 3
 N_STEPS = 30

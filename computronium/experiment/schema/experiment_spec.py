@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from computronium.experiment.schema.coordinate import Coordinate
 else:
     # For Pydantic runtime type resolution
-    from computronium.experiment.schema.coordinate import Coordinate
+    pass
 
 
 class ExperimentType(StrEnum):

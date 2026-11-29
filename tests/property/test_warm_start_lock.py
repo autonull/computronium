@@ -81,7 +81,7 @@ class TestWarmStartLock:
             sched = _make_schedule(epochs=3, fidelity="L0", checkpoint_every_n=1)
 
             # Evaluate with checkpoint directory
-            evaluation = evaluate_cell(
+            evaluate_cell(
                 coord,
                 sched,
                 checkpoint_dir=str(ckpt_dir),
@@ -112,7 +112,7 @@ class TestWarmStartLock:
 
             # Phase 1: Train for 2 epochs, save checkpoint
             sched1 = _make_schedule(epochs=2, fidelity="L0", checkpoint_every_n=1)
-            eval1 = evaluate_cell(coord, sched1, checkpoint_dir=str(ckpt_dir))
+            evaluate_cell(coord, sched1, checkpoint_dir=str(ckpt_dir))
 
             checkpoint_files = list(ckpt_dir.glob("checkpoint_epoch_*.pt"))
             assert len(checkpoint_files) > 0
@@ -148,7 +148,7 @@ class TestWarmStartLock:
             # Create checkpoint with one architecture
             coord1 = _make_coordinate()
             sched1 = _make_schedule(epochs=2, fidelity="L0", checkpoint_every_n=1)
-            eval1 = evaluate_cell(coord1, sched1, checkpoint_dir=str(ckpt_dir))
+            evaluate_cell(coord1, sched1, checkpoint_dir=str(ckpt_dir))
 
             checkpoint_files = list(ckpt_dir.glob("checkpoint_epoch_*.pt"))
             latest_ckpt = max(checkpoint_files, key=lambda p: p.stat().st_mtime)
@@ -189,11 +189,11 @@ class TestWarmStartLock:
             sched_fresh = _make_schedule(epochs=4, fidelity="L0", checkpoint_every_n=0)
             start = time.monotonic()
             eval_fresh = evaluate_cell(coord, sched_fresh)
-            fresh_time = time.monotonic() - start
+            time.monotonic() - start
 
             # Warm-start: 2 epochs + resume 2 epochs
             sched_warm1 = _make_schedule(epochs=2, fidelity="L0", checkpoint_every_n=1)
-            eval_warm1 = evaluate_cell(coord, sched_warm1, checkpoint_dir=str(ckpt_dir))
+            evaluate_cell(coord, sched_warm1, checkpoint_dir=str(ckpt_dir))
 
             checkpoint_files = list(ckpt_dir.glob("checkpoint_epoch_*.pt"))
             latest_ckpt = max(checkpoint_files, key=lambda p: p.stat().st_mtime)
@@ -206,7 +206,7 @@ class TestWarmStartLock:
                 checkpoint_dir=str(ckpt_dir),
                 resume_checkpoint_path=str(latest_ckpt),
             )
-            warm_time = time.monotonic() - start
+            time.monotonic() - start
 
             # Warm-start phase 2 should be faster than fresh 4 epochs
             # (It only trains epochs 3-4, not 1-4)

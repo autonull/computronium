@@ -304,10 +304,11 @@ def _check_params_change_with_distillation(model, x, y, lwf_loss, device) -> boo
 
     params_changed = False
     for n, p in model.named_parameters():
-        if p.requires_grad and n in initial_params:
-            if not torch.allclose(p, initial_params[n]):
-                params_changed = True
-                break
+        if p.requires_grad and n in initial_params and not torch.allclose(
+            p, initial_params[n]
+        ):
+            params_changed = True
+            break
 
     if not params_changed:
         print("  FAIL: Parameters did not change with distillation")
@@ -484,10 +485,11 @@ def _train_task1_with_ewc(model, x1, y1, initial_params) -> bool:
 
     params_changed = False
     for n, p in model.geometry.named_parameters():
-        if p.requires_grad and n in initial_params:
-            if not torch.allclose(p, initial_params[n]):
-                params_changed = True
-                break
+        if p.requires_grad and n in initial_params and not torch.allclose(
+            p, initial_params[n]
+        ):
+            params_changed = True
+            break
 
     if not params_changed:
         print("  FAIL: Parameters didn't change on task 1")

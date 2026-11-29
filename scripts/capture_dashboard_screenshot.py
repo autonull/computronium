@@ -18,10 +18,6 @@ import sys
 import time
 from pathlib import Path
 
-# Add scripts to path
-SCRIPTS_DIR = Path(__file__).resolve().parent
-sys.path.insert(0, str(SCRIPTS_DIR))
-
 from dashboard_capture import (
     REPO_ROOT,
     clear_store,
@@ -31,6 +27,11 @@ from dashboard_capture import (
     wait_for_http,
     wait_for_records,
 )
+
+# Add scripts to path
+SCRIPTS_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPTS_DIR))
+
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"

@@ -12,9 +12,11 @@ Kernels that do not compile have no rung to compare — they are §4.5's work, a
 `availability.compile_state` is what decides membership here, so this file cannot
 quietly pass a family whose rung is not running.
 """
+import itertools
 
 import pytest
 import torch
+from torch import nn
 
 from computronium.acceleration.availability import CompileState, compile_state, fixtures
 from computronium.acceleration.parity import assert_parity
@@ -762,10 +764,6 @@ def test_a_compiling_kernel_has_either_a_spec_or_a_recorded_reason() -> None:
 # Contrastive kernel parity tests (vs torch reference primitives)
 # ──────────────────────────────────────────────────────────────────────────────
 
-import pytest
-import torch
-from torch import nn
-
 
 def _simple_layers(
     input_dim: int = 16, hidden_dim: int = 32, output_dim: int = 10
@@ -882,7 +880,7 @@ def test_hebbian_contrastive_compute_update_matches_torch_reference(
 
     # Reference: pure Hebbian outer product (nudged phase = free phase for Hebbian)
     ref_updates = {}
-    for i, (pre, post) in enumerate(zip(free_acts[:-1], free_acts[1:])):
+    for i, (pre, post) in enumerate(itertools.pairwise(free_acts)):
         delta = batched_outer_product(pre, post)
         ref_updates[f"layers.{i}.weight"] = 0.01 * delta
         if layers[i].bias is not None:
@@ -1044,7 +1042,7 @@ def test_pc_contrastive_compute_update_matches_torch_reference(device: str) -> N
         )
         ref_updates[f"layers.{i}.weight"] = delta
         if layers[i].bias is not None:
-            bias_delta = contrastive_hebbian_update(
+            contrastive_hebbian_update(
                 free_post.mean(dim=0).unsqueeze(0),
                 free_post.mean(dim=0).unsqueeze(0),
                 nudged_post.mean(dim=0).unsqueeze(0),

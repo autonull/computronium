@@ -1875,11 +1875,11 @@ class PredictiveSettlingDynamics(_SettleTelemetry):
                     noise_level,
                     weight_bounds,
                 )
-            elif substrate_type in (
+            elif substrate_type in {
                 "NeuromorphicSubstrate",
                 "OpticalSubstrate",
                 "SparseSubstrate",
-            ):
+            }:
                 noise_level = substrate.config.noise_level
                 acts = _compiled_layered_settle_simple_noise(
                     acts,

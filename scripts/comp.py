@@ -198,14 +198,14 @@ Examples:
         from computronium.experiment.surface.cli import main as showcase_main
 
         # Forward to showcase main
-        sys.argv = ["showcase"] + sys.argv[2:]
+        sys.argv = ["showcase", *sys.argv[2:]]
         return showcase_main()
     elif args.command == "hypothesis":
         from computronium.experiment.cli.hypothesis_campaign import (
             main as hypothesis_main,
         )
 
-        sys.argv = ["hypothesis"] + sys.argv[2:]
+        sys.argv = ["hypothesis", *sys.argv[2:]]
         return hypothesis_main()
     elif args.command == "report":
         return cmd_report(args)

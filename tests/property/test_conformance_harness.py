@@ -38,7 +38,7 @@ class TestRunVerifyingTest:
 
     def test_run_nonexistent_test(self) -> None:
         """Test running a non-existent test node."""
-        passed, output, duration = run_verifying_test(
+        passed, _output, duration = run_verifying_test(
             "tests/property/test_nonexistent.py::test_fake",
             timeout_seconds=10,
         )
@@ -194,9 +194,7 @@ class TestConformanceHarness:
                 # Should be a pytest node id (file::test_name or file::Class::method)
                 # or a test file path (for integration tests that run the whole file)
                 test_path = spec.verifying_test
-                assert test_path.startswith("tests/") or test_path.startswith(
-                    "packages/"
-                ), (
+                assert test_path.startswith(("tests/", "packages/")), (
                     f"Test path should start with tests/ or packages/ for {cap_id}: {test_path}"
                 )
                 # Either has :: for specific test, or is a .py file for full file execution

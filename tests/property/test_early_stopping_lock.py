@@ -130,10 +130,10 @@ class TestEarlyStoppingLock:
         )
 
         trainer = SystemTrainer(system, config, train_loader, val_loader)
-        history = trainer.fit()
+        trainer.fit()
         trainer.close()
 
-        log_output = log_stream.getvalue()
+        log_stream.getvalue()
         # Check that early stopping logic is present in trainer
         # (actual logging depends on whether plateau was detected)
         logger.removeHandler(handler)
@@ -182,7 +182,7 @@ class TestEarlyStoppingLock:
         )
 
         trainer = SystemTrainer(system, config, train_loader, val_loader)
-        history = trainer.fit()
+        trainer.fit()
         trainer.close()
 
         # If early stopping triggered, it should run at least patience epochs

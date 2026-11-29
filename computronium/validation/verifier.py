@@ -176,7 +176,7 @@ class Verifier:
 
         if (self.intermediate_mode or (not self.quick_mode)) and 0 not in track_ids:
             logger.info("Running Track 0 (Framework Validation) automatically...")
-            track_ids = [0] + track_ids
+            track_ids = [0, *track_ids]
 
         results = {}
         start_time = time.time()

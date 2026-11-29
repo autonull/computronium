@@ -362,7 +362,7 @@ def _psi_only_episodes(
     return history, psi
 
 
-def _sequence_episode(  # noqa: PLR0913, PLR0917  flat pipeline tuple, psi_step keyword-only
+def _sequence_episode(  # ruff: ignore[too-many-arguments], PLR0917  flat pipeline tuple, psi_step keyword-only
     substrate: object,
     geometry: object,
     dynamics: object,

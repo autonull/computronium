@@ -9,6 +9,8 @@ layout so the layered-vs-recurrent mismatch is visible.
 
 from __future__ import annotations
 
+import itertools
+
 import torch
 
 from computronium.ontology import (
@@ -81,7 +83,7 @@ def main() -> None:
         print("last 5:", [f"{v:.6e}" for v in hist[-5:]])
         print("delta first/last:", abs(hist[1] - hist[0]), abs(hist[-1] - hist[-2]))
         print("min/max:", min(hist), max(hist))
-        nonmono = sum(1 for a, b in zip(hist, hist[1:], strict=False) if b > a)
+        nonmono = sum(1 for a, b in itertools.pairwise(hist) if b > a)
         print("rising steps:", nonmono, "of", len(hist) - 1)
     print("settle_steps_used:", dynamics._settle_steps_used)
     print("free_state shapes:", [tuple(a.shape) for a in (out.free_state or [])])

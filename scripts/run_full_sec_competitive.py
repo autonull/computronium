@@ -21,6 +21,24 @@ import sys
 import time
 from pathlib import Path
 
+from computronium.experiment import sec_all_axes
+from computronium.experiment.schema.coordinate import Schedule
+from computronium.experiment.sec_all_axes import (
+    AXIS_DEFAULTS,
+    FAMILY_TO_TASK,
+    LadderRung,
+    RungResult,
+    _build_axis_box,
+    _get_primary_knob,
+    _get_task_families_for_primitive,
+    _measure_async,
+    create_registration,
+    preferred_task_family,
+    resolve_semaphore,
+    run_rung2_comparison,
+    screen_coordinate,
+)
+
 sys.path.insert(0, "/home/me/computronium")
 
 # Apply learned void rules BEFORE importing other modules that use DEFECT_REGISTRY
@@ -76,23 +94,6 @@ print(f"  Semaphore: {SEMAPHORE}")
 
 # Import after applying void rules and setting params
 # Override module constants with meta-SEC best params
-from computronium.experiment import sec_all_axes
-from computronium.experiment.schema.coordinate import Schedule
-from computronium.experiment.sec_all_axes import (
-    AXIS_DEFAULTS,
-    FAMILY_TO_TASK,
-    LadderRung,
-    RungResult,
-    _build_axis_box,
-    _get_primary_knob,
-    _get_task_families_for_primitive,
-    _measure_async,
-    create_registration,
-    preferred_task_family,
-    resolve_semaphore,
-    run_rung2_comparison,
-    screen_coordinate,
-)
 
 # Generate log-spaced ladder factors. The declared default (factor 1.0) is
 # always screened: a ladder that never runs the primitive at its own default

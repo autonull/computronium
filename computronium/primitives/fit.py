@@ -25,6 +25,7 @@ This module decides nothing about which law runs: the batch driver
 
 from __future__ import annotations
 
+import contextlib
 import time
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Final
@@ -34,6 +35,7 @@ import torch
 from computronium.primitives import cases
 
 if TYPE_CHECKING:
+    from computronium.core.identity_card import AlgorithmIdentityCard
     from computronium.experiment.kernel.compose import ComposedCell
     from computronium.experiment.schema.axis import LawKind
     from computronium.experiment.schema.coordinate import Coordinate
@@ -192,7 +194,6 @@ def ladder(spec: PrimitiveSpec) -> list[tuple[str, tuple[float, float, str]]]:
     """
     from importlib import import_module
 
-    from computronium.core.identity_card import AlgorithmIdentityCard
     from computronium.experiment.schema import AXES_REGISTRIES
     from computronium.experiment.schema.axis import StructuralAxis
     from computronium.experiment.schema.harvest import harvest_schema
@@ -231,14 +232,12 @@ def ladder(spec: PrimitiveSpec) -> list[tuple[str, tuple[float, float, str]]]:
                 # For simplicity, use the first and last as min/max with linear scale
                 members = list(hp.domain.members)
                 if len(members) >= 2:
-                    try:
+                    with contextlib.suppress(ValueError, TypeError):
                         domain[hp.name] = (
                             float(members[0]),
                             float(members[-1]),
                             "linear",
                         )
-                    except ValueError, TypeError:
-                        pass
             elif hp.domain.lo is not None and hp.domain.hi is not None:
                 # Continuous domain
                 scale = (

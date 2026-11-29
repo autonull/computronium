@@ -11,12 +11,13 @@ substrate and update layers should copy when they are migrated.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from typing import TYPE_CHECKING, TypeVar
 
 from computronium.ontology._registry import ImplementationRegistry
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from computronium.ontology.dynamics._dynamics import StateDynamics
 
 T = TypeVar("T", bound="StateDynamics")

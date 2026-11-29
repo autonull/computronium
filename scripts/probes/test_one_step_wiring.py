@@ -8,6 +8,8 @@ Tests the four cheap wiring probes:
 4. dynamics.error_predictive_coding - one-step settle vs predictive_settling
 """
 
+import sys
+
 import torch
 
 from computronium.core.system_trainer import compose_system
@@ -340,4 +342,4 @@ def main():
 
 
 if __name__ == "__main__":
-    exit(main())
+    sys.exit(main())

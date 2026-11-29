@@ -801,18 +801,14 @@ class _ShutdownSignal:
     def install(self) -> None:
         """Install the handlers (a no-op off the main thread)."""
         for sig in (signal.SIGTERM, signal.SIGINT):
-            try:
+            with contextlib.suppress(ValueError, OSError):
                 self._old[sig] = signal.signal(sig, self._handle)
-            except ValueError, OSError:
-                pass
 
     def uninstall(self) -> None:
         """Restore the handlers this object replaced."""
         for sig, handler in self._old.items():
-            try:
+            with contextlib.suppress(ValueError, OSError):
                 signal.signal(sig, handler)
-            except ValueError, OSError:
-                pass
         self._old.clear()
 
     def _handle(self, signum: int, frame: Any) -> None:

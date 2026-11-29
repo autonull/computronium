@@ -142,10 +142,10 @@ class MemristorSimulationTask(DomainTask):
             total_correct = 0
             total_samples = 0
             with torch.no_grad():
-                for i, (inputs, targets) in enumerate(loader):
+                for i, (batch_inputs, batch_targets) in enumerate(loader):
                     if max_batches and i >= max_batches:
                         break
-                    inputs, targets = inputs.to(self.device), targets.to(self.device)
+                    inputs, targets = batch_inputs.to(self.device), batch_targets.to(self.device)
                     outputs = model(inputs)
                     loss = self.compute_loss(outputs, targets)
                     total_loss += loss.item() * inputs.size(0)

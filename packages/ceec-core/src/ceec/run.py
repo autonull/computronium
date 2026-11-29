@@ -242,7 +242,7 @@ def _code_commit() -> str | None:
     if os.environ.get("CEEC_CODE_COMMIT"):
         return os.environ["CEEC_CODE_COMMIT"]
     try:
-        return subprocess.run(  # noqa: S607  pinned read-only git probe
+        return subprocess.run(  # ruff: ignore[start-process-with-partial-path]  pinned read-only git probe
             [  # ruff: ignore[start-process-with-partial-path]  pinned read-only git probe
                 "git",
                 "rev-parse",

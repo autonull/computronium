@@ -27,6 +27,18 @@ Run:
 """
 
 from __future__ import annotations
+from computronium.state import (
+    CompositeState,
+    SystemContext,
+)
+from computronium.stability.spectral_radius import (
+    dominant_singular_value,
+    estimate_directional_amplification,
+    spectral_radius_from_jacobian,
+)
+from computronium.stability.settling import (
+    measure_settling_time,
+)
 
 import argparse
 import json
@@ -39,18 +51,6 @@ from torch import Tensor
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
-from computronium.stability.settling import (
-    measure_settling_time,
-)
-from computronium.stability.spectral_radius import (
-    dominant_singular_value,
-    estimate_directional_amplification,
-    spectral_radius_from_jacobian,
-)
-from computronium.state import (
-    CompositeState,
-    SystemContext,
-)
 
 N_SEEDS = 3
 HIDDEN = 16

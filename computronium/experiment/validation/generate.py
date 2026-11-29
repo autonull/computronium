@@ -66,7 +66,6 @@ def generate_substrate_dynamics_matrix() -> dict[str, dict[str, bool]]:
         # Neuromorphic allowed dynamics
         ("neuromorphic", "spike_integration"): True,
         ("neuromorphic", "energy_minimization"): True,
-        ("neuromorphic", "diffusion"): True,
     }
 
     for (sub, dyn), compat in void_pairs.items():

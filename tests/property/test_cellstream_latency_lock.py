@@ -52,8 +52,7 @@ class TestCellStreamLatencyLock:
 
         space = search_space_from_spec(spec, tasks=spec.task_names)
 
-        with tempfile.TemporaryDirectory() as tmpdir:
-            store_path = f"{tmpdir}/test.db"
+        with tempfile.TemporaryDirectory():
             # Use a dummy is_measured that never matches
 
             def is_measured(key: str) -> bool:
@@ -77,7 +76,7 @@ class TestCellStreamLatencyLock:
                 "(lazy page iterator must yield first cell immediately)"
             )
             assert len(cells) == 1
-            coordinate, schedule = cells[0]
+            coordinate, _schedule = cells[0]
             # Any valid substrate/geometry from the profile's axes
             assert coordinate.substrate in {"digital"}
             assert coordinate.geometry in {"feedforward", "recurrent"}

@@ -11,7 +11,6 @@ mathematical transpose operations, not physical substrate processes.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
@@ -19,6 +18,9 @@ import torch
 from torch import Tensor
 
 from computronium.core.losses import class_one_hot
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 def compile_settle[**P, R](fn: Callable[P, R]) -> Callable[P, R]:

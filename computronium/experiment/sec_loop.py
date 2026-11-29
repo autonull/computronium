@@ -16,6 +16,7 @@ Run:
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import math
@@ -2238,10 +2239,8 @@ def _deep_dive_coordinate(
     if task_id is not None:
         from computronium.experiment.kernel.evaluate import task_shape
 
-        try:
+        with contextlib.suppress(Exception):
             shape = task_shape(task_id)
-        except Exception:
-            pass
     base = screen_coordinate(
         candidate.box, candidate.axis, candidate.level, shape=shape, task_id=task_id
     )

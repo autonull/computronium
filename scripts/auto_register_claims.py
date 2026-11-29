@@ -38,7 +38,7 @@ def create_registration_from_rung3(
     axis = candidate["axis"]
     level = candidate["level"]
     knob = candidate["knob"]
-    default = candidate["default"]
+    candidate["default"]
 
     # Compute best_rung from ladder if not present
     ladder = deep_dive.get("ladder", [])
@@ -56,7 +56,7 @@ def create_registration_from_rung3(
 
     best_rung = max(measured_rungs, key=lambda r: r["val_acc"])
     best_factor = best_rung["factor"]
-    best_val_acc = best_rung["val_acc"]
+    best_rung["val_acc"]
 
     # Get the family and base box
     family = base_family(task_id)

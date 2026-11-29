@@ -7,7 +7,6 @@ modules to eliminate duplication.
 from __future__ import annotations
 
 import zlib
-from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -17,7 +16,7 @@ from torch import Tensor
 from computronium.core.losses import class_one_hot
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
     from computronium.ontology.geometry import Geometry, TileBlockGeometry
 
@@ -299,7 +298,7 @@ def _clip_grads(grads: list[Tensor], clip: float | None) -> list[Tensor]:
     for grad in grads:
         gn = grad.norm()
         if gn > clip:
-            grad = grad * (clip / (gn + 1e-8))
+            grad *= (clip / (gn + 1e-8))
         clipped.append(grad)
     return clipped
 

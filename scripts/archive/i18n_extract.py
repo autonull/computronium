@@ -27,19 +27,19 @@ def extract_tr_calls(file_path: Path) -> list[dict[str, Any]]:
             elif isinstance(node.func, ast.Attribute):
                 func_name = node.func.attr
 
-            if func_name in {"tr", "tr_both"}:
-                # Extract string argument
-                if node.args and isinstance(node.args[0], ast.Constant):
-                    key = node.args[0].value
-                    register = "both"
-                    if func_name == "tr":
-                        # Check for register keyword argument
-                        for kw in node.keywords:
-                            if kw.arg == "register" and isinstance(
-                                kw.value, ast.Constant
-                            ):
-                                register = kw.value.value
-                    calls.append({
+            if func_name in {"tr", "tr_both"} and node.args and isinstance(
+                node.args[0], ast.Constant
+            ):
+                key = node.args[0].value
+                register = "both"
+                if func_name == "tr":
+                    # Check for register keyword argument
+                    for kw in node.keywords:
+                        if kw.arg == "register" and isinstance(
+                            kw.value, ast.Constant
+                        ):
+                            register = kw.value.value
+                calls.append({
                         "file": str(file_path),
                         "line": node.lineno,
                         "function": func_name,

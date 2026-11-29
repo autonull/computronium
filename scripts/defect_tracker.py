@@ -75,7 +75,7 @@ def _is_pytest_mark_fixes_or_verifies(node: ast.Call) -> tuple[str, str] | None:
         and isinstance(node.func.value.value, ast.Name)
         and node.func.value.value.id == "pytest"
         and node.func.value.attr == "mark"
-        and node.func.attr in ("fixes", "verifies")
+        and node.func.attr in {"fixes", "verifies"}
     ):
         gap_id = _extract_gap_id_from_call(node)
         if gap_id:

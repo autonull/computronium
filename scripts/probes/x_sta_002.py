@@ -24,6 +24,8 @@ Run:
 """
 
 from __future__ import annotations
+from stability.settling import measure_settling_time
+from stability.matrices import verify_spectrum
 
 import argparse
 import json
@@ -36,8 +38,6 @@ from torch import Tensor
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
-from stability.matrices import verify_spectrum
-from stability.settling import measure_settling_time
 
 if TYPE_CHECKING:
     from computronium.state import CompositeState, SystemContext

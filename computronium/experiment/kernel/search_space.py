@@ -324,7 +324,7 @@ def _task_domain(task_id: str | None) -> str | None:
 
 TARGET_LANE_RULE: Final = "class-index primitive on a continuous-target task"
 BATCH_LAYOUT_RULE: Final = "credit × task batch-layout disagreement"
-TOKEN_LANE_RULE: Final = (  # noqa: S105 - a rule name, not a credential
+TOKEN_LANE_RULE: Final = (  # ruff: ignore[hardcoded-password-string] - a rule name, not a credential
     "geometry × task token-lane disagreement"
 )
 

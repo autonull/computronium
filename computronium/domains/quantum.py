@@ -129,11 +129,11 @@ class QuantumCircuitLearningTask(DomainTask):
             total_samples = 0
             total_fidelity = 0.0
             with torch.no_grad():
-                for i, (x, y) in enumerate(loader):
+                for i, (batch_x, batch_y) in enumerate(loader):
                     if max_batches is not None and i >= max_batches:
                         break
-                    x = x.to(self.device)
-                    y = y.to(self.device)
+                    x = batch_x.to(self.device)
+                    y = batch_y.to(self.device)
                     logits = model(x)
                     loss = nn.functional.cross_entropy(logits, y)
                     total_loss += loss.item() * x.size(0)

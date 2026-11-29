@@ -16,16 +16,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
 from computronium.core.logging import get_logger
-
-logger = get_logger(__name__)
-
-if TYPE_CHECKING:
-    from collections.abc import Sequence
-
-    from computronium.experiment.evidence.store import RecordStore
-    from computronium.experiment.schema.record import Record
-    from computronium.experiment.schema.run_spec import RunSpec
-
 from computronium.experiment.analysis import (
     SeedVariabilityConfig,
     compare_hardware_performance,
@@ -73,6 +63,16 @@ from computronium.experiment.schema.metrics import (
     optimizes,
 )
 from computronium.experiment.schema.record import GateVerdict
+
+logger = get_logger(__name__)
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from computronium.experiment.evidence.store import RecordStore
+    from computronium.experiment.schema.record import Record
+    from computronium.experiment.schema.run_spec import RunSpec
+
 
 __all__ = [
     "AxisImpact",
@@ -2549,8 +2549,8 @@ def generate_html_report(
     # ===== ROW 3: ABLATION & COMPARISON =====
 
     # Plot 7: Credit vs Update heatmap (mean val_acc)
-    credit_vals = sorted(set(r["credit"] for r in plot_data))
-    update_vals = sorted(set(r["update"] for r in plot_data))
+    credit_vals = sorted({r["credit"] for r in plot_data})
+    update_vals = sorted({r["update"] for r in plot_data})
     if credit_vals and update_vals and "val_acc" in objectives:
         heatmap_data = []
         heatmap_text = []
@@ -2596,7 +2596,7 @@ def generate_html_report(
     fig.update_yaxes(title_text="Credit", row=3, col=1)
 
     # Plot 8: Substrate comparison
-    substrates = sorted(set(r["substrate"] for r in plot_data))
+    substrates = sorted({r["substrate"] for r in plot_data})
     for substrate in substrates:
         sub_data = [
             r
@@ -2657,10 +2657,7 @@ def generate_html_report(
             col=3,
         )
         # Add diagonal line y=x (where σ_max = ρ)
-        max_val = max(
-            max(r["spectral_radius"] for r in stability_records),
-            max(r["max_singular_value"] for r in stability_records),
-        )
+        max_val = max(*(r["spectral_radius"] for r in stability_records), *(r["max_singular_value"] for r in stability_records))
         fig.add_trace(
             go.Scatter(
                 x=[0, max_val],

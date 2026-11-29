@@ -317,7 +317,7 @@ def test_backprop_credit():
 if __name__ == "__main__":
     print("Running credit assignment pre-flight checks...\n")
 
-    try:  # noqa: PLR0915
+    try:  # ruff: ignore[too-many-statements]
         test_thermodynamic_contrast()
         test_random_projections_credit()
         test_dfa()

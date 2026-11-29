@@ -375,7 +375,7 @@ def main() -> int:
 
     if args.dry_run:
         components = _discover_all_components()
-        spec = _create_run_spec(config, components)
+        _create_run_spec(config, components)
         print("DRY RUN - would execute:")
         print(
             json.dumps(

@@ -188,7 +188,7 @@ class TestSmartSurveyLock:
         rec_c = make_record(0.2, "L0")
 
         # Create mock promotions (coordinate, schedule pairs)
-        promotions = [
+        [
             (
                 Coordinate(
                     substrate=rec_a.substrate,

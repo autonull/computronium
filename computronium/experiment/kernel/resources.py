@@ -13,10 +13,11 @@ import threading
 import time
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from computronium.experiment.schema.record import Record
 
 logger = logging.getLogger(__name__)

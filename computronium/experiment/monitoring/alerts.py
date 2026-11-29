@@ -209,7 +209,7 @@ def check_budget_enforcement(
             # Get run summary from report
             from computronium.experiment.surface.report import ReportGenerator
 
-            gen = ReportGenerator(store)
+            ReportGenerator(store)
             # Note: would need run_id to get specific run
     except Exception:
         pass

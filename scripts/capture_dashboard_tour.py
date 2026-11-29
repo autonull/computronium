@@ -18,10 +18,6 @@ import sys
 import time
 from pathlib import Path
 
-# Add scripts to path
-SCRIPTS_DIR = Path(__file__).resolve().parent
-sys.path.insert(0, str(SCRIPTS_DIR))
-
 from dashboard_capture import (
     REPO_ROOT,
     clear_store,
@@ -31,6 +27,11 @@ from dashboard_capture import (
     wait_for_http,
     wait_for_records,
 )
+
+# Add scripts to path
+SCRIPTS_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPTS_DIR))
+
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
@@ -131,10 +132,9 @@ def wait_for_stage_view(
 
         if debug and debug.get("view") == expected_view:
             canvas = debug.get("canvas", {})
-            if canvas.get("w", 0) > 0 and canvas.get("h", 0) > 0:
-                # For trained views, don't wait for ready (demo doesn't produce trained data)
-                # For all other views, wait for ready=true (measured > 0)
-                if expected_view in trained_views or debug.get("ready"):
+            if canvas.get("w", 0) > 0 and canvas.get("h", 0) > 0 and (
+                expected_view in trained_views or debug.get("ready")
+            ):
                     rect = page.evaluate(
                         """(id) => {
                             const dbg = window.__DASHBOARD__;

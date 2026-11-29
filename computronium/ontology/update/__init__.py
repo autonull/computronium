@@ -679,12 +679,12 @@ class ParameterUpdateConfig:
         step_domain = (
             (1e-5, 1.0, "log")
             if _primitive_name
-            in (
+            in {
                 "elastic_consolidation",
                 "synaptic_intelligence",
                 "cascade_synapse",
                 "bayesian_online",
-            )
+            }
             else (1e-5, 0.1, "log")
         )
 

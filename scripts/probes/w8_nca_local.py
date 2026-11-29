@@ -261,7 +261,7 @@ def _target_states(targets: Tensor) -> Tensor:
     return F.one_hot(targets, CHANNELS).permute(0, 3, 1, 2).float()
 
 
-def _distill_init(  # noqa: PLR0914 - probe harness; locals are orthogonal modes
+def _distill_init(  # ruff: ignore[too-many-locals] - probe harness; locals are orthogonal modes
     p: dict[str, Tensor],
     targets: Tensor,
     n_mixes: int = 10,
@@ -470,7 +470,7 @@ def _episode_grads(
     return {**w_grads, **b_grads}, stats
 
 
-def _train(  # noqa: PLR0914, PLR0913, PLR0917 - probe harness
+def _train(  # ruff: ignore[too-many-locals], PLR0913, PLR0917 - probe harness
     arm: str,
     update_name: str,
     seed: int,
@@ -680,7 +680,7 @@ def _screen() -> dict[str, float]:
     return best
 
 
-def main() -> int:  # noqa: PLR0914 - probe harness
+def main() -> int:  # ruff: ignore[too-many-locals] - probe harness
     t0 = time.time()
     args = __import__("sys").argv[1:]
     opt = dict(a[2:].split("=") for a in args if a.startswith("--") and "=" in a)

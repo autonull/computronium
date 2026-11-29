@@ -42,7 +42,7 @@ from w0_tf_local_optimizers import (
 CHECKPOINTS = (0, 200, 400, 600, 900, 1200)
 
 
-def _contrast_row(  # noqa: PLR0914 — measurement axis assembly
+def _contrast_row(  # ruff: ignore[too-many-locals] — measurement axis assembly
     system, x, y
 ) -> list[tuple[str, float, float]]:
     credit, geometry = system.credit, system.geometry
@@ -87,7 +87,7 @@ def _tf_goodness(  # ruff: ignore[too-many-arguments, too-many-positional-argume
     return g_pos, g_neg
 
 
-def main() -> int:  # noqa: PLR0914 — probe loop
+def main() -> int:  # ruff: ignore[too-many-locals] — probe loop
     t0 = time.time()
     train_t, val_t = _tokens()
     val = _val_windows(val_t, 0)

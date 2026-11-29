@@ -76,7 +76,7 @@ def main() -> None:
                 f"OK val_acc={result.metrics.get('val_acc')} "
                 f"train_loss={result.metrics.get('train_loss')}"
             )
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:  # ruff: ignore[blind-except]
             print(f"FAIL {type(exc).__name__}: {str(exc)[:220]}")
             traceback.print_exc(limit=3)
 

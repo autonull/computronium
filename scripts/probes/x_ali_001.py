@@ -29,6 +29,18 @@ Run:
 """
 
 from __future__ import annotations
+from computronium.ontology.update import ParameterUpdateConfig
+from computronium.ontology.credit import (
+    CreditAssignmentConfig,
+    RandomProjectionsCredit,
+)
+from computronium.analysis.vertical_slice import free_loss
+from computronium.analysis.mechanistic_study import (
+    _INPUT_DIM,
+    _OUTPUT_DIM,
+    _build_system,
+    _calibrated_lr,
+)
 
 import argparse
 import json
@@ -39,18 +51,6 @@ import torch
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
-from computronium.analysis.mechanistic_study import (
-    _INPUT_DIM,
-    _OUTPUT_DIM,
-    _build_system,
-    _calibrated_lr,
-)
-from computronium.analysis.vertical_slice import free_loss
-from computronium.ontology.credit import (
-    CreditAssignmentConfig,
-    RandomProjectionsCredit,
-)
-from computronium.ontology.update import ParameterUpdateConfig
 
 N_SEEDS = 3
 N_STEPS = 30
@@ -82,7 +82,7 @@ def _adapt_feedback(credit: RandomProjectionsCredit, geometry) -> None:
         ).to(fb.dtype)
 
 
-def run_arm(seed: int, adaptive: bool) -> dict[str, object]:  # noqa: PLR0914  probe payload assembly
+def run_arm(seed: int, adaptive: bool) -> dict[str, object]:  # ruff: ignore[too-many-locals]  probe payload assembly
     torch.manual_seed(seed)
     credit_cfg = CreditAssignmentConfig.random_projections(
         feedback_scale=FEEDBACK_SCALE

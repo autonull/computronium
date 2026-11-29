@@ -3,7 +3,8 @@
 These tests exercise the codegen surface and are slow (~100s each).
 """
 
-from pathlib import Path
+
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -11,6 +12,9 @@ from computronium.experiment.surface import (
     generate_all,
     generate_capabilities_listing,
 )
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 class TestCodegenDrift:

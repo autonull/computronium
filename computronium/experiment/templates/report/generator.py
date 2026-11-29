@@ -10,6 +10,7 @@ import json
 import subprocess
 from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
@@ -26,7 +27,6 @@ from computronium.experiment.analysis import (
 )
 from computronium.experiment.analysis.hardware_variance import HardwareVarianceConfig
 from computronium.experiment.evidence.limitations import derive_limitations
-from computronium.experiment.evidence.store import RecordStore
 from computronium.experiment.surface.report import (
     ReportGenerator as SurfaceReportGenerator,
 )
@@ -47,6 +47,9 @@ from computronium.experiment.templates.report.models import (
     StatisticalResult,
     TemplateConfig,
 )
+
+if TYPE_CHECKING:
+    from computronium.experiment.evidence.store import RecordStore
 
 
 class JinjaReportGenerator:

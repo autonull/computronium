@@ -87,7 +87,7 @@ def _cmd_dashboard(args: argparse.Namespace) -> int:
                     run_dashboard,
                 )
             except subprocess.CalledProcessError as install_err:
-                logger.error(
+                logger.exception(
                     "Failed to install dashboard dependencies: %s", install_err
                 )
                 print(

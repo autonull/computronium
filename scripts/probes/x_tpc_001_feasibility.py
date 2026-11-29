@@ -14,12 +14,12 @@ the untested mechanism B-H2 names; boundary would be premature.
 """
 
 from __future__ import annotations
+from ceec import CEECStore, audit, models
 
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
-from ceec import CEECStore, audit, models
 
 BELIEF = "B-H2-TEMPORAL-PSI-CREDIT"
 

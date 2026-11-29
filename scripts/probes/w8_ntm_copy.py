@@ -302,7 +302,7 @@ def _writer_target(bits: Tensor, t: int) -> Tensor:
     return c
 
 
-def _local_step(  # noqa: PLR0913, PLR0914, PLR0917 - probe harness
+def _local_step(  # ruff: ignore[too-many-arguments], PLR0914, PLR0917 - probe harness
     controller,
     heads,
     mem,
@@ -472,7 +472,7 @@ def _local_episode(
     return torch.stack(losses).mean()
 
 
-def _diagnose(  # noqa: PLR0914 - probe harness
+def _diagnose(  # ruff: ignore[too-many-locals] - probe harness
     controller, heads, bits: Tensor, perm: Tensor | None = None
 ) -> dict[str, float]:
     """Read hit-rate diagnostic (§11.9 finding 3, the decisive split):
@@ -622,7 +622,7 @@ def _run_local_muon(
     return controller, heads, curve.acc
 
 
-def main() -> int:  # noqa: PLR0914 - probe harness
+def main() -> int:  # ruff: ignore[too-many-locals] - probe harness
 
     t0 = time.time()
     args = __import__("sys").argv[1:]
@@ -633,7 +633,7 @@ def main() -> int:  # noqa: PLR0914 - probe harness
     every = int(opt["eval-every"]) if "eval-every" in opt else None
     # Q4 slot-identity fix: mem_slots <= mem_width gives exact one-hot
     # slot embeddings (default 8 = the validated r6 config).
-    global MEM_WIDTH, REPEATS  # noqa: PLW0603 - probe CLI overrides module constants
+    global MEM_WIDTH, REPEATS  # ruff: ignore[global-statement] - probe CLI overrides module constants
     MEM_WIDTH = int(opt.get("width", 8))
     REPEATS = int(opt.get("repeats", 1))
     globals()["TASK"] = opt.get("task", "copy")

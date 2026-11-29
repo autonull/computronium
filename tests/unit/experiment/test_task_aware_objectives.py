@@ -39,7 +39,7 @@ class TestTaskAwareObjectives:
 
     def test_core_metric_keys_include_primary(self):
         """Core metrics for each task should include its primary metric key."""
-        registry = get_task_registry()
+        get_task_registry()
 
         # Vision task
         vision_keys = _core_metric_keys("mnist")

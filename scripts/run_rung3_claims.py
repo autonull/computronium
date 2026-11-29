@@ -8,6 +8,7 @@ primitives for a given task, without requiring the full SEC pipeline.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import time
 from pathlib import Path
@@ -383,10 +384,8 @@ async def main():
     summary_file = args.out / f"rung3_summary_{args.task}.json"
     existing_results = []
     if summary_file.exists():
-        try:
+        with contextlib.suppress(Exception):
             existing_results = json.loads(summary_file.read_text())
-        except Exception:
-            pass
     all_results = existing_results + results
     summary_file.write_text(json.dumps(all_results, indent=2, default=str))
     print(f"\nSummary saved to {summary_file}")

@@ -43,7 +43,7 @@ def test_activation_layout_all_geometries() -> None:
         assert len(layout.layers) > 0, f"{topology_type}: must have at least one layer"
         # Every layer must have a valid batch_mode
         for layer in layout.layers:
-            assert layer.batch_mode in ("sample", "cell", "sequence")
+            assert layer.batch_mode in {"sample", "cell", "sequence"}
             assert isinstance(layer.feature_shape, tuple)
             assert all(d >= 0 for d in layer.feature_shape)
         # Must have a readout layer

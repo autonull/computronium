@@ -11,7 +11,7 @@ from ceec.profile import LedgerRole, Profile
 from ceec.store.schema import _APPEND_ONLY, _SCHEMA, StoreError, _additive_migrate
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
 
 
 class StoreBase:
@@ -69,7 +69,7 @@ class StoreBase:
         self.close()
 
     @contextmanager
-    def _tx(self) -> Iterator[sqlite3.Connection]:
+    def _tx(self) -> Generator[sqlite3.Connection]:
         try:
             yield self._conn
             self._conn.commit()

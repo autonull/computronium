@@ -124,7 +124,7 @@ def _epc_system(
     depth: int,
     *,
     residual: bool = False,
-    init_scheme: InitScheme = "default",  # noqa: TC001
+    init_scheme: InitScheme = "default",  # ruff: ignore[typing-only-first-party-import]
     credit_norm: CreditNormMode = "none",
     step_size: float = 3e-3,
     input_dim: int | None = None,

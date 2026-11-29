@@ -359,7 +359,7 @@ def test_reference_step_batch_axis_is_addressed(
         if isinstance(a, dict) and isinstance(b, dict):
             if set(a.keys()) != set(b.keys()):
                 return False
-            return all(tensors_equal(a[k], b[k]) for k in a.keys())
+            return all(tensors_equal(a[k], b[k]) for k in a)
         # Handle dataclasses and objects with __dict__
         if dataclasses.is_dataclass(a) and dataclasses.is_dataclass(b):
             if type(a) != type(b):
@@ -555,12 +555,13 @@ def _ref_modules_with_matmul() -> list[Path]:
             for node in ast.walk(tree):
                 if isinstance(node, ast.Call):
                     if isinstance(node.func, ast.Attribute):
-                        if node.func.attr == "matmul" and isinstance(
-                            node.func.value, ast.Name
+                        if (
+                            node.func.attr == "matmul"
+                            and isinstance(node.func.value, ast.Name)
+                            and node.func.value.id == "torch"
                         ):
-                            if node.func.value.id == "torch":
-                                has_matmul = True
-                                break
+                            has_matmul = True
+                            break
                     elif isinstance(node.func, ast.Name) and node.func.id == "matmul":
                         # Could be `from torch import matmul`
                         has_matmul = True

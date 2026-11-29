@@ -4,16 +4,17 @@ from __future__ import annotations
 
 import math
 import tempfile
-from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import torch
 
 from computronium.core.system_trainer import SystemTrainer, SystemTrainerConfig
-from computronium.core.system_trainer._resume import TrainerSnapshot
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping
+
+    from computronium.core.system_trainer._resume import TrainerSnapshot
     from computronium.experiment.schema.coordinate import Schedule
 
 
