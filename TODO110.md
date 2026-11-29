@@ -46,11 +46,11 @@
 **Status: ✅ ALL 4 PROPERTY TEST FILES CREATED AND PASSING (64 tests)**
 
 ### Phase 4: Ratchet Completion (Hygiene)
-- Finish remaining ~269 errors with <10% ignores (was 355)
+- Finish remaining ~262 errors with <10% ignores (was 355)
 - Re-baseline `configs/pyright_ratchet.json` to 0
 - Document strict roots: `core/plasticity`, `acceleration/kernels.py`, `core/substrates`, `core/system_trainer`
 
-**Progress:** Reduced pyright errors from 355 → 269 by fixing:
+**Progress:** Reduced pyright errors from 355 → 262 by fixing:
 - `LinearView` vs `Linear` type mismatches in kernel backends
 - Dynamic attribute issues in `HebbianKernelBackend`, `SNNKernelBackend`, `O1MemoryEPv2KernelBackend`
 - Triton constexpr parameter type ignores in `dfa_kernels.py`, `tile_kernels.py`, `triton_launch.py`
@@ -82,10 +82,14 @@
   - `spec.n_seeds` Optional handling in confirmation_seeds
 - `core/system_trainer/factory.py`:
   - Renamed TypeVars in nested class to avoid shadowing outer scope (`TS`→`_TS`, etc.)
+- `models/tile_lm.py`:
+  - Type ignores for extra.get() calls in from_config
+  - Fixed forward_logits return type to match parent (Tensor | tuple)
+  - Handle tuple return in _substrate_forward
 
 ### Updated Acceptance Criteria
 - [x] `ruff check .` exits 0 (0 findings)
-- [x] Pyright error count < 2460 (355 → 269, target 0)
+- [x] Pyright error count < 2460 (355 → 262, target 0)
 - [x] **One SEC rung run and triaged** (box config, rung record, triage row) -- *Phase 2*
 - [x] **Root-cause type fixes** eliminate ignore clusters -- *Phase 1* (5/5 done)
 - [x] **Property tests** for critical contracts -- *Phase 3* (4/4 done, 64 tests)
@@ -93,7 +97,7 @@
 - [ ] No new claim without a pre-registered box
 
 ## Next Actions (Priority Order)
-1. **Complete ratchet to <100 errors, <20 ignores** -- final hygiene (currently 269 errors)
+1. **Complete ratchet to <100 errors, <20 ignores** -- final hygiene (currently 262 errors)
 2. Re-baseline `configs/pyright_ratchet.json` to 0
 
 ## Session 44 Summary (2026-11-29)
@@ -153,3 +157,11 @@
   - Renamed TypeVars in nested class to avoid shadowing outer scope (`TS`→`_TS`, `TG`→`_TG`, etc.)
 - All 64 property tests still passing
 - Reduced pyright errors from 274 to 269
+
+## Session 50 Summary (2026-11-29)
+- Fixed `models/tile_lm.py`:
+  - Type ignores for extra.get() calls in from_config
+  - Fixed forward_logits return type to match parent (Tensor | tuple)
+  - Handle tuple return in _substrate_forward
+- All 64 property tests still passing
+- Reduced pyright errors from 269 to 262
