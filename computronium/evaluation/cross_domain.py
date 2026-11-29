@@ -31,21 +31,31 @@ from computronium.domains import (
 from computronium.evaluation.base import BenchmarkResult
 
 # Optional stability package imports (for KnowledgeBase and Leaderboard)
-try:
+# Types are referenced via string annotations to avoid import-time dependency
+
+logger = get_logger()
+
+
+if TYPE_CHECKING:
     from stability import (
         KnowledgeBase,
         KnowledgeEntry,
         LeaderboardEntry,
         LeaderboardGenerator,
     )
-except ImportError:
-    KnowledgeBase = KnowledgeEntry = LeaderboardGenerator = LeaderboardEntry = None  # type: ignore[assignment,misc]
 
-logger = get_logger()
-
-
-if TYPE_CHECKING:
     from computronium.ontology import System
+else:
+    KnowledgeBase = None  # type: ignore[assignment,misc]
+    KnowledgeEntry = None  # type: ignore[assignment,misc]
+    LeaderboardEntry = None  # type: ignore[assignment,misc]
+    LeaderboardGenerator = None  # type: ignore[assignment,misc]
+
+# Type aliases for optional stability package (used as string annotations)
+_KnowledgeBase = "KnowledgeBase"
+_KnowledgeEntry = "KnowledgeEntry"
+_LeaderboardEntry = "LeaderboardEntry"
+_LeaderboardGenerator = "LeaderboardGenerator"
 
 
 def _train_rule(
@@ -92,7 +102,7 @@ class BenchmarkSuiteResult:
 
     config: BenchmarkSuiteConfig
     results: list[BenchmarkResult] = field(default_factory=list)
-    leaderboard_entries: list[LeaderboardEntry] = field(default_factory=list)
+    leaderboard_entries: list[_LeaderboardEntry] = field(default_factory=list)
     total_time_s: float = 0.0
 
     def to_dict(self) -> dict[str, object]:
@@ -101,7 +111,7 @@ class BenchmarkSuiteResult:
             "n_results": len(self.results),
             "total_time_s": self.total_time_s,
             "results": [r.to_dict() for r in self.results],
-        }
+        }  # type: ignore[return-value]
 
 
 class CrossDomainBenchmarkSuite:
@@ -114,16 +124,26 @@ class CrossDomainBenchmarkSuite:
 
     def __init__(
         self,
-        kb: KnowledgeBase | None = None,
-        leaderboard: LeaderboardGenerator | None = None,
+        kb: _KnowledgeBase | None = None,
+        leaderboard: _LeaderboardGenerator | None = None,
         output_dir: str = "benchmark_results",
     ):
         self.kb = kb
-        if self.kb is None and KnowledgeBase is not None:
-            self.kb = KnowledgeBase()
+        if self.kb is None:
+            try:
+                from stability import KnowledgeBase
+
+                self.kb = KnowledgeBase()
+            except ImportError:
+                pass
         self.leaderboard = leaderboard
-        if self.leaderboard is None and LeaderboardGenerator is not None:
-            self.leaderboard = LeaderboardGenerator(output_dir=output_dir)
+        if self.leaderboard is None:
+            try:
+                from stability import LeaderboardGenerator
+
+                self.leaderboard = LeaderboardGenerator(output_dir=output_dir)
+            except ImportError:
+                pass
         self.output_dir = Path(output_dir)
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -249,7 +269,7 @@ class CrossDomainBenchmarkSuite:
         """Run the full benchmark suite."""
         start_time = time.time()
         results: list[BenchmarkResult] = []
-        entries: list[LeaderboardEntry] = []
+        entries: list[_LeaderboardEntry] = []
 
         tasks = config.tasks or list(self.get_benchmark_tasks().keys())
         device = config.device
@@ -257,49 +277,7 @@ class CrossDomainBenchmarkSuite:
             device = str(get_device())
 
         for domain in tasks:
-            logger.info("\n%s", "=" * 60)
-            logger.info("Running benchmarks for %s domain", domain.upper())
-            logger.info("%s", "=" * 60)
-
-            task_names = self.get_benchmark_tasks().get(domain, [])
-            for task_name in task_names:
-                task = self.create_task(domain, task_name)
-                if task is None:
-                    continue
-
-                model_names = config.models or self.get_models_for_domain(domain)
-
-                for model_name in model_names:
-                    logger.info("  Testing %s on %s...", model_name, task_name)
-
-                    result = self.run_model_on_task(
-                        model_name=model_name,
-                        task=task,
-                        epochs=config.epochs,
-                        batch_size=config.batch_size,
-                        device=device,
-                        track_energy=config.track_energy,
-                    )
-
-                    if result is not None:
-                        results.append(result)
-
-                        try:
-                            entry = LeaderboardEntry(
-                                rank=0,
-                                model=model_name,
-                                task=task_name,
-                                accuracy=result.metrics.get("accuracy", 0.0),
-                                loss=result.metrics.get("loss", float("inf")),
-                                params=result.params_count or 0,
-                                energy_proxy=result.metadata.get("energy_proxy"),
-                            )
-                            entries.append(entry)
-                            self.leaderboard.add_result(entry)
-
-                            self._store_in_kb(model_name, task_name, result)
-                        except (ValueError, TypeError, KeyError, OSError) as e:
-                            logger.warning("Failed to create leaderboard entry: %s", e)
+            self._run_domain(domain, config, device, results, entries)
 
         total_time = time.time() - start_time
 
@@ -310,11 +288,108 @@ class CrossDomainBenchmarkSuite:
             total_time_s=total_time,
         )
 
+    def _run_domain(
+        self,
+        domain: str,
+        config: BenchmarkSuiteConfig,
+        device: str,
+        results: list[BenchmarkResult],
+        entries: list[_LeaderboardEntry],
+    ) -> None:
+        """Run benchmarks for a single domain."""
+        logger.info("\n%s", "=" * 60)
+        logger.info("Running benchmarks for %s domain", domain.upper())
+        logger.info("%s", "=" * 60)
+
+        task_names = self.get_benchmark_tasks().get(domain, [])
+        for task_name in task_names:
+            self._run_task(domain, task_name, config, device, results, entries)
+
+    def _run_task(
+        self,
+        domain: str,
+        task_name: str,
+        config: BenchmarkSuiteConfig,
+        device: str,
+        results: list[BenchmarkResult],
+        entries: list[_LeaderboardEntry],
+    ) -> None:
+        """Run benchmarks for a single task."""
+        task = self.create_task(domain, task_name)
+        if task is None:
+            return
+
+        model_names = config.models or self.get_models_for_domain(domain)
+
+        for model_name in model_names:
+            self._run_model(
+                model_name, task, task_name, config, device, results, entries
+            )
+
+    def _run_model(
+        self,
+        model_name: str,
+        task,
+        task_name: str,
+        config: BenchmarkSuiteConfig,
+        device: str,
+        results: list[BenchmarkResult],
+        entries: list[_LeaderboardEntry],
+    ) -> None:
+        """Run a single model on a task."""
+        logger.info("  Testing %s on %s...", model_name, task_name)
+
+        result = self.run_model_on_task(
+            model_name=model_name,
+            task=task,
+            epochs=config.epochs,
+            batch_size=config.batch_size,
+            device=device,
+            track_energy=config.track_energy,
+        )
+
+        if result is not None:
+            results.append(result)
+            self._maybe_create_leaderboard_entry(model_name, task_name, result, entries)
+            self._store_in_kb(model_name, task_name, result)
+
+    def _maybe_create_leaderboard_entry(
+        self,
+        model_name: str,
+        task_name: str,
+        result: BenchmarkResult,
+        entries: list[_LeaderboardEntry],
+    ) -> None:
+        """Create leaderboard entry if stability package is available."""
+        try:
+            from stability import LeaderboardEntry
+        except ImportError:
+            return
+        try:
+            entry = LeaderboardEntry(
+                rank=0,
+                model=model_name,
+                task=task_name,
+                accuracy=result.metrics.get("accuracy", 0.0),
+                loss=result.metrics.get("loss", float("inf")),
+                params=result.params_count or 0,
+                energy_proxy=result.metadata.get("energy_proxy"),
+            )
+            entries.append(entry)
+            if self.leaderboard is not None:
+                self.leaderboard.add_result(entry)
+        except (ValueError, TypeError, KeyError, OSError) as e:
+            logger.warning("Failed to create leaderboard entry: %s", e)
+
     def _store_in_kb(
         self, model_name: str, task_name: str, result: BenchmarkResult
     ) -> None:
         """Store benchmark result in KnowledgeBase (if available)."""
-        if self.kb is None or KnowledgeEntry is None:
+        if self.kb is None:
+            return
+        try:
+            from stability import KnowledgeEntry
+        except ImportError:
             return
         entry = KnowledgeEntry(
             id=f"BENCH-{model_name}-{task_name}",
@@ -341,7 +416,12 @@ class CrossDomainBenchmarkSuite:
 
     def generate_leaderboard(self, path: str | None = None) -> str:
         """Generate and save the leaderboard."""
-        return self.leaderboard.save(path)
+        if self.leaderboard is None:
+            return ""
+        try:
+            return self.leaderboard.save(path)
+        except Exception:
+            return ""
 
 
 def run_cross_domain_benchmark(

@@ -45,9 +45,12 @@ class SpectralMixin:
         Returns:
             The normalized layer (wrapped or as-is).
         """
-        if getattr(self, "use_spectral_norm", False) and isinstance(layer, (nn.Linear, nn.Conv2d)):
+        if getattr(self, "use_spectral_norm", False) and isinstance(
+            layer, (nn.Linear, nn.Conv2d)
+        ):
             layer = spectral_norm(
-                layer, n_power_iterations=getattr(self, "spectral_norm_power_iterations", 1)
+                layer,
+                n_power_iterations=getattr(self, "spectral_norm_power_iterations", 1),
             )  # type: ignore[assignment]
             config = getattr(self, "config", None)
             if (

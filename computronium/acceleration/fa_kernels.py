@@ -36,6 +36,24 @@ if TYPE_CHECKING:
     from computronium.ontology import System
 
 
+def _cfg_int(config: KernelConfig, key: str, default: int) -> int:
+    """Extract int from config.extra with default."""
+    val = config.extra.get(key, default)
+    return int(val)  # type: ignore[return-value]
+
+
+def _cfg_float(config: KernelConfig, key: str, default: float) -> float:
+    """Extract float from config.extra with default."""
+    val = config.extra.get(key, default)
+    return float(val)  # type: ignore[return-value]
+
+
+def _cfg_str(config: KernelConfig, key: str, default: str) -> str:
+    """Extract str from config.extra with default."""
+    val = config.extra.get(key, default)
+    return str(val)  # type: ignore[return-value]
+
+
 class FAKernelBackend:
     """Feedback Alignment kernel backend.
 
@@ -55,7 +73,7 @@ class FAKernelBackend:
 
     def __init__(self) -> None:
         self._config: KernelConfig | None = None
-        self._layers: list[torch.nn.Linear] = []
+        self._layers: list[LinearView] = []
         self._feedback_weights: list[Tensor] = []
         self._activation: torch.nn.Module = torch.nn.ReLU()
         self._dropout_prob: float = 0.0
@@ -72,15 +90,15 @@ class FAKernelBackend:
         self._dtype = config.dtype
 
         # Extract algorithm-specific config
-        extra = config.extra
-        self._num_layers = extra.get("num_layers", 3)
-        self._dropout_prob = extra.get("dropout_prob", 0.0)
-        self._activation = get_activation(extra.get("activation", "relu"))
+        self._num_layers = _cfg_int(config, "num_layers", 3)
+        self._dropout_prob = _cfg_float(config, "dropout_prob", 0.0)
+        self._activation = get_activation(_cfg_str(config, "activation", "relu"))
+        self._lr = _cfg_float(config, "learning_rate", 0.01)
 
         # Initialize feedback weights (fixed random)
-        hidden_dim = extra.get("hidden_dim", 256)
-        input_dim = extra.get("input_dim", 784)
-        output_dim = extra.get("output_dim", 10)
+        hidden_dim = _cfg_int(config, "hidden_dim", 256)
+        input_dim = _cfg_int(config, "input_dim", 784)
+        output_dim = _cfg_int(config, "output_dim", 10)
 
         # Flatten input_dim if it's a tuple (spatial format like (C, H, W))
         if isinstance(input_dim, tuple):
@@ -314,8 +332,9 @@ class FAKernelBackend:
                     self._layers[layer_idx].weight.sub_(lr * grad)
                 elif "bias" in name:
                     layer_idx = int(name.split(".")[1])
-                    if self._layers[layer_idx].bias is not None:
-                        self._layers[layer_idx].bias.sub_(lr * grad)
+                    bias = self._layers[layer_idx].bias
+                    if bias is not None:
+                        bias.sub_(lr * grad)
 
     def get_memory_stats(self) -> dict[str, float | None]:
         """Return memory usage stats."""
@@ -480,8 +499,8 @@ def fa_feedback_projection_triton(
         B,
         D_in,
         D_out,
-        BLOCK_B=BLOCK_B,
-        BLOCK_D=BLOCK_D,
+        BLOCK_B=BLOCK_B,  # type: ignore[arg-type]
+        BLOCK_D=BLOCK_D,  # type: ignore[arg-type]
     )
     return out
 
@@ -520,8 +539,8 @@ def fa_batched_outer_triton(
         B,
         D_in,
         D_out,
-        BLOCK_IN=BLOCK_IN,
-        BLOCK_OUT=BLOCK_OUT,
+        BLOCK_IN=BLOCK_IN,  # type: ignore[arg-type]
+        BLOCK_OUT=BLOCK_OUT,  # type: ignore[arg-type]
     )
     return out
 

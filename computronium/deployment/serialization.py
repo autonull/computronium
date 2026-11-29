@@ -423,7 +423,10 @@ class ModelLoader:
         return model, config
 
     def _construct(
-        self, model_cls: Callable[..., nn.Module], model_params: dict[str, object], model_name: str
+        self,
+        model_cls: Callable[..., nn.Module],
+        model_params: dict[str, object],
+        model_name: str,
     ) -> nn.Module:
         """Build a registered model through the single construction funnel."""
         from typing import cast

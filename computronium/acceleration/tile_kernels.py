@@ -49,8 +49,8 @@ try:  # ruff: ignore[too-many-statements-in-try-clause]
         clamp,
         B,
         N,
-        BLOCK_B: tl.constexpr,
-        BLOCK_N: tl.constexpr,
+        BLOCK_B: tl.constexpr,  # type: ignore[attr-defined]
+        BLOCK_N: tl.constexpr,  # type: ignore[attr-defined]
     ):
         """Fused tile activity update for EP/PC/SNN algorithms."""
         pid_b = tl.program_id(0)
@@ -111,8 +111,8 @@ try:  # ruff: ignore[too-many-statements-in-try-clause]
         out_ptr,
         B,
         N,
-        BLOCK_B: tl.constexpr,
-        BLOCK_N: tl.constexpr,
+        BLOCK_B: tl.constexpr,  # type: ignore[attr-defined]
+        BLOCK_N: tl.constexpr,  # type: ignore[attr-defined]
     ):
         """Fused tile prediction: sum of weighted inputs + bias."""
         pid_b = tl.program_id(0)
@@ -158,8 +158,8 @@ try:  # ruff: ignore[too-many-statements-in-try-clause]
         B,
         D_in,
         D_out,
-        BLOCK_IN: tl.constexpr,
-        BLOCK_OUT: tl.constexpr,
+        BLOCK_IN: tl.constexpr,  # type: ignore[attr-defined]
+        BLOCK_OUT: tl.constexpr,  # type: ignore[attr-defined]
     ):
         """Fused contrastive Hebbian weight update per tile."""
         offs_out, offs_in, mask_out, mask_in = grid.tile_2d(
@@ -269,7 +269,7 @@ try:  # ruff: ignore[too-many-statements-in-try-clause]
         B,
         N,
         K,
-        BLOCK_B: tl.constexpr,
+        BLOCK_B: tl.constexpr,  # type: ignore[attr-defined]
     ):
         """Top-K tile routing: select top K tiles per sample."""
         pid_b = tl.program_id(0)
@@ -311,7 +311,7 @@ try:  # ruff: ignore[too-many-statements-in-try-clause]
         N,
         K,
         seed,
-        BLOCK_B: tl.constexpr,
+        BLOCK_B: tl.constexpr,  # type: ignore[attr-defined]
     ):
         """Random tile routing: sample K tiles per sample."""
         pid_b = tl.program_id(0)
@@ -345,7 +345,7 @@ try:  # ruff: ignore[too-many-statements-in-try-clause]
         N,
         K,
         router_dim,
-        BLOCK_B: tl.constexpr,
+        BLOCK_B: tl.constexpr,  # type: ignore[attr-defined]
     ):
         """Learned tile routing: small MLP router."""
         pid_b = tl.program_id(0)
@@ -608,8 +608,8 @@ class TileKernelBackend:
                 clamp,
                 B,
                 N,
-                BLOCK_B=BLOCK_B,
-                BLOCK_N=BLOCK_N,
+                BLOCK_B=BLOCK_B,  # type: ignore[arg-type]
+                BLOCK_N=BLOCK_N,  # type: ignore[arg-type]
             )
             return out
 
@@ -672,8 +672,8 @@ class TileKernelBackend:
                 out.data_ptr(),
                 B,
                 N,
-                BLOCK_B=BLOCK_B,
-                BLOCK_N=BLOCK_N,
+                BLOCK_B=BLOCK_B,  # type: ignore[arg-type]
+                BLOCK_N=BLOCK_N,  # type: ignore[arg-type]
             )
             return out
 
@@ -716,8 +716,8 @@ class TileKernelBackend:
                 B,
                 D_in,
                 D_out,
-                BLOCK_IN=BLOCK_IN,
-                BLOCK_OUT=BLOCK_OUT,
+                BLOCK_IN=BLOCK_IN,  # type: ignore[arg-type]
+                BLOCK_OUT=BLOCK_OUT,  # type: ignore[arg-type]
             )
             return delta
 
@@ -763,17 +763,18 @@ class TileKernelBackend:
                 B,
                 D_in,
                 D_out,
-                BLOCK_IN=BLOCK_IN,
-                BLOCK_OUT=BLOCK_OUT,
+                BLOCK_IN=BLOCK_IN,  # type: ignore[arg-type]
+                BLOCK_OUT=BLOCK_OUT,  # type: ignore[arg-type]
             )
             return delta
 
         # PyTorch fallback
         from computronium.core.tile.kernels import compute_hebbian_update
 
-        return compute_hebbian_update(
+        weight_delta, _ = compute_hebbian_update(
             src_act=src, dst_err=dst, importance=importance, batch_size=B
         )
+        return weight_delta
 
     def route_tiles(
         self,
@@ -815,7 +816,7 @@ class TileKernelBackend:
                     B,
                     N,
                     num_routes,
-                    BLOCK_B=BLOCK_B,
+                    BLOCK_B=BLOCK_B,  # type: ignore[arg-type]
                 )
             elif strategy == "random":
                 _tile_random_routing_kernel[grid](
@@ -826,7 +827,7 @@ class TileKernelBackend:
                     N,
                     num_routes,
                     seed,
-                    BLOCK_B=BLOCK_B,
+                    BLOCK_B=BLOCK_B,  # type: ignore[arg-type]
                 )
             elif strategy == "learned":
                 router_w_ptr = (
@@ -846,7 +847,7 @@ class TileKernelBackend:
                     N,
                     num_routes,
                     router_dim,
-                    BLOCK_B=BLOCK_B,
+                    BLOCK_B=BLOCK_B,  # type: ignore[arg-type]
                 )
         # PyTorch fallback
         elif strategy == "topk":
@@ -929,7 +930,7 @@ class TileKernelBackend:
         x: Tensor,
         beta: float = 0.0,
         steps: int = 10,
-    ) -> tuple[list[Tensor], dict[str, float]]:
+    ) -> tuple[list[Tensor], dict[str, object]]:
         """Settle tile substrate to equilibrium."""
         tile_states = None
         telemetry = {"steps": steps, "converged": False, "final_delta": 0.0}
@@ -1143,8 +1144,8 @@ def tile_activity_update(
         clamp,
         B,
         N,
-        BLOCK_B=BLOCK_B,
-        BLOCK_N=BLOCK_N,
+        BLOCK_B=BLOCK_B,  # type: ignore[arg-type]
+        BLOCK_N=BLOCK_N,  # type: ignore[arg-type]
     )
     return out
 
@@ -1200,8 +1201,8 @@ def tile_prediction(
         out.data_ptr(),
         B,
         N,
-        BLOCK_B=BLOCK_B,
-        BLOCK_N=BLOCK_N,
+        BLOCK_B=BLOCK_B,  # type: ignore[arg-type]
+        BLOCK_N=BLOCK_N,  # type: ignore[arg-type]
     )
     return out
 
@@ -1255,8 +1256,8 @@ def tile_contrastive_update(
         D_out,
         lr,
         beta,
-        BLOCK_IN=BLOCK_IN,
-        BLOCK_OUT=BLOCK_OUT,
+        BLOCK_IN=BLOCK_IN,  # type: ignore[arg-type]
+        BLOCK_OUT=BLOCK_OUT,  # type: ignore[arg-type]
     )
     return delta
 

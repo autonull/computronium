@@ -122,7 +122,11 @@ class RLTask(DomainTask):
         obs_space = self._env.observation_space
         from gymnasium.spaces import Box
 
-        if Box is not None and isinstance(obs_space, Box) and obs_space.shape is not None:
+        if (
+            Box is not None
+            and isinstance(obs_space, Box)
+            and obs_space.shape is not None
+        ):
             low = obs_space.low if hasattr(obs_space, "low") else -1.0
             high = obs_space.high if hasattr(obs_space, "high") else 1.0
             # Handle unbounded spaces (e.g., CartPole has inf bounds)

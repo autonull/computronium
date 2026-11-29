@@ -975,7 +975,9 @@ def run_parity(  # campaign signature; per-depth baseline + cells accumulate loc
     (output_dir / "results.json").write_text(
         json.dumps(report_typed, indent=2, sort_keys=True), encoding="utf-8"
     )
-    (output_dir / "report.md").write_text(_render_markdown(report_typed), encoding="utf-8")
+    (output_dir / "report.md").write_text(
+        _render_markdown(report_typed), encoding="utf-8"
+    )
     return report_typed
 
 
@@ -1003,17 +1005,19 @@ def build_report(
     learning_rate: float = 1e-3,
 ) -> dict[str, object]:
     """Convenience wrapper around :func:`run_parity` for the D3 smoke test."""
-    return dict(run_parity(
-        task=task,
-        depths=depths,
-        epochs=epochs,
-        seeds=seeds,
-        device=device,
-        hidden_dims=hidden_dims,
-        learning_rate=learning_rate,
-        families=families,
-        output_dir=Path(output_dir),
-    ))
+    return dict(
+        run_parity(
+            task=task,
+            depths=depths,
+            epochs=epochs,
+            seeds=seeds,
+            device=device,
+            hidden_dims=hidden_dims,
+            learning_rate=learning_rate,
+            families=families,
+            output_dir=Path(output_dir),
+        )
+    )
 
 
 def _render_markdown(report: ParityReportDict) -> str:
@@ -1086,7 +1090,7 @@ def _fmt_or_dash(value: object, fmt: str) -> str:
         return "—"
     try:
         f = float(value)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return "—"
     if math.isnan(f):  # parity rows drop the stat when seeds < 2
         return "—"
