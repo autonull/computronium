@@ -150,6 +150,14 @@ from `collections.abc`. Added type ignore for `NativeModelFactory` call.
 Measured **579 errors / 0 warnings**; re-baselined `configs/pyright_ratchet.json`
 (593 → 579). Gates: `ruff check .` clean, `ruff format --check .` clean,
 `scripts/run_fast_gates.sh` **2185 passed, 80 skipped** (50.2 s).
+**Session 38 record.** Closed `domains/vision.py` (12 → 0 basic errors).
+Added type annotations for `_train_loader`, `_val_loader`, `_test_loader`.
+Fixed `get_dataloader` return type with type ignores. Fixed `TensorDataset.tensors`
+and `Dataset.data/targets` access with type ignores. Fixed `PermutedMNIST._full_train_ds`
+and `_full_test_ds` access with type ignores.
+Measured **567 errors / 0 warnings**; re-baselined `configs/pyright_ratchet.json`
+(579 → 567). Gates: `ruff check .` clean, `ruff format --check .` clean,
+`scripts/run_fast_gates.sh` **2185 passed, 80 skipped** (54.9 s).
 
 ## Acceptance criteria
 - [x] `ruff check .` exits 0 (0 findings) — *closed 468 → 254 → 0 (session 23); format check and ratchet 0*

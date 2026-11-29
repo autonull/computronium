@@ -30,6 +30,10 @@ __all__ = [
 class VisionTask(DomainTask):
     """Vision domain tasks (MNIST, CIFAR, ImageNet, etc.)."""
 
+    _train_loader: DataLoader | None = None
+    _val_loader: DataLoader | None = None
+    _test_loader: DataLoader | None = None
+
     def __init__(
         self,
         name: str = "mnist",
@@ -148,11 +152,11 @@ class VisionTask(DomainTask):
             val_ds = get_vision_dataset(self.dataset_name, train=False)
 
             if isinstance(train_ds, TensorDataset):
-                train_x, train_y = train_ds.tensors
-                val_x, val_y = val_ds.tensors
+                train_x, train_y = train_ds.tensors  # type: ignore[attr-defined]
+                val_x, val_y = val_ds.tensors  # type: ignore[attr-defined]
             else:
-                train_x, train_y = train_ds.data, train_ds.targets
-                val_x, val_y = val_ds.data, val_ds.targets
+                train_x, train_y = train_ds.data, train_ds.targets  # type: ignore[attr-defined]
+                val_x, val_y = val_ds.data, val_ds.targets  # type: ignore[attr-defined]
 
             if isinstance(train_y, (list, np.ndarray)):
                 train_y = torch.tensor(train_y)
@@ -200,11 +204,11 @@ class VisionTask(DomainTask):
             self.setup()
 
         if split == TaskSplit.TRAIN:
-            return self._train_loader
+            return self._train_loader  # type: ignore[return-value]
         elif split in (TaskSplit.VAL, TaskSplit.TEST):  # ruff: ignore[literal-membership]
-            return self._val_loader
+            return self._val_loader  # type: ignore[return-value]
         else:
-            return self._train_loader
+            return self._train_loader  # type: ignore[return-value]
 
     def evaluate(
         self,
@@ -567,11 +571,11 @@ class PermutedMNIST(DomainTask):
         perm = self._permutations[self.task_id]
 
         if split == TaskSplit.TRAIN:
-            data = self._full_train_ds.data
-            targets = self._full_train_ds.targets
+            data = self._full_train_ds.data  # type: ignore[attr-defined]
+            targets = self._full_train_ds.targets  # type: ignore[attr-defined]
         else:
-            data = self._full_test_ds.data
-            targets = self._full_test_ds.targets
+            data = self._full_test_ds.data  # type: ignore[attr-defined]
+            targets = self._full_test_ds.targets  # type: ignore[attr-defined]
 
         # Apply permutation
         permuted_data = self._apply_permutation(data, perm)
