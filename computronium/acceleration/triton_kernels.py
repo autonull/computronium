@@ -113,6 +113,11 @@ class TritonEqPropOps:
         return (1.0 - alpha) * h + alpha * h_target
 
     @classmethod
+    def clear_cache(cls) -> None:
+        """Drop the cached torch views of converted weight arrays."""
+        cls._torch_cache.clear()
+
+    @classmethod
     def step_linear_cupy(cls, h, h_target, alpha):
         if not HAS_CUPY:
             raise ImportError("CuPy not available")

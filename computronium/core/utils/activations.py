@@ -12,7 +12,7 @@ power-iteration code that had drifted out of sync between
 from __future__ import annotations
 
 import math
-from typing import Literal
+from typing import Literal, Protocol, cast
 
 import numpy as np
 import torch
@@ -25,6 +25,7 @@ logger = get_logger()
 
 __all__ = [
     "ActivationName",
+    "ArrayNamespace",
     "apply_activation_derivative",
     "approx_spectral_norm",
     "cross_entropy",
@@ -140,13 +141,72 @@ def approx_spectral_norm(weight: torch.Tensor, n_iter: int = 10) -> float:
 # flag is read inside each function.
 
 
+class _RandomNamespace(Protocol):
+    """The ``random`` submodule surface shared by ``numpy`` and ``cupy``."""
+
+    def rand(self, *shape: int) -> np.ndarray: ...
+    def randn(self, *shape: int) -> np.ndarray: ...
+
+
+class _LinearAlgebraNamespace(Protocol):
+    """The ``linalg`` submodule surface shared by ``numpy`` and ``cupy``."""
+
+    def norm(self, x: np.ndarray, /) -> np.float64: ...
+
+
+class ArrayNamespace(Protocol):
+    """The NumPy-compatible module surface shared by ``numpy`` and ``cupy``.
+
+    Both modules satisfy this structurally; CuPy adds device methods the paths
+    here never call. Arrays are typed ``np.ndarray`` throughout because every
+    call site treats them identically, whichever module produced them.
+    """
+
+    ndarray: type[np.ndarray]
+    float32: type[np.float32]
+
+    @property
+    def random(self) -> _RandomNamespace: ...
+    @property
+    def linalg(self) -> _LinearAlgebraNamespace: ...
+
+    def abs(self, x: np.ndarray, /) -> np.ndarray: ...
+    def arange(self, stop: int, /) -> np.ndarray: ...
+    def argmax(self, x: np.ndarray, /, *, axis: int) -> np.ndarray: ...
+    def asarray(self, obj: object, /) -> np.ndarray: ...
+    def clip(self, x: np.ndarray, lo: float, hi: float, /) -> np.ndarray: ...
+    def exp(self, x: np.ndarray, /) -> np.ndarray: ...
+    def log(self, x: np.ndarray, /) -> np.ndarray: ...
+    def max(
+        self, x: np.ndarray, /, *, axis: int | None = None, keepdims: bool = False
+    ) -> np.ndarray: ...
+    def mean(
+        self, x: np.ndarray, /, *, axis: int | None = None, keepdims: bool = False
+    ) -> np.ndarray: ...
+    def sqrt(self, x: np.ndarray | float, /) -> np.ndarray: ...
+    def std(
+        self, x: np.ndarray, /, *, axis: int | None = None, keepdims: bool = False
+    ) -> np.ndarray: ...
+    def sum(
+        self, x: np.ndarray, /, *, axis: int | None = None, keepdims: bool = False
+    ) -> np.ndarray: ...
+    def tanh(self, x: np.ndarray, /) -> np.ndarray: ...
+    def zeros(
+        self,
+        shape: int | tuple[int, ...],
+        /,
+        dtype: np.dtype[np.float32] | type[np.float32] | None = None,
+    ) -> np.ndarray: ...
+    def zeros_like(self, x: np.ndarray, /) -> np.ndarray: ...
+
+
 def _has_cupy() -> bool:
     from computronium.acceleration.backends import HAS_CUPY
 
     return HAS_CUPY
 
 
-def get_backend(use_gpu: bool) -> object:
+def get_backend(use_gpu: bool) -> ArrayNamespace:
     """Return the appropriate array library (CuPy when GPU+CUDA, else NumPy)."""
     if use_gpu and _has_cupy():
         import cupy as cp
@@ -161,16 +221,14 @@ def to_numpy(arr: object) -> np.ndarray:
         try:
             import cupy as cp
 
-            if hasattr(arr, "__class__") and arr.__class__.__module__.startswith(
-                "cupy"
-            ):
+            if type(arr).__module__.startswith("cupy"):
                 return cp.asnumpy(arr)
         except ImportError:
             pass
-    return arr  # type: ignore[return-value]
+    return cast("np.ndarray", arr)
 
 
-def softmax(x: np.ndarray, xp: object = None) -> np.ndarray:
+def softmax(x: np.ndarray, xp: ArrayNamespace | None = None) -> np.ndarray:
     """Numerically stable softmax along the last axis."""
     if xp is None:
         xp = np
@@ -179,7 +237,9 @@ def softmax(x: np.ndarray, xp: object = None) -> np.ndarray:
     return exp_x / xp.sum(exp_x, axis=-1, keepdims=True)
 
 
-def cross_entropy(logits: np.ndarray, targets: np.ndarray, xp: object = None) -> float:
+def cross_entropy(
+    logits: np.ndarray, targets: np.ndarray, xp: ArrayNamespace | None = None
+) -> float:
     """Mean cross-entropy loss from logits and integer targets."""
     if xp is None:
         xp = np
@@ -195,7 +255,7 @@ def spectral_normalize(
     w_matrix: np.ndarray,
     num_iters: int = 5,
     u: np.ndarray | None = None,
-    xp: object = None,
+    xp: ArrayNamespace | None = None,
 ) -> tuple[np.ndarray, np.ndarray, float]:
     """Power-iteration spectral normalization of weight matrix ``W``.
 

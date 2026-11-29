@@ -7,7 +7,7 @@ enabling unified benchmark/export/dispatch for EQPROP.
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING
 
 import numpy as np
 import torch
@@ -23,15 +23,9 @@ from computronium.acceleration.kernel_backend import (
 )
 from computronium.acceleration.kernels import EqPropKernel
 
-
-class _ArrayNamespace(Protocol):
-    """The subset of numpy/cupy modules the kernel paths use."""
-
-    def asarray(self, obj: object) -> np.ndarray: ...
-
-
 if TYPE_CHECKING:
     from computronium.acceleration.kernels import EqPropKernel as EqPropKernelType
+    from computronium.core.utils.activations import ArrayNamespace
     from computronium.ontology import System
 
 
@@ -160,7 +154,7 @@ class EqPropKernelBackend:
             return
 
         kernel = self._kernel
-        xp: _ArrayNamespace = kernel.xp  # type: ignore[assignment] # np or cp module
+        xp: ArrayNamespace = kernel.xp
 
         if kernel.architecture == "layered" and len(self._layers) >= 2:
             self._sync_layer_to_kernel(self._layers[0], "embed", xp, kernel)
@@ -171,7 +165,7 @@ class EqPropKernelBackend:
             self._sync_layer_to_kernel(self._layers[-1], "W_out", xp, kernel)
 
     def _sync_layer_to_kernel(
-        self, layer: LinearView, key: str, xp: _ArrayNamespace, kernel: EqPropKernel
+        self, layer: LinearView, key: str, xp: ArrayNamespace, kernel: EqPropKernel
     ) -> None:
         """Sync a single layer's weight and bias to kernel."""
         kernel.weights[key] = xp.asarray(layer.weight.detach().cpu().numpy())
@@ -240,7 +234,7 @@ class EqPropKernelBackend:
         self._sync_weights_to_kernel()
 
         kernel = self._kernel
-        xp: _ArrayNamespace = kernel.xp  # type: ignore[assignment] # np or cp module
+        xp: ArrayNamespace = kernel.xp
 
         # Prepare input
         x_np = x.detach().cpu().numpy()
@@ -285,7 +279,7 @@ class EqPropKernelBackend:
         self._sync_weights_to_kernel()
 
         kernel = self._kernel
-        xp: _ArrayNamespace = kernel.xp  # type: ignore[assignment] # np or cp module
+        xp: ArrayNamespace = kernel.xp
 
         # Prepare inputs
         x_np = x.detach().cpu().numpy()
@@ -323,7 +317,7 @@ class EqPropKernelBackend:
         self._sync_weights_to_kernel()
 
         kernel = self._kernel
-        xp: _ArrayNamespace = kernel.xp  # type: ignore[assignment] # np or cp module
+        xp: ArrayNamespace = kernel.xp
 
         x_np = x.detach().cpu().numpy()
         if kernel.use_gpu:

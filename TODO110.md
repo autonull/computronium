@@ -11,17 +11,17 @@ deferred from TODO109:
 
 This ticket addresses W93 and prepares for the next experiment rung.
 
-## State at handoff (2026-11-28)
+## State at handoff (2026-11-29)
 
 | Gate | State |
 |---|---|
 | release | **PASS**, exit 0 (68 min; `logs/local_gates_session18.log`) |
 | property | **3235 passed, 14 skipped** |
-| fast | **2185 passed, 80 skipped** (56.8 s) |
+| fast | **2185 passed, 80 skipped** (62.6 s; session 25) |
 | ruff | **0** (baseline 0, was 254; session 23) |
 | format | **clean** (`ruff format --check` exits 0; 14 files reformatted) |
-| pyright | **2343 errors / 0 warnings** (ratchet re-baselined; session 24) |
-| strict roots | `ontology`, `stability`, and **`core/plasticity`** (strict, 0 in-root errors) |
+| pyright | **2241 errors / 0 warnings** (ratchet re-baselined; session 25) |
+| strict roots | `core/plasticity` and **`acceleration/kernels.py`** (strict array, 0 errors); `ontology`/`stability` run the stricter execution-environment rules with a 22-error residue |
 | coverage | **40,468 / 59,612 = 67.89%** (ratchet current) |
 | toolchain | **ruff 0.17.5 via `uv run`** (system PATH 0.15.9 is not authoritative) |
 
@@ -36,7 +36,7 @@ This ticket addresses W93 and prepares for the next experiment rung.
 | # | P | Block | Decides | Budget | State |
 |---|---|---|---|---|---|
 | W110-1 | 0 | Ruff hygiene pass | reduce 468 → 0 without behavior change | 1-2 sessions | **DONE** |
-| W110-2 | 1 | Pyright hygiene pass | reduce 2460 → 0 on legacy modules (strict on new) | 2-3 sessions | **in progress** (2343; first strict root) |
+| W110-2 | 1 | Pyright hygiene pass | reduce 2460 → 0 on legacy modules (strict on new) | 2-3 sessions | **in progress** (2241; two strict roots) |
 | W110-3 | 2 | Next SEC rung | identify the next capability gap the loop exposes | 1 session | open |
 
 ## W110-1 — Ruff hygiene pass
@@ -124,34 +124,75 @@ ratchet, then measured the population:
 - Measured **2343 errors / 0 warnings**; re-baselined to `2343`
   (`2026-11-29`). Session net: 2467 → 2458 → 2343 (124 errors, 5 warnings).
 
+**Progress (2026-11-29, session 25).** Closed `acceleration/kernels.py` from
+**90 → 0** basic errors and made it the second strict root (0 errors; added to
+the `pyrightconfig.json` strict array). The fixes are one pattern — a module
+Protocol — plus five real defects the checker exposed:
+
+- `core/utils/activations.ArrayNamespace` is now the single declared surface of
+  a NumPy/CuPy module (`ndarray`, `float32`, `random`, `linalg`, and the ufuncs
+  the two modules call). `kernels.py` types `self.xp` and `get_backend` with it;
+  `eqprop_kernel_backend.py` drops its private `_ArrayNamespace` copy and its
+  four `# type: ignore[assignment]` casts. CuPy beyond that surface (no upstream
+  stubs) is `_CupyNamespace`, declared once beside the probe.
+- **Real defect:** `forward_step` and `EqPropKernelBPTT.forward` called
+  `TritonEqPropOps.step_cupy`, a method `triton_kernels.py` does not define; the
+  RNN path raised `AttributeError` on any CUDA+Triton host. The branch is
+  deleted — the `xp.tanh` path was the implementation. `_TritonOps` now declares
+  the three methods the kernel actually calls.
+- **Real defect:** `adam_update` cleared `TritonEqPropOps._torch_cache` through
+  another module's private attribute. `clear_cache()` is public now.
+- **Real defect:** the `nvidia.cuda_nvcc` probe imported an optional package
+  pyright cannot resolve. `importlib.util.find_spec` reads its location without
+  importing it.
+- **Dead code:** `_torch_wcache` was written and cleared but never read; the
+  `_prepare_inputs` coercion chain could never fire (callers pass `np.ndarray`
+  and `solve_equilibrium` reads `.shape` before it); `getattr(self.xp,
+  "ndarray", None)` probed a module that is always real.
+- `HAS_CUPY` is derived (`cp is not None`) rather than a second flag beside the
+  module. `_SettleInfo`/`_AdamState` TypedDicts replace the mixed
+  `dict[str, object]` telemetry, and `solve_equilibrium` no longer logs a `None`
+  activation step (an empty log, not `[None]`, when `max_steps` is 0).
+- `softmax`/`cross_entropy` now re-export the canonical activations, typed by
+  the protocol. `get_backend`/`to_numpy` stay local: CUDA discovery must run
+  before CuPy is imported, so `kernels` owns its probe; `backends.HAS_CUPY`
+  probes at its own import. Merging the two is queued with that ordering
+  constraint, not done blind.
+- One `# pyright: ignore` remains in the file: the mock/stub guard on a
+  third-party module's members cannot be expressed statically (documented
+  inline).
+
 **Error map for the next sessions** (`computronium/`, 1731 files analyzed;
 `uv run pyright --outputjson .` analyses tests too, which is why the ratchet
-count is larger than the library-only slice):
+count is larger than the library-only slice). Whole tree at handoff:
+**2241 = library 900 + tests 816 + scripts 477 + packages 39 + configs 6 +
+docs 3**.
 
 | Subpackage | Errors (after this session) | Top file |
 |---|---|---|
-| core (ex-plasticity) | 250 | `core/continual/system.py` (46) |
-| acceleration | 251 | `acceleration/kernels.py` (90) |
-| models | 116 | `models/deployments/rl.py` (55) |
-| experiment | 93 | `experiment/sec_all_axes.py` + `surface/report.py` |
+| core (ex-plasticity) | 239 | `core/continual/system.py` (46) |
+| acceleration | 161 | `acceleration/tile_kernels.py` (27) |
+| models | 116 | `models/deployments/rl.py` (55); `vision.py` (46) |
+| experiment | 93 | `experiment/surface/report.py` (12) |
 | validation | 68 | `validation/backprop_parity.py` (30) |
 | domains | 51 | `domains/rl.py` (19) |
 
-Rule mix: `reportAttributeAccessIssue` ~340, `reportArgumentType` ~400,
+Rule mix: `reportAttributeAccessIssue` ~330, `reportArgumentType` ~390,
 `reportReturnType` ~80, `reportOptionalMemberAccess` ~70.
 
 **Fix (next sessions).** Continue strict mode incrementally: pick a module, add
-type annotations until `pyright` passes strict, then add its
-`executionEnvironments` row. `ontology`, `stability` and now
-`core/plasticity` are strict. Do not silence with `# pyright: ignore` unless
-the type is genuinely inexpressible (e.g. dynamic `getattr` on a protocol).
-Document any `# pyright: ignore` with a `TODO` linking to the hygiene ticket.
-Next targets: `acceleration/kernels.py` (90; cupy/`triton` are `object`-typed
-from guarded imports — a module `Protocol` is the fix) and
-`core/continual/system.py` (46).
+type annotations until `pyright` passes strict, then add its path to the
+`pyrightconfig.json` strict array (a single file is allowed there; an
+`executionEnvironments` entry rejects `typeCheckingMode` in 1.1.414). Do not
+silence with `# pyright: ignore` unless the type is genuinely inexpressible
+(dynamic members of an untyped third-party module, or a mock guard).
+Document any `# pyright: ignore` inline with the reason. Next targets:
+`core/continual/system.py` (46), then `models/deployments/{rl,vision}.py`
+(55/46) or `acceleration/tile_kernels.py` (27, same protocol pattern as
+`kernels.py`).
 
 **Verify.** The strict-module list grows; the total error count falls. The ratchet
-config is updated with the new baseline. Baseline now 2343 / 0.
+config is updated with the new baseline. Baseline now 2241 / 0.
 
 ## W110-3 — Next SEC rung
 
@@ -183,8 +224,8 @@ what W88-W90 exist to make possible.
 | Session | Blocks | Artifact | State |
 |---|---|---|---|
 | 1 | W110-1 | `ruff check .` exits 0; ratchet re-baselined | done (session 23) |
-| 2-3 | W110-2 | pyright error count reduced; strict module list grown | in progress (session 24: 2343/0, `core/plasticity` strict) |
-| 4 | W110-3 | Next SEC rung box, run record, triage | open |
+| 2-4 | W110-2 | pyright error count reduced; strict module list grown | in progress (session 25: 2241/0, `acceleration/kernels.py` strict) |
+| 5 | W110-3 | Next SEC rung box, run record, triage | open |
 
 **Session 23 record.** Completed W110-1: `uv run ruff check .` → `All checks
 passed!`; `uv run ruff format --check .` exit 0; ratchet re-baselined 254 → 0
@@ -207,10 +248,23 @@ instead of `temporal_psi_from_config`), added the typed `knob` helper for
 plasticity test files plus the registry locks pass (152 tests). Next:
 `acceleration/kernels.py` (90) and `core/continual/system.py` (46).
 
+**Session 25 record.** Closed `acceleration/kernels.py` (90 → 0 basic errors) and
+added it as the second strict root. Introduced
+`core/utils/activations.ArrayNamespace`, the declared NumPy/CuPy module surface
+that both files now share, and typed the CuPy/`triton` surfaces beside their
+guarded imports. Found three real defects (a nonexistent `TritonEqPropOps.
+step_cupy` on the RNG path, a private `_torch_cache` write across modules, an
+unresolvable optional import) and deleted three pieces of dead code. Measured
+**2241 errors / 0 warnings**; re-baselined `configs/pyright_ratchet.json`
+(2343 → 2241). Gates: `ruff check .` clean, `ruff format --check .` clean,
+`scripts/run_fast_gates.sh` **2185 passed, 80 skipped** (62.6 s), ruff count
+ratchet 2 passed, the scoped kernel tests 32 passed / 1 skipped. Next:
+`core/continual/system.py` (46) then `acceleration/tile_kernels.py` (27).
+
 ## Acceptance criteria
 
 - [x] `ruff check .` exits 0 (0 findings) — *closed 468 → 254 → 0 (session 23); format check and ratchet 0*
-- [x] Pyright error count < 2460 (2343 / 0); strict list documented — *block continues to 0; first strict root `core/plasticity`*
+- [x] Pyright error count < 2460 (2241 / 0); strict list documented — *block continues to 0; strict roots `core/plasticity` and `acceleration/kernels.py`*
 - [ ] One SEC rung run and triaged (box config, rung record, triage row)
 - [ ] No repo-wide coverage chase beyond the existing ratchet
 - [ ] No new claim without a pre-registered box

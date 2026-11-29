@@ -12,6 +12,7 @@
     "docs/archive"
   ],
   "strict": [
+    "computronium/acceleration/kernels.py",
     "computronium/core/plasticity"
   ],
   "executionEnvironments": [

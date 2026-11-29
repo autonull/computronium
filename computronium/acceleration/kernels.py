@@ -15,15 +15,25 @@ Usage:
     kernel.train_step(x_batch, y_batch)
 """
 
+import importlib.util
 import os
 import pathlib
 import shutil
 import sys
 from ctypes.util import find_library
+from typing import TYPE_CHECKING, Protocol, TypedDict, cast
 
 import numpy as np
 
 from computronium.core.logging import get_logger
+from computronium.core.utils.activations import (
+    ArrayNamespace,
+    cross_entropy,
+    softmax,
+)
+from computronium.core.utils.activations import (
+    spectral_normalize as _spectral_normalize,
+)
 
 
 def _from_env_var() -> pathlib.Path | None:
@@ -62,11 +72,10 @@ def _from_nvcc() -> pathlib.Path | None:
 
 def _from_pip_package() -> pathlib.Path | None:
     """Check pip-installed nvidia-cuda-nvcc package."""
-    try:
-        import nvidia.cuda_nvcc
-    except ImportError:
+    spec = importlib.util.find_spec("nvidia.cuda_nvcc")
+    if spec is None or spec.origin is None:
         return None
-    pkg_path = pathlib.Path(nvidia.cuda_nvcc.__file__).parent
+    pkg_path = pathlib.Path(spec.origin).parent
     if (pkg_path / "bin" / "nvcc").exists():
         return pkg_path
     return None
@@ -140,6 +149,10 @@ def _from_windows() -> pathlib.Path | None:
     return None
 
 
+if TYPE_CHECKING:
+    from contextlib import AbstractContextManager
+
+
 def _find_cuda_path() -> str | None:
     """Find CUDA installation path using prioritized fallback chain."""
     for finder in (
@@ -165,89 +178,103 @@ if _detected_cuda_path:
         os.environ["PATH"] = str(bin_path) + os.pathsep + os.environ.get("PATH", "")
 
 
-def _verify_cupy() -> tuple:
-    """Verify CuPy is functional and return (cp, HAS_CUPY)."""
-    import cupy as cp
+class _CudaDevice(Protocol):
+    """The ``cupy.cuda`` submodule surface used for the availability probe."""
 
-    # Guard against mock/stub cupy (e.g. from test conftest mocking)
+    def Device(  # ruff: ignore[invalid-function-name]
+        self, index: int
+    ) -> AbstractContextManager[object]: ...
+    def is_available(self) -> bool: ...
+
+
+class _CupyNamespace(ArrayNamespace, Protocol):
+    """CuPy's module surface; upstream ships no type stubs."""
+
+    cuda: _CudaDevice
+
+    def array(self, obj: object, /) -> np.ndarray: ...
+    def asnumpy(self, arr: object, /) -> np.ndarray: ...
+
+
+class _TritonOps(Protocol):
+    """The ``TritonEqPropOps`` surface ``kernels`` calls."""
+
+    @classmethod
+    def step_linear_cupy(
+        cls, h: np.ndarray, h_target: np.ndarray, alpha: float
+    ) -> np.ndarray: ...
+    @classmethod
+    def step_layered_cupy_torch(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
+        cls,
+        h: np.ndarray,
+        x_emb: np.ndarray,
+        w1: np.ndarray,
+        b1: np.ndarray,
+        w2: np.ndarray,
+        b2: np.ndarray,
+        gamma: float,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None: ...
+    @classmethod
+    def clear_cache(cls) -> None: ...
+
+
+def _verify_cupy() -> _CupyNamespace | None:
+    """Return the working CuPy module, or ``None`` when CuPy cannot run."""
+    cupy = cast("_CupyNamespace", importlib.import_module("cupy"))
+
+    # Guard against a mock/stub cupy (the test conftest patches sys.modules);
+    # a module's runtime members are not expressible in its static type.
     if (
-        not hasattr(cp, "ndarray")
-        or not isinstance(cp.ndarray, type)
-        or not hasattr(cp, "cuda")
-        or not cp.cuda.is_available()
+        not isinstance(cupy.ndarray, type)  # pyright: ignore[reportUnnecessaryIsInstance]
+        or not cupy.cuda.is_available()
     ):
-        return None, False
+        return None
 
     # Verify it actually works (catches CUDA_PATH errors)
     try:
-        with cp.cuda.Device(0):
-            _ = cp.array([1.0])
-            _ = cp.random.rand(1)
+        with cupy.cuda.Device(0):
+            _ = cupy.array([1.0])
+            _ = cupy.random.rand(1)
     except RuntimeError, ValueError, TypeError:  # optional-backend availability probe
-        return None, False
-    else:
-        return cp, True
+        return None
+    return cupy
 
 
-# Try to import CuPy for GPU
 try:
-    cp, HAS_CUPY = _verify_cupy()
-except ImportError:
+    cp: _CupyNamespace | None = _verify_cupy()
+except ImportError, RuntimeError, ValueError, TypeError:  # optional-backend probe
     cp = None
-    HAS_CUPY = False
-except RuntimeError, ValueError, TypeError:  # optional-backend availability probe
-    cp = None
-    HAS_CUPY = False
 
-# Try to import Triton kernels
+HAS_CUPY = cp is not None
+
 try:
-    from computronium.acceleration.triton_kernels import TritonEqPropOps
+    from computronium.acceleration import triton_kernels
 
-    HAS_TRITON_OPS = True
+    TritonEqPropOps = cast("type[_TritonOps]", triton_kernels.TritonEqPropOps)
 except ImportError:
-    TritonEqPropOps = None
-    HAS_TRITON_OPS = False
-
-
-def get_backend(use_gpu: bool) -> object:
-    """Return appropriate array library (CuPy or NumPy)."""
-    if use_gpu and HAS_CUPY:
-        return cp
-    return np
-
-
-def to_numpy(arr: object) -> np.ndarray:
-    """Convert array to NumPy (handles both NumPy and CuPy arrays)."""
-    if HAS_CUPY:
-        try:
-            if hasattr(arr, "__class__") and arr.__class__.__module__.startswith(
-                "cupy"
-            ):
-                return cp.asnumpy(arr)
-        except ValueError, TypeError, RuntimeError:
-            logger.warning("Failed to convert CuPy array to NumPy, falling back")
-    return arr
-
+    TritonEqPropOps: type[_TritonOps] | None = None
 
 logger = get_logger()
 
 
-def softmax(x: np.ndarray, xp: object = np) -> np.ndarray:
-    """Stable softmax."""
-    from computronium.core.utils.activations import softmax as _softmax
-
-    return _softmax(x, xp)
+def get_backend(use_gpu: bool) -> ArrayNamespace:
+    """Return the array library for the requested device (CuPy or NumPy)."""
+    return cp if use_gpu and cp is not None else np
 
 
-def cross_entropy(logits: np.ndarray, targets: np.ndarray, xp: object = np) -> float:
-    """Cross-entropy loss from logits."""
-    from computronium.core.utils.activations import cross_entropy as _cross_entropy
+def to_numpy(arr: object) -> np.ndarray:
+    """Convert an array to NumPy (handles both NumPy and CuPy arrays)."""
+    if cp is not None:
+        try:
+            if type(arr).__module__.startswith("cupy"):
+                return cp.asnumpy(arr)
+        except ValueError, TypeError, RuntimeError:
+            logger.warning("Failed to convert CuPy array to NumPy, falling back")
+    return cast("np.ndarray", arr)
 
-    return _cross_entropy(logits, targets, xp)
 
-
-def tanh_deriv(x: np.ndarray, xp: object = np) -> np.ndarray:
-    """Derivative of tanh: 1 - tanh(x)^2"""
+def tanh_deriv(x: np.ndarray, xp: ArrayNamespace = np) -> np.ndarray:
+    """Derivative of tanh: 1 - tanh(x)^2."""
     return 1 - xp.tanh(x) ** 2
 
 
@@ -255,29 +282,36 @@ def spectral_normalize(
     W: np.ndarray,
     num_iters: int = 1,
     u: np.ndarray | None = None,
-    xp: object = np,
+    xp: ArrayNamespace = np,
 ) -> tuple[np.ndarray, np.ndarray | None, float]:
-    """Power iteration spectral normalization.
-
-    Normalizes W by its largest singular value (spectral norm).
-    This ensures the operator norm ‖W‖ ≈ 1, maintaining Lipschitz < 1.
+    """Power-iteration spectral normalization (one iteration by default).
 
     Args:
-        W: Weight matrix [out_dim, in_dim]
-        num_iters: Power iteration steps (1 is usually enough)
-        u: Previous u vector for warm start
-        xp: Array module (np or cp)
+        W: Weight matrix [out_dim, in_dim].
+        num_iters: Power-iteration steps.
+        u: Previous u vector for warm start.
+        xp: Array module (NumPy or CuPy).
 
     Returns:
-        W_normalized: Normalized weight matrix
-        u_new: Updated u vector for next call
-        sigma: Estimated spectral norm
+        ``(W_normalized, u_new, sigma)`` with ``sigma`` the estimated spectral
+        norm.
     """
-    from computronium.core.utils.activations import (
-        spectral_normalize as _spectral_normalize,
-    )
-
     return _spectral_normalize(W, num_iters=num_iters, u=u, xp=xp)
+
+
+class _AdamState(TypedDict):
+    """Adam moment estimates and step count, keyed by weight name."""
+
+    m: dict[str, np.ndarray]
+    v: dict[str, np.ndarray]
+    t: int
+
+
+class _SettleInfo(TypedDict):
+    """Convergence telemetry returned by ``EqPropKernel.solve_equilibrium``."""
+
+    steps: int
+    converged: bool
 
 
 class EqPropKernel:
@@ -326,7 +360,7 @@ class EqPropKernel:
         self.adaptive_epsilon = adaptive_epsilon
         self.architecture = architecture
 
-        self.xp = get_backend(self.use_gpu)
+        self.xp: ArrayNamespace = get_backend(self.use_gpu)
 
         # Initialize weights
         scale = 0.5
@@ -363,14 +397,11 @@ class EqPropKernel:
             raise ValueError(f"Unknown architecture: {self.architecture}")
 
         # Adam state
-        self.adam_state = {
+        self.adam_state: _AdamState = {
             "m": {k: self.xp.zeros_like(v) for k, v in self.weights.items()},
             "v": {k: self.xp.zeros_like(v) for k, v in self.weights.items()},
             "t": 0,
         }
-        # Cache of converted torch weight/biases tensors (GPU path). Weights are
-        # stable across a settle; invalidated whenever adam_update mutates them.
-        self._torch_wcache: dict[str, object] = {}
 
     def _init_weight(self, in_dim: int, out_dim: int, scale: float = 0.5) -> np.ndarray:
         """Initialize weight matrix with Xavier-like initialization."""
@@ -427,7 +458,12 @@ class EqPropKernel:
         xp = self.xp
 
         if self.architecture == "layered":
-            if self.use_gpu and HAS_CUPY and isinstance(h, cp.ndarray):
+            if (
+                TritonEqPropOps is not None
+                and cp is not None
+                and self.use_gpu
+                and isinstance(h, cp.ndarray)
+            ):
                 # Torch-native layered MLP block (cuBLAS matmuls, zero-copy
                 # cupy<->torch views) — ~8x faster than the hand-rolled Triton
                 # kernel for these FFN shapes. Returns (h_next, h_norm,
@@ -461,9 +497,9 @@ class EqPropKernel:
             ffn_out = ffn_hidden @ weights["W2"].T + self.biases["W2"]
 
             if (
-                HAS_TRITON_OPS
+                TritonEqPropOps is not None
+                and cp is not None
                 and self.use_gpu
-                and HAS_CUPY
                 and isinstance(h, cp.ndarray)
             ):
                 h_next = TritonEqPropOps.step_linear_cupy(
@@ -487,16 +523,7 @@ class EqPropKernel:
             # x_emb here is W_in @ x + b_in
             pre_act = h @ weights["W_rec"].T + self.biases["W_rec"] + x_emb
 
-            if (
-                HAS_TRITON_OPS
-                and self.use_gpu
-                and HAS_CUPY
-                and isinstance(h, cp.ndarray)
-            ):
-                # Using Triton kernel which fuses (1-a)h + a*tanh(pre_act)
-                h_next = TritonEqPropOps.step_cupy(h, pre_act, self.gamma)
-            else:
-                h_next = (1 - self.gamma) * h + self.gamma * xp.tanh(pre_act)
+            h_next = (1 - self.gamma) * h + self.gamma * xp.tanh(pre_act)
 
             if return_activations:
                 activations = {
@@ -512,7 +539,7 @@ class EqPropKernel:
         x: np.ndarray,
         nudge_grad: np.ndarray | None = None,
         store_trajectory: bool = False,
-    ) -> tuple[np.ndarray, list[dict[str, np.ndarray]], dict[str, object]]:
+    ) -> tuple[np.ndarray, list[dict[str, np.ndarray]], _SettleInfo]:
         """Find equilibrium state h* via fixed-point iteration."""
         xp = self.xp
         batch_size = x.shape[0]
@@ -522,8 +549,7 @@ class EqPropKernel:
         weights = self._get_normalized_weights()
         h = xp.zeros((batch_size, self.hidden_dim), dtype=np.float32)
 
-        activations_log = []
-        last_activations = None
+        activations_log: list[dict[str, np.ndarray]] = []
 
         for t in range(self.max_steps):
             h_prev = h
@@ -531,29 +557,22 @@ class EqPropKernel:
             h, activations = self._perform_equilibrium_step(
                 h, x_emb, weights, nudge_grad, return_activations=True
             )
-            last_activations = activations
 
-            if store_trajectory:
-                activations_log.append(activations)
+            if activations is not None:
+                if store_trajectory:
+                    activations_log.append(activations)
+                else:
+                    activations_log = [activations]
 
             if self._check_convergence(h, h_prev, t):
-                if not store_trajectory:
-                    activations_log = [last_activations]
                 return h, activations_log, {"steps": t + 1, "converged": True}
-
-        if not store_trajectory:
-            activations_log = [last_activations]
 
         return h, activations_log, {"steps": self.max_steps, "converged": False}
 
     def _prepare_input(self, x: np.ndarray) -> np.ndarray:
-        """Prepare input for processing on the appropriate device."""
-        if self.use_gpu:
-            xp_type = getattr(self.xp, "ndarray", None)
-            if xp_type is None or not isinstance(xp_type, type):
-                return x  # backend not a real module (e.g. mocked)
-            if not isinstance(x, xp_type):
-                return self.xp.asarray(x)
+        """Move the input to the active device when it is not already there."""
+        if self.use_gpu and not isinstance(x, self.xp.ndarray):
+            return self.xp.asarray(x)
         return x
 
     def _compute_embedded_input(self, x: np.ndarray) -> np.ndarray:
@@ -611,7 +630,7 @@ class EqPropKernel:
     ) -> dict[str, np.ndarray]:
         """Compute contrastive Hebbian weight updates."""
         batch_size = act_free["h"].shape[0]
-        grads = {}
+        grads: dict[str, np.ndarray] = {}
 
         if self.architecture == "layered":
             grad_free_W2 = act_free["h_next"].T @ act_free["ffn_hidden"] / batch_size
@@ -667,13 +686,11 @@ class EqPropKernel:
             self.weights[key] -= self.lr * m_hat / (self.xp.sqrt(v_hat) + eps)
 
         # Weights changed — drop the cached torch tensors.
-        self._torch_wcache.clear()
-        TritonEqPropOps._torch_cache.clear()
+        if TritonEqPropOps is not None:
+            TritonEqPropOps.clear_cache()
 
     def train_step(self, x: np.ndarray, y: np.ndarray) -> dict[str, float]:
         """Full EqProp training step."""
-        xp = self.xp
-
         # Prepare inputs
         x, y = self._prepare_inputs(x, y)
 
@@ -681,9 +698,7 @@ class EqPropKernel:
         h_free, act_log_free, info_free = self.solve_equilibrium(x)
 
         # Compute gradients for nudging
-        logits, d_logits, nudge_grad = self._compute_gradients_for_nudging(
-            h_free, y, xp
-        )
+        logits, d_logits, nudge_grad = self._compute_gradients_for_nudging(h_free, y)
 
         # Nudged Phase
         _h_nudged, act_log_nudged, info_nudged = self.solve_equilibrium(x, nudge_grad)
@@ -699,30 +714,23 @@ class EqPropKernel:
         self.adam_update(grads)
 
         # Compute metrics
-        metrics = self._compute_training_metrics(logits, y, info_free, info_nudged, xp)
+        metrics = self._compute_training_metrics(logits, y, info_free, info_nudged)
 
         return metrics
 
     def _prepare_inputs(
         self, x: np.ndarray, y: np.ndarray
     ) -> tuple[np.ndarray, np.ndarray]:
-        """Prepare input tensors for processing."""
-        xp = self.xp
-
-        if not isinstance(x, np.ndarray) and not (
-            HAS_CUPY and cp is not None and isinstance(x, cp.ndarray)
-        ):
-            x = np.asarray(x)
+        """Move the batch to the active device."""
         if self.use_gpu:
-            x = xp.asarray(x)
-            y = xp.asarray(y)
-
+            return self.xp.asarray(x), self.xp.asarray(y)
         return x, y
 
     def _compute_gradients_for_nudging(
-        self, h_free: np.ndarray, y: np.ndarray, xp: object
+        self, h_free: np.ndarray, y: np.ndarray
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Compute gradients needed for the nudging phase."""
+        xp = self.xp
         logits = self.compute_output(h_free)
         probs = softmax(logits, xp)
         batch_size = self._get_batch_size(logits)
@@ -731,10 +739,13 @@ class EqPropKernel:
         one_hot[xp.arange(batch_size), y] = 1.0
         d_logits = probs - one_hot
 
-        if self.architecture == "layered":
-            nudge_grad = d_logits @ self.weights["head"]
-        elif self.architecture == "rnn":
-            nudge_grad = d_logits @ self.weights["W_out"]
+        match self.architecture:
+            case "layered":
+                nudge_grad = d_logits @ self.weights["head"]
+            case "rnn":
+                nudge_grad = d_logits @ self.weights["W_out"]
+            case _:
+                raise ValueError(f"Unknown architecture: {self.architecture}")
 
         return logits, d_logits, nudge_grad
 
@@ -746,11 +757,11 @@ class EqPropKernel:
         self,
         logits: np.ndarray,
         y: np.ndarray,
-        info_free: dict[str, object],
-        info_nudged: dict[str, object],
-        xp: object,
+        info_free: _SettleInfo,
+        info_nudged: _SettleInfo,
     ) -> dict[str, float]:
         """Compute training metrics."""
+        xp = self.xp
         loss = cross_entropy(logits, y, xp)
         preds = xp.argmax(logits, axis=1)
         accuracy = xp.mean(preds == y)
@@ -809,7 +820,7 @@ class EqPropKernelBPTT:
         max_steps: int = 30,
         lr: float = 0.01,
         use_gpu: bool = False,
-    ):
+    ) -> None:
         self.input_dim = input_dim
         self.hidden_dim = hidden_dim
         self.output_dim = output_dim
@@ -818,7 +829,7 @@ class EqPropKernelBPTT:
         self.use_gpu = use_gpu and HAS_CUPY
 
         # Get array backend
-        self.xp = get_backend(self.use_gpu)
+        self.xp: ArrayNamespace = get_backend(self.use_gpu)
 
         # Xavier initialization with gain=0.5
         scale = 0.5
@@ -862,21 +873,12 @@ class EqPropKernelBPTT:
         h = xp.zeros((batch_size, self.hidden_dim), dtype=xp.float32)
 
         # Store trajectory (pre-activations) for backprop
-        trajectory = []  # List of (pre_act, h) pairs
+        trajectory: list[tuple[np.ndarray, np.ndarray]] = []
 
         for _ in range(self.max_steps):
             pre_act = x_proj + h @ self.W_rec.T + self.b_rec
 
-            if (
-                HAS_TRITON_OPS
-                and self.use_gpu
-                and HAS_CUPY
-                and isinstance(h, cp.ndarray)
-            ):
-                # Use Triton kernel for tanh update: (1-a)h + a*tanh(pre_act) with a=1.0
-                h = TritonEqPropOps.step_cupy(h, pre_act, alpha=1.0)
-            else:
-                h = xp.tanh(pre_act)
+            h = xp.tanh(pre_act)
 
             trajectory.append((pre_act.copy(), h.copy()))
 
