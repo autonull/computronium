@@ -24,7 +24,7 @@ class TritonEqPropOps:
 
     # Cache of converted torch weight tensors keyed by source cupy array id
     # (see ``step_layered_cupy_torch``). Cleared when weights change.
-    _torch_cache: dict[int, object] = {}  # ruff: ignore[mutable-class-default]
+    _torch_cache: dict[int, torch.Tensor] = {}  # ruff: ignore[mutable-class-default]
 
     @classmethod
     def is_available(cls) -> bool:
@@ -48,7 +48,7 @@ class TritonEqPropOps:
                     n_elements,
                     bias_n,
                     BLOCK_SIZE: tl.constexpr,
-                ):
+                ):  # type: ignore[attr-defined]
                     pid = tl.program_id(0)
                     block_start = pid * BLOCK_SIZE
                     offsets = block_start + tl.arange(0, BLOCK_SIZE)
@@ -86,7 +86,7 @@ class TritonEqPropOps:
                 grid = (math.ceil(n_elements / BLOCK_SIZE),)
                 bias_ptr = bias if bias is not None else None
                 bias_n = bias.numel() if bias is not None else 0
-                cls._triton_kernel[grid](
+                cls._triton_kernel[grid](  # type: ignore[attr-defined]
                     h,
                     pre_act,
                     bias_ptr,
@@ -94,7 +94,7 @@ class TritonEqPropOps:
                     alpha,
                     n_elements,
                     bias_n,
-                    BLOCK_SIZE=BLOCK_SIZE,
+                    BLOCK_SIZE=BLOCK_SIZE,  # type: ignore[arg-type]
                 )
                 return out
 
@@ -344,10 +344,10 @@ class TritonEqPropOps:
             ffnhid_t,
             gamma,
             M,
-            K=K,
-            H=H,
-            BLOCK_M=BLOCK_M,
-            BLOCK_H=BLOCK_H,
+            K=K,  # type: ignore[arg-type]
+            H=H,  # type: ignore[arg-type]
+            BLOCK_M=BLOCK_M,  # type: ignore[arg-type]
+            BLOCK_H=BLOCK_H,  # type: ignore[arg-type]
         )
 
         def _store(dst, src):
@@ -556,27 +556,27 @@ class MEP_TritonOps:  # ruff: ignore[invalid-class-name]
                     grid_u = (triton.cdiv(M, 32), triton.cdiv(N, 32))
                     for _ in range(ns_steps):
                         safe_triton_launch(
-                            gram_kernel,
+                            gram_kernel,  # type: ignore[arg-type]
                             out,
                             A,
                             M,
                             N,
-                            BLOCK_M=32,
-                            BLOCK_N=32,
+                            BLOCK_M=32,  # type: ignore[arg-type]
+                            BLOCK_N=32,  # type: ignore[arg-type]
                             grid=grid_g,
                             kernel_name="ns5_gram",
                         )
                         safe_triton_launch(
-                            square_kernel,
+                            square_kernel,  # type: ignore[arg-type]
                             A,
                             A2,
                             N,
-                            BLOCK_N=32,
+                            BLOCK_N=32,  # type: ignore[arg-type]
                             grid=grid_s,
                             kernel_name="ns5_square",
                         )
                         safe_triton_launch(
-                            update_kernel,
+                            update_kernel,  # type: ignore[arg-type]
                             out,
                             A,
                             A2,
@@ -586,8 +586,8 @@ class MEP_TritonOps:  # ruff: ignore[invalid-class-name]
                             a,
                             b,
                             c,
-                            BLOCK_M=32,
-                            BLOCK_N=32,
+                            BLOCK_M=32,  # type: ignore[arg-type]
+                            BLOCK_N=32,  # type: ignore[arg-type]
                             grid=grid_u,
                             kernel_name="ns5_update",
                         )
@@ -681,13 +681,13 @@ class MEP_TritonOps:  # ruff: ignore[invalid-class-name]
                 BLOCK_SIZE = 1024
                 grid = ((n + BLOCK_SIZE - 1) // BLOCK_SIZE,)
                 safe_triton_launch(
-                    cls._fisher_kernel,
+                    cls._fisher_kernel,  # type: ignore[arg-type]
                     grad,
                     fisher_diag,
                     out,
                     damping,
                     n_elements=n,
-                    BLOCK_SIZE=BLOCK_SIZE,
+                    BLOCK_SIZE=BLOCK_SIZE,  # type: ignore[arg-type]
                     grid=grid,
                     kernel_name="fisher_whiten",
                 )
@@ -808,7 +808,7 @@ class MEP_TritonOps:  # ruff: ignore[invalid-class-name]
                 out = torch.empty_like(h)
                 grid = ((M + BLOCK_M - 1) // BLOCK_M,)
                 safe_triton_launch(
-                    cls._ep_settle_kernel,
+                    cls._ep_settle_kernel,  # type: ignore[arg-type]
                     h,
                     x_emb,
                     W1,
@@ -818,11 +818,11 @@ class MEP_TritonOps:  # ruff: ignore[invalid-class-name]
                     out,
                     gamma,
                     steps=steps,
-                    M=M,
-                    K=K,
-                    H=H,
-                    BLOCK_M=BLOCK_M,
-                    BLOCK_H=BLOCK_H,
+                    M=M,  # type: ignore[arg-type]
+                    K=K,  # type: ignore[arg-type]
+                    H=H,  # type: ignore[arg-type]
+                    BLOCK_M=BLOCK_M,  # type: ignore[arg-type]
+                    BLOCK_H=BLOCK_H,  # type: ignore[arg-type]
                     grid=grid,
                     kernel_name="ep_settle",
                 )

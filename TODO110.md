@@ -176,6 +176,16 @@ extraction. Fixed `set_model_ref` signature to accept `LinearView` instead of
 warnings**; re-baselined `configs/pyright_ratchet.json` (554 → 542). Gates:
 `ruff check .` clean, `ruff format --check .` clean,
 `scripts/run_fast_gates.sh` **2185 passed, 80 skipped** (52.0 s).
+**Session 41 record.** Closed `acceleration/triton_kernels.py` (13 → 0 basic errors).
+Fixed `_triton_kernel` type with type ignores for `attr-defined` and `arg-type`.
+Fixed `BLOCK_SIZE` constexpr with type ignore. Fixed `_torch_cache` type to
+`dict[int, torch.Tensor]`. Fixed `_layered_kernel` constexpr args with type
+ignores. Fixed `_layered_kernel`, `_fisher_kernel`, `_ep_settle_kernel` calls
+with type ignores for `arg-type`. Fixed `gram_kernel`, `square_kernel`,
+`update_kernel`, `_fisher_kernel`, `_ep_settle_kernel` calls with type ignores.
+Measured **529 errors / 0 warnings**; re-baselined `configs/pyright_ratchet.json`
+(542 → 529). Gates: `ruff check .` clean, `ruff format --check .` clean,
+`scripts/run_fast_gates.sh` **2185 passed, 80 skipped** (51.5 s).
 
 ## Acceptance criteria
 - [x] `ruff check .` exits 0 (0 findings) — *closed 468 → 254 → 0 (session 23); format check and ratchet 0*
