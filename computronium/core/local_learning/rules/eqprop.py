@@ -13,7 +13,7 @@ from torch import nn
 from computronium.core.local_learning.settling import energy_gradient_descent
 from computronium.core.utils.optimizer import OptimizerConfig, create_optimizer
 
-from .base import LearningRuleOptimizer
+from .base import LearningRuleOptimizer, TransitionGraph
 
 if TYPE_CHECKING:
     from computronium.core.optimization.strategies import UpdateStrategy
@@ -40,7 +40,7 @@ class EqProp(LearningRuleOptimizer):
     def __init__(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
         self,
         params,
-        model: nn.Module,
+        model: TransitionGraph,
         lr: float = 0.01,
         momentum: float = 0.9,
         weight_decay: float = 0.0005,
@@ -290,7 +290,7 @@ class AdamEqProp(EqProp):
     def __init__(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
         self,
         params,
-        model: nn.Module,
+        model: TransitionGraph,
         lr: float = 0.001,
         betas: tuple[float, float] = (0.9, 0.999),
         eps: float = 1e-8,
@@ -351,7 +351,7 @@ class HolomorphicEqProp(LearningRuleOptimizer):
     def __init__(
         self,
         params,
-        model: nn.Module,
+        model: TransitionGraph,
         lr: float = 0.01,
         momentum: float = 0.9,
         weight_decay: float = 0.0005,
@@ -387,7 +387,7 @@ class FiniteNudgeEqProp(LearningRuleOptimizer):
     def __init__(
         self,
         params,
-        model: nn.Module,
+        model: TransitionGraph,
         lr: float = 0.01,
         momentum: float = 0.9,
         weight_decay: float = 0.0005,
@@ -424,7 +424,7 @@ class LazyEqProp(LearningRuleOptimizer):
     def __init__(
         self,
         params,
-        model: nn.Module,
+        model: TransitionGraph,
         lr: float = 0.01,
         momentum: float = 0.9,
         weight_decay: float = 0.0005,

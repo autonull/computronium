@@ -7,7 +7,8 @@ implementations scattered across the codebase.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Self
+from dataclasses import asdict, is_dataclass
+from typing import TYPE_CHECKING, Self, cast
 
 from computronium.core.checkpoint import (
     Checkpoint,
@@ -17,9 +18,11 @@ from computronium.core.checkpoint import (
 from computronium.core.logging import get_logger
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
     from pathlib import Path
 
     import torch
+    from torch import nn
 
 logger = get_logger()
 
@@ -28,10 +31,18 @@ class CheckpointMixin:
     """Mixin providing standardized checkpoint save/load.
 
     Expected attributes on the host class:
-        - ``config`` with optional ``to_dict()`` method
+        - ``config`` with optional ``to_dict()`` method or dataclass
         - ``_step_count: int`` (training step counter)
         - ``_epoch: int`` (current epoch, optional)
     """
+
+    # Type annotations for expected host attributes (for pyright)
+    _step_count: int
+    _epoch: int
+
+    def state_dict(self) -> dict[str, torch.Tensor]: ...  # pragma: no cover
+    def parameters(self) -> Iterable[torch.Tensor]: ...  # pragma: no cover
+    def load_state_dict(self, state_dict: dict[str, torch.Tensor], strict: bool = True): ...  # pragma: no cover
 
     def save_checkpoint(
         self: Self,
@@ -49,21 +60,20 @@ class CheckpointMixin:
             optimizer_state: Optional optimizer state dict.
             scheduler_state: Optional scheduler state dict.
         """
-        config_dict = {}
-        if hasattr(self, "config") and self.config is not None:
-            if hasattr(self.config, "to_dict"):
-                config_dict = self.config.to_dict()
-            elif hasattr(self.config, "__dataclass_fields__"):
-                # Frozen dataclass
-                import dataclasses
+        host = cast("nn.Module", self)
+        config_dict: dict[str, object] = {}
+        cfg = host.config
+        if cfg is not None:
+            if hasattr(cfg, "to_dict"):
+                config_dict = cfg.to_dict()  # type: ignore[attr-defined]
+            elif is_dataclass(cfg):
+                config_dict = asdict(cfg)
 
-                config_dict = dataclasses.asdict(self.config)
-
-        epoch = getattr(self, "_epoch", 0)
-        global_step = getattr(self, "_step_count", 0)
+        epoch = getattr(host, "_epoch", 0)
+        global_step = getattr(host, "_step_count", 0)
 
         ckpt: Checkpoint = {
-            "model_state_dict": self.state_dict(),
+            "model_state_dict": host.state_dict(),
             "optimizer_state_dict": optimizer_state,
             "scheduler_state_dict": scheduler_state,
             "config": config_dict,
@@ -98,22 +108,23 @@ class CheckpointMixin:
         Returns:
             The full checkpoint dict (contains optimizer/scheduler states if present).
         """
+        host = cast("nn.Module", self)
         if device is None:
-            device = next(self.parameters()).device
+            device = next(host.parameters()).device
 
         checkpoint = load_checkpoint_into_model(
-            path, self, strict=strict, map_location=device
+            path, host, strict=strict, map_location=device
         )
 
-        if hasattr(self, "_epoch"):
-            self._epoch = checkpoint.get("epoch", 0)
-        if hasattr(self, "_step_count"):
-            self._step_count = checkpoint.get("global_step", 0)
+        if hasattr(host, "_epoch"):
+            setattr(host, "_epoch", checkpoint.get("epoch", 0))
+        if hasattr(host, "_step_count"):
+            setattr(host, "_step_count", checkpoint.get("global_step", 0))
 
         logger.info(
             "Checkpoint loaded: %s (epoch %d, step %d)",
             path,
-            self._epoch,
-            self._step_count,
+            host._epoch,
+            host._step_count,
         )
         return checkpoint

@@ -14,7 +14,7 @@ The `step` signature split is intentional:
   It CANNOT be driven by the `loss.backward(); optimizer.step()` idiom.
 """
 
-from typing import TYPE_CHECKING, TypeIs
+from typing import TYPE_CHECKING, Protocol, Self, TypeIs
 
 import torch
 from torch import nn
@@ -23,9 +23,39 @@ from torch.optim import Optimizer
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
+
+class TransitionGraph(Protocol):
+    """Protocol for models that expose their transition modules in forward order.
+
+    Models implementing this protocol can be used with learning rules that
+    require layer-wise access (EqProp, Hebbian, Spiking, etc.).
+    """
+
+    def transition_modules(self) -> list[nn.Module]:
+        """Return modules in forward order for layer-wise learning rules."""
+        ...
+
+    def train(self, mode: bool = True) -> Self:
+        """Set training mode (nn.Module compat)."""
+        ...
+
+    def __call__(self, x: torch.Tensor, *args, **kwargs) -> torch.Tensor:
+        """Call the model like a module: ``model(x)``."""
+        ...
+
+    def zero_grad(self, set_to_none: bool = True) -> None:
+        """Clear parameter gradients (nn.Module compat)."""
+        ...
+
+    def parameters(self) -> Iterable[torch.Tensor]:
+        """Iterate over learnable parameters (nn.Module compat)."""
+        ...
+
+
 __all__ = [
     "BioOptimizer",
     "LearningRuleOptimizer",
+    "TransitionGraph",
     "is_learning_rule_optimizer",
 ]
 
@@ -38,11 +68,11 @@ class BioOptimizer(Optimizer):
     """
 
     def __init__(
-        self, params: Iterable[nn.Parameter], model: nn.Module | None = None, **defaults
+        self, params: Iterable[nn.Parameter], model: nn.Module | TransitionGraph, **defaults
     ):
         params = list(params)
         super().__init__(params, defaults)
-        self.model = model
+        self.model: nn.Module | TransitionGraph = model
         self.params = params
 
     def step(self, closure: Callable | None = None, **kwargs):
@@ -74,7 +104,7 @@ class LearningRuleOptimizer(BioOptimizer):
     def __init__(
         self,
         params: Iterable[nn.Parameter],
-        model: nn.Module,
+        model: nn.Module | TransitionGraph,
         lr: float = 0.01,
         momentum: float = 0.9,
         weight_decay: float = 0.0005,

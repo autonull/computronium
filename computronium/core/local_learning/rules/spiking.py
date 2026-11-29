@@ -16,7 +16,7 @@ equivalent local rule through the Zoo propagator interface.
 import torch
 from torch import nn
 
-from .base import LearningRuleOptimizer
+from .base import LearningRuleOptimizer, TransitionGraph
 
 __all__ = [
     "STDPLearningRule",
@@ -43,7 +43,7 @@ class STDPLearningRule(LearningRuleOptimizer):
     def __init__(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
         self,
         params,
-        model: nn.Module,
+        model: TransitionGraph,
         lr: float = 0.01,
         momentum: float = 0.9,
         weight_decay: float = 0.0005,
@@ -105,7 +105,7 @@ class STDPLearningRule(LearningRuleOptimizer):
                 f"{type(self.model).__name__} does not implement "
                 f"transition_modules()."
             )
-        return [m for m in self.model.transition_modules() if isinstance(m, nn.Linear)]
+        return [m for m in self.model.transition_modules() if isinstance(m, nn.Linear)]  # type: ignore[union-attr]
 
     def _encode(self, x: torch.Tensor) -> torch.Tensor:
         probs = torch.sigmoid(x)

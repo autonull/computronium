@@ -7,7 +7,7 @@ Classes: ContrastiveHebbianLearning (CHL)
 import torch
 from torch import nn
 
-from .base import LearningRuleOptimizer
+from .base import LearningRuleOptimizer, TransitionGraph
 
 __all__ = [
     "ContrastiveHebbianLearning",
@@ -30,7 +30,7 @@ class ContrastiveHebbianLearning(LearningRuleOptimizer):
     def __init__(
         self,
         params,
-        model: nn.Module,
+        model: TransitionGraph,
         lr: float = 0.01,
         momentum: float = 0.9,
         weight_decay: float = 0.0005,
@@ -94,9 +94,9 @@ class ContrastiveHebbianLearning(LearningRuleOptimizer):
                 continue
             if (
                 hasattr(layer, "parametrizations")
-                and "weight" in layer.parametrizations
+                and "weight" in layer.parametrizations  # type: ignore[operator]
             ):
-                target_tensor = layer.parametrizations.weight.original
+                target_tensor = layer.parametrizations.weight.original  # type: ignore[attr-defined]
             target_tensor.grad = -delta_w_list[i]
 
         for param, buffer in zip(self.params, self.buffers):
@@ -112,4 +112,4 @@ class ContrastiveHebbianLearning(LearningRuleOptimizer):
                 f"Either implement transition_modules() on your model, "
                 f"or use a whole-model propagator (Backprop, FeedbackAlignment)."
             )
-        return self.model.transition_modules()
+        return self.model.transition_modules()  # type: ignore[union-attr]
