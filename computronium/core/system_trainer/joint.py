@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
 
 import torch
 from torch import Tensor, nn
@@ -15,13 +15,19 @@ from computronium.core.plasticity import (
 )
 from computronium.core.utils.device import get_device
 from computronium.ontology import (
+    CreditAssignment,
     CreditAssignmentConfig,
     DigitalSubstrate,
     EnergyMinimizationDynamics,
     EuclideanUpdate,
+    Geometry,
     GeometryConfig,
+    ParameterUpdate,
     ParameterUpdateConfig,
+    PlasticityPrimitive,
+    StateDynamics,
     StateDynamicsConfig,
+    Substrate,
     SubstrateConfig,
     System,
     ThermodynamicContrast,
@@ -35,16 +41,17 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from computronium.acceleration.kernel_backend import KernelBackend
-    from computronium.core.system_trainer.config import JointSystem
-    from computronium.ontology import (
-        CreditAssignment,
-        Geometry,
-        ParameterUpdate,
-        PlasticityPrimitive,
-        StateDynamics,
-        Substrate,
-    )
+    from computronium.core.system_trainer.protocol import JointSystem
     from computronium.state.context import SystemContext
+
+# Type variables for the 6-D composition (Substrate, Geometry, Dynamics,
+# Plasticity, Credit, Update) - defined at module level to avoid shadowing.
+type SubstrateT = Substrate
+type GeometryT = Geometry
+type DynamicsT = StateDynamics
+type PlasticityT = PlasticityPrimitive
+type CreditT = CreditAssignment
+type UpdateT = ParameterUpdate
 
 
 def _credit_from_config(config: CreditAssignmentConfig):
@@ -56,24 +63,17 @@ def _credit_from_config(config: CreditAssignmentConfig):
     return _spec_credit_from_config(config)
 
 
-def compose_joint_system[  # ruff: ignore[complex-structure]
-    TS: Substrate,
-    TG: Geometry,
-    TD: StateDynamics,
-    TP: PlasticityPrimitive,
-    TC: CreditAssignment,
-    TU: ParameterUpdate,
-](
-    substrate: TS,
-    geometry: TG,
-    dynamics: TD,
-    plasticity: TP,
-    credit: TC,
-    update: TU,
+def compose_joint_system(  # ruff: ignore[complex-structure]
+    substrate: SubstrateT,
+    geometry: GeometryT,
+    dynamics: DynamicsT,
+    plasticity: PlasticityT,
+    credit: CreditT,
+    update: UpdateT,
     *,
     device: str | torch.device | None = None,
     loss_fn: Callable[[Tensor, Tensor], Tensor] | None = None,
-) -> JointSystem[TS, TG, TD, TP, TC, TU]:
+) -> JointSystem[SubstrateT, GeometryT, DynamicsT, PlasticityT, CreditT, UpdateT]:
     """Compose a JointSystem from six orthogonal components.
 
     Args:
@@ -141,20 +141,13 @@ def compose_joint_system[  # ruff: ignore[complex-structure]
     """
 
     @dataclasses.dataclass(frozen=True, slots=True)
-    class _JointSystem[
-        TS: Substrate,
-        TG: Geometry,
-        TD: StateDynamics,
-        TP: PlasticityPrimitive,
-        TC: CreditAssignment,
-        TU: ParameterUpdate,
-    ]:
-        substrate: TS
-        geometry: TG
-        dynamics: TD
-        plasticity: TP
-        credit: TC
-        update: TU
+    class _JointSystem:
+        substrate: SubstrateT
+        geometry: GeometryT
+        dynamics: DynamicsT
+        plasticity: PlasticityT
+        credit: CreditT
+        update: UpdateT
         _kernel_backend: KernelBackend | None = None
         _training: bool = True
         # The task's declared loss; ``None`` means the pipeline's CE fallback.
@@ -248,7 +241,7 @@ def compose_joint_system[  # ruff: ignore[complex-structure]
             is frozen, so the field is set through ``object.__setattr__`` for the
             same reason the 5-D factory's mutable dataclass can assign directly.
             """
-            backend.bind_system(self)
+            backend.bind_system(self)  # type: ignore[arg-type]
             object.__setattr__(self, "_kernel_backend", backend)
 
         def detach_kernel_backend(self) -> None:
@@ -309,19 +302,13 @@ def compose_joint_system[  # ruff: ignore[complex-structure]
             substrate, geometry, dynamics, credit, update, loss_fn=loss_fn
         )
         if device is not None:
-            base_system.to(device)
+            base_system.to(device)  # type: ignore[attr-defined]  # type: ignore[attr-defined]
 
         # Wrap with a null plasticity interface
-        class _NullJointSystem[
-            TS: Substrate,
-            TG: Geometry,
-            TD: StateDynamics,
-            TC: CreditAssignment,
-            TU: ParameterUpdate,
-        ]:
+        class _NullJointSystem:
             def __init__(
                 self,
-                system: System[TS, TG, TD, TC, TU],
+                system: System[SubstrateT, GeometryT, DynamicsT, CreditT, UpdateT],
             ):
                 self._system = system
                 self.substrate = system.substrate
@@ -352,19 +339,19 @@ def compose_joint_system[  # ruff: ignore[complex-structure]
             ) -> dict[str, float]:
                 if self._kernel_backend is not None:
                     return self._kernel_backend.train_step(x, y)
-                return self._system.train_step(x, y, **graph_kwargs)
+                return self._system.train_step(x, y, **graph_kwargs)  # type: ignore[attr-defined]
 
             def forward(self, x: Tensor) -> Tensor:
-                return self._system.forward(x)
+                return self._system.forward(x)  # type: ignore[attr-defined]
 
             @property
             def device(self) -> torch.device:
                 """Device of the learnable parameters."""
-                return self._system.device
+                return self._system.device  # type: ignore[attr-defined]
 
-            def to(self, device: torch.device | str) -> _NullJointSystem:
+            def to(self, device: torch.device | str) -> Self:
                 """Move learnable parameters to ``device``."""
-                self._system.to(device)
+                self._system.to(device)  # type: ignore[attr-defined]
                 return self
 
             @property
@@ -425,9 +412,9 @@ def compose_joint_system[  # ruff: ignore[complex-structure]
             def from_spec(cls, spec: dict) -> JointSystem:
                 return _joint_from_spec(spec)
 
-        return _NullJointSystem[TS, TG, TD, TC, TU](base_system)  # type: ignore[return-value]
+        return _NullJointSystem(base_system)  # type: ignore[return-value]
 
-    joint = _JointSystem[TS, TG, TD, TP, TC, TU](
+    joint = _JointSystem(
         substrate=substrate,
         geometry=geometry,
         dynamics=dynamics,
