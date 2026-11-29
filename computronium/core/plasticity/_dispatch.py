@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import cast
+
 from computronium.core.joint.transition import (
     NullPlasticity,
     PlasticityConfig,
@@ -15,7 +17,7 @@ from computronium.core.plasticity.rule_state import create_rule_state_plasticity
 from computronium.core.plasticity.substrate_coupled import (
     create_substrate_coupled_plasticity,
 )
-from computronium.core.plasticity.temporal_psi import create_temporal_psi_plasticity
+from computronium.core.plasticity.temporal_psi import temporal_psi_from_config
 
 __all__ = ["plasticity_from_config"]
 
@@ -48,9 +50,12 @@ def plasticity_from_config(  # ruff: ignore[too-many-return-statements]
         case "rule_state":
             return create_rule_state_plasticity(config)
         case "temporal_psi":
-            return create_temporal_psi_plasticity(config)
+            # The law carries its own TemporalPsiConfig; the protocol's
+            # `config` field is the dispatch config, so the structural
+            # match is a typing-model limitation, not a runtime one.
+            return cast("PlasticityPrimitive", temporal_psi_from_config(config))
         case "conflict_adaptive":
-            return conflict_adaptive_from_config(config)
+            return cast("PlasticityPrimitive", conflict_adaptive_from_config(config))
         case "closed_form_ridge":
             return closed_form_ridge_from_config(config)
         case "null":

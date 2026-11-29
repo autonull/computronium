@@ -13,13 +13,14 @@ cannot express (backprop must edit θ, which forgets).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import torch
 from torch import Tensor
 
 from computronium.core.identity_card import AlgorithmIdentityCard
 from computronium.core.joint.transition import PlasticityPrimitive
+from computronium.core.plasticity._config import knob
 
 if TYPE_CHECKING:
     from computronium.ontology.geometry import ActivationLayout
@@ -66,10 +67,16 @@ class ClosedFormRidgePlasticity(PlasticityPrimitive):
         ),
     )
 
-    config: ClosedFormRidgeConfig
+    # Narrowing an invariant attribute is a typing-model limit: the law
+    # carries its own config and never widens it back to the protocol's.
+    # TODO(W110-2): revisit if `PlasticityPrimitive.config` becomes a
+    # read-only property, which would make this override sound.
+    config: ClosedFormRidgeConfig  # pyright: ignore[reportIncompatibleVariableOverride]
 
     def __init__(self, config: ClosedFormRidgeConfig | None = None):
-        self.config = config or ClosedFormRidgeConfig()
+        self.config = (  # pyright: ignore[reportIncompatibleVariableOverride]
+            config or ClosedFormRidgeConfig()
+        )
 
     def initial_psi(
         self, context: SystemContext | None, batch_size: int = 1
@@ -107,7 +114,11 @@ class ClosedFormRidgePlasticity(PlasticityPrimitive):
         cross = c if cross is None else cross + c
         d = gram.shape[0]
         lam = self.config.ridge_lambda * gram.diagonal().mean().clamp_min(1e-12)
-        m_aug = torch.linalg.solve(gram + lam * torch.eye(d, device=gram.device), cross)
+        # The installed torch's `linalg` module ships no stubs, so the
+        # solver's return type is unknown to pyright, not to runtime.
+        m_aug: Tensor = torch.linalg.solve(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+            gram + lam * torch.eye(d, device=gram.device), cross
+        )
         return {
             "gram": gram,
             "cross": cross,
@@ -147,9 +158,9 @@ def closed_form_ridge_from_config(
     The axis config carries the knob in ``consolidation_config``; this is the
     one adapter from the box's declaration to the law's own config.
     """
-    consolidation = getattr(config, "consolidation_config", None) or {}
+    consolidation = cast(
+        "dict[str, object]", getattr(config, "consolidation_config", None) or {}
+    )
     return ClosedFormRidgePlasticity(
-        ClosedFormRidgeConfig(
-            ridge_lambda=float(consolidation.get("ridge_lambda", 1e-3))
-        )
+        ClosedFormRidgeConfig(ridge_lambda=knob(consolidation, "ridge_lambda", 1e-3))
     )

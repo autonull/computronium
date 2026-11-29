@@ -27,7 +27,8 @@ import torch
 
 # Rule 6: the ridge math's single copy lives in the psi-peft package;
 # re-exported here for the internal ontology surface and parity tests.
-from psi_peft.math import decayed, solve_trace_readout
+# TODO(W110-2): psi-peft ships no stubs; drop this ignore when it does.
+from psi_peft.math import decayed, solve_trace_readout  # pyright: ignore[reportMissingTypeStubs]
 from torch import Tensor
 
 from computronium.core.identity_card import AlgorithmIdentityCard
@@ -177,11 +178,7 @@ class TemporalPsiPlasticity:
 
         # Compute effective trace_decay based on schedule
         episode = psi.get("trace_steps", torch.tensor(0.0))
-        episode_num = (
-            float(episode.item())
-            if isinstance(episode, torch.Tensor)
-            else float(episode)
-        )
+        episode_num = float(episode.item())
 
         trace_decay = self.config.trace_decay
         if self.config.trace_decay_schedule == "exponential":

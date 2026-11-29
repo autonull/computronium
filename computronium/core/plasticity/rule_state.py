@@ -10,13 +10,14 @@ Parameter invariance must be exact: ||θ_after - θ_before|| == 0
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import torch
 from torch import Tensor
 
 from computronium.core.identity_card import AlgorithmIdentityCard
 from computronium.core.joint.transition import PlasticityConfig
+from computronium.core.plasticity._config import knob
 
 if TYPE_CHECKING:
     from computronium.state import CompositeState, SystemContext
@@ -224,7 +225,9 @@ class RuleStatePlasticity:
 
         # Controller update if input activity available
         if "x" in z.activity:
-            x = z.activity["x"]  # [batch, input_dim]
+            # The joint transition stores activity["x"] as the input tensor;
+            # ActivityValue's other arms are for output/metric channels.
+            x = cast("Tensor", z.activity["x"])  # [batch, input_dim]
 
             # Flatten input if needed
             if x.dim() > 2:
@@ -386,9 +389,9 @@ def create_rule_state_plasticity(config: PlasticityConfig) -> RuleStatePlasticit
 
     return RuleStatePlasticity(
         num_operators=num_operators,
-        operator_dim=consolidation.get("operator_dim", 64),
-        controller_hidden=consolidation.get("controller_hidden", 128),
-        temperature=consolidation.get("temperature", 1.0),
-        learning_rate=consolidation.get("learning_rate", 0.01),
-        decay=consolidation.get("decay", 0.99),
+        operator_dim=knob(consolidation, "operator_dim", 64),
+        controller_hidden=knob(consolidation, "controller_hidden", 128),
+        temperature=knob(consolidation, "temperature", 1.0),
+        learning_rate=knob(consolidation, "learning_rate", 0.01),
+        decay=knob(consolidation, "decay", 0.99),
     )

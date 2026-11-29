@@ -11,6 +11,9 @@
     "computronium.egg-info",
     "docs/archive"
   ],
+  "strict": [
+    "computronium/core/plasticity"
+  ],
   "executionEnvironments": [
     {
       "root": "computronium/ontology",

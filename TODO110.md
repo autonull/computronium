@@ -20,7 +20,8 @@ This ticket addresses W93 and prepares for the next experiment rung.
 | fast | **2185 passed, 80 skipped** (56.8 s) |
 | ruff | **0** (baseline 0, was 254; session 23) |
 | format | **clean** (`ruff format --check` exits 0; 14 files reformatted) |
-| pyright | **2458 errors / 0 warnings** (ratchet re-baselined; session 24) |
+| pyright | **2343 errors / 0 warnings** (ratchet re-baselined; session 24) |
+| strict roots | `ontology`, `stability`, and **`core/plasticity`** (strict, 0 in-root errors) |
 | coverage | **40,468 / 59,612 = 67.89%** (ratchet current) |
 | toolchain | **ruff 0.17.5 via `uv run`** (system PATH 0.15.9 is not authoritative) |
 
@@ -35,7 +36,7 @@ This ticket addresses W93 and prepares for the next experiment rung.
 | # | P | Block | Decides | Budget | State |
 |---|---|---|---|---|---|
 | W110-1 | 0 | Ruff hygiene pass | reduce 468 → 0 without behavior change | 1-2 sessions | **DONE** |
-| W110-2 | 1 | Pyright hygiene pass | reduce 2460 → 0 on legacy modules (strict on new) | 2-3 sessions | **in progress** (2458) |
+| W110-2 | 1 | Pyright hygiene pass | reduce 2460 → 0 on legacy modules (strict on new) | 2-3 sessions | **in progress** (2343; first strict root) |
 | W110-3 | 2 | Next SEC rung | identify the next capability gap the loop exposes | 1 session | open |
 
 ## W110-1 — Ruff hygiene pass
@@ -97,36 +98,60 @@ ratchet, then measured the population:
   registration), and deleted the dead test expressions.
 - Measured **2458 errors / 0 warnings**; re-baselined
   `configs/pyright_ratchet.json` (`2458`, `2026-11-29`). Ratchet passes.
+- **First strict root.** `core/plasticity` went **115 → 0 basic errors** and
+  passes strict with 0 in-root errors. Added it to the top-level `strict`
+  array in `pyrightconfig.json` (an `executionEnvironments` entry does not
+  accept `typeCheckingMode` in pyright 1.1.414). The fixes are one pattern,
+  three shapes:
+  - `ActivityValue` is a union (`Tensor | list[Tensor] | dict[str, float] |
+    float`); `activity["x"]`/`["y"]` are the tensor arm by construction, so
+    `cast(Tensor, ...)` in `rule_state`, `routing`, `fast_weights` (45 + 14 +
+    14 attribute errors gone).
+  - `consolidation_config` is `dict[str, object]`; a typed
+    `plasticity._config.knob(consolidation, key, default)` helper reads each
+    knob through its declared default (the one source for the bag's typing).
+  - `_dispatch.py` called `create_temporal_psi_plasticity(config)` — a
+    **real defect**: that factory takes `trace_decay: float`, so any
+    `temporal_psi` config would raise `TypeError` at build time. It now calls
+    `temporal_psi_from_config(config)`; the two narrower `config` fields are
+    cast to the protocol (structural typing limit, not runtime behavior).
+- Strict-only residue (21 → 0) is three kinds, each with a reason:
+  `reportIncompatibleVariableOverride` on the two law `config` fields (an
+  invariant attribute narrowed; TODO points at the read-only-property fix),
+  `reportUnknownMemberType`/`reportUnknownVariableType` on
+  `torch.linalg.{solve,qr}` (the installed torch's `linalg` ships no stubs),
+  and `reportMissingTypeStubs` on `psi_peft.math` (no stubs upstream).
+- Measured **2343 errors / 0 warnings**; re-baselined to `2343`
+  (`2026-11-29`). Session net: 2467 → 2458 → 2343 (124 errors, 5 warnings).
 
 **Error map for the next sessions** (`computronium/`, 1731 files analyzed;
 `uv run pyright --outputjson .` analyses tests too, which is why the ratchet
 count is larger than the library-only slice):
 
-| Subpackage | Errors | Top file |
+| Subpackage | Errors (after this session) | Top file |
 |---|---|---|
-| core | 365 | `core/plasticity/rule_state.py` (56) |
+| core (ex-plasticity) | 250 | `core/continual/system.py` (46) |
 | acceleration | 251 | `acceleration/kernels.py` (90) |
 | models | 116 | `models/deployments/rl.py` (55) |
 | experiment | 93 | `experiment/sec_all_axes.py` + `surface/report.py` |
 | validation | 68 | `validation/backprop_parity.py` (30) |
 | domains | 51 | `domains/rl.py` (19) |
 
-Rule mix in `computronium/`: `reportAttributeAccessIssue` 401,
-`reportArgumentType` 396, `reportReturnType` 81,
-`reportOptionalMemberAccess` 76, `reportCallIssue` 49.
+Rule mix: `reportAttributeAccessIssue` ~340, `reportArgumentType` ~400,
+`reportReturnType` ~80, `reportOptionalMemberAccess` ~70.
 
-**Fix (next sessions).** Enable strict mode incrementally: pick a module, add
-type annotations until `pyright` passes strict, then add it to the strict list
-(the `executionEnvironments` roots in `pyrightconfig.json`; `ontology` and
-`stability` already carry the error-level override set). Do not silence with
-`# pyright: ignore` unless the type is genuinely inexpressible (e.g. dynamic
-`getattr` on a protocol). Document any `# pyright: ignore` with a `TODO` linking
-to the hygiene ticket. Start with `core/plasticity/` and `acceleration/kernels.py`
-— the largest clusters and both dense in `reportAttributeAccessIssue` from
-`object`-typed `getattr` results.
+**Fix (next sessions).** Continue strict mode incrementally: pick a module, add
+type annotations until `pyright` passes strict, then add its
+`executionEnvironments` row. `ontology`, `stability` and now
+`core/plasticity` are strict. Do not silence with `# pyright: ignore` unless
+the type is genuinely inexpressible (e.g. dynamic `getattr` on a protocol).
+Document any `# pyright: ignore` with a `TODO` linking to the hygiene ticket.
+Next targets: `acceleration/kernels.py` (90; cupy/`triton` are `object`-typed
+from guarded imports — a module `Protocol` is the fix) and
+`core/continual/system.py` (46).
 
 **Verify.** The strict-module list grows; the total error count falls. The ratchet
-config is updated with the new baseline. Baseline now 2458 / 0.
+config is updated with the new baseline. Baseline now 2343 / 0.
 
 ## W110-3 — Next SEC rung
 
@@ -158,7 +183,7 @@ what W88-W90 exist to make possible.
 | Session | Blocks | Artifact | State |
 |---|---|---|---|
 | 1 | W110-1 | `ruff check .` exits 0; ratchet re-baselined | done (session 23) |
-| 2-3 | W110-2 | pyright error count reduced; strict module list grown | in progress (session 24: 2458/0) |
+| 2-3 | W110-2 | pyright error count reduced; strict module list grown | in progress (session 24: 2343/0, `core/plasticity` strict) |
 | 4 | W110-3 | Next SEC rung box, run record, triage | open |
 
 **Session 23 record.** Completed W110-1: `uv run ruff check .` → `All checks
@@ -175,13 +200,17 @@ Two `RUF029` auto-fixes had made `create_registration` and
 errors), and five `F841` auto-fixes left dead test expressions (5 warnings).
 Fixed both classes, measured **2458 errors / 0 warnings**, re-baselined
 `configs/pyright_ratchet.json`, and recorded the per-subpackage error map
-above. Next: fix `core/plasticity/` and `acceleration/kernels.py`, then add
-the first strict root.
+above. Then closed the first strict root: `core/plasticity` **115 → 0**, fixed
+a real dispatch defect (`temporal_psi` called the float-argument factory
+instead of `temporal_psi_from_config`), added the typed `knob` helper for
+`consolidation_config`, and lowered the ratchet to **2343 / 0**. The three
+plasticity test files plus the registry locks pass (152 tests). Next:
+`acceleration/kernels.py` (90) and `core/continual/system.py` (46).
 
 ## Acceptance criteria
 
 - [x] `ruff check .` exits 0 (0 findings) — *closed 468 → 254 → 0 (session 23); format check and ratchet 0*
-- [ ] Pyright error count < 2460; strict module list documented
+- [x] Pyright error count < 2460 (2343 / 0); strict list documented — *block continues to 0; first strict root `core/plasticity`*
 - [ ] One SEC rung run and triaged (box config, rung record, triage row)
 - [ ] No repo-wide coverage chase beyond the existing ratchet
 - [ ] No new claim without a pre-registered box

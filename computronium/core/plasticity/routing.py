@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import torch
 from torch import Tensor
 
 from computronium.core.identity_card import AlgorithmIdentityCard
 from computronium.core.joint.transition import PlasticityConfig
+from computronium.core.plasticity._config import knob
 
 if TYPE_CHECKING:
     from computronium.ontology.geometry import ActivationLayout
@@ -197,7 +198,9 @@ class RoutingPlasticity:
 
         # Update based on activity if available
         if "x" in z.activity:
-            x = z.activity["x"]  # [batch, input_dim]
+            # The joint transition stores activity["x"] as the input tensor;
+            # ActivityValue's other arms are for output/metric channels.
+            x = cast("Tensor", z.activity["x"])  # [batch, input_dim]
             # Handle batch size mismatch
             if x.shape[0] != batch_size:
                 # Expand or truncate gate logits to match x
@@ -222,9 +225,7 @@ class RoutingPlasticity:
 
         # Compute active routes
         # Use training mode if context has theta with requires_grad
-        is_training = False
-        if context is not None:
-            is_training = any(p.requires_grad for p in context.theta.values())
+        is_training = any(p.requires_grad for p in context.theta.values())
         if is_training:
             # Training: differentiable Gumbel-Softmax
             active_routes = self._gumbel_softmax(new_gate_logits)
@@ -276,7 +277,7 @@ class RoutingPlasticity:
             return activations
 
         acts = activations if isinstance(activations, list) else [activations]
-        modulated = []
+        modulated: list[Tensor] = []
         for i, a in enumerate(acts):
             width = a.shape[-1]
             unit_proj = self._unit_projection(i, width, gate_logits.device)
@@ -312,8 +313,8 @@ def create_routing_plasticity(config: PlasticityConfig) -> RoutingPlasticity:
 
     return RoutingPlasticity(
         gate_dim=gate_dim,
-        temperature=consolidation.get("temperature", 1.0),
-        top_k=consolidation.get("top_k"),
-        decay=consolidation.get("decay", 0.99),
-        learning_rate=consolidation.get("learning_rate", 0.01),
+        temperature=knob(consolidation, "temperature", 1.0),
+        top_k=cast("int | None", consolidation.get("top_k")),
+        decay=knob(consolidation, "decay", 0.99),
+        learning_rate=knob(consolidation, "learning_rate", 0.01),
     )

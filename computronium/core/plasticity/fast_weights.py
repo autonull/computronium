@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import torch
 from torch import Tensor
 
 from computronium.core.identity_card import AlgorithmIdentityCard
 from computronium.core.joint.transition import PlasticityConfig
+from computronium.core.plasticity._config import knob
 
 if TYPE_CHECKING:
     from computronium.ontology.geometry import ActivationLayout
@@ -180,7 +181,11 @@ class FastWeightPlasticity:
             raw = torch.randn(
                 outer_dim, self.fast_weight_dim, generator=generator, device=device
             )
-            q, _ = torch.linalg.qr(raw)
+            # The installed torch's `linalg` module ships no stubs.
+            q, _ = cast(
+                "tuple[Tensor, Tensor]",
+                torch.linalg.qr(raw),  # pyright: ignore[reportUnknownMemberType]
+            )
             proj = torch.zeros(self.fast_weight_dim, outer_dim, device=device)
             rank = min(outer_dim, self.fast_weight_dim)
             proj[:rank, :] = q[:, :rank].T
@@ -238,8 +243,10 @@ class FastWeightPlasticity:
 
         # Hebbian update if pre and post activity available
         if "x" in z.activity and "y" in z.activity:
-            pre = z.activity["x"]  # [batch, input_dim]
-            post = z.activity["y"]  # [batch, output_dim] or [batch]
+            # The joint transition stores pre/post activations as tensors;
+            # ActivityValue's other arms are for output/metric channels.
+            pre = cast("Tensor", z.activity["x"])  # [batch, input_dim]
+            post = cast("Tensor", z.activity["y"])  # [batch, output_dim] or [batch]
 
             # Handle different post shapes
             if post.dim() == 1:
@@ -285,7 +292,7 @@ class FastWeightPlasticity:
             return activations
 
         acts = activations if isinstance(activations, list) else [activations]
-        modulated = []
+        modulated: list[Tensor] = []
 
         # If layout is provided, use it to get per-layer feature shapes
         layer_feature_shapes: list[tuple[int, ...]] = []
@@ -341,7 +348,7 @@ def create_fast_weight_plasticity(config: PlasticityConfig) -> FastWeightPlastic
 
     return FastWeightPlasticity(
         fast_weight_dim=fast_weight_dim,
-        decay=consolidation.get("decay", 0.9),
-        learning_rate=consolidation.get("learning_rate", 0.1),
-        outer_product_scale=consolidation.get("outer_product_scale", 1.0),
+        decay=knob(consolidation, "decay", 0.9),
+        learning_rate=knob(consolidation, "learning_rate", 0.1),
+        outer_product_scale=knob(consolidation, "outer_product_scale", 1.0),
     )

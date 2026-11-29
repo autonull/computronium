@@ -107,10 +107,16 @@ class ConflictAdaptivePsiPlasticity(TemporalPsiPlasticity):
         ),
     )
 
-    config: ConflictAdaptivePsiConfig
+    # Narrowing an invariant attribute is a typing-model limit: the subclass
+    # law carries its own config and never widens it back to the base.
+    # TODO(W110-2): revisit if `PlasticityPrimitive.config` becomes a
+    # read-only property, which would make this override sound.
+    config: ConflictAdaptivePsiConfig  # pyright: ignore[reportIncompatibleVariableOverride]
 
     def __init__(self, config: ConflictAdaptivePsiConfig | None = None):
-        self.config = config or ConflictAdaptivePsiConfig()
+        self.config = (  # pyright: ignore[reportIncompatibleVariableOverride]
+            config or ConflictAdaptivePsiConfig()
+        )
 
     def step(
         self,

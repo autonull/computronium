@@ -49,7 +49,7 @@ class SubstrateCoupledPlasticity:
 
     config: PlasticityConfig
 
-    def __init__(self, **kwargs) -> None:
+    def __init__(self, **kwargs: object) -> None:
         """Initialize substrate-coupled plasticity.
 
         Args:
