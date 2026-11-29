@@ -35,7 +35,7 @@ from computronium.ontology.geometry import is_sequence_geometry
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from types import TracebackType
-    from typing import Any
+    from typing import Any, Protocol
 
     from torch import Tensor
 
@@ -44,6 +44,19 @@ if TYPE_CHECKING:
         _DataProvider,
     )
     from computronium.ontology import System
+
+    # Protocol for PyTorch Geometric Data object
+    class _PyGData(Protocol):
+        x: Tensor
+        y: Tensor
+        edge_index: Tensor
+        batch: Tensor | None
+
+else:
+    # Runtime placeholder for PyG Data type
+    class _PyGData:
+        pass
+
 
 type StepCallback = Callable[[Mapping[str, float]], None]
 type CheckpointCallback = Callable[[TrainerSnapshot], None]
@@ -325,17 +338,12 @@ class SystemTrainer:
                 and hasattr(x, "x")
                 and hasattr(x, "edge_index")
             ):
-                data = x
-                graph_kwargs = {
-                    "edge_index": data.edge_index.to(self.device),
-                    "batch": data.batch.to(self.device)
-                    if hasattr(data, "batch")
-                    else None,
-                }
+                data: _PyGData = x  # type: ignore[assignment]
+                graph_kwargs = {"edge_index": data.edge_index.to(self.device)}
+                if data.batch is not None:
+                    graph_kwargs["batch"] = data.batch.to(self.device)
                 x = data.x.to(self.device)
                 y = data.y.to(self.device) if y is data.y else y.to(self.device)
-                # Remove None values
-                graph_kwargs = {k: v for k, v in graph_kwargs.items() if v is not None}
 
             # Canonical flat input: systems compose against a flat
             # input_dim (e.g. vision (B, C, H, W) -> (B, C*H*W)); the
@@ -489,22 +497,16 @@ class SystemTrainer:
                     and hasattr(batch_x, "x")
                     and hasattr(batch_x, "edge_index")
                 ):
-                    data = batch_x
-                    graph_kwargs = {
-                        "edge_index": data.edge_index.to(self.device),
-                        "batch": data.batch.to(self.device)
-                        if hasattr(data, "batch")
-                        else None,
-                    }
+                    data: _PyGData = batch_x  # type: ignore[assignment]
+                    graph_kwargs = {"edge_index": data.edge_index.to(self.device)}
+                    if data.batch is not None:
+                        graph_kwargs["batch"] = data.batch.to(self.device)
                     x = data.x.to(self.device)
                     y = (
                         data.y.to(self.device)
                         if batch_y is data.y
                         else batch_y.to(self.device)
                     )
-                    graph_kwargs = {
-                        k: v for k, v in graph_kwargs.items() if v is not None
-                    }
                 else:
                     x = batch_x.to(self.device)
                     y = batch_y.to(self.device)
