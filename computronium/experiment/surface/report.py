@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import functools
 import json
+import math
 import threading
 from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass
@@ -47,6 +48,7 @@ from computronium.experiment.evidence.limitations import (
     replication_keys_of,
 )
 from computronium.experiment.evidence.significance import (
+    SIGNIFICANCE_TEST,
     Significance,
     paired_significance,
 )
@@ -822,11 +824,8 @@ def _claims_section(generator: ReportGenerator, run_id: str) -> list[str]:
     )
     claims = generator.claims(run_id)
     if not claims:
-        eligible_count = (
-            generator.run_summary(run_id).claim_eligible_cells
-            if generator.run_summary(run_id)
-            else 0
-        )
+        run_summary = generator.run_summary(run_id)
+        eligible_count = run_summary.claim_eligible_cells if run_summary else 0
         if eligible_count == 0:
             return [
                 *lines,
@@ -900,11 +899,8 @@ def _pareto_section(generator: ReportGenerator, run_id: str) -> list[str]:
     lines = _section(f"Pareto Frontier ({primary} vs {secondary}):")
     pareto = generator.pareto_frontier(run_id)
     if not pareto:
-        eligible_count = (
-            generator.run_summary(run_id).claim_eligible_cells
-            if generator.run_summary(run_id)
-            else 0
-        )
+        run_summary = generator.run_summary(run_id)
+        eligible_count = run_summary.claim_eligible_cells if run_summary else 0
         if eligible_count == 0:
             return [
                 *lines,
@@ -1421,11 +1417,8 @@ def _pareto_analysis_section(generator: ReportGenerator, run_id: str) -> list[st
     # Get claim-eligible records for analysis
     records = generator.claim_eligible_records(run_id)
     if not records:
-        eligible_count = (
-            generator.run_summary(run_id).claim_eligible_cells
-            if generator.run_summary(run_id)
-            else 0
-        )
+        run_summary = generator.run_summary(run_id)
+        eligible_count = run_summary.claim_eligible_cells if run_summary else 0
         if eligible_count == 0:
             return [
                 *lines,
@@ -1481,11 +1474,8 @@ def _seed_variability_section(generator: ReportGenerator, run_id: str) -> list[s
 
     records = generator.claim_eligible_records(run_id)
     if not records:
-        eligible_count = (
-            generator.run_summary(run_id).claim_eligible_cells
-            if generator.run_summary(run_id)
-            else 0
-        )
+        run_summary = generator.run_summary(run_id)
+        eligible_count = run_summary.claim_eligible_cells if run_summary else 0
         if eligible_count == 0:
             return [
                 *lines,
@@ -1531,11 +1521,8 @@ def _hardware_variance_section(generator: ReportGenerator, run_id: str) -> list[
 
     records = generator.claim_eligible_records(run_id)
     if not records:
-        eligible_count = (
-            generator.run_summary(run_id).claim_eligible_cells
-            if generator.run_summary(run_id)
-            else 0
-        )
+        run_summary = generator.run_summary(run_id)
+        eligible_count = run_summary.claim_eligible_cells if run_summary else 0
         if eligible_count == 0:
             return [
                 *lines,
@@ -1922,7 +1909,7 @@ def _generate_stability_analysis_html(generator: ReportGenerator, run_id: str) -
     # Extract stability metrics from records
     stability_metrics = []
     for r in eligible:
-        metrics = {
+        metrics: dict[str, str | float] = {
             "record_id": r.record_id[:12],
             "cell_key": r.cell_key[:12],
             "dynamics": r.dynamics,
@@ -2932,9 +2919,10 @@ def _generate_latex_report(
             r"  \endhead",
         ])
         for claim in claims:
+            claim_std = math.sqrt(claim.variance)
             lines.append(
                 f"  {escape_latex(claim.metric)} & {escape_latex(claim.axis)} & "
-                f"{escape_latex(claim.value)} & {claim.mean:.4g} & {claim.std:.4g} & {claim.n_seeds} \\"
+                f"{escape_latex(claim.value)} & {claim.mean:.4g} & {claim_std:.4g} & {claim.n} \\"
             )
         lines.extend([r"\end{longtable}", ""])
 
@@ -2942,10 +2930,10 @@ def _generate_latex_report(
             lines.extend([
                 r"\subsection{Significance Test}",
                 f"  Axis: {escape_latex(significance.axis)}, Metric: {escape_latex(significance.metric)} \\",
-                f"  Best: {escape_latex(significance.best_value)} (n={significance.n_best}), "
-                f"Worst: {escape_latex(significance.worst_value)} (n={significance.n_worst}) \\",
-                f"  Test: {escape_latex(significance.test)}, p-value: {significance.p_value:.4g} \\",
-                f"  Effect size: {significance.effect_size:.4g}, Significant: {significance.significant} \\",
+                f"  Best: {escape_latex(significance.best_value)} (n={significance.shared_cells}), "
+                f"Worst: {escape_latex(significance.worst_value)} (n={significance.shared_cells}) \\",
+                f"  Test: {escape_latex(SIGNIFICANCE_TEST)}, p-value: {significance.p_value:.4g} \\",
+                f"  Effect size: {significance.cohens_dz:.4g}, Significant: {significance.significant} \\",
                 "",
             ])
 
