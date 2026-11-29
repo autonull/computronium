@@ -23,10 +23,12 @@ Example
 
 import time
 from dataclasses import dataclass
+from typing import Any
 
 import torch
 import torch.nn.functional as F  # ruff: ignore[lowercase-imported-as-non-lowercase]
 from torch import nn
+from torch.amp import autocast
 
 from computronium.core.logging import get_logger
 from computronium.core.losses import perplexity
@@ -36,6 +38,10 @@ from computronium.utils import count_parameters
 logger = get_logger()
 
 # Use new torch.amp API (2.0+) or fallback
+try:
+    from torch.amp import GradScaler
+except ImportError:
+    from torch.cuda.amp import GradScaler
 
 __all__ = [
     "MLP",
@@ -48,10 +54,6 @@ __all__ = [
     "compare_nanoGPT",
     "run_benchmark_comparison",
 ]
-try:
-    from torch.amp import GradScaler, autocast
-except ImportError:
-    from torch.cuda.amp import GradScaler, autocast
 
 # =============================================================================
 # NanoGPT Implementation (for comparison)
@@ -416,13 +418,13 @@ def benchmark_model(  # ruff: ignore[complex-structure, too-many-branches, too-m
 
             # Forward pass
             if scaler:
-                with autocast(device_type="cuda"):
+                with autocast(device_type="cuda"):  # type: ignore[call-arg]
                     if hasattr(model, "forward"):
                         if model.__class__.__name__ == "NanoGPTModel":
                             logits, loss = model(input_ids, targets)
                         else:
                             logits = model(input_ids)
-                            loss = model.compute_loss(logits, targets)
+                            loss = model.compute_loss(logits, targets)  # type: ignore[attr-defined]
                     else:
                         logits = model(input_ids)
                         loss = F.cross_entropy(
@@ -439,7 +441,7 @@ def benchmark_model(  # ruff: ignore[complex-structure, too-many-branches, too-m
                 else:
                     logits = model(input_ids)
                     loss = (
-                        model.compute_loss(logits, targets)
+                        model.compute_loss(logits, targets)  # type: ignore[attr-defined]
                         if hasattr(model, "compute_loss")
                         else F.cross_entropy(
                             logits.view(-1, logits.size(-1)), targets.view(-1)
@@ -483,7 +485,7 @@ def benchmark_model(  # ruff: ignore[complex-structure, too-many-branches, too-m
             else:
                 logits = model(input_ids)
                 loss = (
-                    model.compute_loss(logits, targets)
+                    model.compute_loss(logits, targets)  # type: ignore[attr-defined]
                     if hasattr(model, "compute_loss")
                     else F.cross_entropy(
                         logits.view(-1, logits.size(-1)), targets.view(-1)
@@ -508,7 +510,7 @@ def benchmark_model(  # ruff: ignore[complex-structure, too-many-branches, too-m
     return BenchmarkResult(
         model_name=model.__class__.__name__,
         parameter_count=(
-            model.get_parameter_count()
+            model.get_parameter_count()  # type: ignore[attr-defined]
             if hasattr(model, "get_parameter_count")
             else count_parameters(model, trainable_only=False)
         ),
@@ -667,7 +669,7 @@ def compare_nanoGPT(  # ruff: ignore[invalid-function-name]
 
 
 def run_benchmark_comparison(
-    model_configs: list[dict[str, object]],
+    model_configs: list[dict[str, Any]],
     train_loader: torch.utils.data.DataLoader,
     val_loader: torch.utils.data.DataLoader,
     epochs: int = 5,
@@ -700,22 +702,22 @@ def run_benchmark_comparison(
 
         if model_type == "nanogpt":
             nanogpt_config = NanoGPTConfig(
-                vocab_size=config.get("vocab_size", 1000),
-                block_size=config.get("block_size", 256),
-                n_layer=config.get("n_layer", 6),
-                n_head=config.get("n_head", 6),
-                n_embd=config.get("n_embd", 192),
+                vocab_size=int(config.get("vocab_size", 1000)),
+                block_size=int(config.get("block_size", 256)),
+                n_layer=int(config.get("n_layer", 6)),
+                n_head=int(config.get("n_head", 6)),
+                n_embd=int(config.get("n_embd", 192)),
             )
             model = NanoGPTModel(nanogpt_config)
         elif model_type == "equitile":
             from computronium.models.tile_lm import TileLM
 
             model = TileLM.from_lm(
-                vocab_size=config.get("vocab_size", 1000),
-                embed_dim=config.get("embed_dim", 192),
-                num_layers=config.get("num_layers", 6),
-                neurons_per_tile=config.get("neurons_per_tile", 48),
-                tiles_per_layer=config.get("tiles_per_layer", 4),
+                vocab_size=int(config.get("vocab_size", 1000)),
+                embed_dim=int(config.get("embed_dim", 192)),
+                num_layers=int(config.get("num_layers", 6)),
+                neurons_per_tile=int(config.get("neurons_per_tile", 48)),
+                tiles_per_layer=int(config.get("tiles_per_layer", 4)),
             )
         else:
             raise ValueError(f"Unknown model type: {model_type}")

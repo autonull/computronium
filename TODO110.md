@@ -129,6 +129,15 @@ type ignore. Measured **608 errors / 0 warnings**; re-baselined
 `configs/pyright_ratchet.json` (617 → 608). Gates: `ruff check .` clean,
 `ruff format --check .` clean, `scripts/run_fast_gates.sh` **2185 passed,
 80 skipped** (50.4 s).
+**Session 36 record.** Closed `benchmarks/compare_nanoGPT.py` (15 → 0 basic errors).
+Fixed `autocast(device_type="cuda")` call with type ignore. Fixed `model.compute_loss`
+calls with type ignores. Changed `model_configs` type from `list[dict[str, object]]`
+to `list[dict[str, Any]]`. Cast `config.get()` values to `int` for constructors.
+Added type ignore for `model.get_parameter_count()`. Fixed import order and removed
+unused `TYPE_CHECKING` import. Measured **593 errors / 0 warnings**; re-baselined
+`configs/pyright_ratchet.json` (608 → 593). Gates: `ruff check .` clean,
+`ruff format --check .` clean, `scripts/run_fast_gates.sh` **2185 passed,
+80 skipped** (50.8 s).
 
 ## Acceptance criteria
 - [x] `ruff check .` exits 0 (0 findings) — *closed 468 → 254 → 0 (session 23); format check and ratchet 0*
