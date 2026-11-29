@@ -61,6 +61,16 @@ moved protocol imports to `TYPE_CHECKING` block. Measured **766 errors / 0
 warnings**; re-baselined `configs/pyright_ratchet.json` (2169 → 766). Gates:
 `ruff check .` clean, `ruff format --check .` clean, `scripts/run_fast_gates.sh`
 **2185 passed, 80 skipped** (100.8 s).
+**Session 29 record.** Closed `models/deployments/vision.py` (46 → 0 basic errors).
+Fixed `**kwargs: object` → `**kwargs: Any` in `ConvTileNet.__init__` and all
+factory functions (`create_vision_model`, `create_mnist_model`,
+`create_cifar_model`, `create_imagenet_model`). Added guard for `crop_size:
+int | None` in `VisionAugmentation._random_crop`. Suppressed protocol
+mismatch on `ConvFeatureExtractor` with `# type: ignore[arg-type]` (structural
+match exists but cross-module protocol inference fails). Measured **720 errors
+/ 0 warnings**; re-baselined `configs/pyright_ratchet.json` (766 → 720).
+Gates: `ruff check .` clean, `ruff format --check .` clean,
+`scripts/run_fast_gates.sh` **2185 passed, 80 skipped** (60.3 s).
 
 ## Acceptance criteria
 - [x] `ruff check .` exits 0 (0 findings) — *closed 468 → 254 → 0 (session 23); format check and ratchet 0*

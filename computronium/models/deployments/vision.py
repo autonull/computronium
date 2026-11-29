@@ -16,7 +16,7 @@ adds the vision-specific pieces (augmentation, the registered model).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import torch
 from torch import nn
@@ -98,7 +98,7 @@ class ConvTileNet(BioModel):
     def __init__(
         self,
         config: ConvTileNetConfig | None = None,
-        **kwargs: object,
+        **kwargs: Any,
     ) -> None:
         if config is None:
             config = ConvTileNetConfig(**kwargs)
@@ -115,7 +115,7 @@ class ConvTileNet(BioModel):
         self.input_format = "spatial"  # Signal to CoreTrainer to preserve spatial input
 
         # Convolutional feature extractor (shared implementation)
-        self.feature_extractor = ConvFeatureExtractor(config)
+        self.feature_extractor = ConvFeatureExtractor(config)  # type: ignore[arg-type]
 
         # TileNet classification head
         self._build_tile_head(config)
@@ -230,6 +230,8 @@ class VisionAugmentation:
 
     def _random_crop(self, x: Tensor) -> Tensor:
         """Random crop."""
+        if self.crop_size is None:
+            return x
         _b, _c, h, w = x.shape
         top = torch.randint(0, h - self.crop_size + 1, (1,)).item()
         left = torch.randint(0, w - self.crop_size + 1, (1,)).item()
@@ -265,7 +267,7 @@ def create_vision_model(
     neurons_per_tile: int = 64,
     mode: Literal["pc", "ep"] = "pc",
     algorithm: Literal["ep", "fa", "tp", "pc", "hebbian", "snn"] = "ep",
-    **kwargs: object,
+    **kwargs: Any,
 ) -> ConvTileNet:
     """Create a ConvTileNet model for vision tasks."""
     config = ConvTileNetConfig(
@@ -283,7 +285,7 @@ def create_vision_model(
 
 def create_mnist_model(
     neurons_per_tile: int = 64,
-    **kwargs: object,
+    **kwargs: Any,
 ) -> ConvTileNet:
     """Create ConvTileNet for MNIST."""
     return create_vision_model(
@@ -298,7 +300,7 @@ def create_mnist_model(
 
 def create_cifar_model(
     neurons_per_tile: int = 128,
-    **kwargs: object,
+    **kwargs: Any,
 ) -> ConvTileNet:
     """Create ConvTileNet for CIFAR-10/100."""
     return create_vision_model(
@@ -315,7 +317,7 @@ def create_cifar_model(
 def create_imagenet_model(
     neurons_per_tile: int = 256,
     num_classes: int = 1000,
-    **kwargs: object,
+    **kwargs: Any,
 ) -> ConvTileNet:
     """Create ConvTileNet for ImageNet."""
     conv_channels = [64, 128, 256, 512]
