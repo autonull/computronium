@@ -196,7 +196,7 @@ Before any cross-credit claim, each error-aware credit gets its best declared bo
 | Credit | Primary Knob | 3 Points | Best Point | Confirmation Seed | Viable? |
 |---|---|---|---|---|---|
 | gradient | lr | 1e-3, 1e-2, 1e-1 | 0.01 (seqMNIST recur) | | ✅ |
-| pc_alm | lr | 1e-3, 1e-2, 1e-1 | — | | ❌ FAIL (timeout/NaN) |
+| pc_alm | lr | 1e-3, 1e-2, 1e-1 | 0.05 (val_acc=0.1371) | | ⚠️ PARTIAL (runs but low accuracy) |
 | pepita | lr | 1e-3, 1e-2, 1e-1 | 0.01 (val_acc=0.9532) | | ✅ |
 | random_projections | lr | 1e-3, 1e-2, 1e-1 | | | |
 | local_goodness | lr | 1e-3, 1e-2, 1e-1 | | | |
@@ -470,6 +470,10 @@ uv run comp survey --dry-run --mode learn --policy fixed \
 | 18 | pc_alm, lr=0.001 | mnist/L0/1s/lr | 2 | 39s | 0 | 1 | FAIL (timeout) | — |
 | 19 | pc_alm, lr=0.01 | mnist/L0/1s/lr | 2 | 27s | 0 | 1 | FAIL (timeout) | — |
 | 20 | pc_alm, lr=0.1 | mnist/L0/1s/lr | 2 | 102s | 0 | 1 | FAIL (NaN/Inf) | — |
+| 21 | pc_alm, lr=0.05 | mnist/L0/1s/lr | 2 | 174s | 0 | 0 | PASS (val_acc=0.1371) | clipping + compiled=True |
+| 22 | pc_alm, lr=0.001 | mnist/L0/1s/lr | 2 | 180s | 0 | 1 | FAIL (timeout) | clipping + compiled=True |
+| 23 | pc_alm, lr=0.01 | mnist/L0/1s/lr | 2 | 180s | 0 | 1 | FAIL (timeout) | clipping + compiled=True |
+| 24 | pc_alm, lr=0.1 | mnist/L0/1s/lr | 2 | 170s | 0 | 1 | FAIL (crash) | clipping + compiled=True |
 
 **Key:** 
 - homeostatic on seqMNIST(feedforward): non-zero update confirmed at all 3 lrs (val_acc ≈ 0.1008 > pass_bar 0.10)
@@ -477,7 +481,10 @@ uv run comp survey --dry-run --mode learn --policy fixed \
 - temporal_trace on seqMNIST(recur): non-zero update confirmed (val_acc=0.1116 > pass_bar 0.10), but identical across lrs AND at 5 epochs — credit not effective on this task/geometry/dynamics
 - gradient on seqMNIST(recur): strong performance (0.77-0.94) showing credit works on recurrent
 - pepita on mnist: 3-point ladder complete — best at lr=0.01 (val_acc=0.9532), all 3 lrs pass
-- pc_alm on mnist: all 3 lrs FAIL — timeout at low lr, NaN/Inf at high lr (defect in settle)
+- pc_alm on mnist: 
+  - Without clipping: timeout at lr=0.001/0.01, NaN/Inf at lr=0.1
+  - With clipping + compiled=True: runs at lr=0.05 (val_acc=0.1371) but low accuracy vs gradient (0.9005); timeout at 0.001/0.01; crash at 0.1
+  - **Fix partially works**: clipping prevents NaN, compiled speeds up, but settle still too slow at low lr and unstable at high lr
 
 ---
 
@@ -498,11 +505,11 @@ uv run comp survey --dry-run --mode learn --policy fixed \
 |---|---|---|---|
 | **P1: Capability map** | Breadth gate green | ✅ DONE | `comp gate breadth` PASS (17 error-aware credits) |
 | **P2: Next SEC rung** | Rung 2 for temporal credits | ✅ DONE | homeostatic: PASS (non-zero update); temporal_trace: PASS on seqMNIST(recur), INVALID on Pendulum (RL credit inert) |
-| **P3: Defect closure** | Top-3 defect patterns | 🔄 PARTIAL | homeostatic defect (zero update) NOT found; temporal_trace on Pendulum confounded by RL constraint; **pc_alm settle defect found** (timeout/NaN on mnist) |
-| **P4: Competitiveness prep** | Ladder records for each credit | 🔄 IN PROGRESS | homeostatic: ✅; temporal_trace: ✅ (no lr sensitivity); gradient: ✅ (seqMNIST recur); **pepita: ✅ (mnist, best lr=0.01)**; pc_alm: ❌ (defect blocks) |
+| **P3: Defect closure** | Top-3 defect patterns | 🔄 PARTIAL | homeostatic defect (zero update) NOT found; temporal_trace on Pendulum confounded by RL constraint; **pc_alm settle defect found** (timeout/NaN on mnist) — **fix partially works** (clipping prevents NaN, compiled speeds up, but low accuracy at lr=0.05, timeout at low lr, crash at high lr) |
+| **P4: Competitiveness prep** | Ladder records for each credit | 🔄 IN PROGRESS | homeostatic: ✅; temporal_trace: ✅ (no lr sensitivity); gradient: ✅ (seqMNIST recur); **pepita: ✅ (mnist, best lr=0.01)**; pc_alm: ⚠️ (runs but low accuracy) |
 
 **Next Actions:**
-1. **Fix pc_alm settle defect** (P3): NaN/Inf in activations at step 27, timeout at low lr — need GPU settle kernel or stability fix
+1. **pc_alm fix needs more work**: settled accuracy 0.1371 vs gradient 0.9005 — likely need higher max_steps, better rho schedule, or step_size tuning
 2. Test gradient ladder on other task families (per P4 table: tabular, vision, graph, continual)
 3. Continue P4 ladder records: random_projections, local_goodness, thermodynamic_contrast, target_inversion, zeroth_order, unbiased_rtrl
 4. Begin second SEC rung competitiveness phase

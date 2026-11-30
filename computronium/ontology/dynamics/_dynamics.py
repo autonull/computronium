@@ -267,6 +267,12 @@ class StateDynamicsConfig:
             Checkpoints every k steps where k = max_steps // 4.
         max_energy: Maximum energy value before clamping (energy_minimization only).
             Prevents numerical explosions in energy-based dynamics.
+        dual_clip: Maximum L2 norm for dual variable updates (PC-ALM only).
+            Clips the dual variable increment to prevent divergence.
+            Default 1.0.
+        primal_clip: Maximum L2 norm for primal gradient updates (PC-ALM only).
+            Clips the total primal gradient before applying the step.
+            Default 1.0.
     """
 
     dynamics_type: str
@@ -288,6 +294,8 @@ class StateDynamicsConfig:
     rho_schedule: Literal["constant", "linear", "cosine"] = "constant"
     rho_final: float = 1.0
     max_energy: float = 1e6
+    dual_clip: float = 1.0
+    primal_clip: float = 1.0
 
     @classmethod
     def energy_minimization(  # ruff: ignore[too-many-arguments] (config mirrors the knobs)
@@ -504,10 +512,12 @@ class StateDynamicsConfig:
         prospective_leak: float = 0.0,
         momentum: float = 0.0,
         track_free_energy_per_iter: bool = False,
-        compiled: bool = False,
+        compiled: bool = True,
         warm_start_duals: bool = True,
         rho_schedule: Literal["constant", "linear", "cosine"] = "constant",
         rho_final: float = 1.0,
+        dual_clip: float = 1.0,
+        primal_clip: float = 1.0,
     ) -> StateDynamicsConfig:
         """Augmented Lagrangian Predictive Coding (PC-ALM; Seely & Gould 2026, arXiv:2605.31022).
 
@@ -558,6 +568,8 @@ class StateDynamicsConfig:
             warm_start_duals=warm_start_duals,
             rho_schedule=rho_schedule,
             rho_final=rho_final,
+            dual_clip=dual_clip,
+            primal_clip=primal_clip,
         )
 
     @classmethod
@@ -2629,6 +2641,7 @@ class PCALMDynamics(_SettleTelemetry):
                 f"layers but num_layers={num_layers}. "
                 f"dual_vars has {len(dual_vars)} layers."
             )
+        dual_clip = self.config.dual_clip
         for i in range(num_layers):
             if dual_vars[i].shape != constraints[i].shape:
                 raise RuntimeError(
@@ -2636,9 +2649,12 @@ class PCALMDynamics(_SettleTelemetry):
                     f"dual_vars[{i}].shape={dual_vars[i].shape} "
                     f"vs constraints[{i}].shape={constraints[i].shape}"
                 )
-            dual_vars[i] = dual_vars[i] + step_size * (
-                constraints[i] + alpha * dual_vars[i]
-            )
+            dual_increment = step_size * (constraints[i] + alpha * dual_vars[i])
+            if dual_clip > 0:
+                dual_norm = dual_increment.norm()
+                if dual_norm > dual_clip:
+                    dual_increment = dual_increment * (dual_clip / dual_norm)
+            dual_vars[i] = dual_vars[i] + dual_increment
         return dual_vars
 
     def _primal_update(
@@ -2659,6 +2675,7 @@ class PCALMDynamics(_SettleTelemetry):
                 f"dual_vars={len(dual_vars)}, num_layers={num_layers}"
             )
         new_acts = [acts[0]]  # input layer clamped
+        primal_clip = self.config.primal_clip
         for i in range(num_layers):
             if dual_vars[i].shape != constraints[i].shape:
                 raise RuntimeError(
@@ -2693,6 +2710,10 @@ class PCALMDynamics(_SettleTelemetry):
                 top_down = torch.zeros_like(acts[i + 1])
 
             total_grad = primal_grad - top_down
+            if primal_clip > 0:
+                grad_norm = total_grad.norm()
+                if grad_norm > primal_clip:
+                    total_grad = total_grad * (primal_clip / grad_norm)
             new_acts.append(acts[i + 1] - step_size * total_grad)
         return new_acts
 
