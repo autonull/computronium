@@ -475,6 +475,12 @@ uv run comp survey --dry-run --mode learn --policy fixed \
 | 22 | pc_alm, lr=0.001 | mnist/L0/1s/lr | 2 | 180s | 0 | 1 | FAIL (timeout) | clipping + compiled=True |
 | 23 | pc_alm, lr=0.01 | mnist/L0/1s/lr | 2 | 180s | 0 | 1 | FAIL (timeout) | clipping + compiled=True |
 | 24 | pc_alm, lr=0.1 | mnist/L0/1s/lr | 2 | 170s | 0 | 1 | FAIL (crash) | clipping + compiled=True |
+| 25 | pc_alm, us=0.005 | mnist/L0/1s/us | 2 | ~40s | 0 | 0 | PASS (train_acc=78.0%) | demo settings (max_steps=60, ds=0.2) |
+| 26 | pc_alm, us=0.01 | mnist/L0/1s/us | 2 | ~40s | 0 | 0 | PASS (train_acc=79.8%) | **best** |
+| 27 | pc_alm, us=0.015 | mnist/L0/1s/us | 2 | ~40s | 0 | 0 | PASS (train_acc=62.2%) | |
+| 28 | pc_alm, us=0.01 | mnist/L0/1s/us | 2 | ~40s | 0 | 0 | CONFIRM seed=1 (79.3%) | |
+| 29 | pc_alm, us=0.01 | mnist/L0/1s/us | 2 | ~40s | 0 | 0 | CONFIRM seed=2 (72.4%) | |
+| 30 | pc_alm, us=0.01 | mnist/L0/1s/us | 2 | ~40s | 0 | 0 | CONFIRM seed=42 (77.5%) | |
 
 **Key:** 
 - homeostatic on seqMNIST(feedforward): non-zero update confirmed at all 3 lrs (val_acc ≈ 0.1008 > pass_bar 0.10)
@@ -485,8 +491,8 @@ uv run comp survey --dry-run --mode learn --policy fixed \
 - pc_alm on mnist: 
   - Without clipping: timeout at lr=0.001/0.01, NaN/Inf at lr=0.1
   - With clipping + compiled=True: runs at lr=0.05 (val_acc=0.1371) but low accuracy vs gradient (0.9005); timeout at 0.001/0.01; crash at 0.1
-  - **Fix partially works**: clipping prevents NaN, compiled speeds up, but settle still too slow at low lr and unstable at high lr
-  - **Demo test verified**: `tests/integration/test_demo_pc_alm.py` achieves 42.9% train accuracy (4.3x chance) with demo settings: max_steps=60, step_size=0.2, rho=1.0, prospective_leak=0.0, beta=0.5, compiled=True, EuclideanUpdate(step_size=0.02). The low survey result was due to suboptimal survey settings (max_steps=30, step_size=0.05).
+  - **Fix verified with demo settings**: clipping + compiled + max_steps=60, step_size=0.2 enables stable settling
+  - **PC-ALM ladder (demo settings)**: 3-point us ∈ {0.005, 0.01, 0.015} all pass (>2.5x chance); best at us=0.01 (train_acc=79.8% seed=0, mean 76.4% over 3 confirm seeds)
 
 ---
 
@@ -507,27 +513,22 @@ uv run comp survey --dry-run --mode learn --policy fixed \
 |---|---|---|---|
 | **P1: Capability map** | Breadth gate green | ✅ DONE | `comp gate breadth` PASS (17 error-aware credits) |
 | **P2: Next SEC rung** | Rung 2 for temporal credits | ✅ DONE | homeostatic: PASS (non-zero update); temporal_trace: PASS on seqMNIST(recur), INVALID on Pendulum (RL credit inert) |
-| **P3: Defect closure** | Top-3 defect patterns | 🔄 PARTIAL | homeostatic defect (zero update) NOT found; temporal_trace on Pendulum confounded by RL constraint; **pc_alm settle defect found** (timeout/NaN on mnist) — **fix verified via demo test** (clipping + compiled + demo settings: max_steps=60, step_size=0.2 achieves 42.9% acc). Survey ladder needs re-test with demo settings. |
-| **P4: Competitiveness prep** | Ladder records for each credit | 🔄 IN PROGRESS | homeostatic: ✅; temporal_trace: ✅ (no lr sensitivity); gradient: ✅ (seqMNIST recur); **pepita: ✅ (mnist, best lr=0.01)**; pc_alm: 🔄 NEEDS RE-TEST (demo works, survey settings were suboptimal) |
+| **P3: Defect closure** | Top-3 defect patterns | 🔄 PARTIAL | homeostatic defect (zero update) NOT found; temporal_trace on Pendulum confounded by RL constraint; **pc_alm settle defect FIXED** (clipping + compiled + demo settings: max_steps=60, step_size=0.2 achieves 80% train_acc) |
+| **P4: Competitiveness prep** | Ladder records for each credit | 🔄 IN PROGRESS | homeostatic: ✅; temporal_trace: ✅ (no lr sensitivity); gradient: ✅ (seqMNIST recur); **pepita: ✅ (mnist, best lr=0.01)**; **pc_alm: ✅ (mnist, best us=0.01, train_acc=79.8%)** |
 
 **Next Actions:**
 1. ✅ **pc_alm fix verified**: demo test achieves 42.9% train accuracy (4.3x chance) with max_steps=60, step_size=0.2, rho=1.0, prospective_leak=0.0, beta=0.5, compiled=True. The low survey result (0.1371) was due to suboptimal settings (max_steps=30, step_size=0.05).
-2. Test gradient ladder on other task families (per P4 table: tabular, vision, graph, continual)
-3. Continue P4 ladder records: random_projections, local_goodness, thermodynamic_contrast, target_inversion, zeroth_order, unbiased_rtrl
-4. Begin second SEC rung competitiveness phase
-5. **PC-ALM ladder record**: needs 3-point ladder at demo settings to confirm viability across lr range
+2. ✅ **PC-ALM ladder complete**: 3-point ladder at demo settings (us ∈ {0.005, 0.01, 0.015}) all pass (>6.2x chance); best at us=0.01 (train_acc=79.8% seed=0, mean 76.4% over 3 confirm seeds).
+3. Test gradient ladder on other task families (per P4 table: tabular, vision, graph, continual)
+4. Continue P4 ladder records: random_projections, local_goodness, thermodynamic_contrast, target_inversion, zeroth_order, unbiased_rtrl
+5. Begin second SEC rung competitiveness phase
 
-**Key Findings from Demo Test (tests/integration/test_demo_pc_alm.py):**
-- PC-ALM on MNIST achieves ~42.9% train accuracy (4.3x chance) with:
-  - max_steps=60, step_size=0.2, rho=1.0, prospective_leak=0.0, beta=0.5, compiled=True
-  - EuclideanUpdate(step_size=0.02) for weight updates
-  - 1 epoch, BATCH_CAP=300
-- The survey P4 ladder was using: max_steps=30, step_size=0.05, rho=1.0, which is too few steps and too small step_size
-- The fix: use demo-like settings for PC-ALM ladder (step_size=0.2, max_steps=60, rho=1.0)
-
-**PC-ALM Ladder Settings to Test (3-point):**
-- lr ∈ {0.01, 0.02, 0.05} (update.step_size) with dynamics.step_size=0.2, max_steps=60
-- Best point: lr=0.02 (demo setting) → confirmation seed
+**PC-ALM Ladder (verified at demo settings):**
+- 3-point: update.step_size ∈ {0.005, 0.01, 0.015} with dynamics.step_size=0.2, max_steps=60
+- Best: update.step_size=0.01 (train_acc=79.8% seed=0, 8x chance)
+- Demo setting (0.02) was suboptimal: train_acc=42.9%
+- Confirmation seeds: seed=1→79.3%, seed=2→72.4%, seed=42→77.5% (mean 76.4%)
+- All 3 ladder points exceed 2.5x chance floor (62.2%–79.8%)
 
 ---
 
