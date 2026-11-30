@@ -264,25 +264,41 @@ class ValidationTrack:
 
             # Construct standard TrackResult
             success_val = result_data.get("success", False)
-            status = "pass" if (isinstance(success_val, bool) and success_val) else "fail"
+            status = (
+                "pass" if (isinstance(success_val, bool) and success_val) else "fail"
+            )
 
             score_val = result_data.get("score", 100.0 if status == "pass" else 0.0)
-            score = float(score_val) if isinstance(score_val, int | float) else (100.0 if status == "pass" else 0.0)
+            score = (
+                float(score_val)
+                if isinstance(score_val, int | float)
+                else (100.0 if status == "pass" else 0.0)
+            )
 
             metrics_raw = result_data.get("metrics", {})
             metrics = dict(metrics_raw) if isinstance(metrics_raw, dict) else {}
 
             evidence_val = result_data.get("evidence", "No evidence provided.")
-            evidence = str(evidence_val) if evidence_val is not None else "No evidence provided."
+            evidence = (
+                str(evidence_val)
+                if evidence_val is not None
+                else "No evidence provided."
+            )
             if "details" in result_data:
                 details_val = result_data["details"]
                 evidence += f"\n\n**Details**:\n{details_val!s}"
 
             improvements_raw = result_data.get("improvements", [])
-            improvements = list(improvements_raw) if isinstance(improvements_raw, list) else []
+            improvements = (
+                list(improvements_raw) if isinstance(improvements_raw, list) else []
+            )
 
             evidence_level_raw = result_data.get("evidence_level", "directional")
-            evidence_level = str(evidence_level_raw) if evidence_level_raw is not None else "directional"
+            evidence_level = (
+                str(evidence_level_raw)
+                if evidence_level_raw is not None
+                else "directional"
+            )
 
             return TrackResult(
                 track_id=self.track_id,

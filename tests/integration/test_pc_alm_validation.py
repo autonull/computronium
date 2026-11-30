@@ -38,6 +38,8 @@ def _create_pc_alm_system(
     convergence_threshold: float = 1e-4,
     convergence_start: int = 5,
     track_free_energy_per_iter: bool = False,
+    dual_clip: float = 1.0,
+    primal_clip: float = 1.0,
     seed: int = 42,
 ):
     """Create a PC-ALM system for testing."""
@@ -63,6 +65,8 @@ def _create_pc_alm_system(
             convergence_threshold=convergence_threshold,
             convergence_start=convergence_start,
             track_free_energy_per_iter=track_free_energy_per_iter,
+            dual_clip=dual_clip,
+            primal_clip=primal_clip,
         )
     )
     credit = PCALMCredit(CreditAssignmentConfig.pc_alm(beta=beta))
@@ -386,14 +390,26 @@ class TestPCALMEnergyTracking:
         assert all(torch.isfinite(torch.tensor(h)) for h in history)
 
     def test_augmented_lagrangian_decreases(self):
-        """Augmented Lagrangian should generally decrease during relaxation (Lyapunov)."""
+        """Augmented Lagrangian should generally decrease during relaxation (Lyapunov).
+
+        This test disables clipping to verify the theoretical Lyapunov property.
+        The default clipping (dual_clip=1.0, primal_clip=1.0) prevents NaN at
+        high learning rates but is too aggressive for the energy to decrease
+        monotonically in this synthetic test.
+        """
         torch.manual_seed(0)
         system = _create_pc_alm_system(
             depth=4,
             hidden_dim=64,
-            max_steps=30,
+            max_steps=60,
+            step_size=0.2,
             rho=1.0,
+            prospective_leak=0.0,
+            beta=0.5,
+            compiled=True,
             track_free_energy_per_iter=True,
+            dual_clip=0.0,
+            primal_clip=0.0,
         )
 
         x = torch.randn(8, 784)

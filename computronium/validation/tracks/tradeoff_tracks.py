@@ -48,7 +48,11 @@ def count_system_parameters(system: object) -> int:
     params = getattr(geometry, "params", None)
     if not isinstance(params, dict):
         return 0
-    return sum(p.numel() for p in params.values() if hasattr(p, "requires_grad") and p.requires_grad)
+    return sum(
+        p.numel()
+        for p in params.values()
+        if hasattr(p, "requires_grad") and p.requires_grad
+    )
 
 
 if TYPE_CHECKING:

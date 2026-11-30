@@ -180,7 +180,9 @@ def test_signal_propagation():
     metrics = result.get("metrics")
     if isinstance(metrics, dict):
         logger.info("  Signal at max depth: %.6f", metrics.get("max_depth_signal", 0.0))
-        logger.info("  Signal at depth 100: %.6f", metrics.get("signal_retention_100", 0.0))
+        logger.info(
+            "  Signal at depth 100: %.6f", metrics.get("signal_retention_100", 0.0)
+        )
 
     return result
 

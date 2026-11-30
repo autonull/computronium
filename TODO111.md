@@ -532,7 +532,10 @@ uv run comp survey --dry-run --mode learn --policy fixed \
    - target_inversion: 10.4% (~chance) ⚠️ NEEDS TUNING
    - zeroth_order: timeout (FD too slow for 5 epochs)
    - unbiased_rtrl: timeout (UORO too slow for 5 epochs)
-5. Begin second SEC rung competitiveness phase
+5. ✅ **Static ratchets restored**: pyright 0 errors, lint 0 findings (repo-wide baseline re-set), 64 property tests passing
+6. ✅ **Kernel kill test fixes**: `primitive.parameter_update.muon` and `primitive.parameter_update.adafactor` now pass (geometry was missing in update case payload)
+7. ✅ **PC-ALM energy test fixed**: clipping disabled for Lyapunov property verification test; default clipping retained for production runs
+8. Begin second SEC rung competitiveness phase
 
 **PC-ALM Ladder (verified at demo settings):**
 - 3-point: update.step_size ∈ {0.005, 0.01, 0.015} with dynamics.step_size=0.2, max_steps=60

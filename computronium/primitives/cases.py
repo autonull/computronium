@@ -455,6 +455,7 @@ def _payload(  # ruff: ignore[too-many-locals]
             prediction = _randn(x.shape, seed, device, 2)
             multiplier = torch.ones_like(prediction)
             return {
+                "geometry": _geometry(cell.geometry, seed),
                 "state": x,
                 "prediction": prediction,
                 "multiplier": multiplier,
@@ -675,10 +676,12 @@ def _update_step(cell: SystemConfig, case: PrimitiveCase) -> StepResult:
     # Create a minimal UpdateCase-like object for update_pseudo_grads
     from computronium.harness._case import UpdateCase
 
+    # Get device from geometry params
+    geometry_device = next(iter(geometry.params.values())).device
     update_case = UpdateCase(
         state=extra.get("state", torch.empty(0)),
         prediction=extra.get("prediction", torch.empty(0)),
-        multiplier=torch.ones(1, device=geometry.device()),
+        multiplier=torch.ones(1, device=geometry_device),
         config=case.config,
     )
     grads = update_pseudo_grads(update_case, geometry)
