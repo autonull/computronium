@@ -415,7 +415,7 @@ def track_3_adversarial_healing(verifier) -> TrackResult:  # ruff: ignore[too-ma
         }
         logger.info("  sigma=%s: damping=%.1f%%", noise, damping_percent)
 
-    avg_damping = np.mean([r["damping_percent"] for r in results.values()])
+    avg_damping = float(np.mean([r["damping_percent"] for r in results.values()]))
     score = min(100, avg_damping)
     status = "pass" if avg_damping > 95 else ("partial" if avg_damping > 50 else "fail")
 

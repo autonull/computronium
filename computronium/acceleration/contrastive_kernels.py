@@ -130,7 +130,7 @@ class BaseContrastiveKernel(ABC):
 
     def __init__(self) -> None:
         self._config: ContrastiveConfig | None = None
-        self._layers: list[torch.nn.Linear] = []
+        self._layers: list[LinearView] = []
         self._activation: torch.nn.Module = torch.nn.ReLU()
         self._device: torch.device = torch.device("cpu")
         self._dtype: torch.dtype = torch.float32
@@ -172,7 +172,7 @@ class BaseContrastiveKernel(ABC):
             self._activation = activation
 
     def _forward_pass(
-        self, x: Tensor, layers: list[torch.nn.Linear] | None = None
+        self, x: Tensor, layers: list[LinearView] | None = None
     ) -> list[Tensor]:
         """Standard forward pass through layer stack."""
         layers = layers or self._layers
@@ -250,8 +250,9 @@ class BaseContrastiveKernel(ABC):
                     parts = name.split(".")
                     if parts[0] == "layers":
                         idx = int(parts[1])
-                        if self._layers[idx].bias is not None:
-                            self._layers[idx].bias.add_(self._update_sign * grad)
+                        bias = self._layers[idx].bias
+                        if bias is not None:
+                            bias.add_(self._update_sign * grad)
 
     def contrastive_step(self, x: Tensor, target: Tensor) -> dict[str, float]:
         """Full contrastive training step: free -> nudged -> update."""
@@ -736,9 +737,10 @@ class PCContrastiveKernel(BaseContrastiveKernel):
         for _ in range(self._infer_steps):
             mu_new = [x.clone()]  # Input clamped
             for layer_idx in range(1, L + 1):
+                layer = self._layers[layer_idx - 1]
+                bias = layer.bias
                 pred = self._activation(
-                    mu[layer_idx - 1] @ self._layers[layer_idx - 1].weight.T
-                    + self._layers[layer_idx - 1].bias
+                    mu[layer_idx - 1] @ layer.weight.T + (bias if bias is not None else 0)
                 )
                 error = mu[layer_idx] - pred
                 mu_new.append(mu[layer_idx] - self._eta_infer * error)
@@ -825,7 +827,9 @@ class SNNContrastiveKernel(BaseContrastiveKernel):
 
         for t in range(self._num_steps):
             # Input current from input spikes
-            i_in = input_spikes @ self._layers[0].weight.T + self._layers[0].bias
+            layer0 = self._layers[0]
+            bias0 = layer0.bias
+            i_in = input_spikes @ layer0.weight.T + (bias0 if bias0 is not None else 0)
 
             # LIF dynamics
             v += (-v / self._tau_mem + i_syn + i_in) * 1.0
@@ -884,10 +888,12 @@ class SNNContrastiveKernel(BaseContrastiveKernel):
         # using the final time step voltages as "activations"
         if len(self._layers) > 1:
             i = len(self._layers) - 1  # Last layer (output)
+            layer = self._layers[i]
+            bias = layer.bias
             free_pre = free_acts[-1]  # Final hidden voltages
-            free_post = free_pre @ self._layers[i].weight.T + self._layers[i].bias
+            free_post = free_pre @ layer.weight.T + (bias if bias is not None else 0)
             nudged_pre = nudged_acts[-1]
-            nudged_post = nudged_pre @ self._layers[i].weight.T + self._layers[i].bias
+            nudged_post = nudged_pre @ layer.weight.T + (bias if bias is not None else 0)
 
             delta = contrastive_hebbian_update(
                 free_pre, free_post, nudged_pre, nudged_post, self._lr, self._beta

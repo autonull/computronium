@@ -103,8 +103,10 @@ def get_lm_dataset(  # ruff: ignore[complex-structure, too-many-branches]
             split_data = dataset[split]
             texts = []
             for item in split_data:
-                if isinstance(item["text"], str):
-                    texts.append(item["text"])
+                # item is a dict-like object from HF dataset
+                item_text = item["text"]  # type: ignore[index]
+                if isinstance(item_text, str):
+                    texts.append(item_text)
             text = "\n".join(texts)
             if not text or len(text) == 0:
                 raise ValueError("Empty text after loading")  # ruff: ignore[raise-within-try]

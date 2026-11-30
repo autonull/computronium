@@ -107,7 +107,7 @@ def _compose_system(
             config.update,
             validate=False,
         )
-        count = param_count(system)
+        count = param_count(system)  # type: ignore[arg-type]
         label_dim = config.credit.label_dim if config.credit.label_channel else 0
         if label_dim:
             system = LabelChannelSystem(

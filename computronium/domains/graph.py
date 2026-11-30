@@ -23,6 +23,8 @@ __all__ = [
 class GraphTask(DomainTask):
     """Graph domain tasks."""
 
+    _data: Any
+
     def __init__(self, name: str = "cora", dataset_name: str = "cora", **kwargs):
         super().__init__(name, **kwargs)
         self.dataset_name = dataset_name

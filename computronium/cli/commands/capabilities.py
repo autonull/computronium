@@ -83,7 +83,8 @@ def verify_capabilities(
     # Group by stage
     stages: dict[str, list] = {}
     for cap in caps:
-        stages.setdefault(cap.stage, []).append(cap)
+        stage_key = cap.stage or "unknown"
+        stages.setdefault(stage_key, []).append(cap)
 
     console.print(f"\n[bold]Capability Coverage[/bold] ({len(caps)} total)")
 
@@ -125,7 +126,7 @@ def capability_matrix() -> None:
 
     caps = list(CAPABILITIES_REGISTRY.values())
 
-    stages = sorted({c.stage for c in caps})
+    stages = sorted({c.stage for c in caps if c.stage is not None})
     kinds = sorted({c.kind for c in caps})
 
     table = Table(title="Capability Matrix (Kind × Stage)")

@@ -292,7 +292,7 @@ def run_adaptation_efficiency_suite(
     epochs: int = 50,
     batch_size: int = 64,
     seeds: int = 3,
-    device: str = "auto",
+    device: torch.device | str = "auto",
 ) -> list[dict]:
     """Run adaptation efficiency benchmark suite."""
     device = get_device(device)

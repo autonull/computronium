@@ -224,7 +224,7 @@ class ModelRegistry:
         # Extract coordinate and metrics from record
         coordinate = None
         if hasattr(record, "coordinate") and record.coordinate:
-            coordinate = record.coordinate.to_dict()
+            coordinate = record.coordinate.to_dict()  # type: ignore[attr-defined]
         metrics = {
             k: float(v) for k, v in record.payload.items() if isinstance(v, int | float)
         }

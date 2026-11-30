@@ -101,7 +101,8 @@ def create_deep_model(
     )
 
     # Store effective depth for later reference
-    model.effective_depth = depth
+    if hasattr(model, "effective_depth"):
+        model.effective_depth = depth
 
     return model
 

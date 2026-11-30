@@ -593,11 +593,16 @@ def _credit_step(cell: SystemConfig, case: PrimitiveCase) -> StepResult:
     from computronium.ontology.dynamics import dynamics_from_config
     from computronium.ontology.substrate import DigitalSubstrate
 
-    geometry = case.extra["geometry"]
+    extra = case.extra or {}
+    geometry = extra.get("geometry", case.geometry)
+    if geometry is None:
+        raise ValueError("geometry is required for credit step")
     substrate = DigitalSubstrate()
     dynamics = dynamics_from_config(cell.dynamics)
-    target = case.extra["targets"]
-    x = case.extra["state"]
+    target = extra.get("targets")
+    if target is None:
+        raise ValueError("targets is required for credit step")
+    x = extra.get("state", torch.empty(0))
     with seeded_rng(case.seed):
         credit = _credit_from_config(cell.credit)
         context = _PhaseContext(
@@ -640,11 +645,15 @@ def _dynamics_step(cell: SystemConfig, case: PrimitiveCase) -> StepResult:
 
     with seeded_rng(case.seed):
         dynamics = dynamics_from_config(cell.dynamics)
+        extra = case.extra or {}
+        geometry = extra.get("geometry", case.geometry)
+        if geometry is None:
+            raise ValueError("geometry is required for dynamics step")
         settled = dynamics.settle(
-            case.extra["state"], case.extra["geometry"], DigitalSubstrate()
+            extra.get("state", torch.empty(0)), geometry, DigitalSubstrate()
         )
     return StepResult(
-        weights=list(case.extra["geometry"].parameters()),
+        weights=list(geometry.parameters()),
         activations=list(settled.activations or []),
         metrics={},
         state={"settled": settled},
@@ -653,12 +662,23 @@ def _dynamics_step(cell: SystemConfig, case: PrimitiveCase) -> StepResult:
 
 def _update_step(cell: SystemConfig, case: PrimitiveCase) -> StepResult:
     """One parameter update on the case's geometry and pseudo-gradients."""
-    from computronium.harness import update_geometry, update_pseudo_grads
+    from computronium.harness import update_pseudo_grads
     from computronium.ontology.update import update_from_config
 
-    geometry = update_geometry(case)
+    extra = case.extra or {}
+    geometry = extra.get("geometry", case.geometry)
+    if geometry is None:
+        raise ValueError("geometry is required for update step")
     params = dict(geometry.params)
-    grads = update_pseudo_grads(case, geometry)
+    # Create a minimal UpdateCase-like object for update_pseudo_grads
+    from computronium.harness._case import UpdateCase
+    update_case = UpdateCase(
+        state=extra.get("state", torch.empty(0)),
+        prediction=extra.get("prediction", torch.empty(0)),
+        multiplier=torch.ones(1, device=geometry.device()),
+        config=case.config,
+    )
+    grads = update_pseudo_grads(update_case, geometry)
     with torch.no_grad():
         updated = update_from_config(cell.update).step(params, grads, geometry)
     return StepResult(
@@ -679,12 +699,17 @@ def _plasticity_step(cell: SystemConfig, case: PrimitiveCase) -> StepResult:
     """
     from computronium.harness import seeded_rng
 
-    plasticity = case.extra["plasticity"]
-    state = case.extra["state"]
+    extra = case.extra or {}
+    plasticity = extra.get("plasticity")
+    if plasticity is None:
+        raise ValueError("plasticity is required for plasticity step")
+    state = extra.get("state")
+    if state is None:
+        raise ValueError("state is required for plasticity step")
     context = _CaseContext(device=state.activity["x"].device)
     activations: list[torch.Tensor] = []
     with seeded_rng(case.seed):
-        psi = plasticity.step(case.extra["psi"], state, context)
+        psi = plasticity.step(extra.get("psi"), state, context)
         modulate = getattr(plasticity, "modulate", None)
         if modulate is not None:
             acts = [
@@ -710,12 +735,17 @@ def _substrate_step(case: PrimitiveCase) -> StepResult:
     identity probe makes ``ternary``, ``sparse`` and ``noisy`` digest equal
     to ``digital`` and the removal unobservable. The output then passes the
     substrate's own state noise, so a law whose mechanism is that noise is
-    measured rather than silently equal to its companion.
+    measured rather than silently silently equal to its companion.
     """
     from computronium.harness import seeded_rng
 
-    substrate = case.extra["substrate"]
-    x = case.extra["state"]
+    extra = case.extra or {}
+    substrate = extra.get("substrate")
+    if substrate is None:
+        raise ValueError("substrate is required for substrate step")
+    x = extra.get("state")
+    if x is None:
+        raise ValueError("state is required for substrate step")
     width = x.shape[-1]
     weight = torch.randn(
         (width, width),

@@ -1028,7 +1028,7 @@ def geometry_backend[G: Geometry](
         topology_types: the aliases this class answers to.
         ctor: construction from a config, when ``cls(config)`` is not it.
     """
-    return _GEOMETRY_REGISTRY.register(*topology_types, build=ctor)
+    return _GEOMETRY_REGISTRY.register(*topology_types, build=ctor)  # type: ignore[arg-type]
 
 
 # ============================================================
@@ -1684,6 +1684,8 @@ class TransformerGeometry(nn.Module):
         """One-hot a token batch to activations; returns ``(h, b, t)``."""
         b, t = x.shape
         x_long = x.long() if x.dtype != torch.long else x
+        if self.embed is None:
+            raise RuntimeError("embed is not initialized")
         onehot = torch.nn.functional.one_hot(x_long, self.config.input_dim).to(
             self.embed.weight.dtype
         )
@@ -1754,7 +1756,7 @@ class TransformerGeometry(nn.Module):
                 mods.append(self.patch_proj)
             return mods + list(self.blocks) + [self.head]
         else:
-            return [self.embed, *self.blocks, self.head]
+            return [m for m in [self.embed, *self.blocks, self.head] if m is not None]
 
     def activation_layout(self, batch_size: int) -> ActivationLayout:
         """Return the activation layout for causal transformer geometry.

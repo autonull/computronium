@@ -233,7 +233,7 @@ def generate_void_rules_file(
 
 def _map_to_defect(axis_a: str, axis_b: str) -> tuple[str, str]:
     """Map axis pair to defect class and void reason."""
-    pair = tuple(sorted([axis_a, axis_b]))
+    pair: tuple[str, str] = tuple(sorted([axis_a, axis_b]))  # type: ignore[assignment]
     mapping = {
         ("credit", "dynamics"): (
             "VOID_DYNAMICS_CREDIT",

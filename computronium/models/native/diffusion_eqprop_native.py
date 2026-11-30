@@ -89,7 +89,7 @@ def create_native_diffusion_eqprop(
         )
     )
     # Store diffusion coefficient on the dynamics instance
-    dynamics._diffusion_coeff = diffusion_coeff
+    object.__setattr__(dynamics, "_diffusion_coeff", diffusion_coeff)
 
     credit = ThermodynamicContrast(
         CreditAssignmentConfig.thermodynamic_contrast(

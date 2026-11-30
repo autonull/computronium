@@ -275,6 +275,8 @@ class TemporalFeatureExtractor(nn.Module):
 class TemporalPositionalEncoding(nn.Module):
     """Positional encoding for time series."""
 
+    pe: Tensor
+
     def __init__(
         self,
         embed_dim: int,
@@ -364,6 +366,9 @@ class TemporalAttentionLayer(nn.Module):
 
 class TimeSeriesTileNetLayer(nn.Module):
     """Time series tile layer with optional attention."""
+
+    attention: TemporalAttentionLayer | None
+    norm1: nn.LayerNorm | None
 
     def __init__(
         self,

@@ -18,12 +18,12 @@ class ParameterSource(Protocol):
     """The model surface Synaptic Intelligence reads."""
 
     def named_parameters(
-        self, *args: object, **kwargs: object
+        self, prefix: str = "", recurse: bool = True, remove_duplicate: bool = True
     ) -> Iterator[tuple[str, Tensor]]:
         """Every named parameter."""
         ...
 
-    def parameters(self, *args: object, **kwargs: object) -> Iterator[Tensor]:
+    def parameters(self, recurse: bool = True) -> Iterator[Tensor]:
         """Every parameter value."""
         ...
 

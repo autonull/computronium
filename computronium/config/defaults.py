@@ -55,7 +55,7 @@ def register_default_config(name: str, overrides: dict) -> None:
     base = OmegaConf.structured(ExperimentSchemaConfig)
     _make_writable(base)
     merged = OmegaConf.merge(base, OmegaConf.create(overrides))
-    DEFAULT_CONFIGS[name] = OmegaConf.to_object(merged)
+    DEFAULT_CONFIGS[name] = OmegaConf.to_object(merged)  # type: ignore[assignment]
 
 
 def _register_default(name: str, overrides: dict) -> None:
@@ -78,7 +78,7 @@ def get_named_config(name: str) -> ExperimentSchemaConfig:
         raise KeyError(
             f"No default config preset named {name!r}. Available: {available}"
         ) from e
-    return OmegaConf.to_object(OmegaConf.structured(cfg))
+    return OmegaConf.to_object(OmegaConf.structured(cfg))  # type: ignore[return-value]
 
 
 def list_named_configs() -> list[str]:

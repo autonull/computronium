@@ -179,7 +179,7 @@ def figure_from_spec(spec: dict) -> Figure:
     return fig
 
 
-def _panel_from_dict(d: dict) -> BarPanel | LinePanel | ScatterPanel | HeatmapPanel:
+def _panel_from_dict(d: dict) -> BarPanel | LinePanel | ScatterPanel | HeatmapPanel | GraphPanel:
     try:
         panel_type = d["type"]
     except KeyError as err:
@@ -302,7 +302,7 @@ def _render_bars(ax: Axes, panel: BarPanel) -> None:
     elif panel.ylabel:
         ax.set_ylabel(panel.ylabel)
     if len(series_order) > 1:
-        ax.legend(loc=panel.legend_loc or "best")
+        ax.legend(loc=panel.legend_loc or "best")  # type: ignore[arg-type]
 
 
 def _draw_bar_series(
@@ -366,7 +366,7 @@ def _render_lines(ax: Axes, panel: LinePanel) -> None:
     if panel.xticklabels is not None:
         ax.set_xticks(range(len(panel.xticklabels)), panel.xticklabels)
     if len(panel.series) > 1:
-        ax.legend(loc=panel.legend_loc or "best")
+        ax.legend(loc=panel.legend_loc or "best")  # type: ignore[arg-type]
 
 
 def _draw_line_series(
@@ -423,7 +423,7 @@ def _render_scatter(ax: Axes, panel: ScatterPanel) -> None:
     if panel.ylabel:
         ax.set_ylabel(panel.ylabel)
     if len(panel.series) > 1:
-        ax.legend(loc=panel.legend_loc or "best")
+        ax.legend(loc=panel.legend_loc or "best")  # type: ignore[arg-type]
 
 
 def _render_heatmap(fig: Figure, ax: Axes, panel: HeatmapPanel) -> None:

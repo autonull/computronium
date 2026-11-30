@@ -152,7 +152,7 @@ def price_plan(
     # understatement, and this session's own gate found 3.6x (233 s against a
     # 112 s bound) — the seeds multiply the work and the workers divide it, and
     # a plan that counts cells counts neither.
-    per_record = max(1, spec.n_seeds) / MEASURED_PARALLEL_SPEEDUP
+    per_record = max(1, spec.n_seeds or 5) / MEASURED_PARALLEL_SPEEDUP
 
     per_dynamics: dict[str, float] = {}
     reached: dict[str, set[str]] = {axis.value: set() for axis in AXIS_KIND_ORDER}
@@ -170,7 +170,7 @@ def price_plan(
             truncated = True
             break
         seconds = (
-            cell_price_seconds(coordinate.dynamics, epochs=spec.epochs) * per_record
+            cell_price_seconds(coordinate.dynamics, epochs=spec.epochs or 10) * per_record
         )
         cells.append(seconds)
         per_dynamics[coordinate.dynamics] = (

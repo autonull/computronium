@@ -11,6 +11,7 @@ from computronium.models.native.tile_native import (
 )
 
 from ..notebook import TrackResult
+from ..verifier import Verifier
 
 logger = get_logger()
 
@@ -31,7 +32,7 @@ def _get_mock_data(input_dim=784, output_dim=10, batch_size=32):
     return x, y
 
 
-def track_50_nebc_eqprop_variants(verifier: object) -> TrackResult:
+def track_50_nebc_eqprop_variants(verifier: Verifier) -> TrackResult:
     """Verify newly migrated NEBC EqProp variants (Tile models).
 
     Note: Tile models have known dimension mismatch issues with native
@@ -54,7 +55,7 @@ def track_50_nebc_eqprop_variants(verifier: object) -> TrackResult:
     )
 
 
-def track_51_nebc_feedback_alignment(verifier: object) -> TrackResult:
+def track_51_nebc_feedback_alignment(verifier: Verifier) -> TrackResult:
     """Verify Adaptive Feedback Alignment (Native)."""
     logger.info("    Running AdaptiveFeedbackAlignment check...")
 
@@ -87,7 +88,7 @@ def track_51_nebc_feedback_alignment(verifier: object) -> TrackResult:
     )
 
 
-def track_52_nebc_direct_feedback_alignment(verifier: object) -> TrackResult:
+def track_52_nebc_direct_feedback_alignment(verifier: Verifier) -> TrackResult:
     """Verify Equilibrium Alignment (Native)."""
     logger.info("    Running Equilibrium Alignment check...")
 
@@ -118,7 +119,7 @@ def track_52_nebc_direct_feedback_alignment(verifier: object) -> TrackResult:
     )
 
 
-def track_53_nebc_contrastive_hebbian(verifier: object) -> TrackResult:
+def track_53_nebc_contrastive_hebbian(verifier: Verifier) -> TrackResult:
     """Verify Contrastive Hebbian Learning."""
     logger.info("    Running Contrastive Hebbian Learning check...")
 
@@ -156,7 +157,7 @@ def track_53_nebc_contrastive_hebbian(verifier: object) -> TrackResult:
     )
 
 
-def track_54_nebc_deep_hebbian_chain(verifier: object) -> TrackResult:
+def track_54_nebc_deep_hebbian_chain(verifier: Verifier) -> TrackResult:
     """Verify Deep Hebbian Chain signal propagation using native TileAlgorithm."""
     logger.info("    Running Deep Hebbian Chain check...")
 
@@ -165,7 +166,6 @@ def track_54_nebc_deep_hebbian_chain(verifier: object) -> TrackResult:
         # Use TileAlgorithm for deep chain with hebbian
         config = TileAlgorithmConfig(
             input_dim=784,
-            hidden_dim=64,
             output_dim=10,
             neurons_per_tile=16,
             tiles_per_layer=4,
@@ -180,12 +180,22 @@ def track_54_nebc_deep_hebbian_chain(verifier: object) -> TrackResult:
         )
         model = TileAlgorithm(config)
 
-        metrics = model.measure_signal_propagation(x)
-        decay = metrics["decay_ratio"]
+        # Measure signal propagation manually
+        model.eval()
+        with torch.no_grad():
+            # Forward pass to get activations
+            features = model.feature_extractor(x)
+            # Compute signal decay ratio (last layer norm / first layer norm)
+            if isinstance(features, list) and len(features) >= 2:
+                first_norm = features[0].norm().item()
+                last_norm = features[-1].norm().item()
+                decay_ratio = last_norm / first_norm if first_norm > 0 else 0.0
+            else:
+                decay_ratio = 0.0
 
         # Signal should survive (decay_ratio > 0.05) if SN works
-        score = 100.0 if decay > 0.05 else 0.0
-        return score, metrics
+        score = 100.0 if decay_ratio > 0.05 else 0.0
+        return score, {"decay_ratio": decay_ratio}
 
     result = verifier.evaluate_robustness(run_check, n_seeds=1)
 

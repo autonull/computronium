@@ -36,6 +36,18 @@ class _HasTrainStep(Protocol):  # ruff: ignore[unused-private-protocol]
     def compute_metrics(self, logits: torch.Tensor, y: torch.Tensor) -> float: ...
 
 
+class _TrainingMixinBase(Protocol):
+    """Protocol for TrainingMixin subclasses."""
+
+    def _forward_train(
+        self, x: torch.Tensor, y: torch.Tensor
+    ) -> tuple[torch.Tensor, dict]: ...
+
+    def compute_loss(self, logits: torch.Tensor, y: torch.Tensor) -> torch.Tensor: ...
+
+    def compute_metrics(self, logits: torch.Tensor, y: torch.Tensor) -> float: ...
+
+
 def _default_loss(
     model: nn.Module, x: torch.Tensor, y: torch.Tensor
 ) -> tuple[torch.Tensor, torch.Tensor, dict[str, float] | None]:
@@ -90,7 +102,7 @@ def supervised_step(  # training-step contract: model, optimizer, x, y, + 2 kwar
 
 
 @dataclass(eq=False, unsafe_hash=True)
-class TrainingMixin:
+class TrainingMixin(_TrainingMixinBase):
     """Mixin providing a standard training step implementation.
 
     Subclasses must implement:

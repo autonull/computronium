@@ -178,7 +178,7 @@ async def cmd_run_campaign(args: argparse.Namespace) -> int:  # ruff: ignore[com
     return 0
 
 
-def _generate_campaign_report(
+async def _generate_campaign_report(
     campaign: CampaignDSL,
     output_path: str,
     format: str = "html",

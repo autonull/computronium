@@ -403,7 +403,7 @@ def preregister(
     map_data: Mapping[str, Any],
     schedule: Schedule,
     path: Path,
-) -> ThresholdRegistration:
+) -> EffectSizeRegistration:
     """Register the claim the map's candidate names, before any run.
 
     Raises:
@@ -545,7 +545,7 @@ def _process_config_field(
 
     if not field_name.startswith("_") and field_name in accepted_params:
         hp_spec = CreditAssignmentConfig.hyperparameters(credit).get(field_name, {})
-        avail_pred = hp_spec.get("availability")
+        avail_pred = hp_spec.get("availability") if isinstance(hp_spec, dict) else None
         is_available = True
         if avail_pred is not None:
             is_available = evaluate(avail_pred, ctx)
@@ -606,11 +606,8 @@ def _credit_base_box(credit: str, task_id: str = "mnist") -> dict[str, Any]:
 
     # Get family base coordinate for structural axes
     family = base_family(task_id)
-    base_coord = (
-        BASE_BOXES.get(family).base_coordinate
-        if family and BASE_BOXES.get(family)
-        else None
-    )
+    base_box = BASE_BOXES.get(family) if family else None
+    base_coord = base_box.base_coordinate if base_box else None
 
     # Start with credit-specific axes, then override structural axes from base_coordinate
     axes = _credit_axes(credit)
@@ -837,7 +834,7 @@ async def run_rung2_comparison(  # ruff: ignore[too-many-locals]
                 margin=0.0,
                 knob=knob_key,
                 default=base_box.get(knob_key, 0.01),
-                box=base_box,
+                box=base_box or {},  # type: ignore[arg-type]
                 walltime_s=None,
             ),
             1.0,
@@ -1158,7 +1155,7 @@ def main() -> None:  # ruff: ignore[too-many-statements-in-try-clause]
                 registration_path=args.registration,
                 task_id=task_id,
                 n_seeds=args.n_seeds,
-                device=args.device,
+                device=args.device or "auto",
                 semaphore_limit=args.semaphore,
             )
         )

@@ -367,7 +367,7 @@ def _marginal(diffs: list[float], threshold: float) -> bool:
 def _decide(
     candidate: ClaimCandidate,
     cells: tuple[PairedCell, ...],
-    registration: ThresholdRegistration,
+    registration: ThresholdRegistration | EffectSizeRegistration,
     schedule: Schedule,
 ) -> tuple[str, dict[str, Any] | None, str, bool]:
     """The pair's verdict, its CI, the stop reason and the no-power mark."""
@@ -432,7 +432,7 @@ def _margin_reason(
 
 def run_claim(
     candidate: ClaimCandidate,
-    registration: ThresholdRegistration,
+    registration: ThresholdRegistration | EffectSizeRegistration,
     schedule: Schedule,
     *,
     measure: Callable[[Coordinate, Schedule], Mapping[str, Any]] | None = None,
@@ -499,7 +499,7 @@ def run_claim(
 
 
 def _stale_box(
-    candidate: ClaimCandidate, registration: ThresholdRegistration
+    candidate: ClaimCandidate, registration: ThresholdRegistration | EffectSizeRegistration
 ) -> str | None:
     """Why this pair cannot be priced at its box, or ``None`` when it can.
 

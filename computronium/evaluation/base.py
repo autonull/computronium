@@ -266,13 +266,8 @@ class EvaluatorBase(Protocol):
     Subclasses implement evaluate_model() for a specific domain/task.
     """
 
-    def __init__(
-        self,
-        task: DomainTask,
-        metric_suite: MetricSuite | None = None,
-    ) -> None:
-        self.task = task
-        self.metric_suite = metric_suite or MetricSuite.classification()
+    task: DomainTask
+    metric_suite: MetricSuite
 
     def evaluate_model(
         self,
@@ -281,6 +276,7 @@ class EvaluatorBase(Protocol):
         max_batches: int | None = None,
     ) -> BenchmarkResult:
         """Evaluate a model and return results."""
+        ...
 
     def compare(
         self,
@@ -289,10 +285,7 @@ class EvaluatorBase(Protocol):
         max_batches: int | None = None,
     ) -> dict[str, BenchmarkResult]:
         """Compare multiple models on the same task."""
-        results = {}
-        for name, model in models.items():
-            results[name] = self.evaluate_model(model, split, max_batches)
-        return results
+        ...
 
 
 # ---------------------------------------------------------------------------

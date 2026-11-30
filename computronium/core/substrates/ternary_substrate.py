@@ -38,7 +38,7 @@ class TernaryQuantize(torch.autograd.Function):
         alpha: Tensor,
     ) -> Tensor:
         ctx.save_for_backward(w, alpha)
-        ctx.threshold = threshold
+        ctx.threshold = threshold  # type: ignore[attr-defined]
         # Ternary: sign(w) * alpha where |w| > threshold, else 0
         w_q = alpha * torch.sign(w) * (w.abs() > threshold).to(w.dtype)
         return w_q
@@ -47,8 +47,8 @@ class TernaryQuantize(torch.autograd.Function):
     def backward(
         ctx: torch.autograd.function.FunctionCtx, grad_output: Tensor
     ) -> tuple[Tensor, None, Tensor]:
-        w, _alpha = ctx.saved_tensors
-        threshold = ctx.threshold
+        w, _alpha = ctx.saved_tensors  # type: ignore[attr-defined]
+        threshold = ctx.threshold  # type: ignore[attr-defined]
         # STE: gradient passes through for |w| < threshold, zero elsewhere
         # This encourages weights to move toward ternary values
         mask = (w.abs() <= threshold).to(w.dtype)

@@ -56,9 +56,12 @@ def compute_tile_prediction(
             return torch.zeros(output_shape, device=device)
 
         # Fallback to scalar 0 if no shape provided
-        return torch.tensor(0.0)
+        return torch.tensor(0.0, dtype=torch.float32)
 
-    pred = sum(inputs)
+    # inputs is non-empty here
+    pred: Tensor = inputs[0]
+    for inp in inputs[1:]:
+        pred = pred + inp
 
     if bias is not None:
         pred = pred + bias.unsqueeze(0)  # ruff: ignore[non-augmented-assignment]

@@ -147,6 +147,7 @@ def _cmd_dataset(args: argparse.Namespace) -> int:  # ruff: ignore[complex-struc
     # Initialize dataset registry
     with store:
         conn = store._conn
+        assert conn is not None
         write_lock = store._write_lock
         data_root = Path(args.data_root)
         registry = DatasetRegistry(conn, write_lock, data_root)

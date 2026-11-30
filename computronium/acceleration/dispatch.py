@@ -435,7 +435,7 @@ def finish_with_backend(
 
 
 def make_factory(
-    preset_builder: Callable[..., _DispatchableSystem],
+    preset_builder: Callable[..., Any],
     spec_id: str,
     *,
     extra_params: tuple[str, ...] = (),

@@ -192,8 +192,10 @@ class RLTask(DomainTask):
         act_space = self._env.action_space
         is_continuous = Box is not None and isinstance(act_space, Box)
         if is_continuous:
-            high = act_space.high
-            low = act_space.low
+            # act_space is Box after isinstance check
+            box_space: Box = act_space  # type: ignore[assignment]
+            high = box_space.high
+            low = box_space.low
             scale = (high - low) / 2.0
             bias = (high + low) / 2.0
             action_scale = torch.tensor(scale, device=self.device).float()

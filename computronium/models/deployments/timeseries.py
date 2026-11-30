@@ -15,7 +15,7 @@ module and are re-exported; this module adds the time-series-specific model
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal
 
 import torch
@@ -70,6 +70,11 @@ class TimeSeriesConfig(TemporalDeploymentConfig):
     tiles_per_layer: int = 4
     attention_heads: int = 4
     mode: Literal["pc", "ep", "backprop"] = "backprop"
+    equitile_kwargs: dict = field(default_factory=dict)
+    input_dim: int = 10
+    use_positional_encoding: bool = True
+    seq_len: int = 100
+    model_type: Literal["forecasting", "classification", "anomaly_detection"] = "forecasting"
 
 
 class _TimeSeriesEncoder(nn.Module):
@@ -89,7 +94,7 @@ class _TimeSeriesEncoder(nn.Module):
             self.pos_encoding = None
 
         self.layers = nn.ModuleList([
-            _fe.TimeSeriesTileNetLayer(config, _fe.tile_model_factory)
+            _fe.TimeSeriesTileNetLayer(config, _fe.tile_model_factory)  # type: ignore[arg-type]
             for _ in range(config.num_layers)
         ])
 
@@ -187,6 +192,10 @@ class TimeSeriesTileNet(BioModel):
         """Run the substrate head and reshape into the task's output format."""
         head_out = self.head.forward_logits(head_ready, detach_input=False)
 
+        # Handle case where forward_logits returns a tuple (logits, aux_dict)
+        if isinstance(head_out, tuple):
+            head_out = head_out[0]
+
         if self.config.model_type == "anomaly_detection":
             batch, seq = features.shape[:2]
             return head_out.view(batch, seq, self.config.input_dim)
@@ -199,7 +208,7 @@ class TimeSeriesTileNet(BioModel):
         self,
         x: Tensor,
         _mask: Tensor | None = None,
-    ) -> Tensor:
+    ) -> Tensor | tuple[Tensor, dict[str, object]]:
         """Forward pass.
 
         Parameters
@@ -257,6 +266,9 @@ class TimeSeriesTileNet(BioModel):
 
                 for _ in range(steps):
                     pred = self.forward(current_input)
+                    # Handle tuple return from forward
+                    if isinstance(pred, tuple):
+                        pred = pred[0]
                     # pred is (batch, pred_len, output_dim) -> 3D
                     if pred.dim() == 3:
                         pred = pred[:, -1:, :]
@@ -270,7 +282,10 @@ class TimeSeriesTileNet(BioModel):
                         current_input = torch.cat([current_input, pred], dim=1)
 
                 return torch.cat(predictions, dim=1)
-            return self.forward(x)
+            out = self.forward(x)
+            if isinstance(out, tuple):
+                out = out[0]
+            return out
 
     def detect_anomalies(
         self,
@@ -294,6 +309,8 @@ class TimeSeriesTileNet(BioModel):
         self.eval()
         with torch.no_grad():
             reconstruction = self.forward(x)
+            if isinstance(reconstruction, tuple):
+                reconstruction = reconstruction[0]
             error = torch.abs(x - reconstruction).mean(dim=-1)
             anomaly_flags = error > threshold
             return error, anomaly_flags

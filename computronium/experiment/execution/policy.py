@@ -1189,8 +1189,8 @@ class EvolutionPolicy:
         return Schedule(
             fidelity=ctx.spec.fidelity,
             seed=ctx.spec.seed,
-            n_seeds=ctx.spec.n_seeds,
-            epochs=ctx.spec.epochs,
+            n_seeds=ctx.spec.n_seeds or 5,
+            epochs=ctx.spec.epochs or 10,
             batch_limit=ctx.spec.batch_limit,
             budget_id="initial",
             task_id=ctx.spec.task_names[0] if ctx.spec.task_names else "",

@@ -1092,7 +1092,7 @@ class ModelAdapter:
         credit = self._infer_credit()
         update = self._infer_update()
 
-        return _AdaptedSystem(
+        return _AdaptedSystem(  # type: ignore[return-value]
             substrate=substrate,
             geometry=geometry,
             dynamics=dynamics,
@@ -1370,6 +1370,7 @@ class _AdaptedSystem:
         self._model = model
         self._optimizer: torch.optim.Optimizer | None = None
         self._kernel_backend: KernelBackend | None = None
+        self.loss_fn: Callable[[Tensor, Tensor], Tensor] | None = None
 
     def train_step(self, x: Tensor, y: Tensor) -> dict[str, float]:
         # Delegate to kernel backend if attached
@@ -1421,8 +1422,24 @@ class _AdaptedSystem:
 
     def attach_kernel_backend(self, backend: KernelBackend) -> None:
         """Attach a kernel backend for accelerated training."""
-        backend.bind_system(self)
+        backend.bind_system(self)  # type: ignore[arg-type]
         self._kernel_backend = backend
+
+    def detach_state(self) -> None:
+        """Truncate the graph the geometry carries between per-step updates."""
+        detach = getattr(self._model, "detach_state", None)
+        if callable(detach):
+            detach()
+
+    @property
+    def device(self) -> torch.device:
+        """Return the device where parameters are located (nn.Module compat)."""
+        return next(self._model.parameters()).device
+
+    def to(self, device: str | torch.device) -> Self:
+        """Move the model to a device (nn.Module compat)."""
+        self._model.to(device)
+        return self
 
     def to_spec(self) -> dict[str, object]:
         return {

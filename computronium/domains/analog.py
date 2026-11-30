@@ -30,6 +30,10 @@ class MemristorSimulationTask(DomainTask):
     inference and training.
     """
 
+    _train_loader: DataLoader
+    _val_loader: DataLoader
+    _test_loader: DataLoader
+
     def __init__(
         self,
         name: str = "memristor_simulation",

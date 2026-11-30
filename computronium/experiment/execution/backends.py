@@ -557,6 +557,7 @@ class DDPBackend:
             # FSDP wrapping
             from torch.distributed.fsdp import MixedPrecision
             from torch.distributed.fsdp.wrap import size_based_auto_wrap_policy
+            from torch.distributed.fsdp import ShardingStrategy
 
             mp_policy = None
             if self.config.mixed_precision:
@@ -567,11 +568,13 @@ class DDPBackend:
                 )
 
             auto_wrap_policy = size_based_auto_wrap_policy(
-                min_num_params=self.config.fsdp_min_params
+                min_num_params=self.config.fsdp_min_params,
+                recurse=True,
+                nonwrapped_numel=0,
             )
 
             sharding_strategy = getattr(
-                torch.distributed.fsdp.ShardingStrategy,
+                ShardingStrategy,
                 self.config.sharding_strategy,
             )
 

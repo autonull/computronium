@@ -27,6 +27,10 @@ __all__ = [
 class TimeSeriesTask(DomainTask):
     """Time series domain tasks."""
 
+    _train_loader: DataLoader
+    _val_loader: DataLoader
+    _test_loader: DataLoader
+
     def __init__(
         self,
         name: str = "synthetic",

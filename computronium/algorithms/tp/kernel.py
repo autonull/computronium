@@ -35,14 +35,6 @@ def is_available() -> bool:
     return kernel_available(KERNEL_TECHNOLOGY) and TRITON_IMPORTED_TP
 
 
-def _linear_view_to_linear(view) -> nn.Linear:
-    """Convert a LinearView to an nn.Linear module sharing the same parameters."""
-    linear = nn.Linear(view.in_features, view.out_features, bias=view.bias is not None)
-    linear.weight = view.weight
-    linear.bias = view.bias
-    return linear
-
-
 def step(case: Case) -> dict[str, float]:
     """
     Execute one accelerated step using the opaque case object.
@@ -84,12 +76,10 @@ def step(case: Case) -> dict[str, float]:
         )
         backend.initialize(config)
 
-        # Convert LinearViews to nn.Linear for TPKernelBackend compatibility
+        # Pass LinearViews directly to TPKernelBackend (no conversion needed)
         views = list(linear_views(system.geometry))
-        forward_layers = [_linear_view_to_linear(v) for v in views]
-
         backend.set_model_ref(
-            forward_layers,
+            views,
             activation=torch.nn.Tanh(),
         )
 

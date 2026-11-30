@@ -57,7 +57,7 @@ class BackpropKernelBackend:
 
     def __init__(self) -> None:
         self._config: KernelConfig | None = None
-        self._layers: list[nn.Linear] = []
+        self._layers: list[LinearView] = []
         self._activation_name: str = "relu"
         self._device: torch.device = torch.device("cpu")
         self._dtype: torch.dtype = torch.float32
@@ -92,9 +92,10 @@ class BackpropKernelBackend:
         # Backward pass
         gradients = self.backward(activations, error)
         # Apply updates with learning rate from config
-        lr: float = (
-            float(self._config.extra.get("learning_rate", 1.0)) if self._config else 1.0
-        )
+        lr: float = 1.0
+        if self._config:
+            lr_val = self._config.extra.get("learning_rate", 1.0)
+            lr = float(lr_val)  # type: ignore[arg-type]
         self.update_weights(gradients, lr)
         # Return metrics
         with torch.no_grad():
@@ -174,8 +175,10 @@ class BackpropKernelBackend:
                 layer_idx = int(name.split(".")[1])
                 if "weight" in name:
                     self._layers[layer_idx].weight.sub_(lr * grad)
-                elif "bias" in name and self._layers[layer_idx].bias is not None:
-                    self._layers[layer_idx].bias.sub_(lr * grad)
+                elif "bias" in name:
+                    bias = self._layers[layer_idx].bias
+                    if bias is not None:
+                        bias.sub_(lr * grad)
 
     def get_memory_stats(self) -> dict[str, float | None]:
         """Return memory usage stats (activations stored per layer: O(L))."""

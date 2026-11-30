@@ -721,7 +721,7 @@ def _as_pooling(value: object) -> PoolingMode:
     if value is None:
         return "mean"
     if value in {"mean", "sum"}:
-        return value
+        return value  # type: ignore[return-value]
     raise ValueError(f"graph pooling must be 'mean' or 'sum', got {value!r}")
 
 
@@ -765,10 +765,10 @@ def build_causal_transformer_config(
             seq_len=_as_int(geometry.get("seq_len"), 32),
             patch_size=patch_size,
             patch_embed_dim=_as_int(geometry.get("patch_embed_dim"), 0),
-            image_hw=tuple(image_hw)
+            image_hw=tuple(image_hw)  # type: ignore[arg-type]
             if isinstance(image_hw, (list, tuple))
-            else image_hw,
-            in_channels=int(in_channels),
+            else image_hw,  # type: ignore[assignment]
+            in_channels=int(in_channels),  # type: ignore[arg-type]
         )
     else:
         # Standard LM mode: a token task's ``input_shape`` is its sequence

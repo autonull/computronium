@@ -2507,10 +2507,6 @@ class PCALMDynamics(_SettleTelemetry):
             set_state_field(state, "free_state", acts)
             if _is_composite_state(state):
                 state.set_activity("dual_vars_free", dual_vars_for_state)
-            else:
-                metrics = state.metrics or {}
-                set_state_field(state, "metrics", metrics)
-                metrics["dual_vars_free"] = dual_vars_for_state
         else:
             set_state_field(state, "nudged_state", acts)
             if hasattr(state, "dual_vars"):
@@ -2518,11 +2514,6 @@ class PCALMDynamics(_SettleTelemetry):
             if _is_composite_state(state):
                 state.set_activity("dual_vars", dual_vars_for_state)
                 state.set_activity("dual_vars_nudged", dual_vars_for_state)
-            else:
-                metrics = state.metrics or {}
-                set_state_field(state, "metrics", metrics)
-                metrics["dual_vars"] = dual_vars_for_state
-                metrics["dual_vars_nudged"] = dual_vars_for_state
         set_state_field(state, "activations", acts)
         return state
 

@@ -265,7 +265,9 @@ def count_flops_detailed(  # ruff: ignore[complex-structure]
 
     # For FeedforwardGeometry, inspect the layers directly
     if hasattr(model, "_layers"):
-        for i, layer in enumerate(model._layers):
+        layers = getattr(model, "_layers", None)
+        if isinstance(layers, list):
+            for i, layer in enumerate(layers):
             if isinstance(layer, nn.Linear):
                 in_features = layer.in_features
                 out_features = layer.out_features
@@ -329,7 +331,7 @@ def get_gpu_memory_mb() -> float:
         pynvml.nvmlInit()
         handle = pynvml.nvmlDeviceGetHandleByIndex(torch.cuda.current_device())
         info = pynvml.nvmlDeviceGetMemoryInfo(handle)
-        return info.used / (1024 * 1024)
+        return info.used / (1024 * 1024)  # type: ignore[operator]
     except Exception:  # ruff: ignore[try-except-pass]
         pass
 
@@ -348,7 +350,7 @@ def get_gpu_peak_memory_mb() -> float:
         pynvml.nvmlInit()
         handle = pynvml.nvmlDeviceGetHandleByIndex(torch.cuda.current_device())
         info = pynvml.nvmlDeviceGetMemoryInfo(handle)
-        return info.used / (1024 * 1024)
+        return info.used / (1024 * 1024)  # type: ignore[operator]
     except Exception:
         return torch.cuda.max_memory_allocated() / (1024 * 1024)
 

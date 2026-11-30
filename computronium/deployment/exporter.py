@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import torch
+
 from computronium.deployment.serialization import ModelExporter, ModelInfo
 
 if TYPE_CHECKING:
@@ -27,7 +29,7 @@ def export_model(
     model_name: str,
     model_params: dict[str, object],
     config: ExportConfig | None = None,
-    optimizer: object | None = None,
+    optimizer: torch.optim.Optimizer | None = None,
     training_metrics: dict[str, float] | None = None,
 ) -> ModelInfo:
     """

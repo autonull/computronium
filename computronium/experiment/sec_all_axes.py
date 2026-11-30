@@ -721,6 +721,8 @@ async def measure_declared_default(
     box["fidelity"] = "L0"
     coord = screen_coordinate(box, axis, primitive)
     schedule = base_schedule(task_id, SEC_DEVICE)
+    if schedule is None:
+        raise RuntimeError(f"No base schedule for task {task_id}")
     measured = await _measure_async(coord, schedule, budget_s)
     rung = LadderRung(
         factor=1.0,
@@ -784,6 +786,8 @@ async def run_rung1_ladder(
 
     base_box = _build_axis_box(axis, primitive, task_id)
     schedule = base_schedule(task_id, SEC_DEVICE)
+    if schedule is None:
+        raise RuntimeError(f"No base schedule for task {task_id}")
 
     rungs: list[LadderRung] = []
     semaphore = asyncio.Semaphore(semaphore_limit)
@@ -962,6 +966,8 @@ async def run_rung2_comparison(
     treatment_coord = screen_coordinate(treatment_box, axis, primitive)
 
     schedule = base_schedule(task_id, SEC_DEVICE)
+    if schedule is None:
+        raise RuntimeError(f"No base schedule for task {task_id}")
 
     cells: list[PairedCell] = []
     semaphore = asyncio.Semaphore(semaphore_limit)
@@ -1002,7 +1008,8 @@ async def run_rung2_comparison(
     treatments = [c for c in cells if c.arm == "treatment"]
     controls = [c for c in cells if c.arm == "control"]
     identical = all(
-        t.val_acc == c.val_acc for t, c in zip(treatments, controls, strict=True)
+        t.val_acc is not None and c.val_acc is not None and t.val_acc == c.val_acc
+        for t, c in zip(treatments, controls, strict=True)
     )
     if identical:
         return cells, {}, "no_power"
@@ -1182,7 +1189,7 @@ async def run_axis_rung1_all(
             print(
                 f"  Best: {result.best_rung['factor']}x = {result.best_rung['val_acc']:.4f}"
             )
-        if result.rung2_verdict:
+        if result.rung2_verdict and result.rung2_effect:
             print(
                 f"  Rung 2: {result.rung2_verdict} (d={result.rung2_effect.get('cohens_dz', 0):.2f})"
             )

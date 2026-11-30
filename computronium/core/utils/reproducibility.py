@@ -161,9 +161,9 @@ class ReproducibilityTracker:
             Configuration name
         """
         if hasattr(config, "to_dict"):
-            config_dict = config.to_dict()
+            config_dict = config.to_dict()  # type: ignore[attr-defined]
         elif hasattr(config, "__dataclass_fields__"):
-            config_dict = asdict(config)
+            config_dict = asdict(config)  # type: ignore[arg-type]
         elif isinstance(config, dict):
             config_dict = config
         else:

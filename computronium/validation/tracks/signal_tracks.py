@@ -34,7 +34,7 @@ class SignalPropagationTrack(ValidationTrack):
     def __init__(self):
         super().__init__(
             name="Signal Propagation in Deep Networks",
-            track_id="42",
+            track_id=42,
             description="Validate signal propagation in deep equilibrium networks",
             category="scaling",
             priority="high",
@@ -178,11 +178,12 @@ def test_signal_propagation():
     logger.info("Track %s - %s:", track.track_id, track.name)
     logger.info("  Success: %s", result["success"])
     if "metrics" in result:
+        metrics = result["metrics"]  # type: ignore[index]
         logger.info(
-            "  Signal at max depth: %.6f", result["metrics"]["max_depth_signal"]
+            "  Signal at max depth: %.6f", metrics["max_depth_signal"]
         )
         logger.info(
-            "  Signal at depth 100: %.6f", result["metrics"]["signal_retention_100"]
+            "  Signal at depth 100: %.6f", metrics["signal_retention_100"]
         )
 
     return result

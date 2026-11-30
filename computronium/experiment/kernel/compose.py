@@ -940,9 +940,9 @@ def compose_cell_system(
     if label_dim:
         system = LabelChannelSystem(system, output_dim=output_dim, label_dim=label_dim)
     return ComposedCell(
-        system=system,
+        system=system,  # type: ignore[arg-type]
         config=config,
-        param_count=param_count(system),
+        param_count=param_count(system),  # type: ignore[arg-type]
         params=_effective_params(
             active,
             config.geometry,

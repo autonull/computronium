@@ -344,6 +344,11 @@ class CapabilitySpec:
                 f"CapabilitySpec({self.capability_id}) is RETIRED without a retirement record"
             )
 
+    def to_dict(self) -> dict[str, object]:
+        """Convert to dictionary for JSON serialization."""
+        import dataclasses
+        return dataclasses.asdict(self)
+
 
 # Registry instances
 OBJECTIVES_REGISTRY: Registry[ObjectiveSpec] = Registry[ObjectiveSpec]()

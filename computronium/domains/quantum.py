@@ -29,6 +29,10 @@ class QuantumCircuitLearningTask(DomainTask):
     ground state energy). This is simulated classically for quick_mode.
     """
 
+    _train_loader: DataLoader
+    _val_loader: DataLoader
+    _test_loader: DataLoader
+
     def __init__(
         self,
         name: str = "quantum_circuit_learning",

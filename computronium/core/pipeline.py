@@ -367,7 +367,6 @@ def _run_phases(ctx: _PhaseContext) -> dict[Phase, SettableState]:
                     ctx.geometry,
                     ctx.substrate,
                     target=target,
-                    **(ctx.graph_kwargs or {}),
                 )
 
             # P-axis: ψ steps ONCE per episode. Default phase is the credit's

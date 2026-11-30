@@ -73,7 +73,7 @@ class BioModel(nn.Module, ABC, TrainingMixin, SpectralMixin, CheckpointMixin):
 
         # NEBCBase compatibility: Check for _build_layers hook
         if hasattr(self, "_build_layers"):
-            self._build_layers()
+            self._build_layers()  # type: ignore[misc]
 
     def _get_activation(self, name: str) -> nn.Module:
         from computronium.core.utils.activations import get_activation

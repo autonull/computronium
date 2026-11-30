@@ -118,7 +118,10 @@ def run_microbench(
         from computronium.primitives.cases import build_case
         from computronium.primitives.registry import get_primitive_spec
 
-        case = build_case(get_primitive_spec(spec.id), device=device, seed=seed)
+        primitive_spec = get_primitive_spec(spec.id)
+        if primitive_spec is None:
+            raise ValueError(f"Primitive spec not found for id: {spec.id}")
+        case = build_case(primitive_spec, device=device, seed=seed)
     else:
         cases_module = _import_cases_module(module_path)
         case = _create_case(cases_module, device, dtype, seed)

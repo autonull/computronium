@@ -118,10 +118,10 @@ class RunQueue:
     def __post_init__(self) -> None:
         if self._limits is not None:
             queue_config = self._limits.to_queue_config()
-            self.max_concurrent = queue_config["max_concurrent"]
-            self.max_gpus = queue_config["max_gpus"]
-            self.max_cpus = queue_config["max_cpus"]
-            self.max_memory_gb = queue_config["max_memory_gb"]
+            self.max_concurrent = int(queue_config["max_concurrent"])
+            self.max_gpus = int(queue_config["max_gpus"])
+            self.max_cpus = int(queue_config["max_cpus"])
+            self.max_memory_gb = float(queue_config["max_memory_gb"])
 
     async def enqueue(
         self,
@@ -413,7 +413,7 @@ class _QueueHolder:
 def get_run_queue(limits: ExecutionLimits | None = None) -> RunQueue:
     """Get the global run queue."""
     if _QueueHolder.queue is None:
-        _QueueHolder.queue = RunQueue(limits=limits)
+        _QueueHolder.queue = RunQueue(_limits=limits)
     return _QueueHolder.queue
 
 

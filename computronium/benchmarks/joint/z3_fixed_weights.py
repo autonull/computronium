@@ -1878,7 +1878,7 @@ def run_z3_suite(  # ruff: ignore[too-many-arguments, too-many-positional-argume
     input_dim: int = 32,
     probe_batches: int = 16,
     seeds: int = 3,
-    device: str = "auto",
+    device: torch.device | str = "auto",
     recipe: MetaRecipe = MetaRecipe(),
 ) -> list[dict]:
     """Run Z3 fixed weights benchmark suite."""

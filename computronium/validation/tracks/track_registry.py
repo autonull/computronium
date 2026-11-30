@@ -107,7 +107,7 @@ def get_track(track_id: int) -> Callable:
     return ALL_TRACKS[track_id]
 
 
-def get_track_metadata(track_id: int) -> dict[str, str]:
+def get_track_metadata(track_id: int) -> dict[str, str | int]:
     """Get metadata for a track (name, description)."""
     func = get_track(track_id)
     name = func.__name__

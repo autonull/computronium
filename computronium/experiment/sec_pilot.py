@@ -92,7 +92,7 @@ class BaseBox:
     batch_limit: int
     epochs: int
     param_budget: int = 150_000
-    base_coordinate: dict[str, str] | None = None
+    base_coordinate: dict[str, str | tuple[int, int] | int] | None = None
 
 
 #: The declared base per task family. A family with no row has no base box and

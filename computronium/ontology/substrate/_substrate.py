@@ -945,7 +945,7 @@ def substrate_from_config(config: SubstrateConfig) -> Substrate:
     """Factory function to instantiate substrate from config."""
     substrate_cls = _SUBSTRATE_CLASSES.get(config.substrate_type)
     if substrate_cls is not None:
-        return substrate_cls(config)
+        return substrate_cls(config)  # type: ignore[call-arg]
     # Complex substrate uses DIGITAL type with special config
     if config.precision == "float32" and getattr(config, "_complex_emulated", False):
         return ComplexSubstrate(config)

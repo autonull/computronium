@@ -211,7 +211,7 @@ def _report_resume_noop(path: str) -> int:
     Reloads the Report (resume index) and checks that each recorded ok probe's
     key is present in the finished set — i.e. a re-run would skip it.
     """
-    from computronium.experiment.report import Report, probe_index_key
+    from computronium.experiment.surface.report import Report, probe_index_key
 
     report = Report(path)
     finished = report.finished_keys()

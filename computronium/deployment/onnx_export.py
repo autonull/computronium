@@ -53,9 +53,11 @@ def export_to_onnx(
         warnings.filterwarnings(
             "ignore", message=r".*cached_sn_weight.*assigned during export.*"
         )
+        # Ensure input_sample is a tuple for torch.onnx.export
+        args = input_sample if isinstance(input_sample, tuple) else (input_sample,)
         torch.onnx.export(
             model,
-            input_sample,
+            args,
             path,
             export_params=True,
             opset_version=opset_version,

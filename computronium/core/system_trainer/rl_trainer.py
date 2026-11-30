@@ -233,7 +233,7 @@ class RLSystemTrainer:
             self._env.reset(seed=seed)
         except TypeError:
             if hasattr(self._env, "seed"):
-                self._env.seed(seed)
+                self._env.seed(seed)  # type: ignore[attr-defined]
             self._env.reset()
         torch.manual_seed(seed)
         np.random.seed(seed)
@@ -252,7 +252,7 @@ class RLSystemTrainer:
             obs, reward, terminated, truncated, _ = step_result
             return obs, float(reward), terminated, truncated
         else:
-            obs, reward, terminated, _ = step_result
+            obs, reward, terminated, _ = step_result  # type: ignore[misc]
             return obs, float(reward), terminated, False
 
     def _policy_step(self, logits: torch.Tensor):
@@ -577,7 +577,7 @@ class RLSystemTrainer:
                 "opt_state": snapshot.opt_state,
                 "credit_state": snapshot.credit_state,
                 "config": self.config,
-                "log_std": self.log_std.detach().cpu() if self.is_continuous else None,
+                "log_std": self.log_std.detach().cpu() if self.is_continuous and self.log_std is not None else None,
             },
             path,
         )
@@ -613,7 +613,7 @@ class RLSystemTrainer:
             credit_state=checkpoint["credit_state"],
         )
         trainer._restore(snapshot)
-        if checkpoint.get("log_std") is not None and trainer.is_continuous:
+        if checkpoint.get("log_std") is not None and trainer.is_continuous and trainer.log_std is not None:
             trainer.log_std.data = checkpoint["log_std"].to(trainer.device)
         logger.info("Restored from checkpoint: %s", checkpoint_path)
         return trainer

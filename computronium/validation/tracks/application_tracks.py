@@ -182,38 +182,39 @@ def track_21_continual_learning(verifier) -> TrackResult:  # ruff: ignore[too-ma
     optpar_dict = {}
 
     # Store optimal parameters after Task A
-    for name, param in model.named_parameters():
+    model_nn = model._model if hasattr(model, "_model") else model
+    for name, param in model_nn.named_parameters():
         optpar_dict[name] = param.data.clone()
 
     # Compute diagonal Fisher Information (approximation)
-    model.zero_grad()
+    model_nn.zero_grad()
     for i in range(min(len(X_A), 100)):  # Sample 100 points for Fisher estimation
-        out = model(X_A[i : i + 1])
+        out = model_nn(X_A[i : i + 1])
         log_prob = torch.log_softmax(out, dim=1)
         # Use empirical Fisher: gradient of log-likelihood w.r.t. parameters
         loss = -log_prob[0, y_A[i]]  # Negative log probability of true class
         loss.backward()
 
-    for name, param in model.named_parameters():
+    for name, param in model_nn.named_parameters():
         if param.grad is not None:
             fisher_dict[name] = (param.grad.data.clone() ** 2) / min(len(X_A), 100)
         else:
             fisher_dict[name] = torch.zeros_like(param.data)
 
-    model.zero_grad()
+    model_nn.zero_grad()
 
     # 3. Train Task B with EWC regularization
     logger.info("\n[21c] Learning Task B with EWC regularization...")
     ewc_lambda = 1000.0  # EWC regularization strength
 
     for epoch in range(verifier.epochs):
-        model.zero_grad()
-        out = model(X_B)
+        model_nn.zero_grad()
+        out = model_nn(X_B)
         ce_loss = nn.functional.cross_entropy(out, y_B)
 
         # EWC penalty: penalize changes to important weights
         ewc_loss = 0.0
-        for name, param in model.named_parameters():
+        for name, param in model_nn.named_parameters():
             if name in fisher_dict:
                 ewc_loss += (fisher_dict[name] * (param - optpar_dict[name]) ** 2).sum()
 

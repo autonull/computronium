@@ -859,7 +859,7 @@ def update_backend[T: ParameterUpdate](
     unrepresentable, and the pairing with ``ParameterUpdateConfig``'s
     factories is proved by ``tests/property/test_registry_completeness_lock.py``.
     """
-    return _UPDATE_REGISTRY.register(*update_types)
+    return _UPDATE_REGISTRY.register(*update_types)  # type: ignore[arg-type]
 
 
 @update_backend("euclidean")

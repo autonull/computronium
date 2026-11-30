@@ -213,7 +213,7 @@ def _variant(variant: str | None, module: str, standard: str) -> type | None:
     return getattr(contrastive_kernels, sibling, None)
 
 
-def _parameter(system: System) -> Tensor | None:
+def _parameter(system: _DispatchableSystem) -> Tensor | None:
     return next(iter(system.geometry.params.values()), None)
 
 

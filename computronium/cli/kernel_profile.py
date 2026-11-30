@@ -240,9 +240,9 @@ def _profile_coordinate(  # ruff: ignore[complex-structure, too-many-statements]
 
         # Move to device
         if hasattr(system.geometry, "to"):
-            system.geometry.to(device)
+            system.geometry.to(device)  # type: ignore[attr-defined]
         if hasattr(system.substrate, "to"):
-            system.substrate.to(device)
+            system.substrate.to(device)  # type: ignore[attr-defined]
 
         # Create test input
         x = torch.randn(batch_size, input_dim, device=device)
@@ -280,7 +280,7 @@ def _profile_coordinate(  # ruff: ignore[complex-structure, too-many-statements]
             z.set_activity("y", y)
 
             if hasattr(system, "_make_context"):
-                context = system._make_context()
+                context = system._make_context()  # type: ignore[attr-defined]
                 if hasattr(system.plasticity, "initial_psi"):
                     z.plastic = system.plasticity.initial_psi(
                         context, batch_size=batch_size

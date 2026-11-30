@@ -46,6 +46,7 @@ class _ArmExtra(TypedDict, total=False):
     buffer: Any  # Replay buffer
     lwf_loss: Any  # LwF loss
     si: Any  # SI tracker
+    _ewc_initial_params: dict[str, torch.Tensor]  # Initial parameters for EWC
 
 
 def _resolve_device(config: CLConfig) -> torch.device:
@@ -599,6 +600,7 @@ def run_continual_learning(
     model, extra = _create_arm(arm_name, config, device_str)
 
     # Capture initial parameters for EWC baseline (before any training)
+    assert model.geometry is not None, "Model geometry must be set"
     initial_params = {k: v.clone().detach() for k, v in model.geometry.params.items()}
 
     guard, transition_fn, guard_context = _setup_stability_guard(config, model)

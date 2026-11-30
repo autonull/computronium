@@ -85,7 +85,7 @@ class SpectralMixin:
 
         return weight  # type: ignore[return-value]
 
-    def train(self: nn.Module, mode: bool = True) -> nn.Module:
+    def train(self, mode: bool = True):  # type: ignore[misc]
         """Override train to clear spectral norm caches."""
         super().train(mode)  # type: ignore[misc]
         if mode:

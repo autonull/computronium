@@ -114,7 +114,7 @@ class TileFeedbackMixin:
 
     def _assemble_tile_feedback(self, geometry: TileBlockGeometry) -> list[Tensor]:
         """Assemble per-transition feedback blocks from per-weight matrices."""
-        return geometry.assemble_blocks(self._feedback_weights)
+        return list(geometry.assemble_blocks(self._feedback_weights))
 
 
 class InertZerosMixin:
@@ -160,9 +160,9 @@ class LearnedFeedbackMixin:
     ) -> Tensor:
         """Credit-internal learned B: (out_dim, width), same deterministic
         init as the fixed projection until the first reconstruction update."""
-        key = (name, (out_dim, width), device, str(dtype))
+        key: tuple[str, tuple[int, int], str, str] = (name, (out_dim, width), device, str(dtype))
         if key not in self._learned:
-            self._learned[key] = self._inverse_projection(
+            self._learned[key] = self._inverse_projection(  # type: ignore[attr-defined]
                 name, width, out_dim, device, dtype
             ).clone()
         return self._learned[key]

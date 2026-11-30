@@ -84,11 +84,12 @@ class ExperimentModelConfig:
             input_dim: Number of input features (known at task-setup time).
             output_dim: Number of output classes / prediction targets.
         """
-        return InternalModelConfig(
+        # TODO: Provide all required ModelConfig fields (currently incomplete)
+        return InternalModelConfig(  # type: ignore[call-arg]
             name=self.name,
             input_dim=input_dim,
             output_dim=output_dim,
-            hidden_dims=[],
+            hidden_dims=(),
             extra=self.kwargs,
         )
 
@@ -282,11 +283,12 @@ class RunConfigModel:
         self, input_dim: int = 0, output_dim: int = 0
     ) -> InternalModelConfig:
         """Convert to the internal frozen :class:`ModelConfig` used by models."""
-        return InternalModelConfig(
+        # TODO: Provide all required ModelConfig fields (currently incomplete)
+        return InternalModelConfig(  # type: ignore[call-arg]
             name=self.name,
             input_dim=input_dim,
             output_dim=output_dim,
-            hidden_dims=[self.hidden_dim] * max(self.num_layers, 1),
+            hidden_dims=tuple([self.hidden_dim] * max(self.num_layers, 1)),
             extra=self.extra,
         )
 

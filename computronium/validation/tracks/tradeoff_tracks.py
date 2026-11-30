@@ -243,7 +243,7 @@ def track_57_honest_tradeoff_analysis(verifier) -> TrackResult:  # ruff: ignore[
         eqprop_params = count_parameters(eqprop_model)
 
         eqprop_results = train_and_measure(
-            eqprop_model,
+            eqprop_model,  # type: ignore[arg-type]
             train_loader,
             test_loader,
             epochs,
@@ -260,7 +260,7 @@ def track_57_honest_tradeoff_analysis(verifier) -> TrackResult:  # ruff: ignore[
         backprop_params = count_parameters(backprop_model)
 
         backprop_results = train_and_measure(
-            backprop_model,
+            backprop_model,  # type: ignore[arg-type]
             train_loader,
             test_loader,
             epochs,

@@ -281,11 +281,11 @@ def _cmd_stability_analysis(args: argparse.Namespace) -> int:  # ruff: ignore[to
         transition_fn = transition.step
         init_state = transition.initial
 
-        results = {"record_id": record.record_id, "coordinate": coordinate.cell_key()}
+        results: dict[str, Any] = {"record_id": record.record_id, "coordinate": coordinate.cell_key()}
 
         # Run requested analyses
         if args.lyapunov:
-            results.update(_run_lyapunov_analysis(transition_fn, init_state, args))  # type: ignore[arg-type]
+            results.update(_run_lyapunov_analysis(transition_fn, init_state, args))
         if args.basin:
             results.update(
                 _run_basin_analysis(
@@ -295,9 +295,9 @@ def _cmd_stability_analysis(args: argparse.Namespace) -> int:  # ruff: ignore[to
                     coordinate.dynamics,
                     coordinate.geometry,
                 )
-            )  # type: ignore[arg-type]
+            )
         if args.settling:
-            results.update(_run_settling_analysis(transition_fn, init_state, args))  # type: ignore[arg-type]
+            results.update(_run_settling_analysis(transition_fn, init_state, args))
 
         # Output
         output = _format_output(results, args)
@@ -700,7 +700,10 @@ def _cmd_mediation(args: argparse.Namespace) -> int:
     with store:
         from computronium.experiment.analysis import MediationAnalyzer
 
-        analyzer = MediationAnalyzer(store, args.run_id or store.latest_run_id())
+        run_id = args.run_id or store.latest_run_id()
+        if run_id is None:
+            raise ValueError("run_id is required")
+        analyzer = MediationAnalyzer(store, run_id)
 
         if args.all_mediators:
             results = analyzer.analyze_all_mediators(args.independent, args.dependent)
@@ -843,7 +846,10 @@ def _cmd_seed_variability(args: argparse.Namespace) -> int:
     with store:
         from computronium.experiment.analysis import SeedVariabilityAnalyzer
 
-        analyzer = SeedVariabilityAnalyzer(store, args.run_id or store.latest_run_id())
+        run_id = args.run_id or store.latest_run_id()
+        if run_id is None:
+            raise ValueError("run_id is required")
+        analyzer = SeedVariabilityAnalyzer(store, run_id)
         result = analyzer.analyze(metric=args.metric, group_by_axis=args.group_by)
 
         if args.plot:

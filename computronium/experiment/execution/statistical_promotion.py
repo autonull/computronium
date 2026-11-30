@@ -259,7 +259,7 @@ def check_superiority_gate(
         return GateResult(
             gate_name="superiority",
             passed=False,
-            statistic=cell_mean - baseline_mean,
+            statistic=float(cell_mean - baseline_mean),
             threshold=required_seeds,
             reason=(
                 f"Underpowered: {len(cell_values)} < {required_seeds} seeds needed "

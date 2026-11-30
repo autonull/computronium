@@ -131,7 +131,8 @@ class ExperimentRegistry:
         # For now, return the base seed plan
         # In practice this would be expanded based on the search space
         base_seed = self._config.master_seed or spec.seed
-        return [base_seed + i for i in range(spec.n_seeds * 10)]  # Estimate
+        n_seeds = spec.n_seeds or 5
+        return [base_seed + i for i in range(n_seeds * 10)]  # Estimate
 
     def write_record_with_provenance(self, record: Any) -> Any:
         """Write a record with enforced provenance.

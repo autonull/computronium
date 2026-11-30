@@ -15,7 +15,7 @@ this module adds the graph-specific model (readout/forward over batches).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal
 
 import torch
@@ -79,6 +79,9 @@ class GraphTileNetConfig(GraphDeploymentConfig):
     tiles_per_layer: int = 4
     attention_heads: int = 4
     mode: Literal["pc", "ep", "backprop"] = "backprop"
+    equitile_kwargs: dict = field(default_factory=dict)
+    activation: str = "relu"
+    dropout: float = 0.0
 
 
 # =============================================================================
@@ -122,7 +125,7 @@ class GraphTileNet(BioModel):
 
         # Shared graph feature extractor (input proj + stacked graph EquiTile
         # layers + attention), from the unified deployments module.
-        self.feature_extractor = GraphFeatureExtractor(config, _fe.tile_model_factory)
+        self.feature_extractor = GraphFeatureExtractor(config, _fe.tile_model_factory)  # type: ignore[arg-type]
 
         # Tile-substrate classification head
         self._build_tile_head(config)
@@ -145,7 +148,7 @@ class GraphTileNet(BioModel):
         edge_index: Tensor,
         batch: Tensor | None = None,
         return_node_embeddings: bool = False,
-    ) -> Tensor | tuple[Tensor, Tensor]:
+    ) -> Tensor | tuple[Tensor, Tensor] | tuple[Tensor, dict[str, object]]:
         """Forward pass.
 
         Parameters
@@ -185,6 +188,9 @@ class GraphTileNet(BioModel):
         logits = self.head.forward_logits(graph_features, detach_input=False)
 
         if return_node_embeddings:
+            # Handle case where logits is a tuple (logits, aux_dict)
+            if isinstance(logits, tuple):
+                return logits[0], x
             return logits, x
         return logits
 

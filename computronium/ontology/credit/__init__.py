@@ -2146,6 +2146,8 @@ class LocalContrastiveCredit:
 
         if not isinstance(geometry, TransformerGeometry):
             return []
+        if geometry.embed is None:
+            return []
         seq: list[tuple[str, nn.Linear]] = [("embed.weight", geometry.embed)]
         for j, block in enumerate(tf_blocks(geometry)):
             seq += [
@@ -2194,13 +2196,15 @@ class LocalContrastiveCredit:
         tf = cast("TransformerGeometry", geometry)
         with torch.no_grad():
             if upto == 0:
+                if tf.embed is None:
+                    raise ValueError("embed is not initialized")
                 onehot = torch.nn.functional.one_hot(x, geometry.config.input_dim)
                 return onehot.reshape(b * t, -1).to(tf.embed.weight.dtype)
             d = tf.d_model
             w = {name: self._tf_weight(geometry, name, lin) for name, lin in linears}
             onehot = torch.nn.functional.one_hot(x, geometry.config.input_dim)
-            flat = onehot.reshape(b * t, -1).to(w["embed.weight"].dtype)
-            h = torch.nn.functional.linear(flat, w["embed.weight"])
+            flat = onehot.reshape(b * t, -1).to(w["embed.weight"].dtype)  # type: ignore[index]
+            h = torch.nn.functional.linear(flat, w["embed.weight"])  # type: ignore[index]
             label = self._tf_label_embedding(
                 geometry.config.input_dim, d, h.device, h.dtype
             )[y_lab]

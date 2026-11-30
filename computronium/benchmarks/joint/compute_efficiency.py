@@ -258,6 +258,7 @@ def evaluate_compute_efficiency(  # ruff: ignore[complex-structure, too-many-bra
                     psi_entropy_history.append(entropy)
             del logits
 
+    assert psi_audit.report is not None
     theta_audit_report = {
         "invariant": psi_audit.report.invariant,
         "max_abs_change": psi_audit.report.max_abs_change,
@@ -350,7 +351,7 @@ def run_compute_efficiency_suite(
     epochs: int = 20,
     batch_size: int = 64,
     seeds: int = 3,
-    device: str = "auto",
+    device: torch.device | str = "auto",
 ) -> list[dict]:
     """Run compute efficiency benchmark suite."""
     device = get_device(device)

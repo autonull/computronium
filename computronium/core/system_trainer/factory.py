@@ -156,7 +156,7 @@ def compose_system[  # ruff: ignore[complex-structure]
             The backend will be bound to this system's geometry via
             ``backend.bind_system(self)``.
             """
-            backend.bind_system(self)
+            backend.bind_system(self)  # type: ignore[arg-type]
             self._kernel_backend = backend
 
         def detach_kernel_backend(self) -> None:

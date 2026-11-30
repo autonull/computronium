@@ -121,14 +121,16 @@ def generate_geometry_dynamics_matrix() -> dict[str, dict[str, bool]]:
     return matrix
 
 
-def generate_credit_update_matrix() -> dict[str, dict[str, bool]]:
+def generate_credit_update_matrix() -> dict[str, dict[str, bool | str]]:
     """Generate credit × update compatibility from known issues."""
     seed_all_registries()
 
     credits = list(AXES_REGISTRIES[StructuralAxis.CREDIT].keys())
     updates = list(AXES_REGISTRIES[StructuralAxis.UPDATE].keys())
 
-    matrix = {c: dict.fromkeys(updates, True) for c in credits}
+    matrix: dict[str, dict[str, bool | str]] = {}
+    for c in credits:
+        matrix[c] = {u: True for u in updates}
 
     # Known problematic combinations (from gate calibration analysis)
     # homeostatic + euclidean on digital -> BFloat16 mismatch

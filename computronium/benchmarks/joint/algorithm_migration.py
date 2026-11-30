@@ -314,7 +314,7 @@ def run_algorithm_migration_suite(
     epochs_a1: int = 30,
     batch_size: int = 64,
     seeds: int = 3,
-    device: str = "auto",
+    device: torch.device | str = "auto",
 ) -> list[dict]:
     """Run algorithm migration benchmark suite."""
     device = get_device(device)

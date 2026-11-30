@@ -85,7 +85,7 @@ class TPKernelBackend:
 
     def __init__(self) -> None:
         self._config: KernelConfig | None = None
-        self._forward_layers: list[torch.nn.Linear] = []
+        self._forward_layers: list[LinearView] = []
         self._lr: float = 1e-3
         self._device: torch.device = torch.device("cpu")
         self._dtype: torch.dtype = torch.float32
@@ -124,7 +124,7 @@ class TPKernelBackend:
         activation: torch.nn.Module | None = None,
     ) -> None:
         """Set reference to forward network layers."""
-        self._forward_layers = forward_layers  # type: ignore[assignment]
+        self._forward_layers = forward_layers
         if activation is not None:
             self._activation = activation
 

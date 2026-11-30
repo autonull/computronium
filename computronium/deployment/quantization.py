@@ -13,7 +13,7 @@ import copy
 import torch
 import torch.nn.functional as F  # ruff: ignore[lowercase-imported-as-non-lowercase]
 from torch import nn
-from torch.quantization import (
+from torch.ao.quantization import (
     convert,
     get_default_qat_qconfig,
     get_default_qconfig,
@@ -21,6 +21,7 @@ from torch.quantization import (
     prepare_qat,
     quantize_dynamic,
 )
+from torch.ao.quantization.qconfig import QConfigAny
 
 
 def quantize_model_int8_ptq(
@@ -43,7 +44,7 @@ def quantize_model_int8_ptq(
     model.cpu()
 
     # Set quantization config
-    model.qconfig = get_default_qconfig(backend)
+    model.qconfig = get_default_qconfig(backend)  # type: ignore[attr-defined]
 
     # Prepare for quantization
     prepare(model, inplace=True)
@@ -80,7 +81,7 @@ def quantize_model_int8_qat(
     model.cpu()
 
     # Set QAT config
-    model.qconfig = get_default_qat_qconfig(backend)
+    model.qconfig = get_default_qat_qconfig(backend)  # type: ignore[attr-defined]
 
     # Prepare for QAT (inserts fake quant observers)
     prepare_qat(model, inplace=True)
@@ -145,9 +146,11 @@ def save_quantized_model(
         path,
         {
             "model_state_dict": model.state_dict(),
-            "quantized": True,
-            "model_name": model_name,
-            "input_shape": input_shape,
+            "extra": {
+                "quantized": True,
+                "model_name": model_name,
+                "input_shape": input_shape,
+            },
         },
         mkdir=True,
     )

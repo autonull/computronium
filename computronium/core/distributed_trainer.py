@@ -441,10 +441,8 @@ class DistributedSystemTrainer:
         self.system.geometry.update_params(local_updates)
 
         return {
-            "loss": nudged_state.loss.item() if nudged_state.loss is not None else 0.0,
-            "energy": free_state.energy.item()
-            if free_state.energy is not None
-            else 0.0,
+            "loss": nudged_state.loss.item() if isinstance(nudged_state.loss, Tensor) else (float(nudged_state.loss) if nudged_state.loss is not None else 0.0),
+            "energy": free_state.energy.item() if isinstance(free_state.energy, Tensor) else (float(free_state.energy) if free_state.energy is not None else 0.0),
             "free_accuracy": self._accuracy_from_state(free_state),
         }
 

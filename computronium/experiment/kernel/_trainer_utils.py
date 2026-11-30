@@ -249,14 +249,25 @@ class _Reiterable:
     The trainer iterates the provider once per epoch. A single-pass
     iterator (``islice`` over a loader, a bare generator) leaves every
     epoch after the first with no batches at all — the cell then reports
-    its last, empty epoch's zeroed metrics as its result.
+    its last, empty epoch's metrics as its result.
     """
 
     def __init__(self, factory: Callable[[], Any]) -> None:
         self._factory = factory
+        self._len: int | None = None
 
     def __iter__(self) -> Any:
         return self._factory()
+
+    def __len__(self) -> int:
+        if self._len is not None:
+            return self._len
+        # Try to get length from the first iteration
+        try:
+            it = iter(self._factory())
+            return sum(1 for _ in it)
+        except (TypeError, AttributeError):
+            return 0
 
 
 def _bounded_batches(source: Any, limit: int) -> Any:

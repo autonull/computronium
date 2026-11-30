@@ -291,6 +291,8 @@ def build_model_config(
     )
     return ExperimentModelConfig(
         name=model_name,
+        model_type="equilibrium",
+        num_layers=num_layers,
         input_dim=input_dim,
         output_dim=output_dim,
         hidden_dims=tuple(compute_hidden_dims(hidden_dim, num_layers)),

@@ -32,6 +32,12 @@ class PrimitiveCase:
     batch: tuple[Tensor, Tensor] | None = None
     # Extra fields for axis-specific needs
     extra: dict[str, Any] = field(default_factory=dict)
+    # Geometry for primitives that need it
+    geometry: Geometry | None = None
+    # Weights and activations for primitives that use them
+    weights: list[Tensor] | None = None
+    free_activations: list[Tensor] | None = None
+    nudged_activations: list[Tensor] | None = None
 
     # The harness's payload view: the case builders store these under ``extra``,
     # and the shared harness helpers (e.g. ``update_geometry``) read them by name.

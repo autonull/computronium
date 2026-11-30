@@ -30,6 +30,10 @@ class OpticalMNISTSimTask(DomainTask):
     network implementations.
     """
 
+    _train_loader: DataLoader
+    _val_loader: DataLoader
+    _test_loader: DataLoader
+
     def __init__(
         self,
         name: str = "optical_mnist_sim",

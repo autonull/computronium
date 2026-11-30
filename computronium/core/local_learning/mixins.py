@@ -73,7 +73,7 @@ class MultiOptimizerMixin:
         )
 
         if self.equitile_config.mode in ("backprop", "ep"):  # ruff: ignore[literal-membership]
-            self._optim_full = create_optimizer(
+            self._optim_full = create_optimizer(  # type: ignore[arg-type]
                 self,
                 OptimizerConfig(name="adam", lr=self.equitile_config.learning_rate),
             )
@@ -83,7 +83,7 @@ class MultiOptimizerMixin:
         self._setup_optimizers()
         if self._lr_scheduler is not None:
             self.configure_lr_scheduler(
-                scheduler_type=self._lr_scheduler_type,
+                scheduler_type=self._lr_scheduler_type or "cosine",
                 total_steps=self._total_steps,
                 warmup_steps=self._warmup_steps,
             )

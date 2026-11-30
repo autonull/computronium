@@ -1170,9 +1170,12 @@ def tile_prediction(
             return bias.unsqueeze(0)
         return torch.empty(0, device="cpu")
 
+    # inputs is non-empty here
     if not TRITON_IMPORTED_TILE or inputs[0].device.type != "cuda":
         # PyTorch fallback
-        out = sum(inputs)
+        out = inputs[0]
+        for inp in inputs[1:]:
+            out = out + inp
         if bias is not None:
             out += bias
         return out
