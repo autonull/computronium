@@ -91,14 +91,7 @@ SUPPRESSION = "undefined-name"
 # listed here one at a time, with the reason, so the exception is a set
 # somebody chose -- and so a third file cannot join it by being added to a
 # directory. TODO35 §17.2.
-KNOWN_BLOCKED = {
-    "computronium/cli/export_trained_kernel.py": (
-        "exports a BOUND kernel backend; a System trains through "
-        "core.pipeline.run_train_step, which has no kernel arm, so the "
-        "exported weights would not be the ones a kernel trained. TODO35 "
-        "§17.8-1 carries both missing contracts."
-    ),
-}
+KNOWN_BLOCKED: dict[str, str] = {}
 
 
 def _ruff_f821() -> str:
