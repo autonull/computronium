@@ -195,15 +195,15 @@ Before any cross-credit claim, each error-aware credit gets its best declared bo
 
 | Credit | Primary Knob | 3 Points | Best Point | Confirmation Seed | Viable? |
 |---|---|---|---|---|---|
-| gradient | lr | 1e-3, 1e-2, 1e-1 | | | |
-| pc_alm | lr, β | ... | | | |
-| pepita | lr | ... | | | |
-| random_projections | lr | ... | | | |
-| local_goodness | lr | ... | | | |
-| thermodynamic_contrast | β | ... | | | |
-| target_inversion | lr | ... | | | |
-| zeroth_order | lr | ... | | | |
-| unbiased_rtrl | lr, γ | ... | | | |
+| gradient | lr | 1e-3, 1e-2, 1e-1 | 0.01 (seqMNIST recur) | | ✅ |
+| pc_alm | lr | 1e-3, 1e-2, 1e-1 | — | | ❌ FAIL (timeout/NaN) |
+| pepita | lr | 1e-3, 1e-2, 1e-1 | 0.01 (val_acc=0.9532) | | ✅ |
+| random_projections | lr | 1e-3, 1e-2, 1e-1 | | | |
+| local_goodness | lr | 1e-3, 1e-2, 1e-1 | | | |
+| thermodynamic_contrast | β | 1e-3, 1e-2, 1e-1 | | | |
+| target_inversion | lr | 1e-3, 1e-2, 1e-1 | | | |
+| zeroth_order | lr | 1e-3, 1e-2, 1e-1 | | | |
+| unbiased_rtrl | lr, γ | 1e-3, 1e-2, 1e-1 | | | |
 
 **Error-blind credits (homeostatic, temporal_trace):** Viability = non-zero update, not accuracy. Chance is their contract.
 
@@ -411,6 +411,25 @@ uv run comp survey --dry-run --mode learn --policy fixed \
 
 ---
 
+## Session 2026-11-30 (2) — P4 Ladder: pepita & pc_alm on mnist
+
+**Decision:** Run 3-point lr ladder (1e-3, 1e-2, 1e-1) for pepita and pc_alm on mnist (feedforward/energy_minimization for pepita, feedforward/pc_alm for pc_alm).
+**Experiment:** Static survey, 1 epoch/seed, 3 lrs each.
+**Box:** mnist (digital/feedforward/energy_minimization or pc_alm/null/euclidean), L0 fidelity, 1 seed, 1 epoch.
+**Rung / stop:** 
+- pepita: Rung 2 complete — all 3 lrs pass, best at lr=0.01
+- pc_alm: Rung 2 FAILED — timeout at lr=0.001/0.01, NaN/Inf at lr=0.1
+**Result:** 
+- pepita: **PASS** — ladder complete, best val_acc=0.9532 at lr=0.01 (gradient baseline=0.9005)
+- pc_alm: **FAIL** — defect in settle: timeout at low lr (settle too slow), NaN/Inf at high lr (instability)
+**Triage:** 
+- pepita: **coordinate result** — viable on mnist, competitive with gradient
+- pc_alm: **defect** — settle instability (NaN/Inf) and timeout (missing GPU kernel or step_size too small for convergence). Named mechanism: pc_alm settle divergence; failing test: mnist with pc_alm dynamics at lr=0.1.
+**Fixes Applied:** None yet
+**Next Experiment:** Fix pc_alm settle — check step_size bounds, add GPU kernel, or clamp dual vars
+
+---
+
 ## Session Log Template
 
 ```
@@ -445,12 +464,20 @@ uv run comp survey --dry-run --mode learn --policy fixed \
 | 12 | gradient, lr=0.01 | seqMNIST(recur)/L0/1s/lr | 2 | 14s | 0 | 0 | PASS (val_acc=0.7746/0.9301) | — |
 | 13 | gradient, lr=0.1 | seqMNIST(recur)/L0/1s/lr | 2 | 14s | 0 | 0 | PASS (val_acc=0.8788/0.9413) | — |
 | 14 | temporal_trace, lr=0.01 | seqMNIST(recur)/L0/5s/lr | 2 | 303s | 0 | 0 | PASS (val_acc=0.1116, no improvement) | — |
+| 15 | pepita, lr=0.001 | mnist/L0/1s/lr | 2 | 74s | 0 | 0 | PASS (val_acc=0.8982) | — |
+| 16 | pepita, lr=0.01 | mnist/L0/1s/lr | 2 | 68s | 0 | 0 | PASS (val_acc=0.9532) | — |
+| 17 | pepita, lr=0.1 | mnist/L0/1s/lr | 2 | 136s | 0 | 0 | PASS (val_acc=0.9301) | — |
+| 18 | pc_alm, lr=0.001 | mnist/L0/1s/lr | 2 | 39s | 0 | 1 | FAIL (timeout) | — |
+| 19 | pc_alm, lr=0.01 | mnist/L0/1s/lr | 2 | 27s | 0 | 1 | FAIL (timeout) | — |
+| 20 | pc_alm, lr=0.1 | mnist/L0/1s/lr | 2 | 102s | 0 | 1 | FAIL (NaN/Inf) | — |
 
 **Key:** 
 - homeostatic on seqMNIST(feedforward): non-zero update confirmed at all 3 lrs (val_acc ≈ 0.1008 > pass_bar 0.10)
 - temporal_trace on Pendulum: RL task constraint makes credit inert; measures recurrent/energy_minimization geometry/dynamics only (-1436 > gradient -1692, but both < pass_bar -1200)
 - temporal_trace on seqMNIST(recur): non-zero update confirmed (val_acc=0.1116 > pass_bar 0.10), but identical across lrs AND at 5 epochs — credit not effective on this task/geometry/dynamics
 - gradient on seqMNIST(recur): strong performance (0.77-0.94) showing credit works on recurrent
+- pepita on mnist: 3-point ladder complete — best at lr=0.01 (val_acc=0.9532), all 3 lrs pass
+- pc_alm on mnist: all 3 lrs FAIL — timeout at low lr, NaN/Inf at high lr (defect in settle)
 
 ---
 
@@ -471,13 +498,14 @@ uv run comp survey --dry-run --mode learn --policy fixed \
 |---|---|---|---|
 | **P1: Capability map** | Breadth gate green | ✅ DONE | `comp gate breadth` PASS (17 error-aware credits) |
 | **P2: Next SEC rung** | Rung 2 for temporal credits | ✅ DONE | homeostatic: PASS (non-zero update); temporal_trace: PASS on seqMNIST(recur), INVALID on Pendulum (RL credit inert) |
-| **P3: Defect closure** | Top-3 defect patterns | 🔄 PARTIAL | homeostatic defect (zero update) NOT found; temporal_trace on Pendulum confounded by RL constraint; recurrent/energy_minimization geometry/dynamics shows learning signal |
-| **P4: Competitiveness prep** | Ladder records for each credit | 🔄 IN PROGRESS | homeostatic: 3-point ladder done; temporal_trace: 3-point ladder on seqMNIST(recur) done (val_acc=0.1116 all lrs, even at 5 epochs); gradient on seqMNIST(recur): 3-point ladder done (0.77-0.94) |
+| **P3: Defect closure** | Top-3 defect patterns | 🔄 PARTIAL | homeostatic defect (zero update) NOT found; temporal_trace on Pendulum confounded by RL constraint; **pc_alm settle defect found** (timeout/NaN on mnist) |
+| **P4: Competitiveness prep** | Ladder records for each credit | 🔄 IN PROGRESS | homeostatic: ✅; temporal_trace: ✅ (no lr sensitivity); gradient: ✅ (seqMNIST recur); **pepita: ✅ (mnist, best lr=0.01)**; pc_alm: ❌ (defect blocks) |
 
 **Next Actions:**
-1. temporal_trace on seqMNIST(recur): 5 epochs shows no improvement (val_acc=0.1116 static) — credit may not be effective on this task/geometry/dynamics, or needs different hyperparams (γ, settle steps)
-2. Test gradient ladder on other task families (per P4 table in plan)
-3. Begin second SEC rung competitiveness phase
+1. **Fix pc_alm settle defect** (P3): NaN/Inf in activations at step 27, timeout at low lr — need GPU settle kernel or stability fix
+2. Test gradient ladder on other task families (per P4 table: tabular, vision, graph, continual)
+3. Continue P4 ladder records: random_projections, local_goodness, thermodynamic_contrast, target_inversion, zeroth_order, unbiased_rtrl
+4. Begin second SEC rung competitiveness phase
 
 ---
 
