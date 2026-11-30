@@ -200,24 +200,104 @@ Before any cross-credit claim, each error-aware credit gets its best declared bo
 
 ---
 
-## Work Blocks
+## Optimized Work Plan (Reprioritized for Efficiency)
 
-| # | P | Block | Decides | Budget |
+### Principle: **Falsify Cheaply, Fix Precisely, Batch Coverage**
+
+| Phase | Blocks | Strategy | Est. Sessions |
+|---|---|---|---|
+| **1. Discover** | A1, A2, A3 | Run axis census (dry-run) + rung 0/1 for both temporal credits **in parallel** | 1 |
+| **2. Fix** | W2, W3, W4 | Fix **only** defects found in Phase 1 (evidence-driven, not speculative) | 1–2 |
+| **3. Measure** | A4, A5 | Rung 2 ladders at best points from Phase 1/2 (parallel) | 1 |
+| **4. Batch Coverage** | A6, A7, A8, W9 | Single survey runs with multi-axis sweeps (background) | 2–3 bg |
+
+---
+
+### Phase 1: Discover (1 session, parallelizable)
+
+| Block | Command | Parallel? |
+|---|---|---|
+| **A1: Axis Census** | `uv run comp survey --dry-run --mode learn --policy fixed --device cuda --fidelity L0 --epochs 1 --n-seeds 1` | Yes (CPU, fast) |
+| **A2: temporal_trace rung 0/1** | `uv run python -m computronium.experiment.survey_cli 42 --mode learn --policy fixed --device cuda --tasks pendulum --fidelity L0 --axes '{"credit": ["temporal_trace"]}' --epochs 1 --n-seeds 1 --dry-run` then real | Yes (GPU 0) |
+| **A3: homeostatic rung 0/1** | `uv run python -m computronium.experiment.survey_cli 42 --mode learn --policy fixed --device cuda --tasks sequential_mnist --fidelity L0 --axes '{"credit": ["homeostatic"]}' --epochs 1 --n-seeds 1 --dry-run` then real | Yes (GPU 1 or sequential) |
+
+**Why this order:** A1 (dry-run) takes seconds and tells us which compositions are even legal. A2/A3 are the actual SEC rung 0/1 tests — they falsify the temporal credits cheaply. Running them in parallel on different GPUs (or sequentially) gives both results in ~1 session wall-time.
+
+**Stop rule for Phase 1:** If both temporal credits pass rung 1 (non-zero update), proceed to Phase 3. If either fails, note the specific failure mode and proceed to Phase 2.
+
+---
+
+### Phase 2: Fix (1–2 sessions, evidence-driven)
+
+Only fix defects **actually observed** in Phase 1:
+
+| Observed Failure | Fix Block | Mechanism | Fix File |
+|---|---|---|---|
+| pseudo-grad norm = 0 | **W2** | `temporal_trace`/`homeostatic` compute_pseudo_gradient returns zeros | `ontology/credit/temporal.py`, `homeostatic.py` |
+| CPU-bound settle >60s/epoch | **W3** | Missing GPU settle kernel for recurrent | `acceleration/pc_kernels.py`, `core/dynamics/_dynamics.py` |
+| Missing `_<geometry>_path` | **W4** | Credit dispatch doesn't handle recurrent/tile | `ontology/credit/_base.py`, `<credit>.py` |
+| Shape/compatibility error | **W4** | Credit dispatch shape mismatch | `ontology/credit/_base.py`, `<credit>.py` |
+
+**Why evidence-driven:** The current plan speculates on 3 defects. Running rung 0/1 first tells us exactly which (if any) exist. Fixing only observed defects avoids wasted work.
+
+---
+
+### Phase 3: Measure (1 session, parallelizable)
+
+| Block | Command | Parallel? |
+|---|---|---|
+| **A4: temporal_trace rung 2** | 3-point ladder (lr × γ × settle_steps) + 1 confirmation at best | Yes (GPU 0) |
+| **A5: homeostatic rung 2** | 3-point ladder + 1 confirmation at best | Yes (GPU 1 or sequential) |
+
+**Ladder design (from SEC methodology):**
+- 3 points on primary knob (lr: 1e-3, 1e-2, 1e-1), 1 seed each
+- 1 confirmation seed at best point
+- Stop at rung 2 (provisional coordinate); rung 3 only if claim is staked
+
+---
+
+### Phase 4: Batch Coverage (2–3 background sessions)
+
+Instead of 45+ individual runs, use **multi-axis survey sweeps**:
+
+| Sweep | Axes | Estimated Cells | Command Template |
+|---|---|---|---|
+| **A6: Substrate Coverage** | credit × task_family (RL, sequence, lm, graph, continual) | ~17 credits × 5 families = 85 | `survey_cli --axes '{"credit": [...], "task": [...]}' --policy grid` |
+| **A7: Update Primitives** | update × (credit, geometry) on vision/tabular | ~25 updates × 3 combos = 75 | `survey_cli --axes '{"update": [...], "credit": ["gradient", "pc_alm"], "geometry": ["feedforward", "recurrent"]}'` |
+| **A8: Plasticity** | plasticity × credit pairs (hebbian+local_goodness, routing+thermodynamic, etc.) | ~8 pairs × 2 tasks = 16 | `survey_cli --axes '{"plasticity": [...], "credit": [...]}' --policy grid` |
+| **W9: Ladder Records** | 15 error-aware credits × 3-point lr ladder | 45 cells | `survey_cli --axes '{"credit": [15 credits], "lr": [1e-3, 1e-2, 1e-1]}' --policy grid` |
+
+**Efficiency:** Each sweep is a single `survey_cli` invocation with `policy grid` or `policy tpe`. The campaign infrastructure handles parallelization, dedup, and resumption. Run overnight/background.
+
+---
+
+### Consolidated Work Blocks
+
+| # | Phase | Block | Decides | Budget |
 |---|---|---|---|---|
-| W1 | 0 | **Breadth gate already green** — record as DONE | capability map complete? | ✅ DONE |
-| A1 | 1 | Axis population audit — composition census | full S×G×D×C×P×U matrix | 1 session |
-| A2 | 1 | Error-blind credit viability — rung 0/1 for temporal_trace on Pendulum | non-zero update? | 1 session |
-| A3 | 1 | Error-blind credit viability — rung 0/1 for homeostatic on seqMNIST | non-zero update? | 1 session |
-| W2 | 1 | Fix Defect 1: temporal credit zero update | temporal credits viable? | 1–2 sessions |
-| W3 | 2 | Fix Defect 2: recurrent settle speed | rung 2 affordable? | 1 session |
-| W4 | 2 | Fix Defect 3: credit dispatch gaps | all geometries supported? | 1 session |
-| A4 | 1 | Rung 2 for temporal_trace (3-point ladder on lr, γ, settle_steps) | viable coordinate? | 1 session |
-| A5 | 2 | Rung 2 for homeostatic (3-point ladder) | viable coordinate? | 1 session |
-| A6 | 2 | Substrate coverage gaps — test credits on RL/sequence/lm/graph/continual | each credit on target families | background |
-| A7 | 3 | Update primitive coverage — ladder records for 25 updates on target credit/geometry | each update viable? | background |
-| A8 | 3 | Plasticity coverage — test plasticity+credit pairs (hebbian+local_goodness, routing+thermodynamic, etc.) | each plasticity viable? | background |
-| W9 | 3 | Ladder records for remaining error-aware credits | each at best box? | background |
-| W10 | 0 | Re-verify `comp gate breadth` exits 0 | map stays green | 1 session |
+| 1 | 1 | A1: Axis census (dry-run) | what composes? | 0.1 session |
+| 2 | 1 | A2+A3: temporal_trace + homeostatic rung 0/1 (parallel) | non-zero update? | 1 session |
+| 3 | 2 | W2/W3/W4: Fix observed defects only | unblock rung 1/2 | 1–2 sessions |
+| 4 | 3 | A4+A5: temporal_trace + homeostatic rung 2 (parallel) | viable coordinate? | 1 session |
+| 5 | 4 | A6: Substrate coverage sweep | each credit on target families | 1 bg session |
+| 6 | 4 | A7: Update primitive sweep | each update viable? | 1 bg session |
+| 7 | 4 | A8+W9: Plasticity + ladder records sweep | each plasticity/credit at best box | 1 bg session |
+| 8 | 0 | W10: Re-verify breadth gate | map stays green | 0.1 session |
+
+**Total: ~4 foreground sessions + 3 background sessions**
+
+---
+
+### Comparison: Original vs Optimized
+
+| Aspect | Original | Optimized |
+|---|---|---|
+| Foreground sessions | ~10 | **4** |
+| Defect fixes | 3 speculative | **evidence-driven only** |
+| Rung 0/1 tests | sequential | **parallel (2 GPUs)** |
+| Coverage work | 45+ individual runs | **4 batched sweeps** |
+| Axis matrix | manual enumeration | **auto from census (A1)** |
+| Wasted work risk | high (fix before test) | **zero (test → fix)** |
 
 ---
 
