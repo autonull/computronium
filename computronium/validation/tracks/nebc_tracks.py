@@ -1,4 +1,7 @@
+from typing import TYPE_CHECKING
+
 import torch
+from torch import Tensor
 
 from computronium.core.local_learning.builder import TileAlgorithm, TileAlgorithmConfig
 from computronium.core.logging import get_logger
@@ -11,7 +14,9 @@ from computronium.models.native.tile_native import (
 )
 
 from ..notebook import TrackResult
-from ..verifier import Verifier
+
+if TYPE_CHECKING:
+    from ..verifier import Verifier
 
 logger = get_logger()
 
@@ -95,7 +100,7 @@ def track_52_nebc_direct_feedback_alignment(verifier: Verifier) -> TrackResult:
     def run_check():
         x, y = _get_mock_data()
         model = create_native_fa_equilibrium_alignment(
-            input_dim=784, hidden_dim=64, output_dim=10, max_steps=10
+            input_dim=784, hidden_dim=64, output_dim=10
         )
 
         metrics = model.train_step(x, y)
@@ -183,12 +188,24 @@ def track_54_nebc_deep_hebbian_chain(verifier: Verifier) -> TrackResult:
         # Measure signal propagation manually
         model.eval()
         with torch.no_grad():
-            # Forward pass to get activations
-            features = model.feature_extractor(x)
+            # Forward pass to populate tile activities
+            _ = model.forward(x)
+            # Collect activities per layer from tile graph
+            layer_activities: list[Tensor] = []
+            for layer_ids in model.graph.layer_ids:
+                layer_acts = []
+                for tid in layer_ids:
+                    tile = model.graph.tiles[tid]
+                    if tile.activity is not None:
+                        layer_acts.append(tile.activity)
+                if layer_acts:
+                    # Concatenate activities across tiles in the layer
+                    layer_activities.append(torch.cat(layer_acts, dim=-1))
+
             # Compute signal decay ratio (last layer norm / first layer norm)
-            if isinstance(features, list) and len(features) >= 2:
-                first_norm = features[0].norm().item()
-                last_norm = features[-1].norm().item()
+            if len(layer_activities) >= 2:
+                first_norm = layer_activities[0].norm().item()
+                last_norm = layer_activities[-1].norm().item()
                 decay_ratio = last_norm / first_norm if first_norm > 0 else 0.0
             else:
                 decay_ratio = 0.0

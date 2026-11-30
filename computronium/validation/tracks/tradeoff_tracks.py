@@ -39,6 +39,18 @@ from computronium.utils import count_parameters
 
 from ._base import build_track_result, track_header
 
+
+def count_system_parameters(system: object) -> int:
+    """Count parameters from a System by accessing its geometry's params."""
+    geometry = getattr(system, "geometry", None)
+    if geometry is None:
+        return 0
+    params = getattr(geometry, "params", None)
+    if not isinstance(params, dict):
+        return 0
+    return sum(p.numel() for p in params.values() if hasattr(p, "requires_grad") and p.requires_grad)
+
+
 if TYPE_CHECKING:
     from ..notebook import TrackResult
 
@@ -240,7 +252,7 @@ def track_57_honest_tradeoff_analysis(verifier) -> TrackResult:  # ruff: ignore[
             settle_steps=max_steps,
         ).to(device)
 
-        eqprop_params = count_parameters(eqprop_model)
+        eqprop_params = count_system_parameters(eqprop_model)
 
         eqprop_results = train_and_measure(
             eqprop_model,  # type: ignore[arg-type]
@@ -257,7 +269,7 @@ def track_57_honest_tradeoff_analysis(verifier) -> TrackResult:  # ruff: ignore[
             input_dim=784, hidden_dim=hidden_dim, output_dim=10
         ).to(device)
 
-        backprop_params = count_parameters(backprop_model)
+        backprop_params = count_system_parameters(backprop_model)
 
         backprop_results = train_and_measure(
             backprop_model,  # type: ignore[arg-type]

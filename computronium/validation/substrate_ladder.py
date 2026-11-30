@@ -60,7 +60,7 @@ import math
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import torch
 
@@ -239,7 +239,7 @@ def _build_system(
         credit = ThermodynamicContrast(
             CreditAssignmentConfig.thermodynamic_contrast(beta=BETA)
         )
-    return compose_joint_system(
+    joint = compose_joint_system(
         substrate=_substrate("digital" if arm == LEARNING_CONTROL else arm, device),
         geometry=FeedforwardGeometry(
             GeometryConfig.feedforward(
@@ -255,6 +255,7 @@ def _build_system(
             ParameterUpdateConfig.euclidean(step_size=lr, grad_clip=1e9)
         ),
     )
+    return cast("System", joint)
 
 
 def device_state(system: System, arm: str) -> tuple[int, float]:

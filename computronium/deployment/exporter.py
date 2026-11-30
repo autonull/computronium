@@ -6,11 +6,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import torch
-
 from computronium.deployment.serialization import ModelExporter, ModelInfo
 
 if TYPE_CHECKING:
+    import torch
     from torch import nn
 
 

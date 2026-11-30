@@ -61,7 +61,7 @@ def compute_tile_prediction(
     # inputs is non-empty here
     pred: Tensor = inputs[0]
     for inp in inputs[1:]:
-        pred = pred + inp
+        pred += inp
 
     if bias is not None:
         pred = pred + bias.unsqueeze(0)  # ruff: ignore[non-augmented-assignment]

@@ -181,7 +181,7 @@ def _build(arm: str, seed: int, lr: float) -> System:
     from computronium.ontology.geometry import GeometryConfig, RecurrentGeometry
 
     torch.manual_seed(seed)
-    return compose_joint_system(
+    joint = compose_joint_system(
         substrate=DigitalSubstrate(SubstrateConfig.digital(device="cpu")),
         geometry=RecurrentGeometry(
             GeometryConfig.recurrent(
@@ -198,6 +198,7 @@ def _build(arm: str, seed: int, lr: float) -> System:
             ParameterUpdateConfig.euclidean(step_size=lr, grad_clip=1e9)
         ),
     )
+    return cast("System", joint)
 
 
 def _displacement(before: dict[str, torch.Tensor], system: System) -> float:

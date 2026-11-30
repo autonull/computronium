@@ -176,11 +176,11 @@ def test_signal_propagation():
     result = track.validate()
 
     logger.info("Track %s - %s:", track.track_id, track.name)
-    logger.info("  Success: %s", result["success"])
-    if "metrics" in result:
-        metrics = result["metrics"]  # type: ignore[index]
-        logger.info("  Signal at max depth: %.6f", metrics["max_depth_signal"])
-        logger.info("  Signal at depth 100: %.6f", metrics["signal_retention_100"])
+    logger.info("  Success: %s", result.get("success", False))
+    metrics = result.get("metrics")
+    if isinstance(metrics, dict):
+        logger.info("  Signal at max depth: %.6f", metrics.get("max_depth_signal", 0.0))
+        logger.info("  Signal at depth 100: %.6f", metrics.get("signal_retention_100", 0.0))
 
     return result
 

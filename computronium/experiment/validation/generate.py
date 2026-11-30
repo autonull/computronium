@@ -130,7 +130,7 @@ def generate_credit_update_matrix() -> dict[str, dict[str, bool | str]]:
 
     matrix: dict[str, dict[str, bool | str]] = {}
     for c in credits:
-        matrix[c] = {u: True for u in updates}
+        matrix[c] = dict.fromkeys(updates, True)
 
     # Known problematic combinations (from gate calibration analysis)
     # homeostatic + euclidean on digital -> BFloat16 mismatch

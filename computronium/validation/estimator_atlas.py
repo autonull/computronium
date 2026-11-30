@@ -264,7 +264,7 @@ def _build_system(arm: EstimatorArm, seed: int, lr: float) -> System:
             StateDynamicsConfig.energy_minimization(max_steps=MAX_STEPS, beta=BETA)
         )
     )
-    return compose_joint_system(
+    joint = compose_joint_system(
         substrate=DigitalSubstrate(SubstrateConfig.digital(device="cpu")),
         geometry=FeedforwardGeometry(
             GeometryConfig.feedforward(
@@ -285,6 +285,7 @@ def _build_system(arm: EstimatorArm, seed: int, lr: float) -> System:
             )
         ),
     )
+    return cast("System", joint)
 
 
 def _parameters(system: System) -> dict[str, Tensor]:

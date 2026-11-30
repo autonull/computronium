@@ -248,7 +248,7 @@ class ValidationTrack:
         """
         raise NotImplementedError("Subclasses must implement validate()")
 
-    def __call__(self, verifier) -> TrackResult:
+    def __call__(self, verifier) -> TrackResult:  # ruff: ignore[too-many-locals]
         """
         Callable interface compatible with the Verifier.
         """
@@ -258,25 +258,31 @@ class ValidationTrack:
 
         try:  # ruff: ignore[too-many-statements-in-try-clause]
             # Execute validation
-            # Tracks assume self-contained or use global settings.
-            # Pass verifier props if needed.
             self.verifier = verifier
-
             result_data = self.validate()
-
             elapsed = time.time() - start_time
 
             # Construct standard TrackResult
-            # Handle minimal return format if just {'success': ...}
+            success_val = result_data.get("success", False)
+            status = "pass" if (isinstance(success_val, bool) and success_val) else "fail"
 
-            status = "pass" if result_data.get("success", False) else "fail"
-            score = float(result_data.get("score", 100.0 if status == "pass" else 0.0))
-            metrics = dict(result_data.get("metrics", {}))
-            evidence = str(result_data.get("evidence", "No evidence provided."))
+            score_val = result_data.get("score", 100.0 if status == "pass" else 0.0)
+            score = float(score_val) if isinstance(score_val, int | float) else (100.0 if status == "pass" else 0.0)
 
-            # If 'details' or custom fields are present, append to evidence
+            metrics_raw = result_data.get("metrics", {})
+            metrics = dict(metrics_raw) if isinstance(metrics_raw, dict) else {}
+
+            evidence_val = result_data.get("evidence", "No evidence provided.")
+            evidence = str(evidence_val) if evidence_val is not None else "No evidence provided."
             if "details" in result_data:
-                evidence += f"\n\n**Details**:\n{result_data['details']!s}"
+                details_val = result_data["details"]
+                evidence += f"\n\n**Details**:\n{details_val!s}"
+
+            improvements_raw = result_data.get("improvements", [])
+            improvements = list(improvements_raw) if isinstance(improvements_raw, list) else []
+
+            evidence_level_raw = result_data.get("evidence_level", "directional")
+            evidence_level = str(evidence_level_raw) if evidence_level_raw is not None else "directional"
 
             return TrackResult(
                 track_id=self.track_id,
@@ -286,8 +292,8 @@ class ValidationTrack:
                 metrics=metrics,
                 evidence=evidence,
                 time_seconds=elapsed,
-                improvements=list(result_data.get("improvements", [])),
-                evidence_level=str(result_data.get("evidence_level", "directional")),
+                improvements=improvements,
+                evidence_level=evidence_level,
             )
 
         except (RuntimeError, ValueError, TypeError, KeyError) as e:

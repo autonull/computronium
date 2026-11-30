@@ -21,7 +21,6 @@ from torch.ao.quantization import (
     prepare_qat,
     quantize_dynamic,
 )
-from torch.ao.quantization.qconfig import QConfigAny
 
 
 def quantize_model_int8_ptq(

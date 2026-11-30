@@ -12,7 +12,7 @@ from dataclasses import replace
 import torch
 from torch import Tensor
 
-from computronium.core.utils.surrogate import surrogate_gradient, SurrogateType
+from computronium.core.utils.surrogate import SurrogateType, surrogate_gradient
 from computronium.ontology import (
     EnergyMinimizationDynamics,
     Geometry,
@@ -341,9 +341,9 @@ class PredictiveToEnergyAdapter(DynamicsAdapter):
         # For compatibility, store both
         if hasattr(self._source, "_free_energy_history"):
             metrics = state.metrics or {}
-            metrics["free_energy_history"] = getattr(
-                self._source, "_free_energy_history", None
-            )  # type: ignore[attr-defined]
+            history = getattr(self._source, "_free_energy_history", None)
+            if isinstance(history, list):
+                metrics["free_energy_history"] = float(history[-1]) if history else 0.0
             set_state_field(state, "metrics", metrics)
 
         return state

@@ -1175,7 +1175,7 @@ def tile_prediction(
         # PyTorch fallback
         out = inputs[0]
         for inp in inputs[1:]:
-            out = out + inp
+            out += inp
         if bias is not None:
             out += bias
         return out
