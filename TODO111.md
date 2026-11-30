@@ -519,7 +519,12 @@ uv run comp survey --dry-run --mode learn --policy fixed \
 **Next Actions:**
 1. ✅ **pc_alm fix verified**: demo test achieves 42.9% train accuracy (4.3x chance) with max_steps=60, step_size=0.2, rho=1.0, prospective_leak=0.0, beta=0.5, compiled=True. The low survey result (0.1371) was due to suboptimal settings (max_steps=30, step_size=0.05).
 2. ✅ **PC-ALM ladder complete**: 3-point ladder at demo settings (us ∈ {0.005, 0.01, 0.015}) all pass (>6.2x chance); best at us=0.01 (train_acc=79.8% seed=0, mean 76.4% over 3 confirm seeds).
-3. Test gradient ladder on other task families (per P4 table: tabular, vision, graph, continual)
+3. ✅ **Gradient ladder on task families** (5 epochs, feedforward/instantaneous/backprop/euclidean):
+   - tabular: iris 87.5%, wine 98.6%, breast_cancer 97.6%
+   - vision: mnist 94.1%, fashion_mnist 85.4%, kmnist 90.3%, digits 28.7%, usps 70.7%, cifar10 47.4%
+   - graph: cora 6.8%, citeseer 21.0% (needs more epochs/layers)
+   - continual: copy_task 15.0%, delayed_cue 12.2%
+   - sequential: sequential_mnist 18.8%
 4. Continue P4 ladder records: random_projections, local_goodness, thermodynamic_contrast, target_inversion, zeroth_order, unbiased_rtrl
 5. Begin second SEC rung competitiveness phase
 
@@ -529,6 +534,27 @@ uv run comp survey --dry-run --mode learn --policy fixed \
 - Demo setting (0.02) was suboptimal: train_acc=42.9%
 - Confirmation seeds: seed=1→79.3%, seed=2→72.4%, seed=42→77.5% (mean 76.4%)
 - All 3 ladder points exceed 2.5x chance floor (62.2%–79.8%)
+
+**Gradient Ladder Results (5 epochs, single seed):**
+
+| Task | Family | train_acc | Notes |
+|------|--------|-----------|-------|
+| iris | tabular | 87.5% | 3-class, 4 features |
+| wine | tabular | 98.6% | 3-class, 13 features |
+| breast_cancer | tabular | 97.6% | 2-class, 30 features |
+| mnist | vision | 94.1% | 10-class, 784 features |
+| fashion_mnist | vision | 85.4% | 10-class, 784 features |
+| kmnist | vision | 90.3% | 10-class, 784 features |
+| digits | vision | 28.7% | 10-class, 64 features (8x8) |
+| usps | vision | 70.7% | 10-class, 256 features (16x16) |
+| cifar10 | vision | 47.4% | 10-class, 3072 features (32x32x3) |
+| cora | graph | 6.8% | 7-class, 1433 features (needs more epochs) |
+| citeseer | graph | 21.0% | 6-class, 3703 features (needs more epochs) |
+| copy_task | sequence/continual | 15.0% | 10-class, 21 seq len |
+| delayed_cue | sequence/continual | 12.2% | 10-class, 64 seq len |
+| sequential_mnist | vision | 18.8% | 10-class, 784 features (feedforward) |
+
+All gradient runs use: digital/feedforward (or recurrent)/instantaneous/null/backprop/euclidean
 
 ---
 
