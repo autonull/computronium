@@ -444,11 +444,12 @@ uv run comp survey --dry-run --mode learn --policy fixed \
 | 11 | gradient, lr=0.001 | seqMNIST(recur)/L0/1s/lr | 2 | 14s | 0 | 0 | PASS (val_acc=0.9413) | — |
 | 12 | gradient, lr=0.01 | seqMNIST(recur)/L0/1s/lr | 2 | 14s | 0 | 0 | PASS (val_acc=0.7746/0.9301) | — |
 | 13 | gradient, lr=0.1 | seqMNIST(recur)/L0/1s/lr | 2 | 14s | 0 | 0 | PASS (val_acc=0.8788/0.9413) | — |
+| 14 | temporal_trace, lr=0.01 | seqMNIST(recur)/L0/5s/lr | 2 | 303s | 0 | 0 | PASS (val_acc=0.1116, no improvement) | — |
 
 **Key:** 
 - homeostatic on seqMNIST(feedforward): non-zero update confirmed at all 3 lrs (val_acc ≈ 0.1008 > pass_bar 0.10)
 - temporal_trace on Pendulum: RL task constraint makes credit inert; measures recurrent/energy_minimization geometry/dynamics only (-1436 > gradient -1692, but both < pass_bar -1200)
-- temporal_trace on seqMNIST(recur): non-zero update confirmed (val_acc=0.1116 > pass_bar 0.10), but identical across lrs — 1 epoch too short
+- temporal_trace on seqMNIST(recur): non-zero update confirmed (val_acc=0.1116 > pass_bar 0.10), but identical across lrs AND at 5 epochs — credit not effective on this task/geometry/dynamics
 - gradient on seqMNIST(recur): strong performance (0.77-0.94) showing credit works on recurrent
 
 ---
@@ -471,10 +472,10 @@ uv run comp survey --dry-run --mode learn --policy fixed \
 | **P1: Capability map** | Breadth gate green | ✅ DONE | `comp gate breadth` PASS (17 error-aware credits) |
 | **P2: Next SEC rung** | Rung 2 for temporal credits | ✅ DONE | homeostatic: PASS (non-zero update); temporal_trace: PASS on seqMNIST(recur), INVALID on Pendulum (RL credit inert) |
 | **P3: Defect closure** | Top-3 defect patterns | 🔄 PARTIAL | homeostatic defect (zero update) NOT found; temporal_trace on Pendulum confounded by RL constraint; recurrent/energy_minimization geometry/dynamics shows learning signal |
-| **P4: Competitiveness prep** | Ladder records for each credit | 🔄 IN PROGRESS | homeostatic: 3-point ladder done; temporal_trace: 3-point ladder on seqMNIST(recur) done (val_acc=0.1116 all lrs); gradient on seqMNIST(recur): 3-point ladder done (0.77-0.94) |
+| **P4: Competitiveness prep** | Ladder records for each credit | 🔄 IN PROGRESS | homeostatic: 3-point ladder done; temporal_trace: 3-point ladder on seqMNIST(recur) done (val_acc=0.1116 all lrs, even at 5 epochs); gradient on seqMNIST(recur): 3-point ladder done (0.77-0.94) |
 
 **Next Actions:**
-1. Test temporal_trace on longer horizon (more epochs) on seqMNIST(recur) to see lr sensitivity
+1. temporal_trace on seqMNIST(recur): 5 epochs shows no improvement (val_acc=0.1116 static) — credit may not be effective on this task/geometry/dynamics, or needs different hyperparams (γ, settle steps)
 2. Test gradient ladder on other task families (per P4 table in plan)
 3. Begin second SEC rung competitiveness phase
 
