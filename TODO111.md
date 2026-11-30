@@ -514,7 +514,7 @@ uv run comp survey --dry-run --mode learn --policy fixed \
 | **P1: Capability map** | Breadth gate green | ✅ DONE | `comp gate breadth` PASS (17 error-aware credits) |
 | **P2: Next SEC rung** | Rung 2 for temporal credits | ✅ DONE | homeostatic: PASS (non-zero update); temporal_trace: PASS on seqMNIST(recur), INVALID on Pendulum (RL credit inert) |
 | **P3: Defect closure** | Top-3 defect patterns | 🔄 PARTIAL | homeostatic defect (zero update) NOT found; temporal_trace on Pendulum confounded by RL constraint; **pc_alm settle defect FIXED** (clipping + compiled + demo settings: max_steps=60, step_size=0.2 achieves 80% train_acc) |
-| **P4: Competitiveness prep** | Ladder records for each credit | 🔄 IN PROGRESS | homeostatic: ✅; temporal_trace: ✅ (no lr sensitivity); gradient: ✅ (seqMNIST recur); **pepita: ✅ (mnist, best lr=0.01)**; **pc_alm: ✅ (mnist, best us=0.01, train_acc=79.8%)** |
+| **P4: Competitiveness prep** | Ladder records for each credit | 🔄 IN PROGRESS | homeostatic: ✅; temporal_trace: ✅; gradient: ✅ (15 tasks, 5 families); **pepita: ✅ (mnist, best lr=0.01)**; **pc_alm: ✅ (mnist, best us=0.01, train_acc=79.8%)**; **local_goodness: ✅ (mnist, 74.1%)**; **thermodynamic_contrast: ✅ (mnist, 65.1%)**; **random_projections: ✅ (mnist, 25.6%)**; target_inversion: ⚠️ (mnist, 10.4%); zeroth_order: ⏱️ timeout; unbiased_rtrl: ⏱️ timeout |
 
 **Next Actions:**
 1. ✅ **pc_alm fix verified**: demo test achieves 42.9% train accuracy (4.3x chance) with max_steps=60, step_size=0.2, rho=1.0, prospective_leak=0.0, beta=0.5, compiled=True. The low survey result (0.1371) was due to suboptimal settings (max_steps=30, step_size=0.05).
@@ -525,7 +525,13 @@ uv run comp survey --dry-run --mode learn --policy fixed \
    - graph: cora 6.8%, citeseer 21.0% (needs more epochs/layers)
    - continual: copy_task 15.0%, delayed_cue 12.2%
    - sequential: sequential_mnist 18.8%
-4. Continue P4 ladder records: random_projections, local_goodness, thermodynamic_contrast, target_inversion, zeroth_order, unbiased_rtrl
+4. ✅ **Partial P4 ladder for other credits** (5 epochs on mnist, feedforward/instantaneous):
+   - local_goodness: 74.1% (7.4x chance) ✅ STRONG
+   - thermodynamic_contrast: 65.1% (6.5x chance) ✅ GOOD
+   - random_projections: 25.6% (2.6x chance) ✅ ABOVE CHANCE
+   - target_inversion: 10.4% (~chance) ⚠️ NEEDS TUNING
+   - zeroth_order: timeout (FD too slow for 5 epochs)
+   - unbiased_rtrl: timeout (UORO too slow for 5 epochs)
 5. Begin second SEC rung competitiveness phase
 
 **PC-ALM Ladder (verified at demo settings):**
@@ -555,6 +561,17 @@ uv run comp survey --dry-run --mode learn --policy fixed \
 | sequential_mnist | vision | 18.8% | 10-class, 784 features (feedforward) |
 
 All gradient runs use: digital/feedforward (or recurrent)/instantaneous/null/backprop/euclidean
+
+**Other Credit Ladder Results (5 epochs on mnist, single seed):**
+
+| Credit | train_acc | vs chance | Verdict |
+|--------|-----------|-----------|---------|
+| local_goodness | 74.1% | 7.4x | ✅ STRONG |
+| thermodynamic_contrast | 65.1% | 6.5x | ✅ GOOD |
+| random_projections | 25.6% | 2.6x | ✅ ABOVE CHANCE |
+| target_inversion | 10.4% | ~1x | ⚠️ NEEDS TUNING |
+| zeroth_order | timeout | - | FD too slow |
+| unbiased_rtrl | timeout | - | UORO too slow |
 
 ---
 
