@@ -173,7 +173,10 @@ def coordinate(spec: PrimitiveSpec, lr: float | None = None) -> Coordinate:
     box = BASE_BOXES[family(spec)]
     axes = dict(_AXIS_DEFAULTS)
     if box.base_coordinate:
-        axes.update(box.base_coordinate)
+        # Only update the six main axes from base_coordinate; ignore param keys (with dots)
+        for key in _AXIS_DEFAULTS:
+            if key in box.base_coordinate:
+                axes[key] = box.base_coordinate[key]  # type: ignore[assignment]
     axes[spec.axis] = spec.id.rsplit(".", 1)[-1]
     declared = _coordinate(axes)
     if lr is None:

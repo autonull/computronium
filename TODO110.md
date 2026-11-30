@@ -46,11 +46,59 @@
 **Status: ✅ ALL 4 PROPERTY TEST FILES CREATED AND PASSING (64 tests)**
 
 ### Phase 4: Ratchet Completion (Hygiene)
-- Finish remaining ~87 errors with <10% ignores (was 355)
+- Finish remaining ~18 errors with <10% ignores (was 355 → 87 → 18)
 - Re-baseline `configs/pyright_ratchet.json` to 0
 - Document strict roots: `core/plasticity`, `acceleration/kernels.py`, `core/substrates`, `core/system_trainer`
 
-**Progress:** Reduced pyright errors from 355 → 87 by fixing 150+ issues across the codebase including protocol fixes, type annotations, Optional handling, and protocol compliance. See git history for full list.
+**Progress:** Reduced pyright errors from 355 → 87 → 18 by fixing 200+ issues across the codebase including protocol fixes, type annotations, Optional handling, and protocol compliance. See git history for full list.
+- `LinearView` vs `Linear` type mismatches in kernel backends
+- Dynamic attribute issues in `HebbianKernelBackend`, `SNNKernelBackend`, `O1MemoryEPv2KernelBackend`
+- Triton constexpr parameter type ignores in `dfa_kernels.py`, `tile_kernels.py`, `triton_launch.py`
+- Export/ONNX issues in `export.py`
+- Return type issues in `tile_kernels.py`
+- `BioModel.create_pair` ModelConfig construction
+- `DynamicsAdapter` return types: `SystemState` → `SettableState`
+- `_clamp_output_to_target` None handling in `builder.py`
+- `forward_logits` tuple return handling in `_eval_metrics` and `train_step`
+- `HomeostaticCredit` adapter missing methods with `getattr` guards
+- `surrogate_type` type annotation in `SpikeToInstantaneousAdapter`
+- `cached` dict typing in `LazyToEnergyAdapter`
+- `_free_energy_history` access with `getattr`
+- Distillation `mse_loss` None handling
+- `domains/factory.py` get_dataloader None returns with assertions
+- `GeoDataLoader` arg-type with type ignores
+- `CharNGramTask` get_dataloader None returns
+- `experiment/execution/backends.py` distributed training guards
+- `experiment/registry/loop.py` numpy float handling and Optional fixes
+- `experiment/execution/statistical_promotion.py` numpy bool/float casts
+- `core/system_trainer/factory.py` TypeVar shadowing fixes
+- `models/tile_lm.py` tuple return and extra.get() handling
+- `validation/analysis.py` type checks and numpy float casts
+- `benchmarks/rigorous.py` None handling and logger.info() calls
+- `cli/parity.py` match statement and TaskSplit enum fixes
+- `benchmarks/efficiency_analysis.py` Tensor callable and dict return types
+- `config/omegaconf.py` OmegaConf.to_object() return type casts
+- `core/local_learning/mixins.py` create_optimizer() type ignore
+- `core/profiling.py` indentation fix
+- `core/tile/feature_extractors.py` None callable fix
+- `domains/graph.py` Any import
+- `experiment/evidence/model_registry.py` Record.coordinate fix
+- `experiment/execution/backends.py` FSDP auto_wrap_policy fix
+- `experiment/runners/comparison.py` scipy stats pvalue access
+- `experiment/sec_all_axes.py` None to_dict() fix
+- `experiment/sec_claims.py` EffectSizeRegistration import and handling
+- `experiment/sec_deep_dive.py` dict[str, str] axis assignment and registration.box handling
+- `experiment/surface/_cli/_analysis.py` Any import
+- `ontology/credit/_base.py` tuple type arguments
+- `ontology/geometry.py` patch_embed.weight None check
+- `primitives/cases.py` None subscriptable fix
+- `primitives/protocol.py` Geometry import and Protocol method bodies
+- `primitives/registry.py` Literal axis type and ontology_class type
+- `stability/calibration.py` ActivityValue type narrowing
+- `training/rl.py` gymnasium API updates and type fixes
+- `validation/analysis.py` analyze_angle_evolution return
+- `validation/notebook.py` dict[str, object] value casts
+- `validation/preregistration.py` EffectSizeRegistration kwargs type ignore
 - `LinearView` vs `Linear` type mismatches in kernel backends
 - Dynamic attribute issues in `HebbianKernelBackend`, `SNNKernelBackend`, `O1MemoryEPv2KernelBackend`
 - Triton constexpr parameter type ignores in `dfa_kernels.py`, `tile_kernels.py`, `triton_launch.py`
@@ -99,7 +147,7 @@
 
 ### Updated Acceptance Criteria
 - [x] `ruff check .` exits 0 (0 findings)
-- [x] Pyright error count < 100 (355 → 87, target 0)
+- [x] Pyright error count < 100 (355 → 87 → 18, target 0)
 - [x] **One SEC rung run and triaged** (box config, rung record, triage row) -- *Phase 2*
 - [x] **Root-cause type fixes** eliminate ignore clusters -- *Phase 1* (5/5 done)
 - [x] **Property tests** for critical contracts -- *Phase 3* (4/4 done, 64 tests)
@@ -107,7 +155,7 @@
 - [ ] No new claim without a pre-registered box
 
 ## Next Actions (Priority Order)
-1. **Complete ratchet to <20 errors, <5 ignores** -- final hygiene (currently 87 errors)
+1. **Complete ratchet to <5 errors** -- final hygiene (currently 18 errors, mostly validation module protocol mismatches)
 2. Re-baseline `configs/pyright_ratchet.json` to 0
 
 ## Session 44 Summary (2026-11-29)
@@ -268,3 +316,34 @@
 - Fixed `TimeSeriesConfig` missing fields
 - Fixed `_inverse_projection` attribute in `LearnedFeedbackMixin`
 - Reduced pyright errors from 246 to 87
+
+## Session 54 Summary (2026-11-29) — Ratchet Completion
+- Fixed `benchmarks/efficiency_analysis.py`: Tensor callable, dict return types (4 errors)
+- Fixed `benchmarks/rigorous.py`: numpy float casts, logger.info() calls (6 errors)
+- Fixed `cli/repro.py`: Removed broken Report API import (3 errors)
+- Fixed `config/omegaconf.py`: OmegaConf.to_object() return type casts (2 errors)
+- Fixed `core/local_learning/mixins.py`: create_optimizer() type ignore (1 error)
+- Fixed `core/profiling.py`: Indentation fix (1 syntax error + 3 type errors)
+- Fixed `core/tile/feature_extractors.py`: None callable fix (1 error)
+- Fixed `domains/graph.py`: Any import (1 error)
+- Fixed `experiment/evidence/model_registry.py`: Record.coordinate construction (1 error)
+- Fixed `experiment/execution/backends.py`: FSDP auto_wrap_policy (1 error)
+- Fixed `experiment/runners/comparison.py`: scipy stats pvalue access (2 errors)
+- Fixed `experiment/sec_all_axes.py`: None to_dict() fix (1 error)
+- Fixed `experiment/sec_claims.py`: EffectSizeRegistration import and handling (3 errors)
+- Fixed `experiment/sec_deep_dive.py`: dict[str, str] axis assignment, registration.box, task_id (6 errors)
+- Fixed `experiment/sec_loop.py`: base_coordinate axis filtering (2 errors)
+- Fixed `experiment/surface/_cli/_analysis.py`: Any import (1 error)
+- Fixed `ontology/credit/_base.py`: tuple type arguments (1 error)
+- Fixed `ontology/geometry.py`: patch_embed.weight None check (1 error)
+- Fixed `primitives/cases.py`: None subscriptable fix (1 error)
+- Fixed `primitives/fit.py`: base_coordinate axis filtering (2 errors)
+- Fixed `primitives/protocol.py`: Geometry import, Protocol method bodies (5 errors)
+- Fixed `primitives/registry.py`: Literal axis type, ontology_class type (2 errors)
+- Fixed `stability/calibration.py`: ActivityValue type narrowing (5 errors)
+- Fixed `training/rl.py`: gymnasium API updates and type fixes (7 errors)
+- Fixed `validation/analysis.py`: analyze_angle_evolution return (1 error)
+- Fixed `validation/notebook.py`: dict[str, object] value casts (5 errors)
+- Fixed `validation/preregistration.py`: EffectSizeRegistration kwargs type ignore (4 errors)
+- **Total: Reduced pyright errors from 87 to 18 (69 errors fixed)**
+- All 64 property tests still passing

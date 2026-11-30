@@ -615,7 +615,9 @@ def _credit_base_box(credit: str, task_id: str = "mnist") -> dict[str, Any]:
         structural_axes = {"substrate", "geometry", "dynamics", "plasticity"}
         for ax_name in structural_axes:
             if ax_name in base_coord:
-                axes[ax_name] = base_coord[ax_name]
+                val = base_coord[ax_name]
+                if isinstance(val, str):
+                    axes[ax_name] = val
 
     structural_params = _credit_structural_params(credit, axes)
 
@@ -821,7 +823,7 @@ async def run_rung2_comparison(  # ruff: ignore[too-many-locals]
     )
 
     # Use the treatment box for box mismatch check (registration box)
-    base_box = dict(registration.box)
+    base_box = dict(registration.box) if registration.box else {}
     verdict = claim_verdict(
         paired,
         registration,
@@ -1139,7 +1141,7 @@ def main() -> None:  # ruff: ignore[too-many-statements-in-try-clause]
 
     elif args.command == "run":
         # Map family to task_id
-        family_to_task = {
+        family_to_task: dict[str, str] = {
             "vision": "mnist",
             "tabular": "iris",
             "graph": "cora",
@@ -1148,6 +1150,7 @@ def main() -> None:  # ruff: ignore[too-many-statements-in-try-clause]
             "rl": "cartpole",
         }
         task_id = family_to_task.get(args.family, args.family)
+        assert task_id is not None  # ruff: ignore[assert]
 
         result = asyncio.run(
             run_rung2_comparison(

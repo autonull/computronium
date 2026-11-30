@@ -4,6 +4,8 @@ Graph Domain Tasks
 Standard graph datasets (Cora, PubMed, CiteSeer, etc.)
 """
 
+from typing import Any
+
 import torch
 from torch import nn
 

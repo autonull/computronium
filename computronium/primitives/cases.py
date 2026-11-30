@@ -626,7 +626,9 @@ def _credit_step(cell: SystemConfig, case: PrimitiveCase) -> StepResult:
             for phase, state in phases.items()
             if phase in {Phase.FREE, Phase.NUDGED}
         }
-        readout = states[credit.phases[-1]].activations[-1]
+        final_state = states[credit.phases[-1]]
+        assert final_state.activations is not None  # ruff: ignore[assert]
+        readout = final_state.activations[-1]
         loss = cross_entropy(readout.reshape(-1, readout.shape[-1]), target.reshape(-1))
         grads = credit.compute_pseudo_gradient(states, loss, geometry)
     return StepResult(
@@ -672,6 +674,7 @@ def _update_step(cell: SystemConfig, case: PrimitiveCase) -> StepResult:
     params = dict(geometry.params)
     # Create a minimal UpdateCase-like object for update_pseudo_grads
     from computronium.harness._case import UpdateCase
+
     update_case = UpdateCase(
         state=extra.get("state", torch.empty(0)),
         prediction=extra.get("prediction", torch.empty(0)),

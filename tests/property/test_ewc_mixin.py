@@ -16,7 +16,9 @@ from computronium.core.ewc_mixin import EWCMixin, EWCState
 class SimpleModel(nn.Module, EWCMixin):
     """Minimal model with EWCMixin for testing."""
 
-    def __init__(self, input_dim: int = 4, hidden_dim: int = 8, output_dim: int = 2) -> None:
+    def __init__(
+        self, input_dim: int = 4, hidden_dim: int = 8, output_dim: int = 2
+    ) -> None:
         nn.Module.__init__(self)
         EWCMixin.__init__(self)
         self.net = nn.Sequential(
@@ -29,7 +31,12 @@ class SimpleModel(nn.Module, EWCMixin):
         return self.net(x)
 
 
-def _make_dataloader(n_samples: int = 32, input_dim: int = 4, output_dim: int = 2, device: str | None = None) -> DataLoader:
+def _make_dataloader(
+    n_samples: int = 32,
+    input_dim: int = 4,
+    output_dim: int = 2,
+    device: str | None = None,
+) -> DataLoader:
     if device is None:
         device = "cuda" if torch.cuda.is_available() else "cpu"
     x = torch.randn(n_samples, input_dim, device=device)

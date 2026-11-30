@@ -42,7 +42,9 @@ class CheckpointMixin:
 
     def state_dict(self) -> dict[str, torch.Tensor]: ...  # pragma: no cover
     def parameters(self) -> Iterable[torch.Tensor]: ...  # pragma: no cover
-    def load_state_dict(self, state_dict: dict[str, torch.Tensor], strict: bool = True): ...  # pragma: no cover
+    def load_state_dict(
+        self, state_dict: dict[str, torch.Tensor], strict: bool = True
+    ): ...  # pragma: no cover
 
     def save_checkpoint(
         self: Self,

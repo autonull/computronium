@@ -179,12 +179,8 @@ def test_signal_propagation():
     logger.info("  Success: %s", result["success"])
     if "metrics" in result:
         metrics = result["metrics"]  # type: ignore[index]
-        logger.info(
-            "  Signal at max depth: %.6f", metrics["max_depth_signal"]
-        )
-        logger.info(
-            "  Signal at depth 100: %.6f", metrics["signal_retention_100"]
-        )
+        logger.info("  Signal at max depth: %.6f", metrics["max_depth_signal"])
+        logger.info("  Signal at depth 100: %.6f", metrics["signal_retention_100"])
 
     return result
 

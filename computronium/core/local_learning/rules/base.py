@@ -69,7 +69,10 @@ class BioOptimizer(Optimizer):
     """
 
     def __init__(
-        self, params: Iterable[nn.Parameter], model: nn.Module | TransitionGraph, **defaults
+        self,
+        params: Iterable[nn.Parameter],
+        model: nn.Module | TransitionGraph,
+        **defaults,
     ):
         params = list(params)
         super().__init__(params, defaults)

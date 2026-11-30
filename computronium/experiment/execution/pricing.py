@@ -170,7 +170,8 @@ def price_plan(
             truncated = True
             break
         seconds = (
-            cell_price_seconds(coordinate.dynamics, epochs=spec.epochs or 10) * per_record
+            cell_price_seconds(coordinate.dynamics, epochs=spec.epochs or 10)
+            * per_record
         )
         cells.append(seconds)
         per_dynamics[coordinate.dynamics] = (

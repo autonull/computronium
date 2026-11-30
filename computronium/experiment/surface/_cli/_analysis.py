@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from computronium.core.logging import get_logger
 from computronium.experiment.surface.report import (
@@ -281,7 +281,10 @@ def _cmd_stability_analysis(args: argparse.Namespace) -> int:  # ruff: ignore[to
         transition_fn = transition.step
         init_state = transition.initial
 
-        results: dict[str, Any] = {"record_id": record.record_id, "coordinate": coordinate.cell_key()}
+        results: dict[str, Any] = {
+            "record_id": record.record_id,
+            "coordinate": coordinate.cell_key(),
+        }
 
         # Run requested analyses
         if args.lyapunov:

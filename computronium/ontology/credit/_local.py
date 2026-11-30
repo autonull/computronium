@@ -58,7 +58,9 @@ class LocalSupervisionCredit:
         nudged_state: SettableState,
         geometry: Geometry,
     ) -> Tensor:
-        raise NotImplementedError("LocalSupervisionCredit does not implement surrogate_objective")
+        raise NotImplementedError(
+            "LocalSupervisionCredit does not implement surrogate_objective"
+        )
 
     IDENTITY_CARD = AlgorithmIdentityCard(
         name="LocalSupervisionCredit",

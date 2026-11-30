@@ -256,8 +256,16 @@ def rule_system_from_config(
     params = inspect.signature(factory).parameters
     width_val = config.get("hidden_dim", default_hidden_dim)
     depth_val = config.get("num_layers", default_layers)
-    width = int(width_val) if isinstance(width_val, int | float | str) else default_hidden_dim
-    depth = max(1, int(depth_val)) if isinstance(depth_val, int | float | str) else default_layers
+    width = (
+        int(width_val)
+        if isinstance(width_val, int | float | str)
+        else default_hidden_dim
+    )
+    depth = (
+        max(1, int(depth_val))
+        if isinstance(depth_val, int | float | str)
+        else default_layers
+    )
 
     knobs: dict[str, object] = {}
     for key, value in config.items():

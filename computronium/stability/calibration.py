@@ -41,6 +41,7 @@ from stability.guard import (
     measure_guard_overhead,
     quantify_proxy_disagreement,
 )
+from torch import Tensor
 
 from computronium.state import CompositeState
 
@@ -106,9 +107,13 @@ def activity_transition(joint):
     """Whole-system activity transition F_θ(z) for stability probes."""
 
     def transition(z: CompositeState, _context) -> CompositeState:
-        out = joint.geometry.forward(z.activity["x"], joint.substrate)
-        logits = out[-1] if isinstance(out, list) else out
         x = z.activity["x"]
+        if not isinstance(x, Tensor):
+            raise TypeError(f"Expected Tensor for x, got {type(x)}")
+        out = joint.geometry.forward(x, joint.substrate)
+        logits = out[-1] if isinstance(out, list) else out
+        if not isinstance(logits, Tensor):
+            raise TypeError(f"Expected Tensor for logits, got {type(logits)}")
         in_dim = x.shape[-1]
         if logits.shape[-1] != in_dim:
             padded = torch.zeros_like(x)

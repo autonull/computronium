@@ -577,7 +577,9 @@ class RLSystemTrainer:
                 "opt_state": snapshot.opt_state,
                 "credit_state": snapshot.credit_state,
                 "config": self.config,
-                "log_std": self.log_std.detach().cpu() if self.is_continuous and self.log_std is not None else None,
+                "log_std": self.log_std.detach().cpu()
+                if self.is_continuous and self.log_std is not None
+                else None,
             },
             path,
         )
@@ -613,7 +615,11 @@ class RLSystemTrainer:
             credit_state=checkpoint["credit_state"],
         )
         trainer._restore(snapshot)
-        if checkpoint.get("log_std") is not None and trainer.is_continuous and trainer.log_std is not None:
+        if (
+            checkpoint.get("log_std") is not None
+            and trainer.is_continuous
+            and trainer.log_std is not None
+        ):
             trainer.log_std.data = checkpoint["log_std"].to(trainer.device)
         logger.info("Restored from checkpoint: %s", checkpoint_path)
         return trainer

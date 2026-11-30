@@ -135,7 +135,9 @@ class BioModel(nn.Module, ABC, TrainingMixin, SpectralMixin, CheckpointMixin):
             convergence_threshold=kwargs.pop("convergence_threshold", 1e-4),
             convergence_start=kwargs.pop("convergence_start", 5),
             use_spectral_norm=True,
-            spectral_norm_power_iterations=kwargs.pop("spectral_norm_power_iterations", 5),
+            spectral_norm_power_iterations=kwargs.pop(
+                "spectral_norm_power_iterations", 5
+            ),
             activation=kwargs.pop("activation", "relu"),
             lipschitz_mode=kwargs.pop("lipschitz_mode", "power_iteration"),
             output_scaling_mode=kwargs.pop("output_scaling_mode", "uniform"),
@@ -161,7 +163,10 @@ class BioModel(nn.Module, ABC, TrainingMixin, SpectralMixin, CheckpointMixin):
         )
 
         with_sn = cls(base_config)
-        without_sn_config = ModelConfig(**{**base_config.__dict__, "use_spectral_norm": False})
+        without_sn_config = ModelConfig(**{
+            **base_config.__dict__,
+            "use_spectral_norm": False,
+        })
         without_sn = cls(without_sn_config)
         return with_sn, without_sn
 

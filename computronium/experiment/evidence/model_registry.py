@@ -223,8 +223,28 @@ class ModelRegistry:
 
         # Extract coordinate and metrics from record
         coordinate = None
-        if hasattr(record, "coordinate") and record.coordinate:
-            coordinate = record.coordinate.to_dict()  # type: ignore[attr-defined]
+        # Record has individual axis fields; construct Coordinate from them
+        axis_fields = [
+            record.substrate,
+            record.geometry,
+            record.dynamics,
+            record.plasticity,
+            record.credit,
+            record.update,
+        ]
+        if all(axis_fields):
+            from computronium.experiment.schema.coordinate import Coordinate
+
+            coord = Coordinate(
+                substrate=record.substrate,
+                geometry=record.geometry,
+                dynamics=record.dynamics,
+                plasticity=record.plasticity,
+                credit=record.credit,
+                update=record.update,
+                params=record.params,
+            )
+            coordinate = coord.to_dict()
         metrics = {
             k: float(v) for k, v in record.payload.items() if isinstance(v, int | float)
         }

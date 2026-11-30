@@ -43,6 +43,7 @@ from computronium.experiment.sec_deep_dive import (
 from computronium.experiment.sec_loop import _box_summary, _measure, box_params
 from computronium.validation.preregistration import (
     DEFAULT_ALPHA,
+    EffectSizeRegistration,
     PairedComparison,
     ThresholdRegistration,
     paired_comparison,
@@ -235,7 +236,9 @@ def registration_path(
     return root / f"sec_{candidate.axis}_{candidate.level}.json"
 
 
-def claim_schedule(registration: ThresholdRegistration, fallback: Schedule) -> Schedule:
+def claim_schedule(
+    registration: ThresholdRegistration | EffectSizeRegistration, fallback: Schedule
+) -> Schedule:
     """The schedule a claim is measured at: the box it was registered at.
 
     A claim decided at the ladder's schedule (``epochs=1``) is refused by
@@ -406,8 +409,13 @@ def _decide(
         for treatment, control in zip(treatments, controls, strict=True)
     ]
     verdict = claim_verdict(paired, registration, candidate_box(candidate, schedule))
-    if verdict == "coordinate" and _marginal(diffs, registration.threshold):
-        return "marginal", asdict(paired), _margin_reason(paired, registration), False
+    # Get threshold value based on registration type
+    if isinstance(registration, ThresholdRegistration):
+        threshold_val = registration.threshold
+    else:
+        threshold_val = registration.min_d
+    if verdict == "coordinate" and _marginal(diffs, threshold_val):
+        return "marginal", asdict(paired), _margin_reason(paired, threshold_val), False
     return (
         verdict,
         asdict(paired),
@@ -421,12 +429,10 @@ def _decide(
     )
 
 
-def _margin_reason(
-    paired: PairedComparison, registration: ThresholdRegistration
-) -> str:
+def _margin_reason(paired: PairedComparison, threshold_val: float) -> str:
     return (
         f"the point clears the margin by less than one standard error "
-        f"(effect {paired.mean_diff:.4f}, margin {registration.threshold:.4f})"
+        f"(effect {paired.mean_diff:.4f}, margin {threshold_val:.4f})"
     )
 
 
@@ -499,7 +505,8 @@ def run_claim(
 
 
 def _stale_box(
-    candidate: ClaimCandidate, registration: ThresholdRegistration | EffectSizeRegistration
+    candidate: ClaimCandidate,
+    registration: ThresholdRegistration | EffectSizeRegistration,
 ) -> str | None:
     """Why this pair cannot be priced at its box, or ``None`` when it can.
 

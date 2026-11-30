@@ -1645,6 +1645,7 @@ class TransformerGeometry(nn.Module):
         intermediates: list[Tensor] | None,
     ) -> tuple[Tensor, int, int]:
         """Patchify an image to token activations; returns ``(h, b, t)``."""
+        assert self.patch_embed is not None, "patch_embed not initialized"  # ruff: ignore[assert]
         if x.dim() == 2:
             b, flat_dim = x.shape
             expected_dim = self.in_channels * self.image_hw[0] * self.image_hw[1]

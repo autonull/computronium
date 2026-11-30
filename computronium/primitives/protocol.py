@@ -13,6 +13,8 @@ from typing import TYPE_CHECKING, Any, Literal, Protocol, runtime_checkable
 if TYPE_CHECKING:
     from torch import Tensor
 
+    from computronium.ontology.geometry import Geometry
+
 
 @dataclass(frozen=True, slots=True)
 class PrimitiveCase:
@@ -80,7 +82,7 @@ class PrimitiveSpec:
     equations: str
     invariants: tuple[str, ...]
     task_families: tuple[str, ...]
-    ontology_class: type
+    ontology_class: str | type
     config_factory: str  # Dotted path to config classmethod, e.g. "CreditAssignmentConfig.random_projections"
     reference_entrypoint: str  # Dotted path to reference function
     kernel_status: Literal["implemented", "wrapper", "stub", "absent"] = "absent"
@@ -113,18 +115,23 @@ class PrimitiveProtocol(Protocol):
 
     def make_task_case(self, task_id: str, box: dict, seed: int) -> Any:
         """Create a deterministic test case for the given task and box."""
+        ...
 
     def reference_step(self, case: Any) -> StepResult:
         """Execute the reference implementation step."""
+        ...
 
     def kernel_step(self, case: Any) -> StepResult:
         """Execute the accelerated kernel step (raises if kernel_status == "absent")."""
+        ...
 
     def fingerprint(self, case: Any) -> str:
         """Compute a deterministic fingerprint of the case output."""
+        ...
 
     def analytic_invariant(self, case: Any) -> bool:
         """Check the axis-level analytic invariant for this primitive."""
+        ...
 
 
 class ReferenceAdapter:

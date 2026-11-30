@@ -347,6 +347,7 @@ class CapabilitySpec:
     def to_dict(self) -> dict[str, object]:
         """Convert to dictionary for JSON serialization."""
         import dataclasses
+
         return dataclasses.asdict(self)
 
 

@@ -56,7 +56,9 @@ class EWCMixin:
     def train(self, mode: bool = True): ...  # pragma: no cover
     def parameters(self) -> Iterable[torch.Tensor]: ...  # pragma: no cover
     def zero_grad(self, set_to_none: bool = True) -> None: ...  # pragma: no cover
-    def __call__(self, x: torch.Tensor, *args, **kwargs) -> torch.Tensor: ...  # pragma: no cover
+    def __call__(
+        self, x: torch.Tensor, *args, **kwargs
+    ) -> torch.Tensor: ...  # pragma: no cover
 
     def ewc_register(self) -> None:
         """Register EWC buffers (idempotent)."""

@@ -146,7 +146,7 @@ class LearnedFeedbackMixin:
     ``feedback_update_every`` steps.
     """
 
-    _learned: dict[tuple, Tensor]
+    _learned: dict[tuple[str, tuple[int, int], str, str], Tensor]
     _feedback_step: int
     config: CreditAssignmentConfig
 
@@ -160,7 +160,12 @@ class LearnedFeedbackMixin:
     ) -> Tensor:
         """Credit-internal learned B: (out_dim, width), same deterministic
         init as the fixed projection until the first reconstruction update."""
-        key: tuple[str, tuple[int, int], str, str] = (name, (out_dim, width), device, str(dtype))
+        key: tuple[str, tuple[int, int], str, str] = (
+            name,
+            (out_dim, width),
+            device,
+            str(dtype),
+        )
         if key not in self._learned:
             self._learned[key] = self._inverse_projection(  # type: ignore[attr-defined]
                 name, width, out_dim, device, dtype

@@ -21,6 +21,7 @@ class TestOptionalDepsGracefulDegradation:
         except ImportError:
             # Should have stubs
             from computronium.stubs import kademlia as kademlia_stub
+
             assert kademlia_stub is not None
 
     def test_stability_optional(self) -> None:
@@ -29,6 +30,7 @@ class TestOptionalDepsGracefulDegradation:
             import stability  # ruff: ignore[unused-import]
         except ImportError:
             from computronium.stubs import stability as stability_stub
+
             assert stability_stub is not None
 
     def test_pyg_optional(self) -> None:
@@ -37,6 +39,7 @@ class TestOptionalDepsGracefulDegradation:
             import torch_geometric  # ruff: ignore[unused-import]
         except ImportError:
             from computronium.stubs import torch_geometric as pyg_stub
+
             assert pyg_stub is not None
 
     def test_triton_optional(self) -> None:
@@ -45,6 +48,7 @@ class TestOptionalDepsGracefulDegradation:
             import triton  # ruff: ignore[unused-import]
         except ImportError:
             from computronium.stubs import triton as triton_stub
+
             assert triton_stub is not None
 
 
@@ -53,11 +57,18 @@ class TestOptionalDepsStubsExist:
 
     def test_stubs_package_exists(self) -> None:
         from computronium import stubs
+
         assert stubs is not None
 
     def test_kademlia_stub_file_exists(self) -> None:
         """kademlia stub file exists with expected symbols."""
-        stub_path = Path(__file__).parent.parent.parent / "computronium" / "stubs" / "kademlia" / "__init__.pyi"
+        stub_path = (
+            Path(__file__).parent.parent.parent
+            / "computronium"
+            / "stubs"
+            / "kademlia"
+            / "__init__.pyi"
+        )
         assert stub_path.exists()
         content = stub_path.read_text()
         assert "class Server" in content
@@ -66,7 +77,13 @@ class TestOptionalDepsStubsExist:
 
     def test_stability_stub_file_exists(self) -> None:
         """stability stub file exists with expected symbols."""
-        stub_path = Path(__file__).parent.parent.parent / "computronium" / "stubs" / "stability" / "__init__.pyi"
+        stub_path = (
+            Path(__file__).parent.parent.parent
+            / "computronium"
+            / "stubs"
+            / "stability"
+            / "__init__.pyi"
+        )
         assert stub_path.exists()
         content = stub_path.read_text()
         assert "def attach" in content
@@ -76,7 +93,13 @@ class TestOptionalDepsStubsExist:
 
     def test_pyg_stub_file_exists(self) -> None:
         """torch_geometric stub file exists with expected symbols."""
-        stub_path = Path(__file__).parent.parent.parent / "computronium" / "stubs" / "torch_geometric" / "__init__.pyi"
+        stub_path = (
+            Path(__file__).parent.parent.parent
+            / "computronium"
+            / "stubs"
+            / "torch_geometric"
+            / "__init__.pyi"
+        )
         assert stub_path.exists()
         content = stub_path.read_text()
         assert "class Data" in content
@@ -87,7 +110,13 @@ class TestOptionalDepsStubsExist:
 
     def test_triton_stub_file_exists(self) -> None:
         """triton stub file exists with expected symbols."""
-        stub_path = Path(__file__).parent.parent.parent / "computronium" / "stubs" / "triton" / "__init__.pyi"
+        stub_path = (
+            Path(__file__).parent.parent.parent
+            / "computronium"
+            / "stubs"
+            / "triton"
+            / "__init__.pyi"
+        )
         assert stub_path.exists()
         content = stub_path.read_text()
         assert "def jit" in content
@@ -102,6 +131,7 @@ class TestOptionalDepsRuntimeBehavior:
     def test_stub_directories_exist(self) -> None:
         """Stub directories exist with py.typed markers."""
         from pathlib import Path
+
         stubs_root = Path(__file__).parent.parent.parent / "computronium" / "stubs"
         for dep in ["kademlia", "stability", "torch_geometric", "triton"]:
             dep_path = stubs_root / dep
@@ -111,6 +141,7 @@ class TestOptionalDepsRuntimeBehavior:
     def test_stub_files_are_readable(self) -> None:
         """Stub .pyi files are readable and non-empty."""
         from pathlib import Path
+
         stubs_root = Path(__file__).parent.parent.parent / "computronium" / "stubs"
         for dep in ["kademlia", "stability", "torch_geometric", "triton"]:
             pyi_path = stubs_root / dep / "__init__.pyi"
@@ -144,6 +175,7 @@ class TestStubsAreLoadable:
     def test_stubs_package_structure(self) -> None:
         """Stub package has correct structure for PEP 561."""
         from pathlib import Path
+
         stubs_root = Path(__file__).parent.parent.parent / "computronium" / "stubs"
         assert stubs_root.is_dir()
         assert (stubs_root / "py.typed").exists() or any(

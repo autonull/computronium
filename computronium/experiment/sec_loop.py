@@ -779,7 +779,10 @@ def _base_axes(task_id: str) -> dict[str, str]:
     family = base_family(task_id)
     box = BASE_BOXES.get(family) if family is not None else None
     if box is not None and box.base_coordinate:
-        axes.update(box.base_coordinate)
+        # Only update the six main axes from base_coordinate; ignore param keys (with dots)
+        for key in _AXIS_DEFAULTS:
+            if key in box.base_coordinate:
+                axes[key] = box.base_coordinate[key]  # type: ignore[assignment]
     return axes
 
 

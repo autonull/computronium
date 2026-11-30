@@ -97,6 +97,7 @@ def _make_dataloaders(
 ) -> tuple[_FlattenLoader, _FlattenLoader]:
     """Create train and validation DataLoaders for a task with flattening."""
     from computronium.domains.base import TaskSplit
+
     task = create_task(task_name, device=device, quick_mode=True)
     task.setup()
     train_loader = _FlattenLoader(task.get_dataloader(TaskSplit.TRAIN))

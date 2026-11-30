@@ -179,7 +179,9 @@ def figure_from_spec(spec: dict) -> Figure:
     return fig
 
 
-def _panel_from_dict(d: dict) -> BarPanel | LinePanel | ScatterPanel | HeatmapPanel | GraphPanel:
+def _panel_from_dict(
+    d: dict,
+) -> BarPanel | LinePanel | ScatterPanel | HeatmapPanel | GraphPanel:
     try:
         panel_type = d["type"]
     except KeyError as err:

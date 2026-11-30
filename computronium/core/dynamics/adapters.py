@@ -341,7 +341,9 @@ class PredictiveToEnergyAdapter(DynamicsAdapter):
         # For compatibility, store both
         if hasattr(self._source, "_free_energy_history"):
             metrics = state.metrics or {}
-            metrics["free_energy_history"] = getattr(self._source, "_free_energy_history", None)  # type: ignore[attr-defined]
+            metrics["free_energy_history"] = getattr(
+                self._source, "_free_energy_history", None
+            )  # type: ignore[attr-defined]
             set_state_field(state, "metrics", metrics)
 
         return state

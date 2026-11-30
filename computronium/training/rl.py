@@ -1,5 +1,5 @@
 import time
-from typing import TYPE_CHECKING
+from typing import Any
 
 import gymnasium as gym
 import numpy as np
@@ -9,8 +9,7 @@ from torch import nn, optim
 
 from computronium.utils import seed_everything
 
-if TYPE_CHECKING:
-    from computronium.tracking import ExperimentTracker
+ExperimentTracker = Any  # Forward reference for type hint
 
 # Constants
 
@@ -95,22 +94,16 @@ class RLTrainer:
         try:
             self.env.reset(seed=seed)
         except TypeError:
-            if hasattr(self.env, "seed"):
-                self.env.seed(seed)
             self.env.reset()
 
         seed_everything(seed)
 
     def _reset_env(self) -> np.ndarray:
         """Reset environment and return observation."""
-        if hasattr(self.env, "reset"):
-            obs_info = self.env.reset()
-            if isinstance(obs_info, tuple):
-                return obs_info[0]
-            return obs_info
-        else:
-            # Fallback for older gym
-            return self.env.reset()
+        obs_info = self.env.reset()
+        if isinstance(obs_info, tuple):
+            return obs_info[0]  # type: ignore[return-value]
+        return obs_info  # type: ignore[return-value]
 
     def _step_env(self, action: object) -> tuple[np.ndarray, float, bool, bool]:
         """Step environment and return (obs, reward, terminated, truncated)."""
@@ -119,13 +112,16 @@ class RLTrainer:
             obs, reward, terminated, truncated, _ = step_result
             return obs, float(reward), terminated, truncated
         else:
-            obs, reward, terminated, _ = step_result
+            obs, reward, terminated, _ = step_result  # type: ignore[misc]
             return obs, float(reward), terminated, False
 
     def _get_action(self, logits: torch.Tensor) -> tuple[object, torch.Tensor]:
         """Sample action from logits and return (env_action, log_prob)."""
         if self.is_continuous:
             # Continuous Action Space (Gaussian Policy)
+            assert self.action_scale is not None  # ruff: ignore[assert]
+            assert self.action_bias is not None  # ruff: ignore[assert]
+            assert self.log_std is not None  # ruff: ignore[assert]
             mean = torch.tanh(logits) * self.action_scale + self.action_bias
             std = torch.exp(self.log_std)
             dist = torch.distributions.Normal(mean, std)

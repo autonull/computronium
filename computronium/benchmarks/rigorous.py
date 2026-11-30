@@ -123,7 +123,7 @@ class StatisticalMetrics:
                 t_value = 1.96 if n >= 30 else 2.571 if n >= 5 else 4.303
 
             margin = t_value * std_error
-            ci = (mean - margin, mean + margin)
+            ci: tuple[float, float] = (float(mean - margin), float(mean + margin))
         else:
             ci = (mean, mean)
 
@@ -192,9 +192,9 @@ def compute_speedup_with_uncertainty(
         crit_val = 1.96
 
     return (
-        speedup,
-        speedup - crit_val * absolute_error,
-        speedup + crit_val * absolute_error,
+        float(speedup),
+        float(speedup - crit_val * absolute_error),
+        float(speedup + crit_val * absolute_error),
     )
 
 
@@ -461,7 +461,7 @@ class RigorousBenchmark:
         logger.info(t"Number of runs: {self.config.num_runs}")
         logger.info(t"Confidence level: {self.config.confidence_level * 100:.0f}%")
         logger.info(t"Device: {self.config.device}")
-        logger.info()
+        logger.info("")
 
         # Create dataset (same for both models)
         logger.info("Loading dataset...")
@@ -474,7 +474,7 @@ class RigorousBenchmark:
         logger.info(t"Vocabulary size: {vocab_size}")
         logger.info(t"Train batches: {len(train_loader)}")
         logger.info(t"Val batches: {len(val_loader)}")
-        logger.info()
+        logger.info("")
 
         results = {}
 
@@ -501,7 +501,7 @@ class RigorousBenchmark:
         logger.info(
             f"Throughput: {results['nanogpt'].throughput_stats.mean:,.0f} ± {results['nanogpt'].throughput_stats.std:.0f} tok/s"
         )
-        logger.info()
+        logger.info("")
 
         # EquiTile
         logger.info("-" * 70)
@@ -524,7 +524,7 @@ class RigorousBenchmark:
         logger.info(
             f"Throughput: {results['equitile'].throughput_stats.mean:,.0f} ± {results['equitile'].throughput_stats.std:.0f} tok/s"
         )
-        logger.info()
+        logger.info("")
 
         # Save results
         self._save_results(results)

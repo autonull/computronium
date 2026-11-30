@@ -299,7 +299,7 @@ class EffectSizeRegistration:
         resolved = (
             min_d if min_d is not None else MIN_EFFECT_SIZE_BY_FAMILY.get(family, 0.5)
         )
-        return cls(claim=claim, metric=metric, min_d=resolved, **kwargs)
+        return cls(claim=claim, metric=metric, min_d=resolved, **kwargs)  # type: ignore[arg-type]
 
 
 @dataclass(frozen=True, slots=True)

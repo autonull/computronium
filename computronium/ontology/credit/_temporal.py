@@ -85,7 +85,9 @@ class _TemporalCredit:
         nudged_state: SettableState,
         geometry: Geometry,
     ) -> Tensor:
-        raise NotImplementedError(f"{type(self).__name__} does not implement surrogate_objective")
+        raise NotImplementedError(
+            f"{type(self).__name__} does not implement surrogate_objective"
+        )
 
     def __init__(self, config: CreditAssignmentConfig | None = None):
         if config is None:

@@ -73,8 +73,8 @@ class MultiOptimizerMixin:
         )
 
         if self.equitile_config.mode in ("backprop", "ep"):  # ruff: ignore[literal-membership]
-            self._optim_full = create_optimizer(  # type: ignore[arg-type]
-                self,
+            self._optim_full = create_optimizer(
+                self,  # type: ignore[arg-type]
                 OptimizerConfig(name="adam", lr=self.equitile_config.learning_rate),
             )
 

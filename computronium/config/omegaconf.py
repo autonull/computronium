@@ -13,7 +13,7 @@ collide with the same-named frozen canonical classes in ``unified``.
 
 import time
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, cast
 
 from omegaconf import MISSING, OmegaConf
 
@@ -240,17 +240,23 @@ def validate_config(cfg: Any) -> ExperimentSchemaConfig:
     if isinstance(cfg, ExperimentSchemaConfig):
         return cfg
     if isinstance(cfg, dict):
-        return OmegaConf.to_object(
+        return cast(
+            "ExperimentSchemaConfig",
+            OmegaConf.to_object(
+                OmegaConf.merge(
+                    OmegaConf.structured(ExperimentSchemaConfig),
+                    OmegaConf.create(cfg),
+                )
+            ),
+        )
+    return cast(
+        "ExperimentSchemaConfig",
+        OmegaConf.to_object(
             OmegaConf.merge(
                 OmegaConf.structured(ExperimentSchemaConfig),
-                OmegaConf.create(cfg),
+                cfg,
             )
-        )
-    return OmegaConf.to_object(
-        OmegaConf.merge(
-            OmegaConf.structured(ExperimentSchemaConfig),
-            cfg,
-        )
+        ),
     )
 
 

@@ -268,15 +268,20 @@ def count_flops_detailed(  # ruff: ignore[complex-structure]
         layers = getattr(model, "_layers", None)
         if isinstance(layers, list):
             for i, layer in enumerate(layers):
-            if isinstance(layer, nn.Linear):
-                in_features = layer.in_features
-                out_features = layer.out_features
-                flops["linear"] += 2 * batch_size * in_features * out_features
-            elif isinstance(layer, nn.Conv2d):
-                # Estimate output size - this is rough
-                flops["conv2d"] += (
-                    2 * batch_size * layer.in_channels * layer.out_channels * 28 * 28
-                )
+                if isinstance(layer, nn.Linear):
+                    in_features = layer.in_features
+                    out_features = layer.out_features
+                    flops["linear"] += 2 * batch_size * in_features * out_features
+                elif isinstance(layer, nn.Conv2d):
+                    # Estimate output size - this is rough
+                    flops["conv2d"] += (
+                        2
+                        * batch_size
+                        * layer.in_channels
+                        * layer.out_channels
+                        * 28
+                        * 28
+                    )
     else:
         # Fallback: use hooks for standard modules
         def _hook(module: nn.Module, _input, output):

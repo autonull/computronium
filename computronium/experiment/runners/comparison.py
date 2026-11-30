@@ -288,13 +288,13 @@ class ComparisonRunner:
         if test == "mann_whitney_u":
             from scipy import stats
 
-            _, p = stats.mannwhitneyu(values_a, values_b, alternative="two-sided")
-            return float(p)
+            result = stats.mannwhitneyu(values_a, values_b, alternative="two-sided")
+            return float(result.pvalue)  # type: ignore[attr-defined]
         elif test == "t_test":
             from scipy import stats
 
-            _, p = stats.ttest_ind(values_a, values_b)
-            return float(p)
+            result = stats.ttest_ind(values_a, values_b)
+            return float(result.pvalue)  # type: ignore[attr-defined]
         elif test == "bootstrap":
             return self._bootstrap_test(values_a, values_b)
         else:

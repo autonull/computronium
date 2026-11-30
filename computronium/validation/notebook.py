@@ -270,9 +270,9 @@ class ValidationTrack:
             # Handle minimal return format if just {'success': ...}
 
             status = "pass" if result_data.get("success", False) else "fail"
-            score = result_data.get("score", 100.0 if status == "pass" else 0.0)
-            metrics = result_data.get("metrics", {})
-            evidence = result_data.get("evidence", "No evidence provided.")
+            score = float(result_data.get("score", 100.0 if status == "pass" else 0.0))
+            metrics = dict(result_data.get("metrics", {}))
+            evidence = str(result_data.get("evidence", "No evidence provided."))
 
             # If 'details' or custom fields are present, append to evidence
             if "details" in result_data:
@@ -286,8 +286,8 @@ class ValidationTrack:
                 metrics=metrics,
                 evidence=evidence,
                 time_seconds=elapsed,
-                improvements=result_data.get("improvements", []),
-                evidence_level=result_data.get("evidence_level", "directional"),
+                improvements=list(result_data.get("improvements", [])),
+                evidence_level=str(result_data.get("evidence_level", "directional")),
             )
 
         except (RuntimeError, ValueError, TypeError, KeyError) as e:

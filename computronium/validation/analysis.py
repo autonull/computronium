@@ -23,7 +23,9 @@ def compute_energy(model: nn.Module, x: torch.Tensor, h: torch.Tensor) -> float:
         W_in = getattr(model, "W_in", None)
         W_rec = getattr(model, "W_rec", None)
         if not isinstance(W_in, nn.Linear) or not isinstance(W_rec, nn.Linear):
-            raise TypeError("compute_energy requires model.W_in and model.W_rec to be nn.Linear modules")
+            raise TypeError(
+                "compute_energy requires model.W_in and model.W_rec to be nn.Linear modules"
+            )
 
         x_proj = W_in(x)
         next_h_pre = x_proj + W_rec(h)
@@ -47,8 +49,14 @@ def estimate_lyapunov(model: nn.Module, x: torch.Tensor, steps: int = 50) -> flo
     W_in = getattr(model, "W_in", None)
     W_rec = getattr(model, "W_rec", None)
     hidden_dim = getattr(model, "hidden_dim", None)
-    if not isinstance(W_in, nn.Linear) or not isinstance(W_rec, nn.Linear) or hidden_dim is None:
-        raise TypeError("estimate_lyapunov requires model.W_in, model.W_rec as nn.Linear and model.hidden_dim")
+    if (
+        not isinstance(W_in, nn.Linear)
+        or not isinstance(W_rec, nn.Linear)
+        or hidden_dim is None
+    ):
+        raise TypeError(
+            "estimate_lyapunov requires model.W_in, model.W_rec as nn.Linear and model.hidden_dim"
+        )
 
     batch_size = x.shape[0]
     x_proj = W_in(x)
@@ -101,6 +109,7 @@ def analyze_angle_evolution(
     """
     # This requires capturing model snapshots, which might be heavy.
     # Alternative: compute online during training loop.
+    return {}
 
 
 class EnergyMonitor:

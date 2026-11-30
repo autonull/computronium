@@ -931,6 +931,8 @@ async def run_rung2_comparison(
 
     # Load registration
     temp_schedule = base_schedule(task_id, SEC_DEVICE)
+    if temp_schedule is None:
+        return None
     temp_box = temp_schedule.to_dict()
     temp_box["device"] = SEC_DEVICE
     temp_box["task"] = task_id

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import functools
 import logging
 import os
 from dataclasses import dataclass
@@ -555,9 +556,8 @@ class DDPBackend:
 
         if self.config.use_fsdp and FSDP is not None:
             # FSDP wrapping
-            from torch.distributed.fsdp import MixedPrecision
+            from torch.distributed.fsdp import MixedPrecision, ShardingStrategy
             from torch.distributed.fsdp.wrap import size_based_auto_wrap_policy
-            from torch.distributed.fsdp import ShardingStrategy
 
             mp_policy = None
             if self.config.mixed_precision:
@@ -567,10 +567,9 @@ class DDPBackend:
                     buffer_dtype=torch.bfloat16,
                 )
 
-            auto_wrap_policy = size_based_auto_wrap_policy(
+            auto_wrap_policy = functools.partial(
+                size_based_auto_wrap_policy,
                 min_num_params=self.config.fsdp_min_params,
-                recurse=True,
-                nonwrapped_numel=0,
             )
 
             sharding_strategy = getattr(

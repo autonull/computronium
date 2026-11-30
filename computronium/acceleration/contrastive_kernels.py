@@ -740,7 +740,8 @@ class PCContrastiveKernel(BaseContrastiveKernel):
                 layer = self._layers[layer_idx - 1]
                 bias = layer.bias
                 pred = self._activation(
-                    mu[layer_idx - 1] @ layer.weight.T + (bias if bias is not None else 0)
+                    mu[layer_idx - 1] @ layer.weight.T
+                    + (bias if bias is not None else 0)
                 )
                 error = mu[layer_idx] - pred
                 mu_new.append(mu[layer_idx] - self._eta_infer * error)
@@ -893,7 +894,9 @@ class SNNContrastiveKernel(BaseContrastiveKernel):
             free_pre = free_acts[-1]  # Final hidden voltages
             free_post = free_pre @ layer.weight.T + (bias if bias is not None else 0)
             nudged_pre = nudged_acts[-1]
-            nudged_post = nudged_pre @ layer.weight.T + (bias if bias is not None else 0)
+            nudged_post = nudged_pre @ layer.weight.T + (
+                bias if bias is not None else 0
+            )
 
             delta = contrastive_hebbian_update(
                 free_pre, free_post, nudged_pre, nudged_post, self._lr, self._beta

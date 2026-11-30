@@ -266,7 +266,7 @@ class _Reiterable:
         try:
             it = iter(self._factory())
             return sum(1 for _ in it)
-        except (TypeError, AttributeError):
+        except TypeError, AttributeError:
             return 0
 
 

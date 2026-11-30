@@ -4,6 +4,8 @@ Single source of truth for all primitives. Replaces ~380 per-primitive files.
 Generated from the existing spec.py files (TODO97 migration).
 """
 
+from typing import Literal
+
 from computronium.primitives.protocol import (
     _AXIS_REFERENCE_ENTRYPOINTS,
     PrimitiveSpec,
@@ -2195,7 +2197,10 @@ _KERNEL_STATUS_REASONS: dict[str, str] = {
 # Build the registry
 def _make_spec(primitive_id: str) -> PrimitiveSpec:
     """Create a PrimitiveSpec from the collected data."""
-    axis_map = {
+    axis_map: dict[
+        str,
+        Literal["credit", "dynamics", "geometry", "plasticity", "substrate", "update"],
+    ] = {
         "credit_assignment": "credit",
         "state_dynamics": "dynamics",
         "geometry": "geometry",
@@ -2204,7 +2209,9 @@ def _make_spec(primitive_id: str) -> PrimitiveSpec:
         "parameter_update": "update",
     }
     spec_axis = primitive_id.split(".")[1]
-    runtime_axis = axis_map.get(spec_axis, spec_axis)
+    runtime_axis: Literal[
+        "credit", "dynamics", "geometry", "plasticity", "substrate", "update"
+    ] = axis_map.get(spec_axis, spec_axis)  # type: ignore[assignment]
 
     name = primitive_id.split(".")[-1].replace("_", " ").title()
     # Special cases for names

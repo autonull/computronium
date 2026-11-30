@@ -408,6 +408,7 @@ class TimeSeriesTileNetLayer(nn.Module):
         if self.attention is not None:
             attn_output = self.attention(x, mask)
             x = x + attn_output  # ruff: ignore[non-augmented-assignment]
+            assert self.norm1 is not None  # ruff: ignore[assert]
             x = self.norm1(x)
 
         batch_size, seq_len, hidden_dim = x.shape

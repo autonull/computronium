@@ -74,7 +74,9 @@ class TimeSeriesConfig(TemporalDeploymentConfig):
     input_dim: int = 10
     use_positional_encoding: bool = True
     seq_len: int = 100
-    model_type: Literal["forecasting", "classification", "anomaly_detection"] = "forecasting"
+    model_type: Literal["forecasting", "classification", "anomaly_detection"] = (
+        "forecasting"
+    )
 
 
 class _TimeSeriesEncoder(nn.Module):

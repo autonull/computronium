@@ -278,7 +278,7 @@ class EfficiencyAnalyzer:
         targets = torch.randint(0, 1000, (batch_size, seq_length), device=self.device)
 
         if hasattr(self.model, "train_step"):
-            self.model.train_step(input_ids, targets)
+            self.model.train_step(input_ids, targets)  # type: ignore[attr-defined]
         else:
             output = self.model(input_ids)
             loss = nn.functional.cross_entropy(
@@ -333,7 +333,7 @@ def analyze_parameter_efficiency(
 
             if hasattr(model, "forward") and hasattr(model, "compute_loss"):
                 logits = model(input_ids)
-                loss = model.compute_loss(logits, targets)
+                loss = model.compute_loss(logits, targets)  # type: ignore[attr-defined]
             else:
                 logits = model(input_ids)
                 loss = nn.functional.cross_entropy(
@@ -407,7 +407,7 @@ def analyze_flop_efficiency(
 
             if hasattr(model, "forward") and hasattr(model, "compute_loss"):
                 logits = model(input_ids)
-                loss = model.compute_loss(logits, targets)
+                loss = model.compute_loss(logits, targets)  # type: ignore[attr-defined]
             else:
                 logits = model(input_ids)
                 loss = nn.functional.cross_entropy(
@@ -485,7 +485,7 @@ def compare_efficiency(
     models: list[tuple[str, nn.Module]],
     val_loader: torch.utils.data.DataLoader,
     device: str = "auto",
-) -> dict[str, object]:
+) -> dict[str, list[dict[str, object]]]:
     """Compare efficiency across multiple models.
 
     Parameters
@@ -502,7 +502,7 @@ def compare_efficiency(
     dict
         Comparison results
     """
-    results = {
+    results: dict[str, list[dict[str, object]]] = {
         "parameter_efficiency": [],
         "flop_efficiency": [],
         "memory_efficiency": [],

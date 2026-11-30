@@ -50,7 +50,10 @@ class ConcreteLROptimizer(LearningRuleOptimizer):
                 # Dummy update: move params toward zero
                 buf.mul_(self.defaults.get("momentum", 0.9)).add_(p * 0.01)
                 if self.defaults.get("weight_decay", 0.0) > 0:
-                    p.mul_(1 - self.defaults["weight_decay"] * self.defaults.get("lr", 0.01))
+                    p.mul_(
+                        1
+                        - self.defaults["weight_decay"] * self.defaults.get("lr", 0.01)
+                    )
                 p.add_(buf, alpha=-self.defaults.get("lr", 0.01))
 
 
@@ -157,7 +160,9 @@ class TestLearningRuleOptimizerContract:
         opt = ConcreteLROptimizer(model.parameters(), model)
 
         assert is_learning_rule_optimizer(opt)
-        assert not is_learning_rule_optimizer(torch.optim.SGD(model.parameters(), lr=0.01))
+        assert not is_learning_rule_optimizer(
+            torch.optim.SGD(model.parameters(), lr=0.01)
+        )
 
     def test_inherits_from_biooptimizer(self) -> None:
         """LearningRuleOptimizer is a BioOptimizer."""

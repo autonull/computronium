@@ -19,9 +19,9 @@ class LinearOnlyModel(nn.Module, TransitionGraph):
 
     def __init__(self, dims: tuple[int, ...]) -> None:
         super().__init__()
-        self._layers = ModuleList(
-            [nn.Linear(dims[i], dims[i + 1]) for i in range(len(dims) - 1)]
-        )
+        self._layers = ModuleList([
+            nn.Linear(dims[i], dims[i + 1]) for i in range(len(dims) - 1)
+        ])
 
     def transition_modules(self) -> list[nn.Module]:
         return list(self._layers)
@@ -108,7 +108,9 @@ class TestTransitionGraphProtocol:
         x = torch.randn(2, 4)
         activations = []
 
-        def hook(module: nn.Module, _inp: tuple[torch.Tensor], out: torch.Tensor) -> None:
+        def hook(
+            module: nn.Module, _inp: tuple[torch.Tensor], out: torch.Tensor
+        ) -> None:
             activations.append(out.clone())
 
         handles = [t.register_forward_hook(hook) for t in transitions]
