@@ -8,7 +8,7 @@ ratchets clean (pyright 0, lint 0, 64 property tests). What remains is not
 breadth but **depth and defect closure**: three coverage sweeps (A6/A7/A8)
 produced a concrete, evidence-backed defect queue and a short list of
 unmeasured combinations. This ticket closes that queue, completes coverage,
-formalizes the ladder records, and stakes the second SEC rung.
+formalizes the ladder records (P3, W9), and stakes the second SEC rung (P4).
 
 The sweeps are the falsification instrument: every FAIL below is a cell that
 ran, a task, a box, and a defect string. No item here is speculative — each
@@ -24,7 +24,8 @@ names the sweep that observed it.
 | **A7** Update | 17 updates × 2 credits × 2 geometries × 3 tasks | 80 | 46 | 34 | `experiment_update_sweep.duckdb` |
 | **A8** Plasticity | 6 plasticity × 5 credits × 2 tasks | 27 | 18 | 9 | `experiment_plasticity_sweep.duckdb` |
 | **Breadth gate** | 17 error-aware credits | 960 recs | PASS | — | `comp gate breadth` exit 0 |
-| **Static ratchets** | pyright / lint / tests | — | 0 / 0 / 64 | — | `configs/*_ratchet.json` |
+| **W9** (this ticket) | 5 ladders + 2 cost ceilings | 7 recs | 4 | 3 | `experiments/todo112_w9.duckdb` |
+| **Static ratchets** | pyright / lint / tests | — | 0 / 0 / 9 legacy | — | `configs/*_ratchet.json` |
 
 **Verdict carried forward:** A6/A7/A8 are **coverage maps**, not claims. A FAIL
 is either a defect (the cell cannot compose / raises) or a coordinate result
@@ -105,6 +106,32 @@ short; the graph bar is a budget requirement at 20 epochs, not a missing
 capability. Store `experiments/todo112_c4.duckdb`, summary
 `experiments/todo112_c4.summary.json`.
 
+**W9 ladders measured 2026-12-01:** 7 records, 169 s on one CUDA device,
+`experiments/todo112_w9.duckdb`, `results/todo112/w9_ladders.json`. Five
+ladders at a declared 20-step screen (3 rungs × a 0.1/1/10 knob factor, seed
+0, plus a confirmation seed at the best point), two cost ceilings at one
+optimizer step.
+
+| Credit | Box | Knob | Rungs | Best | Bar | Confirm | Verdict |
+|---|---|---|---|---|---|---:|---|
+| target_inversion | mnist/feedforward | `credit.feedback_scale` | 0.0781, 0.1078, 0.0891 | 0.1078 ×10 | 0.106 | 0.0609 | **unconfirmed** |
+| surrogate | mnist/routing | `credit.feedback_scale` | 0.5109 ×3 | 0.5109 | 0.106 | 0.4375 | **clears** (plateau) |
+| natural_gradient | mnist/feedforward | `update.step_size` | 0.0750, 0.1328, 0.5547 | 0.5547 ×10 | 0.106 | 0.4391 | **clears** (monotone) |
+| eligibility_prop | delayed_cue/recurrent | `credit.feedback_scale` | 0.1068 ×3 | 0.1068 | 0.100 | 0.0938 | **plateau** |
+| rtrl_reference | delayed_cue/recurrent | `credit.feedback_scale` | 0.0964 ×3 | 0.0964 | 0.100 | 0.0918 | **plateau** |
+| zeroth_order | mnist/feedforward | — | — | 0.0625 | 0.106 | — | **within-ceiling** 0.034 s/step |
+| unbiased_rtrl | delayed_cue/recurrent | — | — | 0.0664 | 0.100 | — | **within-ceiling** 0.054 s/step |
+
+The three plateau rows are one finding, not three: `_law_reads` returns `None`
+for those credits (no `reads` declaration), so `ladder_knob` fell back to
+`PRIMARY_KNOBS`/`LADDER_KNOBS["credit"]` and swept `feedback_scale`, which
+their laws never read. `LADDER_KNOBS["credit"]` is the defect: a hand-written
+preference list that omits the knobs the credits *declare*
+(`trace_decay`; `routing_temperature`/`top_k`), and the identity card's
+`approximation_parameters` is the one source it should read. Close: derive the
+knob names from the card when the credit declares `reads`, then re-ladder
+eligibility_prop on `credit.trace_decay` (the plan's P3 row stays open).
+
 **Static:** ruff 0, pyright 0 on changed files. Two pre-existing failures in
 `tests/property/test_credit_readout_paths_lock.py::test_pooled_readout_credits_update_every_weight[target_inversion|temporal_trace]`
 reproduce at HEAD without this change (graph readout CE shape 20 vs 4); they
@@ -126,6 +153,7 @@ sweep observed; no speculative repair.
 | **D5** | `CUDA error: device-side assert triggered` | `analog / graph / lazy / closed_form_ridge / target_inversion / schedule_free` on cora | An index (class id or node id) is out of range in a graph kernel under `lazy` dynamics; `cudaErrorAssert` masks the host-side cause. | `computonium/acceleration/` | Replay with `CUDA_LAUNCH_BLOCKING=1` to get the host assert; add the bounds check; cell passes or is refused. |
 | **D10** | `mm: mat1 and mat2 shapes cannot be multiplied (12x640 and 10x128)` | C1: `digital / recurrent / instantaneous / null / homeostatic / euclidean` on delayed_cue | The sequence family base box did not declare `geometry.sequence=True` and one hidden layer. `forward` took the non-sequence path, flattened the time axis, and hit the readout at the wrong width. | `experiment/sec_pilot.py` (base box), `experiment/sec_loop.py` (`_params_for`), `kernel/compose.py` (dry-run sequence batch) | `test_family_boxes_compose.py[delayed_cue]` green; G0 layer `sequence_plasticity_x_credit` and reproducer D10 green. |
 | **D11** | `The size of tensor a (4) must match the size of tensor b (3) at non-singleton dimension 1` | G0 `sequence_plasticity_x_credit`: `routing × {eligibility_prop, rtrl_reference, unbiased_rtrl}` on delayed_cue | Routing's per-time gate mask is `(time, width)`, but a sequence activation is `(time, batch, width)`. The mask did not broadcast across the batch axis. | `core/plasticity/routing.py` | `test_routing_modulates_time_major_activations` green; G0 sequence layer and reproducer D11 green. |
+| **D12** | `RuntimeError: Training failed: Expected a 'cpu' device type for generator but found 'cuda'` | W9 `unbiased_rtrl` × delayed_cue on CUDA | UORO built its generator on the activation's device but drew `torch.randint` on the default (CPU) device, so the draw and its generator disagreed. Two draw sites, one device source. | `ontology/credit/_temporal.py` | `test_uoro_draws_run_on_the_activation_device` (CUDA-guarded): the bug's condition, red→green. |
 
 **Key correction from the store:** D2's common factor is the **`temporal_psi`
 plasticity**, not a lazy/diffusion dynamics; D5 is a **graph + lazy** box, not
@@ -288,6 +316,7 @@ fix.
 | **C2** | update completion | `update ∈ {bayesian_online, natural_gradient}` × `credit ∈ {gradient, pc_alm}` × `geometry ∈ {feedforward, recurrent}` × 3 tasks | ~24 | ✅ 24 measured, 16 clear |
 | **C3** | plasticity pair completion | `plasticity ∈ {closed_form_ridge, fast_weights, temporal_psi}` × `credit ∈ {hybrid, gradient}` on mnist/copy_task, plus the A8 0-pass cells re-run at the fixed box | ~18 | ✅ 10 measured, 2 refused, 9 clear |
 | **C4** | cora bar location | gradient × cora at L1 / ≥20 epochs | 3–5 | ✅ 0.314 vs 0.316, gap 0.002 |
+| **W9** | ladder gaps (P3) | 5 ladders (3 rungs + confirm) + 2 cost ceilings, one per gap credit | 7 records | ✅ 2 clear, 1 unconfirmed, 2 plateau, 2 within-ceiling |
 
 ### P3 — Ladder records (W9 formalized)
 
@@ -300,11 +329,11 @@ the gaps are the ones below.
 | pepita / hybrid / score_function / forward_tangent / local_supervision / local_goodness / thermodynamic_contrast / local_contrastive / random_projections | ✅ done (mnist, 5 epochs) | none |
 | pc_alm | ✅ done (demo settings, 76.4% mean) | none |
 | gradient | ✅ done (15 tasks) | none |
-| **target_inversion** | ⚠️ 24% @ lr=0.01 | 3-point lr ladder at its box (rung 2) |
-| **natural_gradient** | ❌ 0/2 in A7 | ladder only after D8 triage |
-| **zeroth_order** | ⏱️ timeout (FD too slow) | 1-step viability only; declare a cost ceiling |
-| **unbiased_rtrl** | ⏱️ timeout (UORO too slow) | 1-step viability only; declare a cost ceiling |
-| **surrogate / eligibility_prop / rtrl_reference** | no ladder | 3-point ladder at target family |
+| **target_inversion** | ⚠️ W9: 0.1078 (×10) vs bar 0.106, confirm 0.0609 → **unconfirmed** | a box where the inversion is non-transpose (feedback alignment or a learned inverse); declaration fix |
+| **natural_gradient** | ✅ W9: 0.5547 (×10) vs bar 0.106, confirm 0.4391 | none (D8 triaged by the ladder) |
+| **zeroth_order** | ✅ W9: 0.034 s/step, 1-step val_acc 0.0625 — **within-ceiling** | none (ceiling replaces the timeout) |
+| **unbiased_rtrl** | ✅ W9: 0.054 s/step, 1-step val_acc 0.0664 — **within-ceiling** (D12 fixed) | none (ceiling replaces the timeout) |
+| **surrogate / eligibility_prop / rtrl_reference** | ⚠️ plateau on `feedback_scale`: the knob the law does not read | one ladder-table source: `ladder_knob` reads `IDENTITY_CARD.approximation_parameters`; re-ladder on `credit.trace_decay` |
 
 ### P4 — Second SEC rung (competitiveness)
 
@@ -359,10 +388,12 @@ milestone. Nothing earlier may be called "done" on a low cell.
 - [x] **Per-commit lock**: five reproducers, ~30 s; a raise or an unnamed
       refusal turns it red.
 - [ ] **All 19 credits** have ≥1 legal, above-chance cell on the family they
-      target (A6 + C1), each with a declared label channel. C1 covered the
-      six missing credits: 8 measured cells, but `pc_alm`, `local_supervision`
-      (sequence/graph/lm), `pepita` (sequence/graph/lm) and `surrogate` remain
-      refused at the family base box.
+      target (A6 + C1), each with a declared label channel. The map has 16 of
+      19 above chance on mnist; W9 measured the three sequence credits at
+      their own box: `eligibility_prop` 0.1068 > 0.1 (plateau on the knob),
+      `rtrl_reference` 0.0964 < 0.1, `unbiased_rtrl` 0.0664 in one step.
+      Two rows stay open, both with their close named (the ladder-table source
+      for the first, a cost ceiling for the second).
 - [x] **All 18 update primitives** have viability data on a target
       credit/geometry (A7 + C2); `natural_gradient` and `bayesian_online`
       included. C2: 24/24 measured, 16 clear their bars.
@@ -375,14 +406,21 @@ milestone. Nothing earlier may be called "done" on a low cell.
       0.314 max vs 0.316 bar (gap 0.002).
 - [ ] **Ladder records** complete for every error-aware credit at its best
       declared box; `zeroth_order`/`unbiased_rtrl` carry an explicit cost
-      ceiling instead of a timeout.
+      ceiling instead of a timeout. W9 measured 7 records (5 ladders, 2
+      ceilings). Two ladders clear (`surrogate`, `natural_gradient`); three ran
+      a plateau on `feedback_scale` because `LADDER_KNOBS["credit"]` omits the
+      knobs their laws declare (`trace_decay`; `routing_temperature`/`top_k`).
+      Zero credit-timeout rows remain, so the timeout half is closed.
 - [ ] **Second SEC rung** run and triaged: one decision, one box, one stop
-      reason, one number with its ruler.
+      reason, one number with its ruler. (P4, next session.)
 - [x] **`comp gate breadth` still exits 0** after every fix (P5 transition).
       Measured 2026-12-01: PASS, 17 error-aware credits, 960 records.
 - [ ] **Pyright 0, lint 0, property tests passing** after each commit. pyright
-      and lint are 0; two pre-existing `test_credit_readout_paths_lock` rows
-      fail at HEAD without this change (legacy graph-readout shape defect).
+      and lint are 0 on the changed files; nine property rows fail at HEAD
+      without this change (three graph-pipeline/pooled-readout, three
+      `test_credit_readout_paths_lock`, and one each in rng-seed, user-axes,
+      settle-stability, temporal-psi). They are queued legacy work, not
+      TODO112 defects.
 
 ---
 
@@ -394,14 +432,16 @@ milestone. Nothing earlier may be called "done" on a low cell.
 | 2 | W5/W3/W1/W4 (interaction fixes) + one G0 re-run | 5 reproducers green, gate green | ✅ done (D5 non-reproducible) |
 | 3 | C1 + C2 (coverage completion, bg) | two stores, viability tables | ✅ C1 8 measured; C2 24 measured |
 | 4 | C3 + C4 (plasticity pairs, cora bar) | two stores, bar location | ✅ C3 10 measured; C4 0.314 vs 0.316 |
-| 5 | W9 (ladder gaps) | ladder records | ⬜ next |
-| 6 | P4 (second SEC rung) + P5 transition | rung record, breadth green, gate green | ⬜ |
+| 5 | W9 (ladder gaps) | 7 records: 5 ladders, 2 ceilings | ✅ 2 clear, 1 unconfirmed, 2 plateau, 2 within-ceiling |
+| 6 | P4 (second SEC rung) + P5 transition | rung record, breadth green, gate green | ⬜ next; P5 re-verified 2026-12-01 |
 
-**Remaining work starts at C1.** G0 is green; the defect detector is retired
-from the work. Every remaining sweep FAIL is by construction a coordinate
-result (P5 transition), so C1–C4 and W9 are optimization coordinates, not
-fixes. A new primitive or composition adds a G0 row; the gate must stay green
-or the space must refuse the new cell by name.
+**Remaining work starts at P4.** G0 is green; the defect detector is retired
+from the work. Every remaining sweep FAIL is by construction a
+coordinate result (P5 transition), so P4 is an optimization coordinate, not a
+fix. Two closes stay queued: the ladder-table source (`LADDER_KNOBS["credit"]`
+must read each credit's `IDENTITY_CARD.approximation_parameters`) and the nine
+legacy property rows at HEAD. A new primitive or composition adds a G0 row; the
+gate must stay green or the space must refuse the new cell by name.
 
 **Order is now: gate → declaration fix → interaction fixes → coverage →
 ladders → HPO.** The gate comes first because it is the instrument every later
@@ -534,6 +574,49 @@ not a missing capability. A 25-step confirmation is optional.
 **Next Experiment:** W9 (ladder gaps: target_inversion 3-point lr ladder,
 zeroth_order/unbiased_rtrl cost ceilings, surrogate/eligibility_prop/
 rtrl_reference ladders) and P4.
+
+### Session 2026-12-01 — W9 ladders + cost ceilings
+
+**Decision:** Close P3's ladder gaps at each credit's own declared box, not on
+a hand-written knob list. A rung that lands on the same number three times is
+a plateau, not a coordinate: the record must say the knob did not move the
+cell.
+**Experiment:** `uv run python scripts/probes/todo112_coverage_sweep.py
+--block w9 --device cuda`.
+**Box:** five ladders (3 rungs × 0.1/1/10 of the primitive's declared knob,
+seed 0, plus a confirmation at the best point on seed 1) and two ceilings
+(one optimizer step), at a declared 20-step screen; the ladder boxes are
+`mnist/feedforward` (`target_inversion`, `natural_gradient`),
+`mnist/routing` (`surrogate`) and `delayed_cue/recurrent`
+(`eligibility_prop`, `rtrl_reference`).
+**Rung / stop:** rung 2 for the two clearing ladders; rung 0-veto for the
+three plateau rows.
+**Result:** 7 records, 169 s. `surrogate` 0.5109 → 0.4375 and
+`natural_gradient` 0.5547 → 0.4391 clear their bars; `target_inversion`
+0.1078 does not reproduce (confirm 0.0609); `eligibility_prop` (0.1068) and
+`rtrl_reference` (0.0964) are plateaus on `feedback_scale`; `zeroth_order`
+0.034 s/step and `unbiased_rtrl` 0.054 s/step are within their ceilings.
+**Triage:** one defect (D12) + one declaration gap. D12: UORO drew its row
+and sign with `torch.randint` on the default device while the generator
+carried the activation's CUDA device; fixed in
+`ontology/credit/_temporal.py` (both draws take `device=hidden.device`), with
+`test_uoro_draws_run_on_the_activation_device` as the falsifier (measured
+red→green). Declaration gap: `ladder_knob` withdrew only `feedback_scale`,
+which the three laws never read — `LADDER_KNOBS["credit"]` is a second,
+hand-written table that omits the credits' declared approximation parameters
+(`trace_decay`; `routing_temperature`/`top_k`). Queued as one close:
+`ladder_knob` reads `IDENTITY_CARD.approximation_parameters` when the credit
+declares `reads`.
+**Fixes Applied:** `computronium/ontology/credit/_temporal.py`,
+`tests/property/test_temporal_credit_lock.py`,
+`scripts/probes/todo112_coverage_sweep.py` (w9 block).
+**Gates:** G0 3 passed 73 s; `comp gate breadth` PASS (17 credits, 960
+records); per-commit reproducers 5 passed 19 s; pyright and ruff 0 on the
+changed files.
+**Next Experiment:** P4 (second SEC rung): gradient reference vs
+`pepita`/`hybrid`/`forward_tangent` at the pre-registered box
+(digital/feedforward/instantaneous/null, mnist + copy_task, L0 1 epoch 3 seeds,
+L1 for the claim), then the P5 transition re-run.
 
 ---
 

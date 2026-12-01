@@ -1,4 +1,4 @@
-"""TODO112 C1/C2/C3 — coverage completion at the family base box.
+"""TODO112 C1–C4 — coverage completion at the family base box; W9 ladders.
 
 C1 samples the six credits A6 never reached (``eligibility_prop``,
 ``homeostatic``, ``local_supervision``, ``pc_alm``, ``pepita``, ``surrogate``)
@@ -9,6 +9,12 @@ three A7 tasks (mnist, iris, wine). C3 completes the plasticity pairs:
 ``plasticity ∈ {closed_form_ridge, fast_weights, temporal_psi}`` ×
 ``credit ∈ {hybrid, gradient}`` on mnist/copy_task. C4 locates the graph bar:
 gradient × cora at L1, 20 epochs, three seeds.
+
+W9 closes the P3 ladder gaps: a 3-point ladder on the primitive's own declared
+knob (``sec_ladder.ladder_knob``) plus one confirmation seed at the best point,
+for every credit P3 lists without a record. ``zeroth_order`` and
+``unbiased_rtrl`` carry a declared cost ceiling instead of a timeout: one
+optimizer step, measured against ``W9_CEILING_S``.
 
 Rung 0 only: one epoch, one seed, the family's declared base box
 (``sec_pilot.BASE_BOXES``). A refusal is printed, never trained; a below-bar
@@ -23,6 +29,7 @@ Run:
     uv run python scripts/probes/todo112_coverage_sweep.py --block c1
     uv run python scripts/probes/todo112_coverage_sweep.py --block c2
     uv run python scripts/probes/todo112_coverage_sweep.py --block c3
+    uv run python scripts/probes/todo112_coverage_sweep.py --block w9
 """
 
 from __future__ import annotations
@@ -30,6 +37,7 @@ from __future__ import annotations
 import argparse
 import json
 import time
+from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -55,7 +63,10 @@ from computronium.experiment.schema.coordinate import (
     Provenance,
     Schedule,
 )
+from computronium.experiment.schema.run_spec import Fidelity
 from computronium.experiment.schema.seed_registries import seed_all_registries
+from computronium.experiment.sec_deep_dive import LADDER_FACTORS
+from computronium.experiment.sec_ladder import ladder_knob, replay_hash, spec_axis
 from computronium.experiment.sec_loop import (
     _base_axes,
     _coordinate,
@@ -118,6 +129,32 @@ C4_FIDELITY = "L1"
 # energy_minimization and says so in the row.
 C3_STEP_CAP = 20
 
+# W9 closes P3: a 3-point ladder on the primitive's declared knob at the box
+# the credit's own law admits, plus one confirmation seed at the best point.
+# The cap is the same declared screen as C2/C3: a viability ladder, not the
+# claim box (a claim lives at L1, P4).
+W9_STEP_CAP = 20
+W9_CONFIRM_SEED = 1
+#: One optimizer step's declared ceiling. A primitive whose step costs more is
+#: ``over-ceiling`` by a number, never a timeout with no ruler.
+W9_CEILING_S = 60.0
+#: The gap credits and the box their own law admits (P3). ``surrogate`` reads a
+#: routing gate; the sequence credits read (time, batch, input).
+W9_LADDER_BOXES: dict[str, tuple[str, str, dict[str, str]]] = {
+    "target_inversion": ("credit", "mnist", {}),
+    "surrogate": ("credit", "mnist", {"geometry": "routing"}),
+    "natural_gradient": ("update", "mnist", {}),
+    "eligibility_prop": ("credit", "delayed_cue", {}),
+    "rtrl_reference": ("credit", "delayed_cue", {}),
+}
+#: The two credits A7 timed out on: a cost ceiling, not a ladder.
+W9_CEILING_BOXES: dict[str, tuple[str, str, dict[str, str]]] = {
+    "zeroth_order": ("credit", "mnist", {}),
+    "unbiased_rtrl": ("credit", "delayed_cue", {}),
+}
+W9_LADDER_PATH = ROOT / "results" / "todo112" / "w9_ladders.json"
+W9_STORE = ROOT / "experiments" / "todo112_w9.duckdb"
+
 
 def _family_task(family: str) -> str:
     return BASE_BOXES[family].task_id
@@ -138,7 +175,7 @@ def _schedule(
     step_cap: int | None = None,
     *,
     seed: int = 0,
-    fidelity: str = "L0",
+    fidelity: Fidelity = "L0",
     epochs: int = 1,
 ) -> Schedule:
     family = base_family(task)
@@ -164,7 +201,7 @@ def _spec(
     step_cap: int | None = None,
     *,
     seed: int = 0,
-    fidelity: str = "L0",
+    fidelity: Fidelity = "L0",
     epochs: int = 1,
 ) -> RunSpec:
     family = base_family(task)
@@ -271,6 +308,289 @@ def _c4_cells() -> Iterator[tuple[str, str, Coordinate, int]]:
         yield f"cora-seed{seed}", task, coordinate, seed
 
 
+def _w9_spec_id(axis: str, name: str) -> str:
+    """The census's own primitive id for one axis primitive: one source of ids."""
+    from computronium.experiment.sec_census import build_census
+
+    for entry in build_census():
+        if entry.axis == axis and entry.name == name:
+            return entry.id
+    msg = f"{axis}/{name} is not a declared primitive"
+    raise ValueError(msg)
+
+
+def _w9_coordinate(
+    task: str, axis: str, name: str, overrides: dict[str, str]
+) -> Coordinate:
+    """The box a gap credit's own law admits, as the family base box declares it.
+
+    The primitive's own axis carries its name: a box that leaves the axis at the
+    family default (``credit=gradient``) ladders the wrong primitive.
+    """
+    axes = {**_base_axes(task), **overrides, axis: name}
+    return _coordinate(axes, task_id=task, shape=task_shape(task))
+
+
+def _w9_points(
+    spec_id: str, coordinate: Coordinate
+) -> tuple[tuple[str, float] | None, tuple[tuple[float, Coordinate], ...]]:
+    """The credit's declared knob and its three rungs, or no knob.
+
+    ``ladder_knob`` is the repo's one source of which knob a primitive can
+    carry: it withdraws a field the law declares it does not read, so three
+    identical numbers on an unwired knob are not a ladder.
+    """
+    knob = ladder_knob(spec_id, coordinate, spec_axis(spec_id))
+    if knob is None:
+        return None, ()
+    key, default = knob
+    return (key, default), tuple(
+        (
+            factor,
+            replace(coordinate, params={**coordinate.params, key: default * factor}),
+        )
+        for factor in LADDER_FACTORS
+    )
+
+
+def _rung(factor: float, value: float, row: dict[str, Any]) -> dict[str, Any]:
+    """One point of the ladder, as the record carries it."""
+    return {
+        "factor": factor,
+        "value": value,
+        "status": row["status"],
+        "val_acc": row.get("metric_value"),
+        "walltime_s": row.get("walltime_s"),
+        "reason": row.get("reason") or None,
+    }
+
+
+def _best_rung(rungs: list[dict[str, Any]]) -> dict[str, Any] | None:
+    measured = [
+        rung
+        for rung in rungs
+        if rung["status"] == "measured" and rung["val_acc"] is not None
+    ]
+    return max(measured, key=lambda rung: rung["val_acc"]) if measured else None
+
+
+def _clears(bar: Any, rung: dict[str, Any] | None) -> bool:
+    """Whether one rung's value clears the task bar in the bar's direction."""
+    if bar is None or rung is None or rung["val_acc"] is None:
+        return False
+    return clears_task_bar(bar, {bar.metric_key: rung["val_acc"]})
+
+
+def _is_plateau(rungs: list[dict[str, Any]]) -> bool:
+    """Whether every measured rung landed on one number: the knob never bound."""
+    measured = [
+        rung
+        for rung in rungs
+        if rung["status"] == "measured" and rung["val_acc"] is not None
+    ]
+    return len(measured) > 1 and len({rung["val_acc"] for rung in measured}) == 1
+
+
+def _ladder_record(
+    spec_id: str,
+    task: str,
+    knob: tuple[str, float] | None,
+    rungs: list[dict[str, Any]],
+    confirm: dict[str, Any] | None,
+    bar: Any,
+) -> dict[str, Any]:
+    """One credit's ladder record: the rungs, the best point and the verdict.
+
+    A best point is not a claim: ``clears`` needs the confirmation seed too. A
+    ladder whose three rungs landed on one number is a ``plateau`` -- the cell
+    clears or misses the bar, but the knob it was swept on did not move it.
+    """
+    best = _best_rung(rungs)
+    plateau = _is_plateau(rungs)
+    confirmed = _clears(bar, confirm)
+    if any(rung["status"] == "defect" for rung in rungs):
+        verdict, reason = "defect", "a ladder point raised"
+    elif knob is None:
+        verdict, reason = "no-knob", "the credit law declares no ladder knob"
+    elif best is None:
+        verdict, reason = "refused", "the declared space refused every point"
+    elif plateau and not confirmed:
+        verdict, reason = "plateau", "every rung landed on one number"
+    elif confirmed:
+        verdict, reason = "clears", None
+    elif _clears(bar, best):
+        verdict, reason = "unconfirmed", "the best point did not reproduce at the pair"
+    else:
+        verdict, reason = "below-bar", "the best point is inside the bar"
+    record: dict[str, Any] = {
+        "kind": "ladder",
+        "primitive": spec_id,
+        "axis": spec_axis(spec_id),
+        "task": task,
+        "knob": None if knob is None else knob[0],
+        "default": None if knob is None else knob[1],
+        "rungs": rungs,
+        "confirm": confirm,
+        "best": best,
+        "verdict": verdict,
+        "reason": reason,
+        "plateau": plateau,
+        "confirmed": confirmed,
+        "runs": len(rungs) + (1 if confirm is not None else 0),
+    }
+    record["replay"] = replay_hash(record)
+    return record
+
+
+def _run_w9(args: argparse.Namespace) -> list[dict[str, Any]]:
+    """Run the P3 ladders and the two cost ceilings, one record per credit."""
+    records: list[dict[str, Any]] = []
+    stamp = int(time.time())
+    with RecordStore(StoreConfig(path=W9_STORE)) as store:
+        runs: dict[str, str] = {}
+        for name, (axis, task, overrides) in W9_LADDER_BOXES.items():
+            spec_id = _w9_spec_id(axis, name)
+            coordinate = _w9_coordinate(task, axis, name, overrides)
+            knob, points = _w9_points(spec_id, coordinate)
+            print(f"\nladder {name} on {task} knob={knob}", flush=True)
+            if args.dry_run:
+                schedule = _schedule(task, args.device, W9_STEP_CAP)
+                for factor, point in points:
+                    reason = _refusal(point, task, schedule.param_budget)
+                    print(
+                        f"  point {factor:g} {'refused' if reason else 'legal'}"
+                        f" {reason or ''}"
+                    )
+                continue
+            bar = task_pass_bar(task)
+            rungs: list[dict[str, Any]] = []
+            for factor, point in points:
+                run_id = f"todo112-w9-{name}-ladder-{stamp}"
+                row = _run_cell(
+                    point,
+                    task,
+                    run_id,
+                    args.device,
+                    W9_STEP_CAP,
+                    seed=0,
+                    fidelity="L0",
+                    epochs=1,
+                )
+                _store_row(
+                    store,
+                    row,
+                    args.device,
+                    runs,
+                    W9_STEP_CAP,
+                    seed=0,
+                    fidelity="L0",
+                    epochs=1,
+                )
+                _print_row(row)
+                rungs.append(
+                    _rung(
+                        factor,
+                        0.0 if knob is None else knob[1] * factor,
+                        row,
+                    )
+                )
+            best = _best_rung(rungs)
+            confirm = None
+            if best is not None:
+                run_id = f"todo112-w9-{name}-confirm-{stamp}"
+                point = replace(
+                    coordinate,
+                    params={**coordinate.params, knob[0]: best["value"]}
+                    if knob is not None
+                    else coordinate.params,
+                )
+                row = _run_cell(
+                    point,
+                    task,
+                    run_id,
+                    args.device,
+                    W9_STEP_CAP,
+                    seed=W9_CONFIRM_SEED,
+                    fidelity="L0",
+                    epochs=1,
+                )
+                _store_row(
+                    store,
+                    row,
+                    args.device,
+                    runs,
+                    W9_STEP_CAP,
+                    seed=W9_CONFIRM_SEED,
+                    fidelity="L0",
+                    epochs=1,
+                )
+                _print_row(row)
+                confirm = _rung(1.0, best["value"], row)
+            record = _ladder_record(spec_id, task, knob, rungs, confirm, bar)
+            records.append(record)
+            print(
+                f"  {record['verdict']}: best={None if record['best'] is None else round(record['best']['val_acc'], 4)}"
+                f" bar={None if bar is None else round(bar.value, 4)}"
+                f" confirmed={record['confirmed']}",
+                flush=True,
+            )
+        for name, (axis, task, overrides) in W9_CEILING_BOXES.items():
+            spec_id = _w9_spec_id(axis, name)
+            coordinate = _w9_coordinate(task, axis, name, overrides)
+            print(f"\nceiling {name} on {task} ceiling={W9_CEILING_S}s", flush=True)
+            if args.dry_run:
+                continue
+            run_id = f"todo112-w9-{name}-ceiling-{stamp}"
+            row = _run_cell(
+                coordinate,
+                task,
+                run_id,
+                args.device,
+                1,
+                seed=0,
+                fidelity="L0",
+                epochs=1,
+            )
+            _store_row(
+                store, row, args.device, runs, 1, seed=0, fidelity="L0", epochs=1
+            )
+            _print_row(row)
+            measured = row.get("walltime_s")
+            walltime = (
+                float(measured)
+                if measured is not None and row["status"] == "measured"
+                else None
+            )
+            record = {
+                "kind": "ceiling",
+                "primitive": spec_id,
+                "axis": spec_axis(spec_id),
+                "task": task,
+                "steps": 1,
+                "ceiling_s": W9_CEILING_S,
+                "walltime_s": walltime,
+                "status": row["status"],
+                "reason": row.get("reason") or None,
+                "verdict": (
+                    "unmeasured"
+                    if walltime is None
+                    else "within-ceiling"
+                    if walltime <= W9_CEILING_S
+                    else "over-ceiling"
+                ),
+            }
+            records.append(record)
+            print(
+                f"  {record['verdict']}: {walltime}s for 1 step"
+                f" (ceiling {W9_CEILING_S}s) {record['reason'] or ''}",
+                flush=True,
+            )
+    if not args.dry_run:
+        W9_LADDER_PATH.parent.mkdir(parents=True, exist_ok=True)
+        W9_LADDER_PATH.write_text(json.dumps(records, indent=1), encoding="utf-8")
+    return records
+
+
 def _run_cell(
     coordinate: Coordinate,
     task: str,
@@ -279,7 +599,7 @@ def _run_cell(
     step_cap: int | None = None,
     *,
     seed: int = 0,
-    fidelity: str = "L0",
+    fidelity: Fidelity = "L0",
     epochs: int = 1,
 ) -> dict[str, Any]:
     family = base_family(task) or task
@@ -361,7 +681,7 @@ def _store_row(
     step_cap: int | None,
     *,
     seed: int = 0,
-    fidelity: str = "L0",
+    fidelity: Fidelity = "L0",
     epochs: int = 1,
 ) -> None:
     """Append one measured row immediately; a long sweep is a checkpoint."""
@@ -400,7 +720,7 @@ def _summary(block: str, rows: list[dict[str, Any]]) -> dict[str, Any]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--block", choices=["c1", "c2", "c3", "c4", "all"], default="all"
+        "--block", choices=["c1", "c2", "c3", "c4", "w9", "all"], default="all"
     )
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--dry-run", action="store_true")
@@ -408,8 +728,18 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     seed_all_registries()
 
-    blocks = ["c1", "c2", "c3", "c4"] if args.block == "all" else [args.block]
+    blocks = ["c1", "c2", "c3", "c4", "w9"] if args.block == "all" else [args.block]
     for block in blocks:
+        if block == "w9":
+            started = time.perf_counter()
+            records = _run_w9(args)
+            if not args.dry_run:
+                kinds = Counter(record["verdict"] for record in records)
+                print(
+                    f"\nw9: {len(records)} record(s), {dict(kinds)}, "
+                    f"{time.perf_counter() - started:.1f}s"
+                )
+            continue
         match block:
             case "c1":
                 cells = _c1_cells()
