@@ -51,7 +51,7 @@ plasticity**, not a lazy/diffusion dynamics; D5 is a **graph + lazy** box, not
 `thermodynamic_contrast × energy_min`. The reproducer cell is the source of
 truth, not the first guess.
 
-**Triage rule:** D1–D5 are **defects** (cell raises). D6–D7 below are
+**Triage rule:** D1–D5 are **defects** (cell raises). D6–D9 below are
 **coordinate results** (cell runs, misses the bar) and are *not* fixed — they
 are measured at the fidelity where the claim lives.
 
