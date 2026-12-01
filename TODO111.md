@@ -535,7 +535,10 @@ uv run comp survey --dry-run --mode learn --policy fixed \
 5. ✅ **Static ratchets restored**: pyright 0 errors, lint 0 findings (repo-wide baseline re-set), 64 property tests passing
 6. ✅ **Kernel kill test fixes**: `primitive.parameter_update.muon` and `primitive.parameter_update.adafactor` now pass (geometry was missing in update case payload)
 7. ✅ **PC-ALM energy test fixed**: clipping disabled for Lyapunov property verification test; default clipping retained for production runs
-8. Begin second SEC rung competitiveness phase
+8. ✅ **Residual geometry fix**: step_layer now only applies residual skip at activation layers (non-Linear), matching route() — fixes test_residual_forward_matches_manual_trace
+9. ✅ **Routing plasticity fix**: Added training flag + train()/eval() methods; handle None context in step(); fixes GPU benchmark tests
+10. ✅ **Benchmark inplace ops fix**: Replaced inplace operations (*=, +=) with out-of-place in stability_plasticity_frontier.py
+11. Begin second SEC rung competitiveness phase
 
 **PC-ALM Ladder (verified at demo settings):**
 - 3-point: update.step_size ∈ {0.005, 0.01, 0.015} with dynamics.step_size=0.2, max_steps=60
