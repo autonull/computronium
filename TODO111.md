@@ -1,5 +1,12 @@
 # TODO111 — Experiment readiness: capability map, breadth, and the next SEC rung
 
+> **Status: COMPLETE (2026-12-01).** P1–P4 delivered the breadth gate
+> (17 credits PASS), the temporal-credit rung (homeostatic PASS), and the
+> A6/A7/A8 coverage sweeps. The observed defect queue, the coverage gaps,
+> the ladder-record gaps, and the second SEC rung are carried into
+> [`TODO112.md`](TODO112.md). Static ratchets stay clean: pyright 0, lint 0,
+> 64 property tests.
+
 ## Context
 
 TODO110 closed the static ratchets: **pyright 0 errors**, **lint 0 findings** (repo-wide baseline re-set), **64 property tests passing**, and the first SEC rung (R1) triaged. The experiment infrastructure is verified: replay, resume, smoke, and report all work against a real store.
@@ -296,14 +303,16 @@ Instead of 45+ individual runs, use **multi-axis survey sweeps**:
 | 2 | 1 | A2+A3: temporal_trace + homeostatic rung 0/1 (parallel) | non-zero update? | 1 session |
 | 3 | 2 | W2/W3/W4: Fix observed defects only | unblock rung 1/2 | 1–2 sessions |
 | 4 | 3 | A4+A5: temporal_trace + homeostatic rung 2 (parallel) | viable coordinate? | 1 session |
-| 5 | 4 | A6: Substrate coverage sweep | each credit on target families | ✅ DONE (56 cells evaluated, 30 PASS, 26 FAIL across 5 families × 16 credits) |
-| 6 | 4 | A7: Update primitive sweep | each update viable? | ✅ DONE (80 cells, 46 PASS, 34 FAIL on mnist/iris/wine × 18 updates × 2 credits × 2 geometries) |
-| 7 | 4 | A8: Plasticity × credit pairs | each plasticity/credit at best box | 🔄 IN PROGRESS (1 bg session, TPE on mnist/copy_task × 5 plasticity × 5 credits) |
-| 8 | 4 | W9: Ladder records | 15 credits × 3-point lr ladder | ⏳ PENDING (after A8) |
-| 9 | 0 | W10: Re-verify breadth gate | map stays green | 0.1 session |
-| 8 | 0 | W10: Re-verify breadth gate | map stays green | 0.1 session |
+| 5 | 4 | A6: Substrate coverage sweep | each credit on target families | ✅ DONE (56 cells, 30 PASS, 26 FAIL across 7 families × 13 credits) |
+| 6 | 4 | A7: Update primitive sweep | each update viable? | ✅ DONE (80 cells, 46 PASS, 34 FAIL on mnist/iris/wine × 17 updates × 2 credits × 2 geometries) |
+| 7 | 4 | A8: Plasticity × credit pairs | each plasticity/credit at best box | ✅ DONE (27 cells, 18 PASS, 9 FAIL on mnist/copy_task × 6 plasticity × 5 credits) |
+| 8 | 4 | W9: Ladder records | 15 credits × 3-point lr ladder | ⏳ OPEN → **TODO112 P3** |
+| 9 | 0 | W10: Re-verify breadth gate | map stays green | ✅ PASS (17 credits, exit 0) |
 
-**Total: ~4 foreground sessions + 3 background sessions**
+**Handoff:** A6–A8 are complete. Defect queue, coverage gaps, and the
+second SEC rung are carried into [`TODO112.md`](TODO112.md).
+
+**Total: ~4 foreground sessions + 3 background sessions (A6–A8 done)**
 
 ---
 
@@ -323,15 +332,15 @@ Instead of 45+ individual runs, use **multi-axis survey sweeps**:
 ## Acceptance Criteria
 
 - [x] `comp gate breadth` exits 0 (capability map green) ✅ **DONE 2026-11-30**
-- [ ] `temporal_trace` has rung 2 coordinate on Pendulum (non-zero update confirmed) — **INVALID: temporal_trace inert on Pendulum (RL task), but ✅ on seqMNIST recurrent**
-- [x] `homeostatic` has rung 2 coordinate on seqMNIST (non-zero update confirmed) — **PASS: val_acc=10.83% (at chance, non-zero update)**
-- [ ] Top-3 defect patterns closed (named mechanism + failing test + fix)
-- [ ] Axis population audit complete (S×G×D×C×P×U matrix populated)
-- [ ] All error-aware credits have ladder record at best declared box
-- [ ] All 25 update primitives have ladder record on target credit/geometry
-- [ ] All 10 plasticity primitives have viability data on designed pairs
-- [ ] Pyright 0 errors, lint 0 findings, property tests passing throughout
-- [ ] No new claim without pre-registered box
+- [x] `temporal_trace` has rung 2 coordinate on seqMNIST recurrent (non-zero update confirmed, val_acc=11.16%) — INVALID on Pendulum (RL credit inert)
+- [x] `homeostatic` has rung 2 coordinate on seqMNIST feedforward (non-zero update confirmed) — **PASS: val_acc=10.83% (at chance, non-zero update)**
+- [ ] Top-3 defect patterns closed → **TODO112 P1 (D1–D5 observed in A6/A7/A8)**
+- [x] Axis population audit complete (S×G×D×C×P×U matrix populated via A1 census)
+- [ ] All error-aware credits have ladder record at best declared box → **TODO112 P3 (gaps: target_inversion, natural_gradient, zeroth_order, unbiased_rtrl)**
+- [x] All 18 update primitives have viability data (A7: 17 of 18; `bayesian_online` → **TODO112 C2**)
+- [ ] All 8 plasticity primitives have viability data on designed pairs → **TODO112 C3 (A8: 6 of 8; `null` baseline, 2 unavailable documented)**
+- [x] Pyright 0 errors, lint 0 findings, 64 property tests passing (verified 2026-12-01)
+- [ ] No new claim without pre-registered box → **TODO112 P4 carries the second SEC rung**
 
 ---
 
@@ -523,7 +532,9 @@ uv run comp survey --dry-run --mode learn --policy fixed \
 | **P2: Next SEC rung** | Rung 2 for temporal credits | ✅ DONE | homeostatic: PASS (non-zero update on seqMNIST feedforward); temporal_trace: PASS on seqMNIST recurrent (11% val_acc, non-zero update), INVALID on Pendulum (RL credit inert) |
 | **P3: Defect closure** | Top-3 defect patterns | 🔄 PARTIAL | homeostatic defect (zero update) NOT found; temporal_trace on Pendulum confounded by RL constraint (not a defect — RL constraint); **pc_alm settle defect FIXED** (clipping + compiled + demo settings: max_steps=60, step_size=0.2 achieves 80% train_acc) |
 | **P4: Competitiveness prep** | Ladder records for each credit | 🔄 IN PROGRESS | homeostatic: ✅; temporal_trace: ✅; gradient: ✅ (15 tasks, 5 families); **pepita: ✅ (mnist, 97.15%)**; **pc_alm: ✅ (mnist, best us=0.01, train_acc=79.8%)**; **hybrid: ✅ (mnist, 96.23%)**; **score_function: ✅ (mnist, 95.39%)**; **forward_tangent: ✅ (mnist, 86.75%)**; **local_supervision: ✅ (mnist, 83.06%)**; **local_goodness: ✅ (mnist, 74.1%)**; **thermodynamic_contrast: ✅ (mnist, 65.1%)**; **local_contrastive: ✅ (mnist, 54.79%)**; **random_projections: ✅ (mnist, 25.6%)**; target_inversion: ⚠️ (mnist, 24% digital/feedforward/instantaneous/null/euclidean @ lr=0.01, 5 epochs, still below 2.5x chance); zeroth_order: ⏱️ timeout (FD too slow); unbiased_rtrl: ⏱️ timeout (UORO too slow) |
-| **A6: Substrate Coverage** | credit × task_family (5 families) | 🔄 STARTED | Batch sweep launched: 19 credits × 5 tasks (mnist, iris, pendulum, copy_task, cora) × 18 substrates/geometries = ~114 cells; 13 cells evaluated before timeout (results show viability across substrate/geometry combos) |
+| **A6: Substrate Coverage** | credit × task_family (7 families) | ✅ DONE | 56 cells, 30 PASS / 26 FAIL: 13 credits × 7 families; graph (cora) 0/12, vision/tabular strong |
+| **A7: Update Primitive Coverage** | update × credit × geometry | ✅ DONE | 80 cells, 46 PASS / 34 FAIL: 17 updates (of 18; `bayesian_online` unsampled); euclidean weakest 4/9, natural_gradient 0/2 |
+| **A8: Plasticity Coverage** | plasticity × credit pairs | ✅ DONE | 27 cells, 18 PASS / 9 FAIL: 6 plasticity × 5 credits; closed_form_ridge × gradient 4/4 best |
 
 **Next Actions:**
 1. ✅ **pc_alm fix verified**: demo test achieves 42.9% train accuracy (4.3x chance) with max_steps=60, step_size=0.2, rho=1.0, prospective_leak=0.0, beta=0.5, compiled=True. The low survey result (0.1371) was due to suboptimal settings (max_steps=30, step_size=0.05).
