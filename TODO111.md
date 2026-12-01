@@ -298,7 +298,7 @@ Instead of 45+ individual runs, use **multi-axis survey sweeps**:
 | 4 | 3 | A4+A5: temporal_trace + homeostatic rung 2 (parallel) | viable coordinate? | 1 session |
 | 5 | 4 | A6: Substrate coverage sweep | each credit on target families | ✅ DONE (56 cells evaluated, 30 PASS, 26 FAIL across 5 families × 16 credits) |
 | 6 | 4 | A7: Update primitive sweep | each update viable? | ✅ DONE (80 cells, 46 PASS, 34 FAIL on mnist/iris/wine × 18 updates × 2 credits × 2 geometries) |
-| 7 | 4 | A8: Plasticity × credit pairs | each plasticity/credit at best box | 🔄 NEXT |
+| 7 | 4 | A8: Plasticity × credit pairs | each plasticity/credit at best box | 🔄 IN PROGRESS (1 bg session, TPE on mnist/copy_task × 5 plasticity × 5 credits) |
 | 8 | 4 | W9: Ladder records | 15 credits × 3-point lr ladder | ⏳ PENDING (after A8) |
 | 9 | 0 | W10: Re-verify breadth gate | map stays green | 0.1 session |
 | 8 | 0 | W10: Re-verify breadth gate | map stays green | 0.1 session |
