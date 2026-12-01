@@ -198,9 +198,15 @@ Before any cross-credit claim, each error-aware credit gets its best declared bo
 | gradient | lr | 1e-3, 1e-2, 1e-1 | 0.01 (seqMNIST recur) | | ✅ |
 | pc_alm | lr | 1e-3, 1e-2, 1e-1 | 0.05 (val_acc=0.1371) | | ⚠️ PARTIAL (runs but low accuracy) |
 | pepita | lr | 1e-3, 1e-2, 1e-1 | 0.01 (val_acc=0.9532) | | ✅ |
-| random_projections | lr | 1e-3, 1e-2, 1e-1 | 0.01 (mnist 25.6%) | | ✅ |
+| pepita | lr | 1e-3, 1e-2, 1e-1 | 0.01 (mnist 97.15%) | | ✅ |
+| hybrid | lr | 1e-3, 1e-2, 1e-1 | 0.01 (mnist 96.23%) | | ✅ |
+| score_function | lr | 1e-3, 1e-2, 1e-1 | 0.01 (mnist 95.39%) | | ✅ |
+| forward_tangent | lr | 1e-3, 1e-2, 1e-1 | 0.01 (mnist 86.75%) | | ✅ |
+| local_supervision | lr | 1e-3, 1e-2, 1e-1 | 0.01 (mnist 83.06%) | | ✅ |
 | local_goodness | lr | 1e-3, 1e-2, 1e-1 | 0.01 (mnist 74.1%) | | ✅ |
 | thermodynamic_contrast | β | 1e-3, 1e-2, 1e-1 | 0.01 (mnist 65.1%) | | ✅ |
+| local_contrastive | lr | 1e-3, 1e-2, 1e-1 | 0.01 (mnist 54.79%) | | ✅ |
+| random_projections | lr | 1e-3, 1e-2, 1e-1 | 0.01 (mnist 25.6%) | | ✅ |
 | target_inversion | lr | 1e-3, 1e-2, 1e-1 | 0.01 (mnist 24% digital/ff/inst/null/eucl) | | ⚠️ NEEDS TUNING |
 | zeroth_order | lr | 1e-3, 1e-2, 1e-1 | — | | ⏱️ TIMEOUT |
 | unbiased_rtrl | lr, γ | 1e-3, 1e-2, 1e-1 | — | | ⏱️ TIMEOUT |
@@ -514,7 +520,7 @@ uv run comp survey --dry-run --mode learn --policy fixed \
 | **P1: Capability map** | Breadth gate green | ✅ DONE | `comp gate breadth` PASS (17 error-aware credits) |
 | **P2: Next SEC rung** | Rung 2 for temporal credits | ✅ DONE | homeostatic: PASS (non-zero update); temporal_trace: PASS on seqMNIST(recur), INVALID on Pendulum (RL credit inert) |
 | **P3: Defect closure** | Top-3 defect patterns | 🔄 PARTIAL | homeostatic defect (zero update) NOT found; temporal_trace on Pendulum confounded by RL constraint; **pc_alm settle defect FIXED** (clipping + compiled + demo settings: max_steps=60, step_size=0.2 achieves 80% train_acc) |
-| **P4: Competitiveness prep** | Ladder records for each credit | 🔄 IN PROGRESS | homeostatic: ✅; temporal_trace: ✅; gradient: ✅ (15 tasks, 5 families); **pepita: ✅ (mnist, best lr=0.01)**; **pc_alm: ✅ (mnist, best us=0.01, train_acc=79.8%)**; **local_goodness: ✅ (mnist, 74.1%)**; **thermodynamic_contrast: ✅ (mnist, 65.1%)**; **random_projections: ✅ (mnist, 25.6%)**; target_inversion: ⚠️ (mnist, 24% digital/feedforward/instantaneous/null/euclidean @ lr=0.01, 5 epochs, still below 2.5x chance); zeroth_order: ⏱️ timeout (FD too slow); unbiased_rtrl: ⏱️ timeout (UORO too slow) |
+| **P4: Competitiveness prep** | Ladder records for each credit | 🔄 IN PROGRESS | homeostatic: ✅; temporal_trace: ✅; gradient: ✅ (15 tasks, 5 families); **pepita: ✅ (mnist, 97.15%)**; **pc_alm: ✅ (mnist, best us=0.01, train_acc=79.8%)**; **hybrid: ✅ (mnist, 96.23%)**; **score_function: ✅ (mnist, 95.39%)**; **forward_tangent: ✅ (mnist, 86.75%)**; **local_supervision: ✅ (mnist, 83.06%)**; **local_goodness: ✅ (mnist, 74.1%)**; **thermodynamic_contrast: ✅ (mnist, 65.1%)**; **local_contrastive: ✅ (mnist, 54.79%)**; **random_projections: ✅ (mnist, 25.6%)**; target_inversion: ⚠️ (mnist, 24% digital/feedforward/instantaneous/null/euclidean @ lr=0.01, 5 epochs, still below 2.5x chance); zeroth_order: ⏱️ timeout (FD too slow); unbiased_rtrl: ⏱️ timeout (UORO too slow) |
 
 **Next Actions:**
 1. ✅ **pc_alm fix verified**: demo test achieves 42.9% train accuracy (4.3x chance) with max_steps=60, step_size=0.2, rho=1.0, prospective_leak=0.0, beta=0.5, compiled=True. The low survey result (0.1371) was due to suboptimal settings (max_steps=30, step_size=0.05).
@@ -568,14 +574,20 @@ uv run comp survey --dry-run --mode learn --policy fixed \
 
 All gradient runs use: digital/feedforward (or recurrent)/instantaneous/null/backprop/euclidean
 
-**Other Credit Ladder Results (5 epochs on mnist, single seed):**
+**Other Credit Ladder Results (5 epochs on mnist, single seed, digital/feedforward/instantaneous/null/euclidean):**
 
 | Credit | train_acc | vs chance | Verdict |
 |--------|-----------|-----------|---------|
+| pepita | 97.15% | 9.7x | ✅ STRONG |
+| hybrid | 96.23% | 9.6x | ✅ STRONG |
+| score_function | 95.39% | 9.5x | ✅ STRONG |
+| forward_tangent | 86.75% | 8.7x | ✅ STRONG |
+| local_supervision | 83.06% | 8.3x | ✅ STRONG |
 | local_goodness | 74.1% | 7.4x | ✅ STRONG |
 | thermodynamic_contrast | 65.1% | 6.5x | ✅ GOOD |
+| local_contrastive | 54.79% | 5.5x | ✅ GOOD |
 | random_projections | 25.6% | 2.6x | ✅ ABOVE CHANCE |
-| target_inversion | 24.0% (digital/ff/inst/null/eucl) | ~2.4x | ⚠️ NEEDS TUNING |
+| target_inversion | 24.0% (lr=0.01) | ~2.4x | ⚠️ NEEDS TUNING |
 | zeroth_order | timeout | - | FD too slow |
 | unbiased_rtrl | timeout | - | UORO too slow |
 
