@@ -1212,7 +1212,10 @@ class FeedforwardGeometry(nn.Module):
         ``(output, h_in)``.
         """
         branch, h_in = self.branch_step_layer(h, layer, h_in, op)
-        return self.skip(branch, h_in), h_in
+        # Residual skip only at activation layers (non-Linear), matching route()
+        if not isinstance(layer, nn.Linear):
+            return self.skip(branch, h_in), h_in
+        return branch, h_in
 
     def _apply_layers(
         self,

@@ -122,6 +122,17 @@ class RoutingPlasticity:
         # Fixed random projections, lazy per input_dim / layer width
         self._gate_proj: dict[int, Tensor] = {}
         self._unit_proj: dict[int, Tensor] = {}
+        self.training: bool = True  # nn.Module-like training flag
+
+    def train(self, mode: bool = True) -> RoutingPlasticity:
+        """Set training mode (nn.Module compatibility)."""
+        self.training = mode
+        return self
+
+    def eval(self) -> RoutingPlasticity:
+        """Set evaluation mode (nn.Module compatibility)."""
+        self.training = False
+        return self
 
     @property
     def gate_dim(self) -> int:
@@ -178,7 +189,7 @@ class RoutingPlasticity:
         self,
         psi: dict[str, Tensor],
         z: CompositeState,
-        context: SystemContext,
+        context: SystemContext | None,
     ) -> dict[str, Tensor]:
         """Compute next plastic state.
 
@@ -225,7 +236,10 @@ class RoutingPlasticity:
 
         # Compute active routes
         # Use training mode if context has theta with requires_grad
-        is_training = any(p.requires_grad for p in context.theta.values())
+        if context is not None and hasattr(context, "theta"):
+            is_training = any(p.requires_grad for p in context.theta.values())
+        else:
+            is_training = self.training
         if is_training:
             # Training: differentiable Gumbel-Softmax
             active_routes = self._gumbel_softmax(new_gate_logits)

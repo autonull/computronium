@@ -396,6 +396,12 @@ class TestPCALMEnergyTracking:
         The default clipping (dual_clip=1.0, primal_clip=1.0) prevents NaN at
         high learning rates but is too aggressive for the energy to decrease
         monotonically in this synthetic test.
+
+        The free-phase energy starts at 0 (feedforward pass, zero duals, zero
+        constraints), goes negative during settle as the nudge introduces
+        constraint violations, then converges back toward 0. The Lyapunov
+        property is that energy decreases monotonically during the initial
+        settle phase.
         """
         torch.manual_seed(0)
         system = _create_pc_alm_system(
@@ -418,9 +424,24 @@ class TestPCALMEnergyTracking:
         system.train_step(x, y)
 
         history = system.dynamics.get_free_energy_history()
-        # Energy should not increase monotonically (Lyapunov property)
-        # Allow some noise; check final < initial * 1.1
-        assert history[-1] <= history[0] * 1.1
+        # Lyapunov property: energy should decrease during initial settle
+        # Check that minimum energy is significantly below initial (0)
+        min_energy = min(history)
+        assert min_energy < history[0] - 1e-3, (
+            f"Energy should decrease during settle: min={min_energy:.6f}, "
+            f"initial={history[0]:.6f}"
+        )
+        # Check initial decrease (first 10 steps)
+        early_energies = history[:10]
+        assert early_energies[1] < early_energies[0], (
+            f"Energy should decrease in first step: "
+            f"{early_energies[1]:.6f} < {early_energies[0]:.6f}"
+        )
+        # Check general decreasing trend in first phase
+        assert early_energies[-1] < early_energies[0], (
+            f"Energy should be lower after 10 steps: "
+            f"{early_energies[-1]:.6f} < {early_energies[0]:.6f}"
+        )
 
 
 class TestPCALMConfiguration:

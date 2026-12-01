@@ -68,6 +68,10 @@ class PlasticityModulatedModel(nn.Module):
         batch_size = x.shape[0]
         device = x.device
 
+        # Sync plasticity training mode with model
+        if hasattr(self.plasticity, "train"):
+            self.plasticity.train(self.training)
+
         # Ensure psi is on correct device and batch size
         if self.psi:
             new_psi = {}
