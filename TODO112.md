@@ -38,13 +38,18 @@ fix; a bar miss at 1 epoch is not a verdict on the primitive.
 Every row names the exact defect string from the store. Fix only what the
 sweep observed; no speculative repair.
 
-| # | Defect string | Observed in | Mechanism (hypothesis) | Fix file | Failing test to add |
+| # | Defect string | Observed reproducer | Mechanism (hypothesis) | Fix file | Failing test to add |
 |---|---|---|---|---|---|
-| **D1** | `The size of tensor a (8) must match the size of tensor b (N)` | A8 fast_weights/temporal_psi × credit on copy_task, mnist; A6 thermodynamic_contrast on cora | Plastic state `psi` is shaped by `hidden_dim`; the credit delta is shaped by `output_dim`. The plastic update assumes matching widths. | `computonium/ontology/plasticity/`, `computonium/ontology/credit/_base.py` | A cell `plasticity=fast_weights, credit=gradient, task=copy_task` composes and runs one step without a shape error. |
-| **D2** | `GradientCredit: no gradient reached target indices [2…]` | A6/A8 on recurrent/lazy/diffusion dynamics | A dynamics detaches activations (lazy/diffusion), so the loss graph misses some weight tensors. Fail-loud by design at `credit/__init__.py:3376`. Either the box is illegal or the dynamics must not detach. | `computonium/experiment/legality/`, `computonium/ontology/dynamics/` | The declared space **refuses** `gradient × <detaching dynamics>` by name, not at runtime; or the dynamics keeps the graph connected. |
-| **D3** | `zip() argument 2 is shorter than argument 1` | A6 on mnist | A training loop zips two sequences of different length (steps vs. targets), typically a sequence task collapsed to a feedforward path. | `computonium/core/system_trainer/` | The offending cell runs one epoch without a zip length error. |
-| **D4** | `'recurrent_weight'` (KeyError/AttributeError) | A6 on copy_task recurrent | A credit/dynamics path reads `_recurrent_weight`, which the composed geometry does not expose. | `computonium/ontology/geometry/`, `computonium/ontology/credit/` | The recurrent-geometry cell reports the weight by its declared name. |
-| **D5** | `CUDA error: device-side assert triggered` | A6 thermodynamic_contrast × graph × energy_min on cora | An index (class id or node id) out of range in a kernel; `cudaErrorAssert` masks the host-side cause. | `computonium/acceleration/` | Reproduce on CPU (`CUDA_LAUNCH_BLOCKING=1`) to get the host assert; then the bounds check. |
+| **D1** | `The size of tensor a (8) must match the size of tensor b (N)` | `fast_weights × hybrid` on feedforward copy_task (optical/noisy/analog substrates); `routing × unbiased_rtrl × natural_gradient` on recurrent delayed_cue (a=64) | The plastic `psi` state is shaped by `hidden_dim`; the credit delta (`hybrid` split, `unbiased_rtrl` factored Jacobian) is shaped by another width. Two width sources, no reconciliation. | `computonium/ontology/plasticity/`, `computonium/ontology/credit/_base.py` | One cell `plasticity=fast_weights, credit=hybrid, task=copy_task` runs one step without a shape error; `test_plastic_credit_shape.py`. |
+| **D2** | `GradientCredit: no gradient reached target indices [2…]` | `temporal_psi × gradient` on copy_task (memristive/recurrent, digital/feedforward) and on mnist (sparse/conv) | **`temporal_psi` re-parameterizes/detaches the plastic weights**, so the loss graph no longer touches them. The exact-gradient choke point (`credit/__init__.py:3376`) fails loud by design. Either the pair is illegal or `temporal_psi` must keep the graph connected. | `computonium/experiment/legality/`, `computonium/ontology/plasticity/` | The declared space **refuses** `gradient × temporal_psi` by name, **or** `temporal_psi` keeps the graph connected; one of the two, tested. |
+| **D3** | `zip() argument 2 is shorter than argument 1` | `quantum / recurrent / energy_minimization / routing / thermodynamic_contrast / schedule_free` on mnist | The step loop and the target loop have different lengths: a recurrent energy-min path produces a different number of steps than the target sequence (quantum substrate + routing). | `computonium/core/system_trainer/`, `computonium/ontology/dynamics/` | The offending cell runs one epoch without a zip length error; `test_sequence_step_alignment.py`. |
+| **D4** | `'recurrent_weight'` (KeyError/AttributeError) | `ternary / recurrent / energy_minimization / temporal_psi / thermodynamic_contrast / role_split` on copy_task | A credit/dynamics path reads `_recurrent_weight`, which the composed geometry does not expose under `temporal_psi` + `role_split`. | `computonium/ontology/geometry/`, `computonium/ontology/credit/` | The recurrent-geometry cell resolves the weight by its declared name; test green. |
+| **D5** | `CUDA error: device-side assert triggered` | `analog / graph / lazy / closed_form_ridge / target_inversion / schedule_free` on cora | An index (class id or node id) is out of range in a graph kernel under `lazy` dynamics; `cudaErrorAssert` masks the host-side cause. | `computonium/acceleration/` | Replay with `CUDA_LAUNCH_BLOCKING=1` to get the host assert; add the bounds check; cell passes or is refused. |
+
+**Key correction from the store:** D2's common factor is the **`temporal_psi`
+plasticity**, not a lazy/diffusion dynamics; D5 is a **graph + lazy** box, not
+`thermodynamic_contrast × energy_min`. The reproducer cell is the source of
+truth, not the first guess.
 
 **Triage rule:** D1–D5 are **defects** (cell raises). D6–D7 below are
 **coordinate results** (cell runs, misses the bar) and are *not* fixed — they
@@ -84,11 +89,11 @@ that names the invariant, then the fix that moves it.
 
 | Block | Defect | Reproducer (one cell) | Stop rule |
 |---|---|---|---|
-| **W1** | D1 shape mismatch | `plasticity=fast_weights, credit=gradient, task=copy_task` | Cell runs one step; test `test_plastic_credit_shape.py` green |
-| **W2** | D2 detached graph | `credit=gradient, dynamics=lazy` on mnist | Space refuses the box **or** the graph stays connected; one of the two, tested |
-| **W3** | D3 zip length | the A6 mnist cell that raised | One epoch runs; `test_sequence_step_alignment.py` green |
-| **W4** | D4 recurrent_weight key | `geometry=recurrent, credit=<observed credit>` on copy_task | Weight resolved by declared name; test green |
-| **W5** | D5 CUDA assert | `CUDA_LAUNCH_BLOCKING=1` replays the cora cell on CPU | Host assert → bounds check → cell passes or is refused |
+| **W1** | D1 shape mismatch | `plasticity=fast_weights, credit=hybrid, task=copy_task` | Cell runs one step; `test_plastic_credit_shape.py` green |
+| **W2** | D2 detached graph | `plasticity=temporal_psi, credit=gradient, task=copy_task` | Space refuses the pair **or** the graph stays connected; one of the two, tested |
+| **W3** | D3 zip length | `quantum/recurrent/energy_min/routing/thermodynamic_contrast/schedule_free` on mnist | One epoch runs; `test_sequence_step_alignment.py` green |
+| **W4** | D4 recurrent_weight key | `ternary/recurrent/energy_min/temporal_psi/thermodynamic_contrast/role_split` on copy_task | Weight resolved by declared name; test green |
+| **W5** | D5 CUDA assert | `analog/graph/lazy/closed_form_ridge/target_inversion/schedule_free` on cora, `CUDA_LAUNCH_BLOCKING=1` | Host assert → bounds check → cell passes or is refused |
 
 ### P2 — Coverage completion (2 background sweeps)
 
