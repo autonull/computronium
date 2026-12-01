@@ -23,6 +23,7 @@ from computronium.ontology.geometry import GeometryConfig, RecurrentGeometry
 from computronium.state import CompositeState
 
 _IN, _HIDDEN, _CLASSES, _TIME, _BATCH = 3, 4, 2, 2, 2
+_CUDA = pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA not available")
 
 
 def _geometry() -> RecurrentGeometry:
@@ -151,6 +152,20 @@ def test_uoro_is_unbiased_over_its_draws() -> None:
             estimate.flatten(), expected.flatten(), dim=0
         )
         assert cosine > 0.9, f"draw mean cos {cosine:.3f} on weight {index}"
+
+
+@_CUDA
+def test_uoro_draws_run_on_the_activation_device() -> None:
+    """A CUDA cell draws its sign and row on CUDA, not on a CPU generator."""
+    geometry = _geometry().to("cuda")
+    x, y = (tensor.to("cuda") for tensor in _sequence(geometry))
+    grads = _grads(
+        UnbiasedOnlineRTRLCredit(CreditAssignmentConfig.unbiased_rtrl()),
+        geometry,
+        _states(x, y),
+    )
+    assert grads
+    assert all(grad.device.type == "cuda" for grad in grads)
 
 
 def test_the_temporal_credits_refuse_a_seqenceless_state() -> None:

@@ -283,10 +283,18 @@ class UnbiasedOnlineRTRLCredit(_TemporalCredit):
         grad_in = torch.zeros((width, inputs), device=hidden.device, dtype=hidden.dtype)
         grad_rec = torch.zeros((width, width), device=hidden.device, dtype=hidden.dtype)
         for step in range(time):
-            row = int(torch.randint(0, width, (1,), generator=generator).item())
+            row = int(
+                torch.randint(
+                    0, width, (1,), generator=generator, device=hidden.device
+                ).item()
+            )
             sign = (
                 1.0
-                if int(torch.randint(0, 2, (1,), generator=generator).item())
+                if int(
+                    torch.randint(
+                        0, 2, (1,), generator=generator, device=hidden.device
+                    ).item()
+                )
                 else -1.0
             )
             u = torch.zeros_like(theta_in)
