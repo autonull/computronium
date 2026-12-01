@@ -41,7 +41,7 @@ sweep observed; no speculative repair.
 | # | Defect string | Observed reproducer | Mechanism (hypothesis) | Fix file | Failing test to add |
 |---|---|---|---|---|---|
 | **D1** | `The size of tensor a (8) must match the size of tensor b (N)` | `fast_weights × hybrid` on feedforward copy_task (optical/noisy/analog substrates); `routing × unbiased_rtrl × natural_gradient` on recurrent delayed_cue (a=64) | The plastic `psi` state is shaped by `hidden_dim`; the credit delta (`hybrid` split, `unbiased_rtrl` factored Jacobian) is shaped by another width. Two width sources, no reconciliation. | `computonium/ontology/plasticity/`, `computonium/ontology/credit/_base.py` | One cell `plasticity=fast_weights, credit=hybrid, task=copy_task` runs one step without a shape error; `test_plastic_credit_shape.py`. |
-| **D2** | `GradientCredit: no gradient reached target indices [2…]` | `temporal_psi × gradient` on copy_task (memristive/recurrent, digital/feedforward) and on mnist (sparse/conv) | **`temporal_psi` re-parameterizes/detaches the plastic weights**, so the loss graph no longer touches them. The exact-gradient choke point (`credit/__init__.py:3376`) fails loud by design. Either the pair is illegal or `temporal_psi` must keep the graph connected. | `computonium/experiment/legality/`, `computonium/ontology/plasticity/` | The declared space **refuses** `gradient × temporal_psi` by name, **or** `temporal_psi` keeps the graph connected; one of the two, tested. |
+| **D2** | `GradientCredit: no gradient reached target indices [2]` | `temporal_psi × gradient` on copy_task (memristive/recurrent, digital/feedforward) and on mnist (sparse/conv) | **`temporal_psi` declares `replace_readout=False`** (`core/plasticity/temporal_psi.py`), so the readout is kept and the pair *should* train — this is a **candidate code bug**, not a declaration: the closed-form psi correction path likely detaches `h`, so the loss graph misses the hidden weight at index 2. Reproduce at rung 0 to confirm which tensor is detached. | `computonium/core/plasticity/temporal_psi.py`, `computonium/ontology/credit/__init__.py` | The reproducer runs one step with all params reached; `test_gradient_reaches_every_param.py`. If instead the design intends the readout replaced, flip `replace_readout` and add the declaration row — one of the two, tested. |
 | **D3** | `zip() argument 2 is shorter than argument 1` | `quantum / recurrent / energy_minimization / routing / thermodynamic_contrast / schedule_free` on mnist | The step loop and the target loop have different lengths: a recurrent energy-min path produces a different number of steps than the target sequence (quantum substrate + routing). | `computonium/core/system_trainer/`, `computonium/ontology/dynamics/` | The offending cell runs one epoch without a zip length error; `test_sequence_step_alignment.py`. |
 | **D4** | `'recurrent_weight'` (KeyError/AttributeError) | `ternary / recurrent / energy_minimization / temporal_psi / thermodynamic_contrast / role_split` on copy_task | A credit/dynamics path reads `_recurrent_weight`, which the composed geometry does not expose under `temporal_psi` + `role_split`. | `computonium/ontology/geometry/`, `computonium/ontology/credit/` | The recurrent-geometry cell resolves the weight by its declared name; test green. |
 | **D5** | `CUDA error: device-side assert triggered` | `analog / graph / lazy / closed_form_ridge / target_inversion / schedule_free` on cora | An index (class id or node id) is out of range in a graph kernel under `lazy` dynamics; `cudaErrorAssert` masks the host-side cause. | `computonium/acceleration/` | Replay with `CUDA_LAUNCH_BLOCKING=1` to get the host assert; add the bounds check; cell passes or is refused. |
@@ -80,20 +80,118 @@ are measured at the fidelity where the claim lives.
 
 ---
 
+## The ideal sequence: rung 0 before rung 2
+
+**Diagnosis.** A6/A7/A8 are rung-2 instruments (multi-cell sweeps) that were
+used to answer a rung-0 question — *is the cell wired?* That is the cost leak:
+~5 GPU-hours of 1-epoch training (A6 2.0 h + A7 1.9 h + A8 0.9 h) to find 5
+defects that a 1-step gate finds in minutes. 85% of the sweep FAILs were
+below-bar coordinate results, not defects, so most of that spend bought nothing
+a rung-0 gate cannot decide. SEC says run the cheapest falsifier first; the
+cheapest falsifier here is **rung 0 over the whole legal space**.
+
+**The invariant the gate enforces:**
+
+```
+legal_cell  ⇒  (composes ∧ steps)  ∨  (refused by name)
+```
+
+A cell the space declares legal must run one step, **or** the space must refuse
+it by name. `legal ∧ raises` is the only forbidden state. That invariant, not a
+sweep, is the definition of "no defects left".
+
+**Every raise gets one triage decision before any code** (SEC TRIAGE):
+
+| The raise is | Class | Fix | Effect on the space |
+|---|---|---|---|
+| a semantically impossible pair | **declaration** | one legality row / one table entry | the cell leaves the space **forever** |
+| legal and should train | **code bug** | one reconciliation in the mechanism | the cell stays and trains |
+| legal but the wrong task shape | **shape bug** | fix the shape resolution | the cell stays with the right shape |
+
+**One source per fix.** A declaration fix edits one table; a code fix edits one
+mechanism. Never both — a patch that hides a pair the space still declares legal
+is the next defect.
+
+---
+
+## P0 — Rung-0 composition gate (the defect detector)
+
+**Block G0.** One gate that enumerates the declared-legal cells and runs **one
+step** on each, recording `composes | raises`. This replaces the full sweep as
+the defect detector.
+
+- **Enumerate**: `iter_candidates(spec, space, shape=task_shape,
+  check_composable=True)` — the space's own pruner, so the gate sees exactly
+  what a run would propose (no second list to drift).
+- **Stratify, do not enumerate the full product.** A full six-axis Cartesian
+  scan (≈1.97M combos) does not finish — the composability check per cell is
+  the cost. The gate therefore sweeps the **interaction layers** separately,
+  pinning the other axes to their family base box:
+  - `plasticity × credit` (the D1/D2/D4 layer),
+  - `substrate × dynamics × geometry` (the D5 layer),
+  - `substrate × dynamics × credit` (the D3 layer).
+  Each layer is the axis set the observed defect spans; sweeping an axis the
+  defect never touches adds cells, not signal.
+- **Step**: one forward+backward (or `settle` for settling dynamics) on a
+  **representative task per family** — not the full 35 tasks. Vision `digits`,
+  tabular `iris`, graph `cora`, sequence/lm `delayed_cue`, continual
+  `copy_task`, RL `cartpole`.
+- **Why representatives, not the full matrix**: the raise is a property of the
+  axis interaction, not the dataset. `corpus × task` multiplies cost by 35 for
+  no new signal; the family representative carries the shape
+  (`input_shape`, `output_dim`, `batch_layout`) the interaction reads.
+- **Output**: a store keyed by `measurement_key` → `{composes, raises,
+  defect, axis}`, persisted into the existing void cache so a re-run checks
+  only the changed mechanism.
+- **Cost**: seconds per cell; the whole legal space in minutes, parallel across
+  families.
+
+**Falsifiable lock**: `tests/composition/test_legal_space_composes.py` asserts
+`no legal cell raises`. It fails today on D1–D5; it is the gate's own
+regression, and its fixture must contain a raising cell or it is a comment.
+
+**Tier**: the full gate runs once per **fix batch / round close** (minutes).
+Per-commit locks stay cheap: the 5 reproducer cells plus the totality lock.
+
+---
+
+## Efficiency contract (minimize redundant execution)
+
+1. **One gate, not N sweeps.** Defect discovery is G0. A6/A7/A8 are retired as
+   defect detectors; they remain only for coordinate results (which they are
+   good at).
+2. **Reproducer, not sweep.** Verify a fix with its single reproducer cell
+   (1 step), never the full sweep that found it.
+3. **Batch the fixes, run the gate once.** Fix every mechanism, then one G0 run.
+4. **Test interactions, not the cell product.** Defects are pairwise/triple;
+   G0 tests one representative per legal interaction, not all 1.97M cells.
+5. **Reuse the stores.** The reproducers already live in the A6/A7/A8 stores;
+   no re-run to rediscover them.
+6. **Cache the verdict.** Persist each cell's compose result in the void cache;
+   a re-run checks only the changed axis/mechanism.
+7. **No bar at rung 0.** G0 never trains to a bar. A below-bar cell is not a
+   defect and is out of G0's scope — that is rung 1.
+
+---
+
 ## Work blocks
 
-### P1 — Defect closure (evidence-driven, 1–2 sessions)
+### P1 — Reproduce, then fix by mechanism, one source per fix (1–2 sessions)
 
-Fix D1–D5 only after a cheap reproduction. Each fix ships a failing test
-that names the invariant, then the fix that moves it.
+Order by reproduction cost — all are one step, so by leverage: D2 has the most
+cells (3), so it goes first. Each defect is **reproduced at rung 0 first**; the
+traceback confirms the class (declaration vs code), then one source is fixed.
+The class is *not* asserted before the reproducer — a wrong class is a wrong
+fix.
 
-| Block | Defect | Reproducer (one cell) | Stop rule |
-|---|---|---|---|
-| **W1** | D1 shape mismatch | `plasticity=fast_weights, credit=hybrid, task=copy_task` | Cell runs one step; `test_plastic_credit_shape.py` green |
-| **W2** | D2 detached graph | `plasticity=temporal_psi, credit=gradient, task=copy_task` | Space refuses the pair **or** the graph stays connected; one of the two, tested |
-| **W3** | D3 zip length | `quantum/recurrent/energy_min/routing/thermodynamic_contrast/schedule_free` on mnist | One epoch runs; `test_sequence_step_alignment.py` green |
-| **W4** | D4 recurrent_weight key | `ternary/recurrent/energy_min/temporal_psi/thermodynamic_contrast/role_split` on copy_task | Weight resolved by declared name; test green |
-| **W5** | D5 CUDA assert | `analog/graph/lazy/closed_form_ridge/target_inversion/schedule_free` on cora, `CUDA_LAUNCH_BLOCKING=1` | Host assert → bounds check → cell passes or is refused |
+| Block | Defect | Class (confirm at rung 0) | Reproducer (one cell) | Stop rule |
+|---|---|---|---|---|
+| **W2** | D2 detached graph (3 cells) | **code candidate** — identity card says `replace_readout=False` | `plasticity=temporal_psi, credit=gradient, task=copy_task` | Reproducer reaches every param; `test_gradient_reaches_every_param.py` green |
+| **W5** | D5 CUDA assert | declaration or bounds (confirm) | `analog/graph/lazy/closed_form_ridge/target_inversion/schedule_free` on cora, `CUDA_LAUNCH_BLOCKING=1` | Host assert → one of: bounds check, or a graph×lazy refusal row |
+| **W3** | D3 zip length | shape bug (confirm) | `quantum/recurrent/energy_min/routing/thermodynamic_contrast/schedule_free` on mnist | One step runs; `test_sequence_step_alignment.py` green |
+| **W1** | D1 shape mismatch | code or declaration (confirm) | `plasticity=fast_weights, credit=hybrid, task=copy_task` | One step runs; `test_plastic_credit_shape.py` green |
+| **W4** | D4 recurrent_weight key | code or declaration (confirm) | `ternary/recurrent/energy_min/temporal_psi/thermodynamic_contrast/role_split` on copy_task | Weight resolved by declared name; test green |
+
 
 ### P2 — Coverage completion (2 background sweeps)
 
@@ -138,10 +236,33 @@ mnist + copy_task; L0 (1 epoch, 3 seeds) for the rung, L1 for the claim.
 **coordinate result**; a credit below chance at every seed is a defect probe,
 not an algorithm verdict.
 
+### P5 — Transition: pure parameter optimization
+
+The gate is the switch. When **G0 is green** (no legal cell raises) **and
+`comp gate breadth` exits 0**, every remaining sweep FAIL is by construction a
+**coordinate result** — a bar miss at a fidelity, not a defect. At that point
+the work changes character:
+
+- **No more defect sweeps.** Discovery is G0; an empty G0 raise list *is* the
+  "all defects fixed" evidence.
+- **Every cell is an optimization coordinate.** The SEC rung ladder becomes the
+  work: rung 2 (3-point knob ladder) → rung 3 (pre-registered `n_max` claim) →
+  rung 4 (successive halving / Hyperband under a total budget).
+- **The gate stays the regression lock.** A new primitive or composition adds a
+  row; G0 must stay green or the new cell is refused by name, not a silent
+  raise.
+
+**Transition gate (one run):** `G0 raises == 0 ∧ comp gate breadth exit 0`.
+Record the run; that pair is the "capability complete, optimization only"
+milestone. Nothing earlier may be called "done" on a low cell.
+
 ---
 
 ## Acceptance criteria
 
+- [ ] **G0 green**: `test_legal_space_composes.py` passes — no declared-legal
+      cell raises. This is the "all defects fixed" evidence; an empty raise
+      list *is* the result.
 - [ ] **D1–D5 closed**: each has a named mechanism, a failing test that now
       passes, and a file cited in the commit message. A D2 that resolves to a
       legality refusal is closed by the refusal test, not a runtime patch.
@@ -161,7 +282,7 @@ not an algorithm verdict.
       ceiling instead of a timeout.
 - [ ] **Second SEC rung** run and triaged: one decision, one box, one stop
       reason, one number with its ruler.
-- [ ] **`comp gate breadth` still exits 0** after every fix (W10).
+- [ ] **`comp gate breadth` still exits 0** after every fix (P5 transition).
 - [ ] **Pyright 0, lint 0, property tests passing** after each commit.
 
 ---
@@ -170,14 +291,18 @@ not an algorithm verdict.
 
 | Session | Blocks | Artifact |
 |---|---|---|
-| 1 | W1–W5 (defect reproduction + fix) | failing tests → green, fix files |
-| 2 | C1 + C2 (coverage completion, bg) | two stores, viability tables |
-| 3 | C3 + C4 (plasticity pairs, cora bar) | two stores, bar location |
-| 4 | W9 (ladder gaps) | ladder records |
-| 5 | P4 (second SEC rung) + W10 | rung record, breadth green |
+| 1 | **G0** (gate build + first run) + W2 (D2 reproducer → fix) | compose map, D2 cell reaches every param |
+| 2 | W5/W3/W1/W4 (interaction fixes) + one G0 re-run | 5 reproducers green, gate green |
+| 3 | C1 + C2 (coverage completion, bg) | two stores, viability tables |
+| 4 | C3 + C4 (plasticity pairs, cora bar) | two stores, bar location |
+| 5 | W9 (ladder gaps) | ladder records |
+| 6 | P4 (second SEC rung) + P5 transition | rung record, breadth green, gate green |
 
-Defects first: a fix can change which coverage cells compose, so run C1–C3
-**after** W1–W5, not before. C4 (cora) is independent and may run in parallel.
+**Order is now: gate → declaration fix → interaction fixes → coverage →
+ladders → HPO.** The gate comes first because it is the instrument every later
+step reads: a fix is verified by its reproducer, and the batch is verified by
+one gate re-run. Defects first still holds — a fix can change which coverage
+cells compose — so C1–C3 run **after** W1–W5. C4 (cora) is independent.
 
 ---
 
