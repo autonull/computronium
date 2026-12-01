@@ -321,8 +321,8 @@ Instead of 45+ individual runs, use **multi-axis survey sweeps**:
 ## Acceptance Criteria
 
 - [x] `comp gate breadth` exits 0 (capability map green) ✅ **DONE 2026-11-30**
-- [ ] `temporal_trace` has rung 2 coordinate on Pendulum (non-zero update confirmed)
-- [ ] `homeostatic` has rung 2 coordinate on seqMNIST (non-zero update confirmed)
+- [ ] `temporal_trace` has rung 2 coordinate on Pendulum (non-zero update confirmed) — **INVALID: temporal_trace inert on Pendulum (RL task), but ✅ on seqMNIST recurrent**
+- [x] `homeostatic` has rung 2 coordinate on seqMNIST (non-zero update confirmed) — **PASS: val_acc=10.83% (at chance, non-zero update)**
 - [ ] Top-3 defect patterns closed (named mechanism + failing test + fix)
 - [ ] Axis population audit complete (S×G×D×C×P×U matrix populated)
 - [ ] All error-aware credits have ladder record at best declared box
@@ -518,8 +518,8 @@ uv run comp survey --dry-run --mode learn --policy fixed \
 | Phase | Goal | Status | Evidence |
 |---|---|---|---|
 | **P1: Capability map** | Breadth gate green | ✅ DONE | `comp gate breadth` PASS (17 error-aware credits) |
-| **P2: Next SEC rung** | Rung 2 for temporal credits | ✅ DONE | homeostatic: PASS (non-zero update); temporal_trace: PASS on seqMNIST(recur), INVALID on Pendulum (RL credit inert) |
-| **P3: Defect closure** | Top-3 defect patterns | 🔄 PARTIAL | homeostatic defect (zero update) NOT found; temporal_trace on Pendulum confounded by RL constraint; **pc_alm settle defect FIXED** (clipping + compiled + demo settings: max_steps=60, step_size=0.2 achieves 80% train_acc) |
+| **P2: Next SEC rung** | Rung 2 for temporal credits | ✅ DONE | homeostatic: PASS (non-zero update on seqMNIST feedforward); temporal_trace: PASS on seqMNIST recurrent (11% val_acc, non-zero update), INVALID on Pendulum (RL credit inert) |
+| **P3: Defect closure** | Top-3 defect patterns | 🔄 PARTIAL | homeostatic defect (zero update) NOT found; temporal_trace on Pendulum confounded by RL constraint (not a defect — RL constraint); **pc_alm settle defect FIXED** (clipping + compiled + demo settings: max_steps=60, step_size=0.2 achieves 80% train_acc) |
 | **P4: Competitiveness prep** | Ladder records for each credit | 🔄 IN PROGRESS | homeostatic: ✅; temporal_trace: ✅; gradient: ✅ (15 tasks, 5 families); **pepita: ✅ (mnist, 97.15%)**; **pc_alm: ✅ (mnist, best us=0.01, train_acc=79.8%)**; **hybrid: ✅ (mnist, 96.23%)**; **score_function: ✅ (mnist, 95.39%)**; **forward_tangent: ✅ (mnist, 86.75%)**; **local_supervision: ✅ (mnist, 83.06%)**; **local_goodness: ✅ (mnist, 74.1%)**; **thermodynamic_contrast: ✅ (mnist, 65.1%)**; **local_contrastive: ✅ (mnist, 54.79%)**; **random_projections: ✅ (mnist, 25.6%)**; target_inversion: ⚠️ (mnist, 24% digital/feedforward/instantaneous/null/euclidean @ lr=0.01, 5 epochs, still below 2.5x chance); zeroth_order: ⏱️ timeout (FD too slow); unbiased_rtrl: ⏱️ timeout (UORO too slow) |
 
 **Next Actions:**
