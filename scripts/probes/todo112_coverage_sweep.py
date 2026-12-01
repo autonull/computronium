@@ -7,7 +7,8 @@ completes the update map: ``bayesian_online`` and ``natural_gradient`` across
 ``credit ∈ {gradient, pc_alm}``, ``geometry ∈ {feedforward, recurrent}`` and the
 three A7 tasks (mnist, iris, wine). C3 completes the plasticity pairs:
 ``plasticity ∈ {closed_form_ridge, fast_weights, temporal_psi}`` ×
-``credit ∈ {hybrid, gradient}`` on mnist/copy_task.
+``credit ∈ {hybrid, gradient}`` on mnist/copy_task. C4 locates the graph bar:
+gradient × cora at L1, 20 epochs, three seeds.
 
 Rung 0 only: one epoch, one seed, the family's declared base box
 (``sec_pilot.BASE_BOXES``). A refusal is printed, never trained; a below-bar
@@ -71,6 +72,7 @@ ROOT = Path(__file__).resolve().parents[2]
 C1_STORE = ROOT / "experiments" / "todo112_c1.duckdb"
 C2_STORE = ROOT / "experiments" / "todo112_c2.duckdb"
 C3_STORE = ROOT / "experiments" / "todo112_c3.duckdb"
+C4_STORE = ROOT / "experiments" / "todo112_c4.duckdb"
 
 C1_CREDITS: tuple[str, ...] = (
     "eligibility_prop",
@@ -105,6 +107,12 @@ C3_PLASTICITIES: tuple[str, ...] = (
 )
 C3_CREDITS: tuple[str, ...] = ("hybrid", "gradient")
 C3_TASKS: tuple[str, ...] = ("mnist", "copy_task")
+
+# C4 locates the graph bar at the fidelity where a graph claim is read:
+# L1, 20 epochs, three seeds. It is a coordinate result, not a defect sweep.
+C4_SEEDS: tuple[int, ...] = (0, 1, 2)
+C4_EPOCHS = 20
+C4_FIDELITY = "L1"
 # C3 is the same viability screen as C2; fast_weights needs a settling
 # dynamics (instantaneous is a declared void pair), so its box uses
 # energy_minimization and says so in the row.
@@ -124,7 +132,15 @@ def _batch_limit(task: str, step_cap: int | None) -> int:
     return limit
 
 
-def _schedule(task: str, device: str, step_cap: int | None = None) -> Schedule:
+def _schedule(
+    task: str,
+    device: str,
+    step_cap: int | None = None,
+    *,
+    seed: int = 0,
+    fidelity: str = "L0",
+    epochs: int = 1,
+) -> Schedule:
     family = base_family(task)
     base = base_schedule(task, device)
     if base is None:
@@ -132,8 +148,9 @@ def _schedule(task: str, device: str, step_cap: int | None = None) -> Schedule:
         raise ValueError(msg)
     return replace(
         base,
-        fidelity="L0",
-        epochs=1,
+        fidelity=fidelity,
+        epochs=epochs,
+        seed=seed,
         n_seeds=1,
         batch_limit=_batch_limit(task, step_cap),
         param_budget=BASE_BOXES[family].param_budget if family is not None else 0,
@@ -141,15 +158,24 @@ def _schedule(task: str, device: str, step_cap: int | None = None) -> Schedule:
     )
 
 
-def _spec(task: str, device: str, step_cap: int | None = None) -> RunSpec:
+def _spec(
+    task: str,
+    device: str,
+    step_cap: int | None = None,
+    *,
+    seed: int = 0,
+    fidelity: str = "L0",
+    epochs: int = 1,
+) -> RunSpec:
     family = base_family(task)
     box = BASE_BOXES[family] if family is not None else None
     return RunSpec(
         profile="todo112-coverage",
         task=task,
-        fidelity="L0",
+        fidelity=fidelity,
+        seed=seed,
         n_seeds=1,
-        epochs=1,
+        epochs=epochs,
         batch_limit=_batch_limit(task, step_cap),
         param_budget=box.param_budget if box is not None else 0,
         device=device,
@@ -161,7 +187,7 @@ def _provenance(
     run_id: str, task: str, coordinate: Coordinate, schedule: Schedule
 ) -> Provenance:
     return Provenance(
-        env={"task": task, "fidelity": "L0"},
+        env={"task": task, "fidelity": schedule.fidelity},
         dataset=task,
         dataset_version="1.0",
         code_sha=coordinate.measurement_key(schedule),
@@ -178,7 +204,7 @@ def _refusal(coordinate: Coordinate, task: str, param_budget: int) -> str | None
     return _compose_rejection(coordinate, task, task_shape, param_budget)
 
 
-def _c1_cells() -> Iterator[tuple[str, str, Coordinate]]:
+def _c1_cells() -> Iterator[tuple[str, str, Coordinate, int]]:
     for family in C1_FAMILIES:
         task = _family_task(family)
         axes = _base_axes(task)
@@ -188,10 +214,10 @@ def _c1_cells() -> Iterator[tuple[str, str, Coordinate]]:
                 task_id=task,
                 shape=task_shape(task),
             )
-            yield family, task, coordinate
+            yield family, task, coordinate, 0
 
 
-def _c2_cells() -> Iterator[tuple[str, str, Coordinate]]:
+def _c2_cells() -> Iterator[tuple[str, str, Coordinate, int]]:
     for task in C2_TASKS:
         axes = _base_axes(task)
         for geometry in C2_GEOMETRIES:
@@ -211,10 +237,10 @@ def _c2_cells() -> Iterator[tuple[str, str, Coordinate]]:
                         task_id=task,
                         shape=task_shape(task),
                     )
-                    yield task, task, coordinate
+                    yield task, task, coordinate, 0
 
 
-def _c3_cells() -> Iterator[tuple[str, str, Coordinate]]:
+def _c3_cells() -> Iterator[tuple[str, str, Coordinate, int]]:
     for task in C3_TASKS:
         axes = _base_axes(task)
         for plasticity in C3_PLASTICITIES:
@@ -234,7 +260,15 @@ def _c3_cells() -> Iterator[tuple[str, str, Coordinate]]:
                     task_id=task,
                     shape=task_shape(task),
                 )
-                yield f"{task}-{plasticity}", task, coordinate
+                yield f"{task}-{plasticity}", task, coordinate, 0
+
+
+def _c4_cells() -> Iterator[tuple[str, str, Coordinate, int]]:
+    task = "cora"
+    axes = _base_axes(task)
+    for seed in C4_SEEDS:
+        coordinate = _coordinate(axes, task_id=task, shape=task_shape(task))
+        yield f"cora-seed{seed}", task, coordinate, seed
 
 
 def _run_cell(
@@ -243,9 +277,20 @@ def _run_cell(
     run_id: str,
     device: str,
     step_cap: int | None = None,
+    *,
+    seed: int = 0,
+    fidelity: str = "L0",
+    epochs: int = 1,
 ) -> dict[str, Any]:
     family = base_family(task) or task
-    schedule = _schedule(task, device, step_cap)
+    schedule = _schedule(
+        task,
+        device,
+        step_cap,
+        seed=seed,
+        fidelity=fidelity,
+        epochs=epochs,
+    )
     started = time.perf_counter()
     reason = _refusal(coordinate, task, schedule.param_budget)
     row: dict[str, Any] = {
@@ -314,6 +359,10 @@ def _store_row(
     device: str,
     runs: dict[str, str],
     step_cap: int | None,
+    *,
+    seed: int = 0,
+    fidelity: str = "L0",
+    epochs: int = 1,
 ) -> None:
     """Append one measured row immediately; a long sweep is a checkpoint."""
     record = row.pop("record", None)
@@ -322,7 +371,15 @@ def _store_row(
     run_id = row["run_id"]
     if run_id not in runs:
         runs[run_id] = store.create_run(
-            run_id=run_id, spec=_spec(row["task"], device, step_cap)
+            run_id=run_id,
+            spec=_spec(
+                row["task"],
+                device,
+                step_cap,
+                seed=seed,
+                fidelity=fidelity,
+                epochs=epochs,
+            ),
         )
     store.append(record)
     row["record_id"] = record.record_id
@@ -342,46 +399,81 @@ def _summary(block: str, rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--block", choices=["c1", "c2", "c3", "all"], default="all")
+    parser.add_argument(
+        "--block", choices=["c1", "c2", "c3", "c4", "all"], default="all"
+    )
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--summary", type=Path)
     args = parser.parse_args(argv)
     seed_all_registries()
 
-    blocks = ["c1", "c2", "c3"] if args.block == "all" else [args.block]
+    blocks = ["c1", "c2", "c3", "c4"] if args.block == "all" else [args.block]
     for block in blocks:
         match block:
             case "c1":
                 cells = _c1_cells()
                 store_path = C1_STORE
                 step_cap = None
+                fidelity, epochs = "L0", 1
             case "c2":
                 cells = _c2_cells()
                 store_path = C2_STORE
                 step_cap = C2_STEP_CAP
-            case _:
+                fidelity, epochs = "L0", 1
+            case "c3":
                 cells = _c3_cells()
                 store_path = C3_STORE
                 step_cap = C3_STEP_CAP
+                fidelity, epochs = "L0", 1
+            case _:
+                cells = _c4_cells()
+                store_path = C4_STORE
+                step_cap = None
+                fidelity, epochs = C4_FIDELITY, C4_EPOCHS
         rows: list[dict[str, Any]] = []
         stamp = int(time.time())
         started = time.perf_counter()
         with RecordStore(StoreConfig(path=store_path)) as store:
             runs: dict[str, str] = {}
-            for family, task, coordinate in cells:
-                schedule = _schedule(task, args.device, step_cap)
+            for family, task, coordinate, seed in cells:
+                schedule = _schedule(
+                    task,
+                    args.device,
+                    step_cap,
+                    seed=seed,
+                    fidelity=fidelity,
+                    epochs=epochs,
+                )
                 if args.dry_run:
                     reason = _refusal(coordinate, task, schedule.param_budget)
                     print(
-                        f"{family:10} {task:16} {coordinate.credit:20} "
+                        f"{family:14} {task:16} {coordinate.credit:20} "
                         f"{coordinate.geometry:16} {coordinate.update:18} "
                         f"{'refused' if reason else 'legal'} {reason or ''}"
                     )
                     continue
-                run_id = f"todo112-{block}-{task}-{stamp}"
-                row = _run_cell(coordinate, task, run_id, args.device, step_cap)
-                _store_row(store, row, args.device, runs, step_cap)
+                run_id = f"todo112-{block}-{task}-{seed}-{stamp}"
+                row = _run_cell(
+                    coordinate,
+                    task,
+                    run_id,
+                    args.device,
+                    step_cap,
+                    seed=seed,
+                    fidelity=fidelity,
+                    epochs=epochs,
+                )
+                _store_row(
+                    store,
+                    row,
+                    args.device,
+                    runs,
+                    step_cap,
+                    seed=seed,
+                    fidelity=fidelity,
+                    epochs=epochs,
+                )
                 rows.append(row)
                 _print_row(row)
         if args.dry_run:

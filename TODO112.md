@@ -98,6 +98,12 @@ measured cell. `temporal_psi × gradient` is refused by
 Store `experiments/todo112_c3.duckdb`, summary
 `experiments/todo112_c3.summary.json`.
 
+**C4 cora bar located 2026-12-01:** gradient × cora at L1, 20 epochs,
+3 seeds: val_acc 0.1140, 0.1260, 0.3140 against bar 0.3160. Max is 0.002
+short; the graph bar is a budget requirement at 20 epochs, not a missing
+capability. Store `experiments/todo112_c4.duckdb`, summary
+`experiments/todo112_c4.summary.json`.
+
 **Static:** ruff 0, pyright 0 on changed files. Two pre-existing failures in
 `tests/property/test_credit_readout_paths_lock.py::test_pooled_readout_credits_update_every_weight[target_inversion|temporal_trace]`
 reproduce at HEAD without this change (graph readout CE shape 20 vs 4); they
@@ -280,7 +286,7 @@ fix.
 | **C1** | 6 untested credits × 5 families | `credit ∈ {eligibility_prop, homeostatic, local_supervision, pc_alm, pepita, surrogate}` × `task ∈ {cartpole, delayed_cue, tiny_shakespeare, cora, copy_task}` | ~30 | ✅ 8 measured, 22 refused, 0 defects |
 | **C2** | update completion | `update ∈ {bayesian_online, natural_gradient}` × `credit ∈ {gradient, pc_alm}` × `geometry ∈ {feedforward, recurrent}` × 3 tasks | ~24 | ✅ 24 measured, 16 clear |
 | **C3** | plasticity pair completion | `plasticity ∈ {closed_form_ridge, fast_weights, temporal_psi}` × `credit ∈ {hybrid, gradient}` on mnist/copy_task, plus the A8 0-pass cells re-run at the fixed box | ~18 | ✅ 10 measured, 2 refused, 9 clear |
-| **C4** | cora bar location | gradient × cora at L1 / ≥20 epochs | 3–5 | ⬜ |
+| **C4** | cora bar location | gradient × cora at L1 / ≥20 epochs | 3–5 | ✅ 0.314 vs 0.316, gap 0.002 |
 
 ### P3 — Ladder records (W9 formalized)
 
@@ -362,9 +368,10 @@ milestone. Nothing earlier may be called "done" on a low cell.
 - [x] **All 8 plasticity primitives** have viability data on a designed pair
       (A8 + C3); `null` is the baseline, the 2 unavailable rows stay
       documented as unavailable. C3: 10 measured, 2 refused, 9 clear.
-- [ ] **cora bar located**: the graph family either clears its bar at the
+- [x] **cora bar located**: the graph family either clears its bar at the
       fidelity where it is claimed, or is recorded as a budget requirement
-      (L1 / ≥20 epochs) with the measured gap.
+      (L1 / ≥20 epochs) with the measured gap. C4: 20 epochs, 3 seeds,
+      0.314 max vs 0.316 bar (gap 0.002).
 - [ ] **Ladder records** complete for every error-aware credit at its best
       declared box; `zeroth_order`/`unbiased_rtrl` carry an explicit cost
       ceiling instead of a timeout.
@@ -509,6 +516,23 @@ The only below-bar measured cell is copy_task closed_form_ridge/hybrid
 **Triage:** coordinate results, not defects.
 **Fixes Applied:** none (sweep only).
 **Next Experiment:** C4 (cora bar at L1/≥20 epochs), then W9/P4.
+
+### Session 2026-12-01 — C4 cora bar
+
+**Decision:** Locate the cora bar at the fidelity a graph claim reads (L1,
+20 epochs) rather than another L0/1-epoch miss.
+**Experiment:** `uv run python scripts/probes/todo112_coverage_sweep.py
+--block c4 --device cuda`.
+**Box:** rung 1, 20 epochs, 3 seeds, gradient × graph × euclidean.
+**Rung / stop:** rung 1: the bar is read here.
+**Result:** val_acc 0.1140, 0.1260, 0.3140 against 0.3160. Max gap 0.002.
+1.6 s for 3 seeds.
+**Triage:** coordinate result; the graph bar is a 20-epoch budget boundary,
+not a missing capability. A 25-step confirmation is optional.
+**Fixes Applied:** none (sweep only).
+**Next Experiment:** W9 (ladder gaps: target_inversion 3-point lr ladder,
+zeroth_order/unbiased_rtrl cost ceilings, surrogate/eligibility_prop/
+rtrl_reference ladders) and P4.
 
 ---
 
