@@ -35,7 +35,8 @@ fix; a bar miss at 1 epoch is not a verdict on the primitive.
 
 ## Status (2026-12-01, session 1)
 
-**Commits:** `f224a163` (G0 + D1–D5), `8f26fa5a` (C1 + D10/D11).
+**Commits:** `f224a163` (G0 + D1–D5), `8f26fa5a` (C1 + D10/D11),
+`85ce27a6` (C2), `5891e444` (C3), `d922bc4b` (C4).
 
 - **G0 built** — `computronium/experiment/evidence/composition_gate.py` sweeps
   four interaction layers (D1, D5, D3, D4 boxes) plus the five reproducer
@@ -391,9 +392,9 @@ milestone. Nothing earlier may be called "done" on a low cell.
 |---|---|---|---|
 | 1 | **G0** (gate build + first run) + W2 (D2 reproducer → fix) | compose map, D2 cell reaches every param | ✅ done (D2 resolved as refusal) |
 | 2 | W5/W3/W1/W4 (interaction fixes) + one G0 re-run | 5 reproducers green, gate green | ✅ done (D5 non-reproducible) |
-| 3 | C1 + C2 (coverage completion, bg) | two stores, viability tables | ⬜ next |
-| 4 | C3 + C4 (plasticity pairs, cora bar) | two stores, bar location | ⬜ |
-| 5 | W9 (ladder gaps) | ladder records | ⬜ |
+| 3 | C1 + C2 (coverage completion, bg) | two stores, viability tables | ✅ C1 8 measured; C2 24 measured |
+| 4 | C3 + C4 (plasticity pairs, cora bar) | two stores, bar location | ✅ C3 10 measured; C4 0.314 vs 0.316 |
+| 5 | W9 (ladder gaps) | ladder records | ⬜ next |
 | 6 | P4 (second SEC rung) + P5 transition | rung record, breadth green, gate green | ⬜ |
 
 **Remaining work starts at C1.** G0 is green; the defect detector is retired
