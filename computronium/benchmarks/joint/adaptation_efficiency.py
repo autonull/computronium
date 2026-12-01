@@ -62,7 +62,7 @@ class PlasticityModulatedModel(nn.Module):
             # Rule state: operator selection
             self.operator_proj = nn.Linear(plasticity.operator_dim, hidden_dim)
 
-    def forward(self, x: Tensor) -> Tensor:
+    def forward(self, x: Tensor) -> Tensor:  # ruff: ignore[complex-structure]
         # x: [batch, seq_len, input_dim] -> flattened sequence
         x = x.reshape(x.shape[0], -1)
         batch_size = x.shape[0]
