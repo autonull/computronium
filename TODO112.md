@@ -90,6 +90,14 @@ The first launch used the full family box (MNIST 375 steps) and hit its
 measurements. The sweep now appends per cell, and C2 runs at a declared
 20-step cap (`C2_STEP_CAP`) — a viability screen, not a claim box.
 
+**C3 screen completed 2026-12-01:** 12 cells = 10 measured, 2 refused,
+0 defects, 64 s. Nine clear their bars: mnist all 5 measured;
+copy_task closed_form_ridge/hybrid 0.1219 < 0.125 is the only below-bar
+measured cell. `temporal_psi × gradient` is refused by
+`readout_replacing_plasticity_gradient_credit` on both tasks (D2's row).
+Store `experiments/todo112_c3.duckdb`, summary
+`experiments/todo112_c3.summary.json`.
+
 **Static:** ruff 0, pyright 0 on changed files. Two pre-existing failures in
 `tests/property/test_credit_readout_paths_lock.py::test_pooled_readout_credits_update_every_weight[target_inversion|temporal_trace]`
 reproduce at HEAD without this change (graph readout CE shape 20 vs 4); they
@@ -271,7 +279,7 @@ fix.
 |---|---|---|---|---|
 | **C1** | 6 untested credits × 5 families | `credit ∈ {eligibility_prop, homeostatic, local_supervision, pc_alm, pepita, surrogate}` × `task ∈ {cartpole, delayed_cue, tiny_shakespeare, cora, copy_task}` | ~30 | ✅ 8 measured, 22 refused, 0 defects |
 | **C2** | update completion | `update ∈ {bayesian_online, natural_gradient}` × `credit ∈ {gradient, pc_alm}` × `geometry ∈ {feedforward, recurrent}` × 3 tasks | ~24 | ✅ 24 measured, 16 clear |
-| **C3** | plasticity pair completion | `plasticity ∈ {closed_form_ridge, fast_weights, temporal_psi}` × `credit ∈ {hybrid, gradient}` on mnist/copy_task, plus the A8 0-pass cells re-run at the fixed box | ~18 | ⬜ next |
+| **C3** | plasticity pair completion | `plasticity ∈ {closed_form_ridge, fast_weights, temporal_psi}` × `credit ∈ {hybrid, gradient}` on mnist/copy_task, plus the A8 0-pass cells re-run at the fixed box | ~18 | ✅ 10 measured, 2 refused, 9 clear |
 | **C4** | cora bar location | gradient × cora at L1 / ≥20 epochs | 3–5 | ⬜ |
 
 ### P3 — Ladder records (W9 formalized)
@@ -351,9 +359,9 @@ milestone. Nothing earlier may be called "done" on a low cell.
 - [x] **All 18 update primitives** have viability data on a target
       credit/geometry (A7 + C2); `natural_gradient` and `bayesian_online`
       included. C2: 24/24 measured, 16 clear their bars.
-- [ ] **All 8 plasticity primitives** have viability data on a designed pair
+- [x] **All 8 plasticity primitives** have viability data on a designed pair
       (A8 + C3); `null` is the baseline, the 2 unavailable rows stay
-      documented as unavailable.
+      documented as unavailable. C3: 10 measured, 2 refused, 9 clear.
 - [ ] **cora bar located**: the graph family either clears its bar at the
       fidelity where it is claimed, or is recorded as a budget requirement
       (L1 / ≥20 epochs) with the measured gap.
@@ -484,6 +492,23 @@ All 8 mnist cells clear; iris recurrent 4/4 clear; wine recurrent 0/4.
 `bayesian_online` now have viability data on every target box.
 **Fixes Applied:** none (sweep only); the per-cell writer now checkpoints.
 **Next Experiment:** C3 (plasticity pairs) and C4 (cora bar at L1/≥20 epochs).
+
+### Session 2026-12-01 — C3 plasticity pairs
+
+**Decision:** Complete the plasticity pairs at the same 20-step screen. The
+pairs are the interaction A8 sampled but never closed.
+**Experiment:** `uv run python scripts/probes/todo112_coverage_sweep.py
+--block c3 --device cuda`.
+**Box:** rung 0, one epoch, 20 steps, one seed; `plasticity ∈
+{closed_form_ridge, fast_weights, temporal_psi}` × `credit ∈ {hybrid,
+gradient}` on mnist/copy_task; fast-weights uses energy_minimization.
+**Rung / stop:** rung 0. No claim.
+**Result:** 12 cells: 10 measured, 2 refused, 0 defects, 64 s; 9 clear.
+The only below-bar measured cell is copy_task closed_form_ridge/hybrid
+(0.1219 < 0.125). temporal_psi × gradient is refused by D2's row.
+**Triage:** coordinate results, not defects.
+**Fixes Applied:** none (sweep only).
+**Next Experiment:** C4 (cora bar at L1/≥20 epochs), then W9/P4.
 
 ---
 

@@ -1,23 +1,27 @@
-"""TODO112 C1/C2 — coverage completion at the family base box.
+"""TODO112 C1/C2/C3 — coverage completion at the family base box.
 
 C1 samples the six credits A6 never reached (``eligibility_prop``,
 ``homeostatic``, ``local_supervision``, ``pc_alm``, ``pepita``, ``surrogate``)
 against the five coverage families (rl, sequence, lm, graph, continual). C2
 completes the update map: ``bayesian_online`` and ``natural_gradient`` across
 ``credit ∈ {gradient, pc_alm}``, ``geometry ∈ {feedforward, recurrent}`` and the
-three A7 tasks (mnist, iris, wine).
+three A7 tasks (mnist, iris, wine). C3 completes the plasticity pairs:
+``plasticity ∈ {closed_form_ridge, fast_weights, temporal_psi}`` ×
+``credit ∈ {hybrid, gradient}`` on mnist/copy_task.
 
 Rung 0 only: one epoch, one seed, the family's declared base box
 (``sec_pilot.BASE_BOXES``). A refusal is printed, never trained; a below-bar
 value is a coordinate result, not a defect. Each measured cell is appended to
 its own DuckDB store so the viability table is re-readable.
 
-Measured 2026-12-01: C1 30 cells in ~2 min; C2 24 cells in ~3 min on one
-CUDA device. Walltime is printed, never recorded.
+Measured 2026-12-01: C1 30 cells in 123 s on CPU; C2 24 cells in 309 s at a
+20-step cap on one CUDA device; C3 12 cells at the same cap. Walltime is
+printed, never recorded.
 
 Run:
     uv run python scripts/probes/todo112_coverage_sweep.py --block c1
     uv run python scripts/probes/todo112_coverage_sweep.py --block c2
+    uv run python scripts/probes/todo112_coverage_sweep.py --block c3
 """
 
 from __future__ import annotations
@@ -66,6 +70,7 @@ __all__ = ["main"]
 ROOT = Path(__file__).resolve().parents[2]
 C1_STORE = ROOT / "experiments" / "todo112_c1.duckdb"
 C2_STORE = ROOT / "experiments" / "todo112_c2.duckdb"
+C3_STORE = ROOT / "experiments" / "todo112_c3.duckdb"
 
 C1_CREDITS: tuple[str, ...] = (
     "eligibility_prop",
@@ -92,6 +97,18 @@ C2_TASKS: tuple[str, ...] = ("mnist", "iris", "wine")
 # 375-step MNIST budget on one row. The cap is on the schedule, so the
 # record says which box it measured.
 C2_STEP_CAP = 20
+
+C3_PLASTICITIES: tuple[str, ...] = (
+    "closed_form_ridge",
+    "fast_weights",
+    "temporal_psi",
+)
+C3_CREDITS: tuple[str, ...] = ("hybrid", "gradient")
+C3_TASKS: tuple[str, ...] = ("mnist", "copy_task")
+# C3 is the same viability screen as C2; fast_weights needs a settling
+# dynamics (instantaneous is a declared void pair), so its box uses
+# energy_minimization and says so in the row.
+C3_STEP_CAP = 20
 
 
 def _family_task(family: str) -> str:
@@ -195,6 +212,29 @@ def _c2_cells() -> Iterator[tuple[str, str, Coordinate]]:
                         shape=task_shape(task),
                     )
                     yield task, task, coordinate
+
+
+def _c3_cells() -> Iterator[tuple[str, str, Coordinate]]:
+    for task in C3_TASKS:
+        axes = _base_axes(task)
+        for plasticity in C3_PLASTICITIES:
+            for credit in C3_CREDITS:
+                dynamics = (
+                    "energy_minimization"
+                    if plasticity == "fast_weights"
+                    else axes["dynamics"]
+                )
+                coordinate = _coordinate(
+                    {
+                        **axes,
+                        "dynamics": dynamics,
+                        "plasticity": plasticity,
+                        "credit": credit,
+                    },
+                    task_id=task,
+                    shape=task_shape(task),
+                )
+                yield f"{task}-{plasticity}", task, coordinate
 
 
 def _run_cell(
@@ -302,20 +342,30 @@ def _summary(block: str, rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--block", choices=["c1", "c2", "all"], default="all")
+    parser.add_argument("--block", choices=["c1", "c2", "c3", "all"], default="all")
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--summary", type=Path)
     args = parser.parse_args(argv)
     seed_all_registries()
 
-    blocks = ["c1", "c2"] if args.block == "all" else [args.block]
+    blocks = ["c1", "c2", "c3"] if args.block == "all" else [args.block]
     for block in blocks:
-        cells = _c1_cells() if block == "c1" else _c2_cells()
+        match block:
+            case "c1":
+                cells = _c1_cells()
+                store_path = C1_STORE
+                step_cap = None
+            case "c2":
+                cells = _c2_cells()
+                store_path = C2_STORE
+                step_cap = C2_STEP_CAP
+            case _:
+                cells = _c3_cells()
+                store_path = C3_STORE
+                step_cap = C3_STEP_CAP
         rows: list[dict[str, Any]] = []
-        store_path = C1_STORE if block == "c1" else C2_STORE
         stamp = int(time.time())
-        step_cap = C2_STEP_CAP if block == "c2" else None
         started = time.perf_counter()
         with RecordStore(StoreConfig(path=store_path)) as store:
             runs: dict[str, str] = {}
