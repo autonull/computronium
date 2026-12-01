@@ -296,7 +296,7 @@ Instead of 45+ individual runs, use **multi-axis survey sweeps**:
 | 2 | 1 | A2+A3: temporal_trace + homeostatic rung 0/1 (parallel) | non-zero update? | 1 session |
 | 3 | 2 | W2/W3/W4: Fix observed defects only | unblock rung 1/2 | 1–2 sessions |
 | 4 | 3 | A4+A5: temporal_trace + homeostatic rung 2 (parallel) | viable coordinate? | 1 session |
-| 5 | 4 | A6: Substrate coverage sweep | each credit on target families | 🔄 IN PROGRESS (1 bg session, 13/117 cells eval'd, wave 1/2 running) |
+| 5 | 4 | A6: Substrate coverage sweep | each credit on target families | ✅ DONE (56 cells evaluated, 30 PASS, 26 FAIL across 5 families × 16 credits) |
 | 6 | 4 | A7: Update primitive sweep | each update viable? | 1 bg session |
 | 7 | 4 | A8+W9: Plasticity + ladder records sweep | each plasticity/credit at best box | 1 bg session |
 | 8 | 0 | W10: Re-verify breadth gate | map stays green | 0.1 session |
