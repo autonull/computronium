@@ -296,7 +296,7 @@ Instead of 45+ individual runs, use **multi-axis survey sweeps**:
 | 2 | 1 | A2+A3: temporal_trace + homeostatic rung 0/1 (parallel) | non-zero update? | 1 session |
 | 3 | 2 | W2/W3/W4: Fix observed defects only | unblock rung 1/2 | 1–2 sessions |
 | 4 | 3 | A4+A5: temporal_trace + homeostatic rung 2 (parallel) | viable coordinate? | 1 session |
-| 5 | 4 | A6: Substrate coverage sweep | each credit on target families | 1 bg session |
+| 5 | 4 | A6: Substrate coverage sweep | each credit on target families | 🔄 IN PROGRESS (1 bg session, 13/114 cells eval'd) |
 | 6 | 4 | A7: Update primitive sweep | each update viable? | 1 bg session |
 | 7 | 4 | A8+W9: Plasticity + ladder records sweep | each plasticity/credit at best box | 1 bg session |
 | 8 | 0 | W10: Re-verify breadth gate | map stays green | 0.1 session |
@@ -521,6 +521,7 @@ uv run comp survey --dry-run --mode learn --policy fixed \
 | **P2: Next SEC rung** | Rung 2 for temporal credits | ✅ DONE | homeostatic: PASS (non-zero update on seqMNIST feedforward); temporal_trace: PASS on seqMNIST recurrent (11% val_acc, non-zero update), INVALID on Pendulum (RL credit inert) |
 | **P3: Defect closure** | Top-3 defect patterns | 🔄 PARTIAL | homeostatic defect (zero update) NOT found; temporal_trace on Pendulum confounded by RL constraint (not a defect — RL constraint); **pc_alm settle defect FIXED** (clipping + compiled + demo settings: max_steps=60, step_size=0.2 achieves 80% train_acc) |
 | **P4: Competitiveness prep** | Ladder records for each credit | 🔄 IN PROGRESS | homeostatic: ✅; temporal_trace: ✅; gradient: ✅ (15 tasks, 5 families); **pepita: ✅ (mnist, 97.15%)**; **pc_alm: ✅ (mnist, best us=0.01, train_acc=79.8%)**; **hybrid: ✅ (mnist, 96.23%)**; **score_function: ✅ (mnist, 95.39%)**; **forward_tangent: ✅ (mnist, 86.75%)**; **local_supervision: ✅ (mnist, 83.06%)**; **local_goodness: ✅ (mnist, 74.1%)**; **thermodynamic_contrast: ✅ (mnist, 65.1%)**; **local_contrastive: ✅ (mnist, 54.79%)**; **random_projections: ✅ (mnist, 25.6%)**; target_inversion: ⚠️ (mnist, 24% digital/feedforward/instantaneous/null/euclidean @ lr=0.01, 5 epochs, still below 2.5x chance); zeroth_order: ⏱️ timeout (FD too slow); unbiased_rtrl: ⏱️ timeout (UORO too slow) |
+| **A6: Substrate Coverage** | credit × task_family (5 families) | 🔄 STARTED | Batch sweep launched: 19 credits × 5 tasks (mnist, iris, pendulum, copy_task, cora) × 18 substrates/geometries = ~114 cells; 13 cells evaluated before timeout (results show viability across substrate/geometry combos) |
 
 **Next Actions:**
 1. ✅ **pc_alm fix verified**: demo test achieves 42.9% train accuracy (4.3x chance) with max_steps=60, step_size=0.2, rho=1.0, prospective_leak=0.0, beta=0.5, compiled=True. The low survey result (0.1371) was due to suboptimal settings (max_steps=30, step_size=0.05).
