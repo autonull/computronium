@@ -35,6 +35,8 @@ fix; a bar miss at 1 epoch is not a verdict on the primitive.
 
 ## Status (2026-12-01, session 1)
 
+**Commits:** `f224a163` (G0 + D1–D5), `8f26fa5a` (C1 + D10/D11).
+
 - **G0 built** — `computronium/experiment/evidence/composition_gate.py` sweeps
   four interaction layers (D1, D5, D3, D4 boxes) plus the five reproducer
   cells, one step each, through the space's own `iter_candidates` pruner.
@@ -75,13 +77,18 @@ homeostatic (0.094 < 0.10), lm/homeostatic (ppl 71.2 > 65), graph/homeostatic
 (0.114 < 0.316), continual/homeostatic (0.114 < 0.125). Store:
 `experiments/todo112_c1.duckdb`, summary `experiments/todo112_c1.summary.json`.
 
-**C2 screen 2026-12-01:** 24 cells (`bayesian_online`/`natural_gradient` ×
-`gradient`/`pc_alm` × feedforward/recurrent × mnist/iris/wine), store
-`experiments/todo112_c2.duckdb`. The first launch used the full family box
-(MNIST 375 steps) and hit its 30-minute cap; the old writer buffered every
-record to the end, so it lost the measurements. The sweep now appends per
-cell, and C2 runs at a declared 20-step cap (`C2_STEP_CAP`) — a viability
-screen, not a claim box.
+**C2 screen completed 2026-12-01:** 24 cells = 24 measured, 0 refused,
+0 defects, 309 s. Sixteen clear their bars: all 8 mnist cells; iris
+recurrent 4/4; iris feedforward gradient/bayesian_online; wine feedforward
+gradient/bayesian_online and gradient/natural_gradient. Below bar: iris
+feedforward natural_gradient + both pc_alm; wine feedforward pc_alm/
+natural_gradient (tie at 0.3889); all 4 wine recurrent cells. Store
+`experiments/todo112_c2.duckdb`, summary `experiments/todo112_c2.summary.json`.
+
+The first launch used the full family box (MNIST 375 steps) and hit its
+30-minute cap; the old writer buffered every record to the end, so it lost the
+measurements. The sweep now appends per cell, and C2 runs at a declared
+20-step cap (`C2_STEP_CAP`) — a viability screen, not a claim box.
 
 **Static:** ruff 0, pyright 0 on changed files. Two pre-existing failures in
 `tests/property/test_credit_readout_paths_lock.py::test_pooled_readout_credits_update_every_weight[target_inversion|temporal_trace]`
@@ -263,7 +270,7 @@ fix.
 | Block | Sweep | Axes | Cells | State |
 |---|---|---|---|---|
 | **C1** | 6 untested credits × 5 families | `credit ∈ {eligibility_prop, homeostatic, local_supervision, pc_alm, pepita, surrogate}` × `task ∈ {cartpole, delayed_cue, tiny_shakespeare, cora, copy_task}` | ~30 | ✅ 8 measured, 22 refused, 0 defects |
-| **C2** | update completion | `update ∈ {bayesian_online, natural_gradient}` × `credit ∈ {gradient, pc_alm}` × `geometry ∈ {feedforward, recurrent}` × 3 tasks | ~24 | ⏳ launched |
+| **C2** | update completion | `update ∈ {bayesian_online, natural_gradient}` × `credit ∈ {gradient, pc_alm}` × `geometry ∈ {feedforward, recurrent}` × 3 tasks | ~24 | ✅ 24 measured, 16 clear |
 | **C3** | plasticity pair completion | `plasticity ∈ {closed_form_ridge, fast_weights, temporal_psi}` × `credit ∈ {hybrid, gradient}` on mnist/copy_task, plus the A8 0-pass cells re-run at the fixed box | ~18 | ⬜ next |
 | **C4** | cora bar location | gradient × cora at L1 / ≥20 epochs | 3–5 | ⬜ |
 
@@ -341,9 +348,9 @@ milestone. Nothing earlier may be called "done" on a low cell.
       six missing credits: 8 measured cells, but `pc_alm`, `local_supervision`
       (sequence/graph/lm), `pepita` (sequence/graph/lm) and `surrogate` remain
       refused at the family base box.
-- [ ] **All 18 update primitives** have viability data on a target
+- [x] **All 18 update primitives** have viability data on a target
       credit/geometry (A7 + C2); `natural_gradient` and `bayesian_online`
-      included.
+      included. C2: 24/24 measured, 16 clear their bars.
 - [ ] **All 8 plasticity primitives** have viability data on a designed pair
       (A8 + C3); `null` is the baseline, the 2 unavailable rows stay
       documented as unavailable.
@@ -459,6 +466,24 @@ gate mask did not broadcast across the batch axis. Fixed in
 `tests/composition/test_family_boxes_compose.py`,
 `scripts/probes/todo112_coverage_sweep.py`.
 **Next Experiment:** C2 (24 cells) then C3/C4.
+
+### Session 2026-12-01 — C2 update completion
+
+**Decision:** Complete the update map at a declared 20-step cap. The full
+MNIST box (375 steps) made the first launch hit its 30-minute cap; a screen
+does not need the claim box.
+**Experiment:** `uv run python scripts/probes/todo112_coverage_sweep.py
+--block c2 --device cuda`.
+**Box:** rung 0, one epoch, 20 optimizer steps, one seed; `credit ∈
+{gradient, pc_alm}`, `geometry ∈ {feedforward, recurrent}`, `update ∈
+{bayesian_online, natural_gradient}`, tasks mnist/iris/wine.
+**Rung / stop:** rung 0. No claim.
+**Result:** 24/24 measured, 0 refused, 0 defects, 309 s; 16 clear their bars.
+All 8 mnist cells clear; iris recurrent 4/4 clear; wine recurrent 0/4.
+**Triage:** coordinate results, not defects. `natural_gradient` and
+`bayesian_online` now have viability data on every target box.
+**Fixes Applied:** none (sweep only); the per-cell writer now checkpoints.
+**Next Experiment:** C3 (plasticity pairs) and C4 (cora bar at L1/≥20 epochs).
 
 ---
 
