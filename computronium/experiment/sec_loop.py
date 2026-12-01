@@ -877,6 +877,19 @@ def _params_for(
         for key, value in axes.items()
         if isinstance(key, str) and "." in key and key.partition(".")[0] in _PARM_AXES
     }
+    # The family base box is the one source of its structural params: a
+    # sequence box declares ``geometry.sequence`` and one hidden layer, so a
+    # caller that starts from the six axes alone still composes the family's
+    # cell. An explicit param from ``axes`` wins.
+    if task_id is not None:
+        from computronium.experiment.sec_pilot import BASE_BOXES, base_family
+
+        family = base_family(task_id)
+        box = BASE_BOXES.get(family) if family is not None else None
+        if box is not None and box.base_coordinate:
+            for key, value in box.base_coordinate.items():
+                if "." in key and key.partition(".")[0] in _PARM_AXES:
+                    params.setdefault(key, value)
     # Default credit/update params
     params.setdefault("credit.lr", 0.01)
     params.setdefault("update.step_size", 0.01)
@@ -886,13 +899,22 @@ def _params_for(
     params = _apply_task_spatial(params, geometry, shape)
     # Map base_coordinate param names to builder-expected names for specific geometries
     if geometry == "causal_transformer":
-        # Map d_model -> hidden_dim, n_layers -> num_layers, etc.
+        # Map the family base box's factory names to the config keys the
+        # builder accepts, then drop the factory names. ``vocab_size`` is the
+        # task's output_dim, never a geometry key.
         if "geometry.d_model" in params and "geometry.hidden_dim" not in params:
             params["geometry.hidden_dim"] = params["geometry.d_model"]
         if "geometry.n_layers" in params and "geometry.num_layers" not in params:
             params["geometry.num_layers"] = params["geometry.n_layers"]
         if "geometry.n_heads" in params and "geometry.num_heads" not in params:
             params["geometry.num_heads"] = params["geometry.n_heads"]
+        for key in (
+            "geometry.d_model",
+            "geometry.n_layers",
+            "geometry.n_heads",
+            "geometry.vocab_size",
+        ):
+            params.pop(key, None)
     # Only set geometry defaults if not already provided by base_coordinate
     if geometry in {
         "feedforward",
@@ -949,7 +971,18 @@ def _params_for(
         params["credit.feedback_scale"] = 0.01
     if own_knobs is not None:
         params = _own_knob_overrides(axes, params, own_knobs, task_id=task_id)
-    return params
+    # The composer's vocabulary is the one source of which geometry key a
+    # topology reads: a family box may carry a key another topology cannot
+    # (vision's input_hw on feedforward), and passing it is the composer's
+    # "unknown geometry keys" refusal.
+    from computronium.experiment.schema.geometry_keys import allowed_geometry_keys
+
+    allowed = allowed_geometry_keys(geometry)
+    return {
+        key: value
+        for key, value in params.items()
+        if not key.startswith("geometry.") or key.partition(".")[2] in allowed
+    }
 
 
 def _own_knob_overrides(

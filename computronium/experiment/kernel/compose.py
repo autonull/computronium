@@ -176,6 +176,9 @@ def _dry_run_trainable(  # ruff: ignore[too-many-statements, too-many-branches, 
         )
         system = cell.system
         loss_fn = getattr(task, "compute_loss", None)
+        from computronium.ontology.geometry import is_sequence_geometry
+
+        sequence = is_sequence_geometry(system.geometry)
 
         # Create a dummy input batch (batch_size=2 for batch norm etc.)
         # Prefer real batch from task if available to get correct dtype
@@ -184,7 +187,7 @@ def _dry_run_trainable(  # ruff: ignore[too-many-statements, too-many-branches, 
             try:
                 x, y = task.get_batch("train", batch_size=batch_size)
                 # Ensure batch size matches (task might return different size)
-                if x.shape[0] != batch_size:
+                if not sequence and x.shape[0] != batch_size:
                     x = x[:batch_size]
                     y = y[:batch_size]
             except Exception:
@@ -192,6 +195,20 @@ def _dry_run_trainable(  # ruff: ignore[too-many-statements, too-many-branches, 
                 x, y = _synthetic_batch(batch_size, input_shape, output_dim)
         else:
             x, y = _synthetic_batch(batch_size, input_shape, output_dim)
+
+        # A sequence geometry reads (time, batch, input) and a sequence target
+        # (time, batch); a synthetic 2-D batch would be flattened by the
+        # geometry's non-sequence path and fail on a width the recurrence
+        # never declared.
+        if sequence and x.dim() != 3:
+            time_steps = 3
+            flat = 1
+            for extent in input_shape:
+                flat *= extent
+            x = torch.randn(
+                time_steps, batch_size, flat, device=x.device, dtype=x.dtype
+            )
+            y = torch.randint(0, output_dim, (time_steps, batch_size))
 
         # Move to CPU (dry-run runs on CPU)
         system = system.to("cpu")  # type: ignore[attr-defined]
@@ -217,7 +234,9 @@ def _dry_run_trainable(  # ruff: ignore[too-many-statements, too-many-branches, 
 
                 # Compute loss for nudged phase
                 if phase is Phase.NUDGED:
-                    loss_tensor, _ = _task_loss_tensor(settled, y, loss_fn)
+                    loss_tensor, _ = _task_loss_tensor(
+                        settled, y, loss_fn, sequence=sequence
+                    )
                     set_state_field(settled, "loss", loss_tensor)
 
                 states[phase] = settled
@@ -228,7 +247,7 @@ def _dry_run_trainable(  # ruff: ignore[too-many-statements, too-many-branches, 
                 return False, "no settled states available"
             loss = output_state.loss
             if loss is None:
-                loss, _ = _task_loss_tensor(output_state, y, loss_fn)
+                loss, _ = _task_loss_tensor(output_state, y, loss_fn, sequence=sequence)
 
             pseudo_grads = credit.compute_pseudo_gradient(states, loss, system.geometry)
 

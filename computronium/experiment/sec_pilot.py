@@ -132,7 +132,11 @@ BASE_BOXES: Final[Mapping[str, BaseBox]] = MappingProxyType({
         32,
         0,
         10,
-        base_coordinate={"geometry": "recurrent"},
+        base_coordinate={
+            "geometry": "recurrent",
+            "geometry.sequence": True,
+            "geometry.num_layers": 1,
+        },
     ),
     "continual": BaseBox(
         "continual",
@@ -258,6 +262,8 @@ BASE_BOXES: Final[Mapping[str, BaseBox]] = MappingProxyType({
         10,
         base_coordinate={
             "geometry": "recurrent",
+            "geometry.sequence": True,
+            "geometry.num_layers": 1,
             "dynamics": "energy_minimization",
         },
     ),

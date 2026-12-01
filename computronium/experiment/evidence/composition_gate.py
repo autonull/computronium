@@ -20,7 +20,7 @@ a defect.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Literal, cast
 
 import torch
@@ -86,6 +86,7 @@ class Layer:
     axes: tuple[str, ...]
     base: tuple[tuple[str, str], ...]
     task: str
+    params: tuple[tuple[str, object], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,6 +96,7 @@ class Reproducer:
     name: str
     task: str
     selection: tuple[tuple[str, str], ...]
+    params: tuple[tuple[str, object], ...] = ()
     note: str = ""
 
 
@@ -123,7 +125,7 @@ class Verdict:
 def _base(**overrides: str) -> tuple[tuple[str, str], ...]:
     values = dict(BASE)
     values.update(overrides)
-    return tuple((axis, name) for axis, name in BASE if axis in values)
+    return tuple((axis, values[axis]) for axis, _name in BASE)
 
 
 # Each layer is the axis set the observed defects span. The base box is the
@@ -136,6 +138,13 @@ LAYERS: tuple[Layer, ...] = (
         axes=("plasticity", "credit"),
         base=_base(dynamics="energy_minimization"),
         task="copy_task",
+    ),
+    Layer(
+        name="sequence_plasticity_x_credit",
+        axes=("plasticity", "credit"),
+        base=_base(geometry="recurrent"),
+        task="delayed_cue",
+        params=(("geometry.sequence", True), ("geometry.num_layers", 1)),
     ),
     Layer(
         name="substrate_x_dynamics_x_geometry",
@@ -232,6 +241,41 @@ REPRODUCERS: tuple[Reproducer, ...] = (
         ),
         note="not reproducible at rung 0 on current code (CPU or CUDA)",
     ),
+    Reproducer(
+        name="D10",
+        task="delayed_cue",
+        selection=(
+            ("substrate", "digital"),
+            ("geometry", "recurrent"),
+            ("dynamics", "instantaneous"),
+            ("plasticity", "null"),
+            ("credit", "homeostatic"),
+            ("update", "euclidean"),
+        ),
+        params=(("geometry.sequence", True), ("geometry.num_layers", 1)),
+        note=(
+            "C1 found the sequence base box missing sequence=True and a "
+            "one-hidden-layer width; without both, forward flattens the "
+            "time axis into a 640-wide row"
+        ),
+    ),
+    Reproducer(
+        name="D11",
+        task="delayed_cue",
+        selection=(
+            ("substrate", "digital"),
+            ("geometry", "recurrent"),
+            ("dynamics", "instantaneous"),
+            ("plasticity", "routing"),
+            ("credit", "eligibility_prop"),
+            ("update", "adam"),
+        ),
+        params=(("geometry.sequence", True), ("geometry.num_layers", 1)),
+        note=(
+            "routing's per-time gate mask did not broadcast across the "
+            "batch axis of a time-major sequence (4 vs 3)"
+        ),
+    ),
 )
 
 
@@ -288,8 +332,11 @@ class CompositionCache:
             self.path.write_text(json.dumps(self._rows, indent=1), encoding="utf-8")
 
 
-def _coordinate(selection: Sequence[tuple[str, str]]) -> Coordinate:
-    return Coordinate(**dict(selection), params={})
+def _coordinate(
+    selection: Sequence[tuple[str, str]],
+    params: Sequence[tuple[str, object]] = (),
+) -> Coordinate:
+    return Coordinate(**dict(selection), params=dict(params))
 
 
 def _spec(
@@ -321,15 +368,61 @@ def _schedule(spec: RunSpec, task: str) -> Schedule:
 
 
 def layer_cells(layer: Layer) -> Iterator[tuple[Coordinate, Schedule]]:
-    """The declared-legal cells of one interaction layer."""
+    """The declared-legal cells of one interaction layer.
+
+    The family's structural params are part of the box the space screened, so
+    they are merged into each yielded coordinate before the one-step run. A
+    sequence box carries ``geometry.sequence`` and one hidden layer; without
+    them the cell the space called legal raises in ``forward``.
+    """
     spec = _spec(layer.task, base=layer.base, swept=layer.axes)
     space = search_space_from_spec(spec, tasks=(layer.task,))
-    yield from iter_candidates(spec, space, shape=task_shape)
+    cells = list(iter_candidates(spec, space, shape=task_shape))
+    for cell, schedule in cells:
+        merged = (
+            replace(cell, params={**cell.params, **dict(layer.params)})
+            if layer.params
+            else cell
+        )
+        yield merged, schedule
+    if cells or not layer.params:
+        return
+    # A structural flag the space does not harvest (``geometry.sequence``) is
+    # not in its hyperparameter vocabulary, so the space cannot propose the
+    # cell. The exact compose path is still the judge: enumerate the layer's
+    # axis values, merge the family's structural params, and yield only the
+    # cells ``SystemConfig.validate`` admits.
+    from itertools import product
+
+    swept = [space.primitives(axis) for axis in layer.axes]
+    for values in product(*swept):
+        selection = dict(layer.base)
+        selection.update(dict(zip(layer.axes, values, strict=True)))
+        coordinate = Coordinate(**selection, params=dict(layer.params))
+        if void_refusal(compiled_void_rules(), coordinate, layer.task):
+            continue
+        if _compose_rejection(coordinate, layer.task, task_shape, spec.param_budget):
+            continue
+        yield coordinate, _schedule(spec, layer.task)
 
 
 def _trainer_inputs(
     task_name: str, system: object
 ) -> tuple[Tensor, Tensor, dict[str, Tensor]]:
+    geometry = getattr(system, "geometry", None)
+    if is_sequence_geometry(geometry):
+        # A sequence task's DataLoader is not a ``get_batch`` tensor pair; the
+        # gate only needs one time-major batch at the task's own width.
+        shape = task_shape(task_name, "cpu")
+        flat = 1
+        for extent in shape.input_shape:
+            flat *= extent
+        time_steps = 3
+        return (
+            torch.randn(time_steps, BATCH_SIZE, flat),
+            torch.randint(0, shape.output_dim, (time_steps, BATCH_SIZE)),
+            {},
+        )
     task = _task(task_name, "cpu")
     batch = task.get_batch("train", batch_size=BATCH_SIZE)
     x, y = batch[0], batch[1]
@@ -439,7 +532,7 @@ def reproducer_verdicts(
     """The five observed cells: composed-and-stepped, or refused by name."""
     verdicts: list[Verdict] = []
     for reproducer in REPRODUCERS:
-        coordinate = _coordinate(reproducer.selection)
+        coordinate = _coordinate(reproducer.selection, reproducer.params)
         schedule = _schedule(
             _spec(reproducer.task, base=reproducer.selection),
             reproducer.task,

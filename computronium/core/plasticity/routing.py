@@ -296,7 +296,12 @@ class RoutingPlasticity:
             width = a.shape[-1]
             unit_proj = self._unit_projection(i, width, gate_logits.device)
             mask = torch.sigmoid(gate_logits @ unit_proj)  # [batch, width]
-            if a.shape[0] == mask.shape[0]:
+            # A time-major sequence activation is (time, batch, width); its
+            # gate logits are per time, so the mask broadcasts across the
+            # batch axis instead of matching the leading axis.
+            while a.dim() > mask.dim():
+                mask = mask.unsqueeze(1)
+            if a.dim() > 2 or a.shape[0] == mask.shape[0]:
                 modulated.append(a * mask)
             else:
                 modulated.append(a)

@@ -67,6 +67,22 @@ Per-commit lock: five reproducers, ~30 s.
 960 legacy records, PASS. The remaining sweeps are optimization coordinates,
 not defect discovery.
 
+**C1 coverage completed 2026-12-01:** 30 cells = 8 measured, 22 refused,
+0 defects. Bar-clearing cells: rl/homeostatic (mean_reward 21.5 > 20),
+sequence/eligibility_prop (0.1068 > 0.10), continual/local_supervision
+(0.155 > 0.125), continual/pepita (0.193 > 0.125). Below bar: sequence/
+homeostatic (0.094 < 0.10), lm/homeostatic (ppl 71.2 > 65), graph/homeostatic
+(0.114 < 0.316), continual/homeostatic (0.114 < 0.125). Store:
+`experiments/todo112_c1.duckdb`, summary `experiments/todo112_c1.summary.json`.
+
+**C2 screen 2026-12-01:** 24 cells (`bayesian_online`/`natural_gradient` ×
+`gradient`/`pc_alm` × feedforward/recurrent × mnist/iris/wine), store
+`experiments/todo112_c2.duckdb`. The first launch used the full family box
+(MNIST 375 steps) and hit its 30-minute cap; the old writer buffered every
+record to the end, so it lost the measurements. The sweep now appends per
+cell, and C2 runs at a declared 20-step cap (`C2_STEP_CAP`) — a viability
+screen, not a claim box.
+
 **Static:** ruff 0, pyright 0 on changed files. Two pre-existing failures in
 `tests/property/test_credit_readout_paths_lock.py::test_pooled_readout_credits_update_every_weight[target_inversion|temporal_trace]`
 reproduce at HEAD without this change (graph readout CE shape 20 vs 4); they
@@ -86,6 +102,8 @@ sweep observed; no speculative repair.
 | **D3** | `zip() argument 2 is shorter than argument 1` | `quantum / recurrent / energy_minimization / routing / thermodynamic_contrast / schedule_free` on mnist | The step loop and the target loop have different lengths: a recurrent energy-min path produces a different number of steps than the target sequence (quantum substrate + routing). | `computonium/core/system_trainer/`, `computonium/ontology/dynamics/` | The offending cell runs one epoch without a zip length error; `test_sequence_step_alignment.py`. |
 | **D4** | `'recurrent_weight'` (KeyError/AttributeError) | `ternary / recurrent / energy_minimization / temporal_psi / thermodynamic_contrast / role_split` on copy_task | A credit/dynamics path reads `_recurrent_weight`, which the composed geometry does not expose under `temporal_psi` + `role_split`. | `computonium/ontology/geometry/`, `computonium/ontology/credit/` | The recurrent-geometry cell resolves the weight by its declared name; test green. |
 | **D5** | `CUDA error: device-side assert triggered` | `analog / graph / lazy / closed_form_ridge / target_inversion / schedule_free` on cora | An index (class id or node id) is out of range in a graph kernel under `lazy` dynamics; `cudaErrorAssert` masks the host-side cause. | `computonium/acceleration/` | Replay with `CUDA_LAUNCH_BLOCKING=1` to get the host assert; add the bounds check; cell passes or is refused. |
+| **D10** | `mm: mat1 and mat2 shapes cannot be multiplied (12x640 and 10x128)` | C1: `digital / recurrent / instantaneous / null / homeostatic / euclidean` on delayed_cue | The sequence family base box did not declare `geometry.sequence=True` and one hidden layer. `forward` took the non-sequence path, flattened the time axis, and hit the readout at the wrong width. | `experiment/sec_pilot.py` (base box), `experiment/sec_loop.py` (`_params_for`), `kernel/compose.py` (dry-run sequence batch) | `test_family_boxes_compose.py[delayed_cue]` green; G0 layer `sequence_plasticity_x_credit` and reproducer D10 green. |
+| **D11** | `The size of tensor a (4) must match the size of tensor b (3) at non-singleton dimension 1` | G0 `sequence_plasticity_x_credit`: `routing × {eligibility_prop, rtrl_reference, unbiased_rtrl}` on delayed_cue | Routing's per-time gate mask is `(time, width)`, but a sequence activation is `(time, batch, width)`. The mask did not broadcast across the batch axis. | `core/plasticity/routing.py` | `test_routing_modulates_time_major_activations` green; G0 sequence layer and reproducer D11 green. |
 
 **Key correction from the store:** D2's common factor is the **`temporal_psi`
 plasticity**, not a lazy/diffusion dynamics; D5 is a **graph + lazy** box, not
@@ -242,12 +260,12 @@ fix.
 
 ### P2 — Coverage completion (2 background sweeps)
 
-| Block | Sweep | Axes | Cells |
-|---|---|---|---|
-| **C1** | 6 untested credits × 5 families | `credit ∈ {eligibility_prop, homeostatic, local_supervision, pc_alm, pepita, surrogate}` × `task ∈ {cartpole, delayed_cue, tiny_shakespeare, cora, copy_task}` | ~30 |
-| **C2** | update completion | `update ∈ {bayesian_online, natural_gradient}` × `credit ∈ {gradient, pc_alm}` × `geometry ∈ {feedforward, recurrent}` × 3 tasks | ~24 |
-| **C3** | plasticity pair completion | `plasticity ∈ {closed_form_ridge, fast_weights, temporal_psi}` × `credit ∈ {hybrid, gradient}` on mnist/copy_task, plus the A8 0-pass cells re-run at the fixed box | ~18 |
-| **C4** | cora bar location | gradient × cora at L1 / ≥20 epochs | 3–5 |
+| Block | Sweep | Axes | Cells | State |
+|---|---|---|---|---|
+| **C1** | 6 untested credits × 5 families | `credit ∈ {eligibility_prop, homeostatic, local_supervision, pc_alm, pepita, surrogate}` × `task ∈ {cartpole, delayed_cue, tiny_shakespeare, cora, copy_task}` | ~30 | ✅ 8 measured, 22 refused, 0 defects |
+| **C2** | update completion | `update ∈ {bayesian_online, natural_gradient}` × `credit ∈ {gradient, pc_alm}` × `geometry ∈ {feedforward, recurrent}` × 3 tasks | ~24 | ⏳ launched |
+| **C3** | plasticity pair completion | `plasticity ∈ {closed_form_ridge, fast_weights, temporal_psi}` × `credit ∈ {hybrid, gradient}` on mnist/copy_task, plus the A8 0-pass cells re-run at the fixed box | ~18 | ⬜ next |
+| **C4** | cora bar location | gradient × cora at L1 / ≥20 epochs | 3–5 | ⬜ |
 
 ### P3 — Ladder records (W9 formalized)
 
@@ -319,7 +337,10 @@ milestone. Nothing earlier may be called "done" on a low cell.
 - [x] **Per-commit lock**: five reproducers, ~30 s; a raise or an unnamed
       refusal turns it red.
 - [ ] **All 19 credits** have ≥1 legal, above-chance cell on the family they
-      target (A6 + C1), each with a declared label channel.
+      target (A6 + C1), each with a declared label channel. C1 covered the
+      six missing credits: 8 measured cells, but `pc_alm`, `local_supervision`
+      (sequence/graph/lm), `pepita` (sequence/graph/lm) and `surrogate` remain
+      refused at the family base box.
 - [ ] **All 18 update primitives** have viability data on a target
       credit/geometry (A7 + C2); `natural_gradient` and `bayesian_online`
       included.
@@ -409,6 +430,35 @@ reproducible (environment-specific; no fix).
 **Next Experiment:** C1 (six untested credits × five families) and C2
 (`bayesian_online`, `natural_gradient` completion) in the background; then C3
 (plasticity pairs) and C4 (cora bar at L1 / ≥20 epochs).
+
+### Session 2026-12-01 — C1 coverage + D10
+
+**Decision:** Run C1 at the family base boxes before C2/C3. A coverage FAIL
+is either a refusal (the box does not admit the credit) or a defect (the cell
+raises); split them before any code.
+**Experiment:** `uv run python scripts/probes/todo112_coverage_sweep.py
+--block c1 --device cuda`.
+**Box:** rung 0, one epoch, one seed, `sec_pilot.BASE_BOXES` for rl, sequence,
+lm, graph and continual.
+**Rung / stop:** rung 0. No bar.
+**Result:** 30 cells: 8 measured, 22 refused, 0 defects after the fix. C1
+found D10 (`delayed_cue × homeostatic`: `12x640` vs `10x128`).
+**Triage:** D10 is a declaration defect in the sequence base box (missing
+`geometry.sequence=True` and one hidden layer) plus a shape bug in the
+dry-run gate (2-D synthetic batch for a sequence geometry). Fixed in
+`sec_pilot.py`, `sec_loop.py`, `kernel/compose.py`; G0 gained the sequence
+layer and reproducer D10. The new layer then found D11: routing's per-time
+gate mask did not broadcast across the batch axis. Fixed in
+`core/plasticity/routing.py`; reproducer D11 added.
+**Fixes Applied:** `computronium/experiment/sec_pilot.py`,
+`computronium/experiment/sec_loop.py`,
+`computronium/experiment/kernel/compose.py`,
+`computronium/experiment/evidence/composition_gate.py`,
+`computronium/experiment/execution/pipeline/_admission_gate.py`,
+`tests/composition/test_reproducers_lock.py`,
+`tests/composition/test_family_boxes_compose.py`,
+`scripts/probes/todo112_coverage_sweep.py`.
+**Next Experiment:** C2 (24 cells) then C3/C4.
 
 ---
 

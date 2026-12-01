@@ -43,16 +43,23 @@ def check_compose_gate(
         compose_configs,
         geometry_param_count,
     )
+    from computronium.experiment.kernel.evaluate import _task
 
     try:
         task_name = task_id or schedule.task_id or "unknown"
         task_shape_info = task_shape(task_name)
+        # A graph cell reads its connectivity from the task. Composing without
+        # it refuses every graph cell ("requires edge_index") even though the
+        # space declared the cell legal; the same task instance the search
+        # space uses is the one source of that data.
+        task_instance = _task(task_name, "cpu")
         config = compose_configs(
             coordinate=coordinate,
             geometry={},
             input_shape=task_shape_info.input_shape,
             output_dim=task_shape_info.output_dim,
             param_budget=schedule.param_budget,
+            task=task_instance,
         )
         # Param budget check (R25 fairness rule)
         if schedule.param_budget > 0 and geometry_param_count(
