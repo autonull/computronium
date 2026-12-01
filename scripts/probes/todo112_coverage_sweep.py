@@ -25,6 +25,12 @@ Measured 2026-12-01: C1 30 cells in 123 s on CPU; C2 24 cells in 309 s at a
 20-step cap on one CUDA device; C3 12 cells at the same cap. Walltime is
 printed, never recorded.
 
+**The device rung is the reference: W9 and P4 run on CPU.** A CUDA cell
+attaches the algorithm kernel rung, whose one-batch parity probe passes while
+its step diverges (D14, mnist gradient 0.0775 vs the CPU's 0.9099 over one
+epoch). A screen's number must come from the rung that trains, so these blocks
+declare CPU; the CUDA rung is a separate measurement with its own lock.
+
 Run:
     uv run python scripts/probes/todo112_coverage_sweep.py --block c1
     uv run python scripts/probes/todo112_coverage_sweep.py --block c2
@@ -75,7 +81,7 @@ from computronium.experiment.sec_loop import (
 from computronium.experiment.sec_pilot import BASE_BOXES, base_family, base_schedule
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterator, Mapping
 
 __all__ = ["main"]
 
@@ -154,6 +160,18 @@ W9_CEILING_BOXES: dict[str, tuple[str, str, dict[str, str]]] = {
 }
 W9_LADDER_PATH = ROOT / "results" / "todo112" / "w9_ladders.json"
 W9_STORE = ROOT / "experiments" / "todo112_w9.duckdb"
+
+# P4 stakes the second SEC rung: on a family where a non-gradient credit is
+# viable, does that credit reach within the pre-registered factor of the
+# gradient reference *at the same box*, without buying it with unbounded effort?
+# The factor and the effort bound are committed here, before the first seed.
+P4_CREDITS: tuple[str, ...] = ("gradient", "pepita", "hybrid", "forward_tangent")
+P4_TASKS: tuple[str, ...] = ("copy_task", "mnist")
+P4_SEEDS: tuple[int, ...] = (0, 1, 2)
+P4_ACCURACY_FACTOR = 1.10
+P4_EFFORT_FACTOR = 1.50
+P4_LADDER_PATH = ROOT / "results" / "todo112" / "p4_rung.json"
+P4_STORE = ROOT / "experiments" / "todo112_p4.duckdb"
 
 
 def _family_task(family: str) -> str:
@@ -591,6 +609,164 @@ def _run_w9(args: argparse.Namespace) -> list[dict[str, Any]]:
     return records
 
 
+def _p4_cells() -> Iterator[tuple[str, str, Coordinate, int]]:
+    """Every credit on the same declared box, one coordinate per seed.
+
+    ``_coordinate`` is the one source of the box: swapping only the credit
+    keeps the reference and the arm at the same axes and params, which is the
+    comparison the second rung reads.
+    """
+    for task in P4_TASKS:
+        axes = _base_axes(task)
+        for credit in P4_CREDITS:
+            coordinate = _coordinate(
+                {**axes, "credit": credit}, task_id=task, shape=task_shape(task)
+            )
+            for seed in P4_SEEDS:
+                yield credit, task, coordinate, seed
+
+
+def _p4_verdict(
+    row: dict[str, Any], reference: Mapping[str, Any] | None
+) -> dict[str, Any]:
+    """One credit's rung verdict against the reference at the same box.
+
+    ``within-factor`` is the pre-registered claim: accuracy within
+    ``P4_ACCURACY_FACTOR`` of the reference and effort within
+    ``P4_EFFORT_FACTOR`` of it. A credit that misses either bound is a
+    coordinate result, and a credit that clears the bar on fewer than two
+    seeds is a defect probe -- not an algorithm verdict.
+    """
+    acc, walltime = row["val_acc"], row["walltime_s"]
+    if acc is None or walltime is None or reference is None:
+        return {**row, "verdict": "unmeasured", "accuracy_ratio": None}
+    reference_acc, reference_time = reference["val_acc"], reference["walltime_s"]
+    accuracy_ratio = reference_acc / acc if acc > 0 else None
+    effort_ratio = walltime / reference_time if reference_time else None
+    match row["clears"], accuracy_ratio, effort_ratio:
+        case clears, _, _ if clears < 2:
+            verdict = "defect-probe"
+        case _, None, _:
+            verdict = "below-factor"
+        case _, ratio, _ if ratio > P4_ACCURACY_FACTOR:
+            verdict = "below-factor"
+        case _, _, effort if effort is not None and effort > P4_EFFORT_FACTOR:
+            verdict = "over-effort"
+        case _:
+            verdict = "within-factor"
+    return {
+        **row,
+        "verdict": verdict,
+        "accuracy_ratio": accuracy_ratio,
+        "effort_ratio": effort_ratio,
+    }
+
+
+def _p4_summary(cells: list[dict[str, Any]], task: str, credit: str) -> dict[str, Any]:
+    """The mean over a credit's seeds: one seed is a cell, not a rung.
+
+    A defect cell carries no number: the mean is read over the seeds that
+    measured, and the row keeps their count so a blocked box cannot look
+    like a mean over three.
+    """
+    measured = [cell for cell in cells if cell["status"] == "measured"]
+    fields = ("val_acc", "walltime_s")
+    mean = {
+        field: (
+            sum(cell[field] for cell in measured) / len(measured) if measured else None
+        )
+        for field in fields
+    }
+    return {
+        "task": task,
+        "credit": credit,
+        "seeds": [cell["seed"] for cell in cells],
+        "val_acc": mean["val_acc"],
+        "walltime_s": mean["walltime_s"],
+        "clears": sum(cell["clears"] for cell in cells),
+        "measured": len(measured),
+        "defects": sum(1 for cell in cells if cell["status"] == "defect"),
+    }
+
+
+def _run_p4(args: argparse.Namespace) -> list[dict[str, Any]]:
+    """Run the second SEC rung: four credits, one box, three seeds."""
+    rows: list[dict[str, Any]] = []
+    stamp = int(time.time())
+    with RecordStore(StoreConfig(path=P4_STORE)) as store:
+        runs: dict[str, str] = {}
+        for credit, task, coordinate, seed in _p4_cells():
+            schedule = _schedule(task, args.device, seed=seed)
+            reason = _refusal(coordinate, task, schedule.param_budget)
+            row: dict[str, Any] = {
+                "task": task,
+                "credit": credit,
+                "seed": seed,
+                "status": "refused" if reason is not None else "measured",
+                "clears": 0,
+                "reason": reason or "",
+            }
+            print(f"{task:12} {credit:18} seed={seed} {row['status']}", flush=True)
+            if reason is None and not args.dry_run:
+                run_id = f"todo112-p4-{task}-{credit}-{seed}-{stamp}"
+                measured = _run_cell(
+                    coordinate, task, run_id, args.device, None, seed=seed
+                )
+                _store_row(store, measured, args.device, runs, None, seed=seed)
+                _print_row(measured)
+                row.update(
+                    status=measured["status"],
+                    val_acc=measured.get("metric_value"),
+                    walltime_s=measured.get("walltime_s"),
+                    clears=1 if measured.get("clears_bar") else 0,
+                    reason=measured.get("reason") or "",
+                )
+            rows.append(row)
+    if args.dry_run:
+        return rows
+    by_credit = {
+        (task, credit): _p4_summary(cells, task, credit)
+        for task in P4_TASKS
+        for credit in P4_CREDITS
+        for cells in [
+            [row for row in rows if (row["task"], row["credit"]) == (task, credit)]
+        ]
+    }
+    records = []
+    for task in P4_TASKS:
+        reference = by_credit[task, "gradient"]
+        if reference["defects"]:
+            # The reference itself raised: the rung has no ruler on this task,
+            # so the whole task is blocked by the reference's defect string.
+            records.extend(
+                {
+                    "task": task,
+                    "credit": credit,
+                    "verdict": "blocked",
+                    "reason": "the reference raised on this task",
+                    "accuracy_ratio": None,
+                }
+                for credit in P4_CREDITS
+                if credit != "gradient"
+            )
+            print(f"{task:12} blocked: the reference raised", flush=True)
+            continue
+        for credit in P4_CREDITS:
+            if credit == "gradient":
+                continue
+            record = _p4_verdict(by_credit[task, credit], reference)
+            records.append(record)
+            print(
+                f"{task:12} {credit:18} {record['verdict']:14} "
+                f"acc={record['val_acc']} ratio={record['accuracy_ratio']} "
+                f"effort={record['effort_ratio']} clears={record['clears']}",
+                flush=True,
+            )
+    P4_LADDER_PATH.parent.mkdir(parents=True, exist_ok=True)
+    P4_LADDER_PATH.write_text(json.dumps(records, indent=1), encoding="utf-8")
+    return records
+
+
 def _run_cell(
     coordinate: Coordinate,
     task: str,
@@ -720,7 +896,9 @@ def _summary(block: str, rows: list[dict[str, Any]]) -> dict[str, Any]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--block", choices=["c1", "c2", "c3", "c4", "w9", "all"], default="all"
+        "--block",
+        choices=["c1", "c2", "c3", "c4", "w9", "p4", "all"],
+        default="all",
     )
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--dry-run", action="store_true")
@@ -728,8 +906,20 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     seed_all_registries()
 
-    blocks = ["c1", "c2", "c3", "c4", "w9"] if args.block == "all" else [args.block]
+    blocks = (
+        ["c1", "c2", "c3", "c4", "w9", "p4"] if args.block == "all" else [args.block]
+    )
     for block in blocks:
+        if block == "p4":
+            started = time.perf_counter()
+            records = _run_p4(args)
+            if not args.dry_run:
+                kinds = Counter(record["verdict"] for record in records)
+                print(
+                    f"\np4: {len(records)} record(s), {dict(kinds)}, "
+                    f"{time.perf_counter() - started:.1f}s"
+                )
+            continue
         if block == "w9":
             started = time.perf_counter()
             records = _run_w9(args)

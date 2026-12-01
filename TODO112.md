@@ -106,7 +106,8 @@ short; the graph bar is a budget requirement at 20 epochs, not a missing
 capability. Store `experiments/todo112_c4.duckdb`, summary
 `experiments/todo112_c4.summary.json`.
 
-**W9 ladders measured 2026-12-01:** 7 records, 169 s on one CUDA device,
+**W9 ladders measured 2026-12-01:** 7 records on the CPU rung (the reference
+rung; the CUDA rung is D14 below), 169 s on one CUDA device had to be re-run,
 `experiments/todo112_w9.duckdb`, `results/todo112/w9_ladders.json`. Five
 ladders at a declared 20-step screen (3 rungs × a 0.1/1/10 knob factor, seed
 0, plus a confirmation seed at the best point), two cost ceilings at one
@@ -132,10 +133,21 @@ preference list that omits the knobs the credits *declare*
 knob names from the card when the credit declares `reads`, then re-ladder
 eligibility_prop on `credit.trace_decay` (the plan's P3 row stays open).
 
-**Static:** ruff 0, pyright 0 on changed files. Two pre-existing failures in
-`tests/property/test_credit_readout_paths_lock.py::test_pooled_readout_credits_update_every_weight[target_inversion|temporal_trace]`
-reproduce at HEAD without this change (graph readout CE shape 20 vs 4); they
-are queued legacy work, not a TODO112 defect.
+**D14 (open, CUDA rung void):** the CUDA cell attaches
+`BackpropKernelBackend` (`kernel_verified`) after a forward-only parity probe,
+and its *step* diverges: mnist gradient over one epoch is 0.9099 / 0.9044 on
+CPU against 0.0775 / 0.0172 on CUDA, and copy_task goes non-finite on CUDA
+(loss 1.998 on CPU). Every CUDA-screened number in this ticket is therefore
+at a suspect rung; W9 and P4 were re-run on CPU. The close is one step-parity
+probe (the parameter delta after one optimizer step) plus a device lock that an
+epoch's loss is finite and inside the CPU rung's band. Not fixed on hypothesis.
+
+**Static:** ruff 0, pyright 0 on changed files. Nine property rows fail at
+HEAD without this change (three in `test_graph_pipeline_lock.py`, three
+`test_credit_readout_paths_lock.py::test_pooled_readout_credits_update_every_weight`,
+and one each in `test_rng_seed_lock.py`, `test_search_space_user_axes_lock.py`,
+`test_settle_stability_lock.py` and `test_temporal_psi.py`); they reproduce on
+a clean HEAD, so they are queued legacy work, not a TODO112 defect.
 
 ---
 
@@ -154,6 +166,7 @@ sweep observed; no speculative repair.
 | **D10** | `mm: mat1 and mat2 shapes cannot be multiplied (12x640 and 10x128)` | C1: `digital / recurrent / instantaneous / null / homeostatic / euclidean` on delayed_cue | The sequence family base box did not declare `geometry.sequence=True` and one hidden layer. `forward` took the non-sequence path, flattened the time axis, and hit the readout at the wrong width. | `experiment/sec_pilot.py` (base box), `experiment/sec_loop.py` (`_params_for`), `kernel/compose.py` (dry-run sequence batch) | `test_family_boxes_compose.py[delayed_cue]` green; G0 layer `sequence_plasticity_x_credit` and reproducer D10 green. |
 | **D11** | `The size of tensor a (4) must match the size of tensor b (3) at non-singleton dimension 1` | G0 `sequence_plasticity_x_credit`: `routing × {eligibility_prop, rtrl_reference, unbiased_rtrl}` on delayed_cue | Routing's per-time gate mask is `(time, width)`, but a sequence activation is `(time, batch, width)`. The mask did not broadcast across the batch axis. | `core/plasticity/routing.py` | `test_routing_modulates_time_major_activations` green; G0 sequence layer and reproducer D11 green. |
 | **D12** | `RuntimeError: Training failed: Expected a 'cpu' device type for generator but found 'cuda'` | W9 `unbiased_rtrl` × delayed_cue on CUDA | UORO built its generator on the activation's device but drew `torch.randint` on the default (CPU) device, so the draw and its generator disagreed. Two draw sites, one device source. | `ontology/credit/_temporal.py` | `test_uoro_draws_run_on_the_activation_device` (CUDA-guarded): the bug's condition, red→green. |
+| **D14** | `non-finite training metrics ['loss','train_loss','val_loss']`; no raise, but no learning | P4 `gradient` × mnist and `gradient` × copy_task, 1 epoch, full batch, CUDA; CPU is the same box | **CUDA kernel rung, not a code path**: `_attach_algorithm_kernel_backend` keeps `BackpropKernelBackend` (`kernel_verified`) after a *forward-only* parity probe, but its *step* diverges. mnist gradient, 1 epoch: CPU 0.9099 / 0.9044 vs CUDA 0.0775 / 0.0172; copy_task: CPU loss 1.998 vs CUDA non-finite. The probe's own docstring already promises the weights move through the same network; the probe checks only `forward`. | `experiment/kernel/evaluate.py` (`_kernel_matches_reference`) | One *step* parity probe (parameter delta after one optimizer step), then a lock that a CUDA cell's epoch loss is finite and within the CPU rung's band. **Not fixed on hypothesis.** |
 
 **Key correction from the store:** D2's common factor is the **`temporal_psi`
 plasticity**, not a lazy/diffusion dynamics; D5 is a **graph + lazy** box, not
@@ -344,13 +357,40 @@ Only after P1–P3. The first rung proved *capability*; this rung proves
 copy_task continual), does that credit reach within a stated factor of the
 gradient reference at the same box, with a non-trivial effort gap?
 
-**Box (pre-registered):** digital / feedforward (or recurrent) / instantaneous /
-null / `{gradient (reference), pepita, hybrid, forward_tangent}` / euclidean;
-mnist + copy_task; L0 (1 epoch, 3 seeds) for the rung, L1 for the claim.
+**Box (pre-registered 2026-12-01, before the first seed):**
+digital / feedforward / instantaneous / null / `{gradient (reference), pepita,
+hybrid, forward_tangent}` / euclidean; hidden_dim 128, depth 2; mnist +
+copy_task; L0 (1 epoch, 3 seeds) for the rung, L1 for the claim.
+
+**Rulers (pre-registered):** accuracy within `1.10×` of the reference
+(`accuracy_ratio = ref_acc / credit_acc ≤ 1.10`) and effort within `1.50×` of
+it (`effort_ratio = credit_walltime / ref_walltime ≤ 1.50`). A credit that
+misses either bound is a coordinate result, not a defect.
 
 **Stop rule:** A credit that clears the task bar on ≥2 seeds is a
 **coordinate result**; a credit below chance at every seed is a defect probe,
-not an algorithm verdict.
+not an algorithm verdict. An `over-effort` or `below-factor` row is the
+finding, recorded with both ratios.
+
+**Measured 2026-12-01 (CPU rung, 119 s):** 6 records, `experiments/todo112_p4.duckdb`,
+`results/todo112/p4_rung.json`. Reference: mnist 0.9070, copy_task 0.1893.
+
+| Task | Credit | Mean acc | Accuracy ratio | Effort ratio | Seeds clear | Verdict |
+|---|---|---:|---:|---:|---:|---|
+| mnist | pepita | 0.9068 | 1.001 | 1.15 | 3 | **within-factor** |
+| mnist | hybrid | 0.8445 | 1.074 | 1.03 | 3 | **within-factor** |
+| mnist | forward_tangent | 0.2588 | 3.506 | 2.60 | 3 | **below-factor** |
+| copy_task | pepita | 0.1962 | 0.963 | 1.43 | 3 | **within-factor** |
+| copy_task | hybrid | 0.1715 | 1.101 | 0.88 | 3 | **below-factor** (1.101 > 1.10) |
+| copy_task | forward_tangent | 0.1395 | 1.354 | 4.92 | 2 | **below-factor** |
+
+**Reading:** the second rung holds for `pepita` on both families and for
+`hybrid` on vision. `hybrid` on copy_task misses the pre-registered bound by
+0.001 in the ratio — recorded as the boundary, not rounded into a claim.
+`forward_tangent` misses on both (3.5× and 1.35× the reference's accuracy,
+2.6× and 4.9× its effort): its declared approximation (`estimator_samples`)
+does not reach the reference's number at this box, which is a capability gap
+with a named primitive, not a defect.
 
 ### P5 — Transition: pure parameter optimization
 
@@ -411,8 +451,11 @@ milestone. Nothing earlier may be called "done" on a low cell.
       a plateau on `feedback_scale` because `LADDER_KNOBS["credit"]` omits the
       knobs their laws declare (`trace_decay`; `routing_temperature`/`top_k`).
       Zero credit-timeout rows remain, so the timeout half is closed.
-- [ ] **Second SEC rung** run and triaged: one decision, one box, one stop
-      reason, one number with its ruler. (P4, next session.)
+- [x] **Second SEC rung** run and triaged: one decision, one box, one stop
+      reason, one number with its ruler. Measured 2026-12-01: 3 of 6 records
+      within the pre-registered 1.10× accuracy and 1.50× effort bounds
+      (`pepita` on both families, `hybrid` on vision); `hybrid` on copy_task
+      is 1.101× (a boundary miss) and `forward_tangent` misses on both.
 - [x] **`comp gate breadth` still exits 0** after every fix (P5 transition).
       Measured 2026-12-01: PASS, 17 error-aware credits, 960 records.
 - [ ] **Pyright 0, lint 0, property tests passing** after each commit. pyright
@@ -433,15 +476,16 @@ milestone. Nothing earlier may be called "done" on a low cell.
 | 3 | C1 + C2 (coverage completion, bg) | two stores, viability tables | ✅ C1 8 measured; C2 24 measured |
 | 4 | C3 + C4 (plasticity pairs, cora bar) | two stores, bar location | ✅ C3 10 measured; C4 0.314 vs 0.316 |
 | 5 | W9 (ladder gaps) | 7 records: 5 ladders, 2 ceilings | ✅ 2 clear, 1 unconfirmed, 2 plateau, 2 within-ceiling |
-| 6 | P4 (second SEC rung) + P5 transition | rung record, breadth green, gate green | ⬜ next; P5 re-verified 2026-12-01 |
+| 6 | P4 (second SEC rung) + P5 transition | rung record, breadth green, gate green | ✅ 3 of 6 within factor; D14 open |
+| 7 | D14 (CUDA kernel rung: step parity, then a lock) | step-parity probe + device lock | ⬜ next |
 
-**Remaining work starts at P4.** G0 is green; the defect detector is retired
-from the work. Every remaining sweep FAIL is by construction a
-coordinate result (P5 transition), so P4 is an optimization coordinate, not a
-fix. Two closes stay queued: the ladder-table source (`LADDER_KNOBS["credit"]`
-must read each credit's `IDENTITY_CARD.approximation_parameters`) and the nine
-legacy property rows at HEAD. A new primitive or composition adds a G0 row; the
-gate must stay green or the space must refuse the new cell by name.
+**Remaining work starts at D14.** G0 is green; the defect detector is retired
+from the work, but D14 voids every CUDA-screened number, so the kernel rung is
+fixed before any further GPU sweep. The three closes: D14's step-parity probe,
+the ladder-table source (`LADDER_KNOBS["credit"]` must read each credit's
+`IDENTITY_CARD.approximation_parameters`) and the nine legacy property rows at
+HEAD. A new primitive or composition adds a G0 row; the gate must stay green or
+the space must refuse the new cell by name.
 
 **Order is now: gate → declaration fix → interaction fixes → coverage →
 ladders → HPO.** The gate comes first because it is the instrument every later
