@@ -1085,6 +1085,25 @@ class ThermodynamicContrast:
                 / free_acts[i].shape[0]
             )
             grads.append(contrast.T)
+        # A recurrent self-connection's pre- and post-activation are the same
+        # settled hidden state, so its contrast is (h_free h_freeᵀ −
+        # h_nudged h_nudgedᵀ). Emitting it is the credit's contract: one
+        # pseudo-gradient per learnable weight, including the recurrent one.
+        for name in weight_names[len(grads) :]:
+            if name != "recurrent_weight":
+                raise RuntimeError(
+                    "ThermodynamicContrast: no contrast rule for learnable "
+                    f"weight {name!r}; the rule would silently skip it"
+                )
+            free_h = free_acts[-2]
+            nudged_h = nudged_acts[-2]
+            contrast = (
+                (free_h.T @ free_h - nudged_h.T @ nudged_h)
+                / self.config.beta
+                / free_h.shape[0]
+            )
+            grads.append(contrast.T)
+            eps.append((free_h - nudged_h) / self.config.beta)
         return apply_norm(grads, self.config.credit_norm, eps)
 
     def surrogate_objective(

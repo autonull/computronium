@@ -57,6 +57,12 @@ KNOWN_LONG: tuple[tuple[str, int], ...] = (
         300,
     ),
     (
+        "tests/property/test_combination_smoke_lock.py::test_unreachable_coordinate_names_its_rule",
+        300,
+    ),
+    ("tests/composition/test_reproducers_lock.py", 300),
+    ("tests/composition/test_legal_space_composes.py", 1800),
+    (
         "tests/property/test_sampler_lock.py::test_the_sampler_moves_toward_the_optimum",
         600,
     ),

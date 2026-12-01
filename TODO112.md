@@ -33,6 +33,47 @@ fix; a bar miss at 1 epoch is not a verdict on the primitive.
 
 ---
 
+## Status (2026-12-01, session 1)
+
+- **G0 built** — `computronium/experiment/evidence/composition_gate.py` sweeps
+  four interaction layers (D1, D5, D3, D4 boxes) plus the five reproducer
+  cells, one step each, through the space's own `iter_candidates` pruner.
+- **D1 fixed** — `FastWeightPlasticity.modulate` treated a single settled
+  readout tensor as layout layer 0 (feature 21 vs readout 8). It now uses the
+  tensor's own width unless the activation count matches the layout depth.
+  Failing unit falsifier: `test_fast_weights_modulate_a_single_readout_activation`.
+  The stored D1 cell is now **void** (`instantaneous` × `fast_weights`); its
+  live member runs under `energy_minimization`, in the gate.
+- **D2 declared** — `temporal_psi` replaces the readout (its validated
+  channel), so it joined `READOUT_REPLACING_PLASTICITIES`; the existing
+  `readout_replacing_plasticity_gradient_credit` void row now refuses it.
+  One source: `TemporalPsiConfig.replace_readout` now defaults `True`, and the
+  lock asserts it. No runtime patch.
+- **D3/D4 fixed** — `ThermodynamicContrast` emitted one pseudo-gradient per
+  activation layer and silently skipped a recurrent self-connection.
+  `ScheduleFreeUpdate` (strict zip) and `RoleSplitUpdate` (name lookup) exposed
+  the missing gradient. The credit now emits the contrastive Hebbian
+  self-term for `recurrent_weight`. One mechanism fixes both.
+- **D5 not reproducible** — the exact cell runs one step on CPU and on CUDA
+  (8 seeds, 5 steps, `CUDA_LAUNCH_BLOCKING=1`) at HEAD. The stored raise is
+  environment-specific; the gate carries the cell as composed. No fix.
+
+**Gate cost:** ~110 s on CPU for 76 + 24 + 216 + 200 layer cells plus five
+reproducers (203 s under pytest with collection; 6.5 min under a loaded box).
+Per-commit lock: five reproducers, ~30 s.
+
+**Transition gate (P5) passed 2026-12-01:**
+`G0 raises == 0 ∧ comp gate breadth exit 0`. Breadth: 17 error-aware credits,
+960 legacy records, PASS. The remaining sweeps are optimization coordinates,
+not defect discovery.
+
+**Static:** ruff 0, pyright 0 on changed files. Two pre-existing failures in
+`tests/property/test_credit_readout_paths_lock.py::test_pooled_readout_credits_update_every_weight[target_inversion|temporal_trace]`
+reproduce at HEAD without this change (graph readout CE shape 20 vs 4); they
+are queued legacy work, not a TODO112 defect.
+
+---
+
 ## Defect queue (observed, evidence-driven)
 
 Every row names the exact defect string from the store. Fix only what the
@@ -54,6 +95,12 @@ truth, not the first guess.
 **Triage rule:** D1–D5 are **defects** (cell raises). D6–D9 below are
 **coordinate results** (cell runs, misses the bar) and are *not* fixed — they
 are measured at the fidelity where the claim lives.
+
+**Closed in session 1:** D1 (fast-weight layout), D2 (declaration: temporal_ψ
+replaces the readout), D3 + D4 (recurrent contrast gradient), D5 (not
+reproducible at rung 0; no code change). Each has its reproducer in
+`tests/composition/test_reproducers_lock.py`; the full stratified gate is
+`tests/composition/test_legal_space_composes.py` (`-m slow`).
 
 ---
 
@@ -260,12 +307,17 @@ milestone. Nothing earlier may be called "done" on a low cell.
 
 ## Acceptance criteria
 
-- [ ] **G0 green**: `test_legal_space_composes.py` passes — no declared-legal
+- [x] **G0 green**: `test_legal_space_composes.py` passes — no declared-legal
       cell raises. This is the "all defects fixed" evidence; an empty raise
-      list *is* the result.
-- [ ] **D1–D5 closed**: each has a named mechanism, a failing test that now
-      passes, and a file cited in the commit message. A D2 that resolves to a
-      legality refusal is closed by the refusal test, not a runtime patch.
+      list *is* the result. Measured 2026-12-01: 3 passed, 203 s, 516 cells.
+- [x] **D1–D5 closed**: D1 in `core/plasticity/fast_weights.py`; D2 as the
+      `readout_replacing_plasticity_gradient_credit` refusal (one source:
+      `READOUT_REPLACING_PLASTICITIES` + `TemporalPsiConfig.replace_readout`);
+      D3/D4 in `ontology/credit/__init__.py` (recurrent contrast self-term);
+      D5 not reproducible at HEAD, carried as composed. Reproducers:
+      `tests/composition/test_reproducers_lock.py`.
+- [x] **Per-commit lock**: five reproducers, ~30 s; a raise or an unnamed
+      refusal turns it red.
 - [ ] **All 19 credits** have ≥1 legal, above-chance cell on the family they
       target (A6 + C1), each with a declared label channel.
 - [ ] **All 18 update primitives** have viability data on a target
@@ -282,21 +334,30 @@ milestone. Nothing earlier may be called "done" on a low cell.
       ceiling instead of a timeout.
 - [ ] **Second SEC rung** run and triaged: one decision, one box, one stop
       reason, one number with its ruler.
-- [ ] **`comp gate breadth` still exits 0** after every fix (P5 transition).
-- [ ] **Pyright 0, lint 0, property tests passing** after each commit.
+- [x] **`comp gate breadth` still exits 0** after every fix (P5 transition).
+      Measured 2026-12-01: PASS, 17 error-aware credits, 960 records.
+- [ ] **Pyright 0, lint 0, property tests passing** after each commit. pyright
+      and lint are 0; two pre-existing `test_credit_readout_paths_lock` rows
+      fail at HEAD without this change (legacy graph-readout shape defect).
 
 ---
 
 ## Order and budget
 
-| Session | Blocks | Artifact |
-|---|---|---|
-| 1 | **G0** (gate build + first run) + W2 (D2 reproducer → fix) | compose map, D2 cell reaches every param |
-| 2 | W5/W3/W1/W4 (interaction fixes) + one G0 re-run | 5 reproducers green, gate green |
-| 3 | C1 + C2 (coverage completion, bg) | two stores, viability tables |
-| 4 | C3 + C4 (plasticity pairs, cora bar) | two stores, bar location |
-| 5 | W9 (ladder gaps) | ladder records |
-| 6 | P4 (second SEC rung) + P5 transition | rung record, breadth green, gate green |
+| Session | Blocks | Artifact | State |
+|---|---|---|---|
+| 1 | **G0** (gate build + first run) + W2 (D2 reproducer → fix) | compose map, D2 cell reaches every param | ✅ done (D2 resolved as refusal) |
+| 2 | W5/W3/W1/W4 (interaction fixes) + one G0 re-run | 5 reproducers green, gate green | ✅ done (D5 non-reproducible) |
+| 3 | C1 + C2 (coverage completion, bg) | two stores, viability tables | ⬜ next |
+| 4 | C3 + C4 (plasticity pairs, cora bar) | two stores, bar location | ⬜ |
+| 5 | W9 (ladder gaps) | ladder records | ⬜ |
+| 6 | P4 (second SEC rung) + P5 transition | rung record, breadth green, gate green | ⬜ |
+
+**Remaining work starts at C1.** G0 is green; the defect detector is retired
+from the work. Every remaining sweep FAIL is by construction a coordinate
+result (P5 transition), so C1–C4 and W9 are optimization coordinates, not
+fixes. A new primitive or composition adds a G0 row; the gate must stay green
+or the space must refuse the new cell by name.
 
 **Order is now: gate → declaration fix → interaction fixes → coverage →
 ladders → HPO.** The gate comes first because it is the instrument every later
@@ -319,6 +380,35 @@ cells compose — so C1–C3 run **after** W1–W5. C4 (cora) is independent.
 **Fixes Applied:** <files changed>
 **Next Experiment:** <planned command>
 ```
+
+### Session 2026-12-01 — G0 + W1/W2/W3/W4/W5
+
+**Decision:** Close the five observed defects before any new sweep. The gate
+is the instrument; a fix is verified by its single reproducer, and the batch
+by one gate run. A D5 that no longer raises at HEAD is recorded as
+non-reproducible, not patched on hypothesis.
+**Experiment:** `pytest -q tests/composition/test_legal_space_composes.py
+-m slow -n 0`; `pytest -q tests/composition/test_reproducers_lock.py`.
+**Box:** rung 0, one step, representative task per family (copy_task, mnist,
+cora), CPU, seed 0; no bar.
+**Rung / stop:** rung 0. A raise is the only signal; below-bar cells are out
+of scope.
+**Result:** full gate 3 passed, 203 s, 516 declared-legal cells, 0 raises.
+Per-commit lock 3 passed, 31 s.
+**Triage:** D1 code (fast-weight layout), D2 declaration (readout-replacing ψ
+with gradient credit), D3/D4 code (recurrent contrast gradient), D5 not
+reproducible (environment-specific; no fix).
+**Fixes Applied:** `computronium/core/plasticity/fast_weights.py`,
+`computronium/core/plasticity/temporal_psi.py`,
+`computronium/core/plasticity/adaptive_psi.py`,
+`computronium/ontology/credit/__init__.py`,
+`computronium/experiment/evidence/composition_gate.py`,
+`tests/property/test_combination_smoke_lock.py`,
+`tests/composition/test_reproducers_lock.py`,
+`tests/composition/test_legal_space_composes.py`.
+**Next Experiment:** C1 (six untested credits × five families) and C2
+(`bayesian_online`, `natural_gradient` completion) in the background; then C3
+(plasticity pairs) and C4 (cora bar at L1 / ≥20 epochs).
 
 ---
 

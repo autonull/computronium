@@ -46,7 +46,12 @@ if TYPE_CHECKING:
 # 2026-11-13, TODO91 S6: "no gradient reached ['output_proj.weight']").
 # This tuple is the one source: the registry projects it into a void
 # constraint, and the surface lock asserts each member's config default agrees.
-READOUT_REPLACING_PLASTICITIES: tuple[str, ...] = ("conflict_adaptive",)
+# ``temporal_psi`` replaces too (its validated margin-robust channel), so the
+# gradient credit's readout-reachability contract must refuse it as well.
+READOUT_REPLACING_PLASTICITIES: tuple[str, ...] = (
+    "conflict_adaptive",
+    "temporal_psi",
+)
 
 
 @dataclass(frozen=True, slots=True)

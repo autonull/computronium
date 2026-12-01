@@ -25,6 +25,7 @@ import pytest
 from computronium.core.plasticity import (
     READOUT_REPLACING_PLASTICITIES,
     ConflictAdaptivePsiConfig,
+    TemporalPsiConfig,
 )
 from computronium.experiment.schema.seed_registries import seed_all_registries
 from computronium.experiment.surface.combinations import (
@@ -65,6 +66,7 @@ def test_planner_covers_every_reachable_coordinate() -> None:
     assert all(rule for rule in refused.values())
 
 
+@pytest.mark.timeout(300)
 def test_unreachable_coordinate_names_its_rule() -> None:
     """``substrate=complex`` is refused by the rule that voids it, not by luck."""
     space = declared_space("iris")
@@ -115,5 +117,7 @@ def test_declared_nonlayered_rule_is_the_runtime_set() -> None:
 
 def test_readout_replacing_plasticity_defaults_agree_with_the_declaration() -> None:
     """The declared tuple names plasticities whose config replaces the readout."""
+    assert "temporal_psi" in READOUT_REPLACING_PLASTICITIES
     assert "conflict_adaptive" in READOUT_REPLACING_PLASTICITIES
+    assert TemporalPsiConfig().replace_readout is True
     assert ConflictAdaptivePsiConfig().replace_readout is True

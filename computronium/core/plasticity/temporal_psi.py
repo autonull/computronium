@@ -55,7 +55,7 @@ class TemporalPsiConfig:
 
     trace_decay: float = 0.9
     ridge_lambda: float = 1e-3
-    replace_readout: bool = False
+    replace_readout: bool = True
     trace_decay_schedule: str = "constant"  # "constant", "exponential", "linear"
 
 
@@ -110,7 +110,7 @@ class TemporalPsiPlasticity:
         approximation_parameters=(
             "trace_decay=0.9",
             "ridge_lambda=1e-3",
-            "replace_readout=False",
+            "replace_readout=True",
             "trace_decay_schedule=constant",
         ),
         validated_limits=(
@@ -238,7 +238,9 @@ def temporal_psi_from_config(config: PlasticityConfig) -> TemporalPsiPlasticity:
         TemporalPsiConfig(
             trace_decay=cast("float", raw.get("trace_decay", 0.9)),
             ridge_lambda=cast("float", raw.get("ridge_lambda", 1e-3)),
-            replace_readout=cast("bool", raw.get("replace_readout", False)),
+            replace_readout=cast(
+                "bool", raw.get("replace_readout", TemporalPsiConfig().replace_readout)
+            ),
             trace_decay_schedule=cast(
                 "str", raw.get("trace_decay_schedule", "constant")
             ),

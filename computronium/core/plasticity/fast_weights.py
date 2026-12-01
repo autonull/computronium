@@ -293,31 +293,22 @@ class FastWeightPlasticity:
 
         acts = activations if isinstance(activations, list) else [activations]
         modulated: list[Tensor] = []
-
-        # If layout is provided, use it to get per-layer feature shapes
-        layer_feature_shapes: list[tuple[int, ...]] = []
-        if layout is not None:
-            for layer in layout.layers:
-                layer_feature_shapes.append(layer.feature_shape)
-        else:
-            # Fallback: infer from activations
-            for a in acts:
-                layer_feature_shapes.append(a.shape[1:])
+        # A single settled tensor is the readout, not layer 0: its own feature
+        # width is the only shape that can align with its fast weights.
+        uses_layout = layout is not None and len(layout.layers) == len(acts)
 
         for i, a in enumerate(acts):
             # fast_weights: [batch, fw_dim] -> add to feature dim
             fw = fast_weights
-            expected_feat_dim = 0
-            if i < len(layer_feature_shapes):
-                shape = layer_feature_shapes[i]
-                if shape:
-                    expected_feat_dim = shape[-1]
-            if expected_feat_dim == 0:
-                expected_feat_dim = a.shape[1] if a.dim() > 1 else a.shape[-1]
+            if uses_layout and layout is not None:
+                shape = layout.layers[i].feature_shape
+                expected_feat_dim = shape[-1] if shape else a.shape[-1]
+            else:
+                expected_feat_dim = a.shape[-1]
 
             fw = _fit_features(fw, expected_feat_dim)
             fw = _broadcast_to(fw, a)
-            fw = _tile_for_cell_mode(fw, a, layout, i)
+            fw = _tile_for_cell_mode(fw, a, layout, i) if uses_layout else fw
 
             modulated.append(a + fw)
 
