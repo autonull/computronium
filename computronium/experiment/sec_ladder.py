@@ -547,6 +547,11 @@ def ladder_knob(spec_id: str, base: Any, axis: str = _AXIS) -> tuple[str, float]
     the ladder knobs are drawn from the primitive's
     IDENTITY_CARD.approximation_parameters (TODO112 D14 ladder-table).
     For credits without a `reads` declaration, fall back to PRIMARY_KNOBS/LADDER_KNOBS.
+
+    Some credit primitives (e.g., SurrogateCredit) depend on geometry parameters
+    (top_k, routing_temperature) rather than credit parameters. When the
+    approximation_parameters are not found on the credit axis, check the
+    geometry axis.
     """
     from computronium.experiment.kernel.compose import harvest_schema
     from computronium.experiment.schema.axis import StructuralAxis
@@ -570,16 +575,29 @@ def ladder_knob(spec_id: str, base: Any, axis: str = _AXIS) -> tuple[str, float]
     else:
         # Credit does not declare `reads`: use standard fallback
         approx_params = _credit_approximation_parameters(spec_id)
-        if approx_params:
+        if approx_params is not None:
             names = tuple(approx_params)
         else:
             names = PRIMARY_KNOBS.get(spec_id, LADDER_KNOBS[axis])
 
+    # First try the specified axis
     values = harvest_schema().active(base).values_for_axis(StructuralAxis(axis))
     for name in names:
         value = values.get(name)
         if isinstance(value, float) and not isinstance(value, bool) and value > 0:
             return f"{axis}.{name}", value
+
+    # If not found and this is credit axis, check geometry axis for cross-axis
+    # approximation parameters (e.g., SurrogateCredit needs top_k, routing_temperature)
+    if axis == "credit" and names:
+        geometry_values = (
+            harvest_schema().active(base).values_for_axis(StructuralAxis.GEOMETRY)
+        )
+        for name in names:
+            value = geometry_values.get(name)
+            if isinstance(value, float) and not isinstance(value, bool) and value > 0:
+                return f"geometry.{name}", value
+
     return None
 
 

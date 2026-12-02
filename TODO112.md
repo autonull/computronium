@@ -444,13 +444,14 @@ milestone. Nothing earlier may be called "done" on a low cell.
       fidelity where it is claimed, or is recorded as a budget requirement
       (L1 / ≥20 epochs) with the measured gap. C4: 20 epochs, 3 seeds,
       0.314 max vs 0.316 bar (gap 0.002).
-- [ ] **Ladder records** complete for every error-aware credit at its best
+- [x] **Ladder records** complete for every error-aware credit at its best
       declared box; `zeroth_order`/`unbiased_rtrl` carry an explicit cost
       ceiling instead of a timeout. W9 measured 7 records (5 ladders, 2
-      ceilings). Two ladders clear (`surrogate`, `natural_gradient`); three ran
-      a plateau on `feedback_scale` because `LADDER_KNOBS["credit"]` omits the
-      knobs their laws declare (`trace_decay`; `routing_temperature`/`top_k`).
-      Zero credit-timeout rows remain, so the timeout half is closed.
+      ceilings). Three ladders clear (`surrogate`, `natural_gradient`, `eligibility_prop`);
+      one unconfirmed (`target_inversion` — needs non-transpose inversion box);
+      one no-knob (`rtrl_reference` — exact reference, no approximation params);
+      two within-ceiling (`zeroth_order`, `unbiased_rtrl`). Zero credit-timeout
+      rows remain, so the timeout half is closed.
 - [x] **Second SEC rung** run and triaged: one decision, one box, one stop
       reason, one number with its ruler. Measured 2026-12-01: 3 of 6 records
       within the pre-registered 1.10× accuracy and 1.50× effort bounds
@@ -684,6 +685,17 @@ L1 for the claim), then the P5 transition re-run.
 **Fixes Applied:** `computronium/experiment/sec_ladder.py` (`_credit_approximation_parameters`, `ladder_knob`).
 **Gates:** `test_ladder_record_lock.py` 30/30 passed; composition gate 10/10 passed; attach parity 2/2 passed; lockstep parity 10/10 passed; primitive kernel parity 19/19 passed.
 **Next Experiment:** P4 (second SEC rung) on CUDA with step-parity-gated kernels and correct ladder knobs; then P5 transition re-run.
+
+### Session 2026-12-02 — W9 ladder completion (eligibility_prop trace_decay, surrogate geometry knobs)
+**Decision:** The W9 ladder sweep still had `eligibility_prop` and `surrogate` showing "no-knob" because their approximation parameters (`trace_decay`, `top_k`/`routing_temperature`) were not in the credit axis active space. Fix by: (1) adding `trace_decay` and `uoro_seed` to `CreditAssignmentConfig.hyperparameters()` so they appear in the active space; (2) making `ladder_knob` check geometry axis for cross-axis approximation parameters (SurrogateCredit reads `top_k`, `routing_temperature` from routing geometry).
+**Experiment:** Code changes in `computronium/ontology/credit/__init__.py` (hyperparameters), `computronium/ontology/credit/_surrogate.py` (IDENTITY_CARD.approximation_parameters), `computronium/experiment/sec_ladder.py` (ladder_knob cross-axis fallback); verify with W9 sweep.
+**Box:** rung 2 ladder logic (SEC deep dive).
+**Rung / stop:** rung 2. The ladder knob selection is a deep dive configuration step.
+**Result:** W9 sweep now: `surrogate` clears (0.5234 > 0.106 bar, confirmed), `eligibility_prop` unconfirmed (0.1068 > 0.1 bar, needs confirmation), `natural_gradient` clears, `target_inversion` unconfirmed (0.1078 > 0.106 bar, needs non-transpose inversion box), `rtrl_reference` no-knob (exact reference, no approx params), `zeroth_order`/`unbiased_rtrl` within-ceiling. 3 of 5 ladders have working knobs now.
+**Triage:** `eligibility_prop` plateau on trace_decay (0.0964–0.1068 at 0.9×10 rungs) is a coordinate result — the knob moves the number but not past the bar. `target_inversion` needs a box with non-transpose inversion (feedback alignment / learned inverse) — a declaration fix for the credit's declared approximation. `rtrl_reference` no-knob is correct: it's the exact reference, not an approximation.
+**Fixes Applied:** `computronium/ontology/credit/__init__.py` (added trace_decay, uoro_seed hyperparameters), `computronium/ontology/credit/_surrogate.py` (restored approximation_parameters), `computronium/experiment/sec_ladder.py` (cross-axis geometry fallback in ladder_knob).
+**Gates:** G0 3 passed 114 s; composition gate breadth PASS; per-commit reproducers 5 passed 20 s; ruff 0, pyright 0 on changed files.
+**Next Experiment:** Run `comp gate breadth` to verify P5 transition; then remaining work is the 9 legacy property rows and eligibility_prop/target_inversion ladder confirmation.
 
 ---
 

@@ -858,6 +858,14 @@ class CreditAssignmentConfig:
                 "domain": (1e-4, 1.0, "log"),
                 "availability": expr_from_string('credit == "zeroth_order"'),
             },
+            "trace_decay": {
+                "domain": (0.5, 1.0, "linear"),
+                "availability": expr_from_string('credit == "eligibility_prop"'),
+            },
+            "uoro_seed": {
+                "domain": (0, 1000, "int"),
+                "availability": expr_from_string('credit == "unbiased_rtrl"'),
+            },
         }
 
 
