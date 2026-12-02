@@ -152,7 +152,7 @@ def _kernel_matches_cell(
     system: Any,
     backend: Any,
     alg_spec: Any,
-    probe_input: torch.Tensor,
+    probe_input: tuple[torch.Tensor, torch.Tensor | None] | torch.Tensor,
 ) -> bool:
     """The cached parity verdict for one composed cell."""
     key = _parity_key(coordinate, geometry, task, alg_spec)
@@ -164,25 +164,85 @@ def _kernel_matches_cell(
     return cached
 
 
-def _parity_probe(system: Any, task: Any, device: str) -> torch.Tensor | None:
-    """One training batch on ``device``, kept whole for a sequence geometry."""
+def _parity_probe(
+    system: Any, task: Any, device: str
+) -> tuple[torch.Tensor, torch.Tensor | None] | None:
+    """One training batch (x, y) on ``device``, kept whole for a sequence geometry.
+
+    Returns ``(x, y)`` where ``y`` may be ``None`` if the task batch has no target
+    (e.g., unsupervised). Callers that need a target for step parity should
+    check ``y is not None`` before proceeding.
+    """
     from computronium.ontology.geometry import is_sequence_geometry
 
-    probe_input, _ = _sample_inputs(
-        task, device, time_major=is_sequence_geometry(system.geometry)
-    )
-    return probe_input
+    try:
+        batch = next(iter(task.get_dataloader("train")))
+    except TypeError, StopIteration:
+        batch = task.get_batch("train", batch_size=32)
+
+    if isinstance(batch, list | tuple):
+        items = list(batch)
+        if len(items) == 2 or isinstance(batch, tuple):
+            sample_x, sample_y = items[0], items[1]
+        elif items and all(b.shape == items[0].shape for b in items):
+            sample_x = torch.stack(items)
+            sample_y = None
+        else:
+            sample_x = items[0]
+            sample_y = None
+    else:
+        sample_x = batch
+        sample_y = None
+
+    if hasattr(sample_x, "x") and hasattr(sample_x, "edge_index"):
+        return None
+
+    batch_x = sample_x.to(device)
+    batch_y = sample_y.to(device) if sample_y is not None else None
+
+    if is_sequence_geometry(system.geometry) and batch_x.dim() == 3:
+        return batch_x, batch_y
+    flat_x = batch_x.reshape(batch_x.shape[0], -1)
+    flat_y = batch_y.reshape(batch_y.shape[0], -1) if batch_y is not None else None
+    return flat_x, flat_y
 
 
 def _kernel_matches_reference(
-    system: Any, backend: Any, alg_spec: Any, probe_input: torch.Tensor
+    system: Any,
+    backend: Any,
+    alg_spec: Any,
+    probe_input: tuple[torch.Tensor, torch.Tensor | None] | torch.Tensor,
 ) -> bool:
-    """Whether the attached rung reproduces the composed system's forward."""
+    """Whether the attached rung reproduces the composed system's forward and step."""
+
+    # Handle both old (tensor) and new (tuple) probe_input formats
+    if isinstance(probe_input, tuple):
+        probe_x, probe_y = probe_input
+    else:
+        # Backward compatibility: old forward-only probe
+        probe_x = probe_input
+        probe_y = None
+
+    # --- Forward parity (existing check) ---
+    if not _check_forward_parity(system, backend, alg_spec, probe_x):
+        return False
+
+    # --- Step parity (new check) ---
+    if probe_y is None:
+        return True
+
+    return _check_step_parity(system, backend, alg_spec, probe_x, probe_y)
+
+
+def _check_forward_parity(
+    system: Any, backend: Any, alg_spec: Any, probe_x: torch.Tensor
+) -> bool:
+    """Check that kernel forward matches reference forward."""
     from computronium.acceleration.parity import assert_parity
 
     try:
-        reference = system.forward(probe_input)
-        kernel_logits, _ = backend.forward(probe_input)
+        reference = system.forward(probe_x)
+        kernel_logits, _ = backend.forward(probe_x)
         assert_parity(reference, kernel_logits, alg_spec.parity)
     except Exception as exc:  # ruff: ignore[blind-except] - any mismatch keeps the reference
         reason = f"{type(exc).__name__}: {exc}"
@@ -191,6 +251,136 @@ def _kernel_matches_reference(
             extra={"algorithm": alg_spec.id, "reason": reason},
         )
         return False
+    return True
+
+
+def _check_step_parity(
+    system: Any,
+    backend: Any,
+    alg_spec: Any,
+    probe_x: torch.Tensor,
+    probe_y: torch.Tensor,
+) -> bool:
+    """Check that kernel training step matches reference training step."""
+    from computronium.core.pipeline import run_train_step
+
+    # Save initial parameter state (geometry.params are the canonical parameters)
+    initial_params = {
+        name: p.detach().clone() for name, p in system.geometry.params.items()
+    }
+
+    # Run reference step (without kernel backend)
+    kernel_backend = getattr(system, "_kernel_backend", None)
+    if kernel_backend is not None:
+        system.detach_kernel_backend()
+
+    try:
+        run_train_step(
+            system.substrate,
+            system.geometry,
+            system.dynamics,
+            system.credit,
+            system.update,
+            probe_x,
+            probe_y,
+            loss_fn=getattr(system, "loss_fn", None),
+        )
+    except Exception as exc:
+        if kernel_backend is not None:
+            system.attach_kernel_backend(kernel_backend)
+        reason = f"{type(exc).__name__}: {exc}"
+        logger.warning(
+            "keeping the reference rung (reference step failed)",
+            extra={"algorithm": alg_spec.id, "reason": reason},
+        )
+        return False
+
+    # Compute reference parameter delta
+    ref_delta_flat = _compute_param_delta(system, initial_params)
+
+    # Restore initial parameters
+    with torch.no_grad():
+        for name, initial in initial_params.items():
+            system.geometry.params[name].copy_(initial)
+
+    # Re-attach kernel backend
+    if kernel_backend is not None:
+        system.attach_kernel_backend(kernel_backend)
+
+    # Run kernel step
+    try:
+        backend.train_step(probe_x, probe_y)
+    except Exception as exc:
+        reason = f"{type(exc).__name__}: {exc}"
+        logger.warning(
+            "keeping the reference rung (kernel step failed)",
+            extra={"algorithm": alg_spec.id, "reason": reason},
+        )
+        return False
+
+    # Compute kernel parameter delta
+    kernel_delta_flat = _compute_param_delta(system, initial_params)
+
+    # Compare deltas
+    return _compare_deltas(alg_spec, ref_delta_flat, kernel_delta_flat)
+
+
+def _compute_param_delta(
+    system: Any, initial_params: dict[str, torch.Tensor]
+) -> torch.Tensor:
+    """Compute flattened parameter delta from initial state."""
+    delta_parts = []
+    for name, initial in initial_params.items():
+        current = system.geometry.params[name].detach()
+        delta_parts.append((current - initial).reshape(-1))
+    return torch.cat(delta_parts) if delta_parts else torch.tensor([])
+
+
+def _compare_deltas(
+    alg_spec: Any,
+    ref_delta: torch.Tensor,
+    kernel_delta: torch.Tensor,
+) -> bool:
+    """Compare reference and kernel parameter deltas."""
+    if ref_delta.numel() == 0 and kernel_delta.numel() == 0:
+        return True
+
+    if ref_delta.numel() != kernel_delta.numel():
+        logger.warning(
+            "keeping the reference rung (parameter count mismatch)",
+            extra={
+                "algorithm": alg_spec.id,
+                "ref_params": ref_delta.numel(),
+                "kernel_params": kernel_delta.numel(),
+            },
+        )
+        return False
+
+    # Cosine similarity check (direction of update)
+    cos_sim = torch.nn.functional.cosine_similarity(
+        ref_delta.unsqueeze(0), kernel_delta.unsqueeze(0), dim=1
+    ).item()
+
+    # Max absolute difference check (magnitude of update)
+    max_abs_diff = torch.abs(ref_delta - kernel_delta).max().item()
+
+    # Tolerances (could be made configurable per algorithm)
+    min_cosine = 0.95
+    max_abs_tol = 1e-3
+
+    if cos_sim < min_cosine or max_abs_diff > max_abs_tol:
+        logger.warning(
+            "keeping the reference rung (step parity failed)",
+            extra={
+                "algorithm": alg_spec.id,
+                "cosine_similarity": cos_sim,
+                "max_abs_diff": max_abs_diff,
+                "min_cosine": min_cosine,
+                "max_abs_tol": max_abs_tol,
+            },
+        )
+        return False
+
     return True
 
 

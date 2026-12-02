@@ -85,7 +85,11 @@ def test_a_mismatched_rung_detaches_to_the_reference(monkeypatch) -> None:
         registry_module, "find_algorithm_for_coordinate", lambda _coordinate: alg_spec
     )
     monkeypatch.setattr(dispatch_module, "finish_with_backend", fake_finish)
-    monkeypatch.setattr(evaluate, "_parity_probe", lambda *_args: torch.zeros(1, 64))
+    monkeypatch.setattr(
+        evaluate,
+        "_parity_probe",
+        lambda *_args: (torch.zeros(1, 64), torch.zeros(1, dtype=torch.long)),
+    )
 
     mismatch = _System()
     monkeypatch.setattr(evaluate, "_kernel_matches_reference", lambda *_args: False)

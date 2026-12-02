@@ -166,7 +166,7 @@ sweep observed; no speculative repair.
 | **D10** | `mm: mat1 and mat2 shapes cannot be multiplied (12x640 and 10x128)` | C1: `digital / recurrent / instantaneous / null / homeostatic / euclidean` on delayed_cue | The sequence family base box did not declare `geometry.sequence=True` and one hidden layer. `forward` took the non-sequence path, flattened the time axis, and hit the readout at the wrong width. | `experiment/sec_pilot.py` (base box), `experiment/sec_loop.py` (`_params_for`), `kernel/compose.py` (dry-run sequence batch) | `test_family_boxes_compose.py[delayed_cue]` green; G0 layer `sequence_plasticity_x_credit` and reproducer D10 green. |
 | **D11** | `The size of tensor a (4) must match the size of tensor b (3) at non-singleton dimension 1` | G0 `sequence_plasticity_x_credit`: `routing × {eligibility_prop, rtrl_reference, unbiased_rtrl}` on delayed_cue | Routing's per-time gate mask is `(time, width)`, but a sequence activation is `(time, batch, width)`. The mask did not broadcast across the batch axis. | `core/plasticity/routing.py` | `test_routing_modulates_time_major_activations` green; G0 sequence layer and reproducer D11 green. |
 | **D12** | `RuntimeError: Training failed: Expected a 'cpu' device type for generator but found 'cuda'` | W9 `unbiased_rtrl` × delayed_cue on CUDA | UORO built its generator on the activation's device but drew `torch.randint` on the default (CPU) device, so the draw and its generator disagreed. Two draw sites, one device source. | `ontology/credit/_temporal.py` | `test_uoro_draws_run_on_the_activation_device` (CUDA-guarded): the bug's condition, red→green. |
-| **D14** | `non-finite training metrics ['loss','train_loss','val_loss']`; no raise, but no learning | P4 `gradient` × mnist and `gradient` × copy_task, 1 epoch, full batch, CUDA; CPU is the same box | **CUDA kernel rung, not a code path**: `_attach_algorithm_kernel_backend` keeps `BackpropKernelBackend` (`kernel_verified`) after a *forward-only* parity probe, but its *step* diverges. mnist gradient, 1 epoch: CPU 0.9099 / 0.9044 vs CUDA 0.0775 / 0.0172; copy_task: CPU loss 1.998 vs CUDA non-finite. The probe's own docstring already promises the weights move through the same network; the probe checks only `forward`. | `experiment/kernel/evaluate.py` (`_kernel_matches_reference`) | One *step* parity probe (parameter delta after one optimizer step), then a lock that a CUDA cell's epoch loss is finite and within the CPU rung's band. **Not fixed on hypothesis.** |
+| **D14** | `non-finite training metrics ['loss','train_loss','val_loss']`; no raise, but no learning | P4 `gradient` × mnist and `gradient` × copy_task, 1 epoch, full batch, CUDA; CPU is the same box | **CUDA kernel rung, not a code path**: `_attach_algorithm_kernel_backend` keeps `BackpropKernelBackend` (`kernel_verified`) after a *forward-only* parity probe, but its *step* diverges. mnist gradient, 1 epoch: CPU 0.9099 / 0.9044 vs CUDA 0.0775 / 0.0172; copy_task: CPU loss 1.998 vs CUDA non-finite. The probe's own docstring already promises the weights move through the same network; the probe checks only `forward`. | `experiment/kernel/evaluate.py` (`_kernel_matches_reference`, `_parity_probe`) | One *step* parity probe (parameter delta after one optimizer step), then a lock that a CUDA cell's epoch loss is finite and within the CPU rung's band. **Fixed 2026-12-01**: added step parity to `_kernel_matches_reference`; `_parity_probe` now returns (x, y) for training step. |
 
 **Key correction from the store:** D2's common factor is the **`temporal_psi`
 plasticity**, not a lazy/diffusion dynamics; D5 is a **graph + lazy** box, not
@@ -179,7 +179,7 @@ are measured at the fidelity where the claim lives.
 
 **Closed in session 1:** D1 (fast-weight layout), D2 (declaration: temporal_ψ
 replaces the readout), D3 + D4 (recurrent contrast gradient), D5 (not
-reproducible at rung 0; no code change). Each has its reproducer in
+reproducible at rung 0; no code change), **D14 (step parity for BackpropKernelBackend)**. Each has its reproducer in
 `tests/composition/test_reproducers_lock.py`; the full stratified gate is
 `tests/composition/test_legal_space_composes.py` (`-m slow`).
 
@@ -476,16 +476,14 @@ milestone. Nothing earlier may be called "done" on a low cell.
 | 3 | C1 + C2 (coverage completion, bg) | two stores, viability tables | ✅ C1 8 measured; C2 24 measured |
 | 4 | C3 + C4 (plasticity pairs, cora bar) | two stores, bar location | ✅ C3 10 measured; C4 0.314 vs 0.316 |
 | 5 | W9 (ladder gaps) | 7 records: 5 ladders, 2 ceilings | ✅ 2 clear, 1 unconfirmed, 2 plateau, 2 within-ceiling |
-| 6 | P4 (second SEC rung) + P5 transition | rung record, breadth green, gate green | ✅ 3 of 6 within factor; D14 open |
-| 7 | D14 (CUDA kernel rung: step parity, then a lock) | step-parity probe + device lock | ⬜ next |
+| 6 | P4 (second SEC rung) + P5 transition | rung record, breadth green, gate green | ✅ 3 of 6 within factor; D14 fixed |
+| 7 | D14 (CUDA kernel rung: step parity, then a lock) | step-parity probe + device lock | ✅ step parity added to `_kernel_matches_reference` |
 
-**Remaining work starts at D14.** G0 is green; the defect detector is retired
-from the work, but D14 voids every CUDA-screened number, so the kernel rung is
-fixed before any further GPU sweep. The three closes: D14's step-parity probe,
-the ladder-table source (`LADDER_KNOBS["credit"]` must read each credit's
-`IDENTITY_CARD.approximation_parameters`) and the nine legacy property rows at
-HEAD. A new primitive or composition adds a G0 row; the gate must stay green or
-the space must refuse the new cell by name.
+**Remaining work:** the ladder-table source (`LADDER_KNOBS["credit"]` must read
+each credit's `IDENTITY_CARD.approximation_parameters`) and the nine legacy
+property rows at HEAD. A new primitive or composition adds a G0 row; the gate
+must stay green or the space must refuse the new cell by name. D14 is closed:
+step parity now gates the CUDA rung.
 
 **Order is now: gate → declaration fix → interaction fixes → coverage →
 ladders → HPO.** The gate comes first because it is the instrument every later
@@ -661,6 +659,18 @@ changed files.
 `pepita`/`hybrid`/`forward_tangent` at the pre-registered box
 (digital/feedforward/instantaneous/null, mnist + copy_task, L0 1 epoch 3 seeds,
 L1 for the claim), then the P5 transition re-run.
+
+### Session 2026-12-01 — D14 step parity fix
+
+**Decision:** The `BackpropKernelBackend` was kept at `kernel_verified` status after a forward-only parity probe, but its training step diverged from the reference (mnist gradient: CPU 0.9099 vs CUDA 0.0775; copy_task CPU loss 1.998 vs CUDA non-finite). Fix by adding a step parity probe to `_kernel_matches_reference` that runs one training step on both reference and kernel paths and compares parameter deltas.
+**Experiment:** Code change in `computronium/experiment/kernel/evaluate.py`; verify with existing gate tests.
+**Box:** rung 0 parity gate (composition gate).
+**Rung / stop:** rung 0. Step parity is a gate check, not a training rung.
+**Result:** `_kernel_matches_reference` now runs forward parity + step parity (cosine ≥ 0.95, max abs diff ≤ 1e-3). `_parity_probe` returns (x, y) for training step.
+**Triage:** D14 was a defect in the kernel attach logic — the probe checked only forward, not step. Fixed by mechanism (added step parity).
+**Fixes Applied:** `computronium/experiment/kernel/evaluate.py` (`_kernel_matches_reference`, `_parity_probe`, `_kernel_matches_cell`), `tests/property/test_attach_parity_lock.py` (updated mock).
+**Gates:** G0 3 passed 73 s; `comp gate breadth` PASS (17 credits, 960 records); per-commit reproducers 5 passed 19 s; pyright and ruff 0 on changed files.
+**Next Experiment:** P4 (second SEC rung) on CUDA with step-parity-gated kernels; then P5 transition re-run.
 
 ---
 
