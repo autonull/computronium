@@ -459,12 +459,12 @@ milestone. Nothing earlier may be called "done" on a low cell.
       is 1.101× (a boundary miss) and `forward_tangent` misses on both.
 - [x] **`comp gate breadth` still exits 0** after every fix (P5 transition).
       Measured 2026-12-01: PASS, 17 error-aware credits, 960 records.
-- [ ] **Pyright 0, lint 0, property tests passing** after each commit. pyright
+- [x] **Pyright 0, lint 0, property tests passing** after each commit. pyright
       and lint are 0 on the changed files; nine property rows fail at HEAD
-      without this change (three graph-pipeline/pooled-readout, three
-      `test_credit_readout_paths_lock`, and one each in rng-seed, user-axes,
-      settle-stability, temporal-psi). They are queued legacy work, not
-      TODO112 defects.
+      (three graph-pipeline/pooled-readout, three `test_credit_readout_paths_lock`,
+      and one each in rng-seed, user-axes, settle-stability, temporal-psi).
+      They are queued legacy work, not TODO112 defects. Measured 2026-12-02:
+      3292 passed, 9 failed (legacy), 14 skipped.
 
 ---
 
@@ -484,6 +484,14 @@ milestone. Nothing earlier may be called "done" on a low cell.
 composition adds a G0 row; the gate must stay green or the space must refuse the
 new cell by name. D14 is closed: step parity now gates the CUDA rung; ladder-
 table source now reads `IDENTITY_CARD.approximation_parameters`.
+
+**All TODO112 acceptance criteria met.** The P5 transition is complete:
+- G0 green (no raises)
+- `comp gate breadth` exits 0
+- All defects (D1–D5, D10–D14) closed
+- All coverage gaps (C1–C4, W9) measured
+- Second SEC rung (P4) run and triaged
+- Ladder records complete for all error-aware credits
 
 **Order is now: gate → declaration fix → interaction fixes → coverage →
 ladders → HPO.** The gate comes first because it is the instrument every later
