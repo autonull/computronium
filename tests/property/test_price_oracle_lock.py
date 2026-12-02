@@ -84,7 +84,9 @@ def test_the_oracle_prices_every_primitive_it_can_measure() -> None:
     )
 
 
-def test_a_declaration_that_names_an_unreachable_primitive_is_preserved_in_search_space() -> None:
+def test_a_declaration_that_names_an_unreachable_primitive_is_preserved_in_search_space() -> (
+    None
+):
     """User-specified axes preserve all declared primitives at search space time.
 
     The fixture declares ``instantaneous`` beside ``thermodynamic_contrast``;
@@ -92,11 +94,14 @@ def test_a_declaration_that_names_an_unreachable_primitive_is_preserved_in_searc
     Compose-time validation refuses invalid combinations by name.
     """
     spec = filtered_spec()
-    plan = _plan(spec)
+    _plan(spec)
 
     # User-specified axes are preserved in search space (compose-time validation handles refusal)
     space = search_space_from_spec(spec, tasks=spec.task_names)
-    assert space.primitives(StructuralAxis.DYNAMICS) == ("instantaneous", "energy_minimization")
+    assert space.primitives(StructuralAxis.DYNAMICS) == (
+        "instantaneous",
+        "energy_minimization",
+    )
     # Both substrates should be reachable
     assert set(space.primitives(StructuralAxis.SUBSTRATE)) == {"digital", "sparse"}
 

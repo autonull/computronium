@@ -2505,7 +2505,9 @@ class PCALMDynamics(_SettleTelemetry):
         # Check for NaN/Inf in compiled path (guard is lazy, so check here)
         guard = FiniteGuard()
         guard.observe("activations (pc_alm compiled)", acts, self.config.max_steps - 1)
-        guard.observe("dual variables (pc_alm compiled)", dual_vars, self.config.max_steps - 1)
+        guard.observe(
+            "dual variables (pc_alm compiled)", dual_vars, self.config.max_steps - 1
+        )
         guard.raise_if_diverged()
         self._settle_steps_used = self.config.max_steps
         return acts, dual_vars

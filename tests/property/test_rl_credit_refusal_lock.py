@@ -134,4 +134,8 @@ def test_pendulum_profile_default_credit_axis_is_filtered() -> None:
         ),
     )
     space_user = search_space_from_spec(spec_user, tasks=spec_user.task_names)
-    assert set(space_user.primitives(StructuralAxis.CREDIT)) == {"gradient", "homeostatic", "temporal_trace"}
+    assert set(space_user.primitives(StructuralAxis.CREDIT)) == {
+        "gradient",
+        "homeostatic",
+        "temporal_trace",
+    }

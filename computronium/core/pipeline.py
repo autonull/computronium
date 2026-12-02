@@ -362,12 +362,20 @@ def _run_phases(ctx: _PhaseContext) -> dict[Phase, SettableState]:
                 state = SystemState(x=ctx.x, y=ctx.y)
                 state.activations = ctx.initial_activations
                 target = ctx.y if phase is Phase.NUDGED else None
+                # Forward graph kwargs (edge_index, batch) to settle; filter out
+                # on_step which is a Callable and not in graph_kwargs
+                settle_kwargs = {
+                    k: v
+                    for k, v in (ctx.graph_kwargs or {}).items()
+                    if k in {"edge_index", "batch"}
+                }
                 settled = ctx.dynamics.settle(
                     state,
                     ctx.geometry,
                     ctx.substrate,
                     target=target,
-                    **(ctx.graph_kwargs or {}),
+                    on_step=None,  # explicit to avoid pyright thinking **settle_kwargs binds on_step
+                    **settle_kwargs,
                 )
 
             # P-axis: ψ steps ONCE per episode. Default phase is the credit's
