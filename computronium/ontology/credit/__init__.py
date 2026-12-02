@@ -463,7 +463,22 @@ class CreditAssignmentConfig:
         local_objective: Literal["ff", "lemma"] = "ff",
         orthogonal_init: bool = False,
         feedback_scale: float = 0.01,
+        learned_feedback: bool = False,
+        adaptive_feedback: bool = False,
+        feedback_lr: float = 0.05,
+        feedback_update_every: int = 1,
     ) -> CreditAssignmentConfig:
+        """Target propagation, optionally with a learned inverse box.
+
+        ``learned_feedback`` replaces the transpose walk with a per-layer
+        inverse regressed from the settled activations, so the backward map is
+        no longer ``Wᵀ`` (Difference Target Propagation; Lee et al. 2015).
+        The inverse is EMA-blended at ``feedback_lr`` every
+        ``feedback_update_every`` steps; ``adaptive_feedback`` selects the
+        Adaptive-FA reconstruction rule instead of the ridge solve. The default
+        box stays transpose, so a coordinate that does not name the switch
+        measures the original law.
+        """
         return cls(
             credit_type="target_inversion",
             beta=beta,
@@ -471,6 +486,10 @@ class CreditAssignmentConfig:
             local_objective=local_objective,
             orthogonal_init=orthogonal_init,
             feedback_scale=feedback_scale,
+            learned_feedback=learned_feedback,
+            adaptive_feedback=adaptive_feedback,
+            feedback_lr=feedback_lr,
+            feedback_update_every=feedback_update_every,
         )
 
     @classmethod
@@ -2674,6 +2693,11 @@ class TargetInversionCredit:
     Output target = one-hot(y). Local targets propagated backward through
     transpose of weight matrices: t_l = t_{l+1} @ W_{l+1}.
     Per-layer pseudo-gradient = (acts_l - t_l)^T @ acts_{l-1} / batch.
+
+    ``learned_feedback`` swaps the transpose walk for a learned inverse: a
+    per-layer map ``B_l`` is regressed from the settled activations so that
+    ``post @ B_l ≈ pre``, and the difference-target correction
+    ``t_l = a_l + (t_{l+1} − a_{l+1}) @ B_l`` walks it (Lee et al. 2015).
     """
 
     phases: ClassVar[tuple[Phase, ...]] = (Phase.FREE, Phase.NUDGED)
@@ -2689,7 +2713,8 @@ class TargetInversionCredit:
             "Lee et al. (2015): t_l = t_{l+1} @ W_{l+1}ᵀ"
         ),
         deviations_from_literature=(
-            "inverse mappings are the weight TRANSPOSE, not learned inverse models",
+            "inverse mappings are the weight TRANSPOSE unless "
+            "``learned_feedback`` selects the learned-inverse box",
             "output target is one-hot(y) for a class index and y itself for a "
             "continuous target (the propagation map is the same linear walk)",
             "tile meshes propagate targets over assembled blocks with "
@@ -2709,18 +2734,30 @@ class TargetInversionCredit:
 
     def __init__(self, config: CreditAssignmentConfig | None = None):
         self.config = config or CreditAssignmentConfig.target_inversion()
+        #: The learned inverse B_l for each weight name; transposed walk if empty.
+        self._inverse: dict[str, Tensor] = {}
+        self._steps = 0
 
     @classmethod
     def reads(cls, config: CreditAssignmentConfig) -> frozenset[str] | None:
-        """The transpose feedback is scaled by ``feedback_scale``; nothing else.
+        """The transpose feedback is scaled by ``feedback_scale``.
 
         Measured 2026-11-20 (S9e probe): the pseudo-gradient norm moves
         ×10 with the scale (0.0121 / 0.1213 / 1.2128), so the knob is read
         at this box. The accuracy ruler still ties at chance — a plateau on
         an unimplemented row, not an inert knob.
+
+        The learned-inverse box reads the inverse map it fits, so its rate
+        and update cadence are declared only when that box is selected.
         """
-        del config  # the scale is the only credit field the walk reads
-        return frozenset({"feedback_scale"})
+        if not config.learned_feedback:
+            return frozenset({"feedback_scale"})
+        return frozenset({
+            "feedback_scale",
+            "learned_feedback",
+            "feedback_lr",
+            "feedback_update_every",
+        })
 
     def compute_pseudo_gradient(  # ruff: ignore[too-many-return-statements]
         self,
@@ -2758,7 +2795,11 @@ class TargetInversionCredit:
         if (cells := _cell_readout_shape(geometry)) is not None:
             return self._cell_target_grads(acts, y, weight_names, geometry, cells)
 
-        targets = _propagate_targets(acts, y, weight_names[:n_trans], geometry)
+        targets = (
+            self._learned_targets(acts, y, weight_names[:n_trans], geometry)
+            if self.config.learned_feedback
+            else _propagate_targets(acts, y, weight_names[:n_trans], geometry)
+        )
         pairs = _weight_acts(weight_names, acts, geometry)
 
         # Layer-local deltas and pseudo-gradients
@@ -2780,6 +2821,85 @@ class TargetInversionCredit:
             grads.append(grad * self.config.feedback_scale)
 
         return grads
+
+    def _learned_targets(
+        self,
+        acts: list[Tensor],
+        y: Tensor,
+        weight_names: list[str],
+        geometry: Geometry,
+    ) -> list[Tensor | None]:
+        """Difference-target propagation through the learned inverse box.
+
+        Each layer's inverse map ``B_l`` is regressed from the settled
+        activations so that ``post @ B_l ≈ pre``. The walk is the transpose
+        walk plus the reconstruction correction, so a layer whose inverse has
+        not moved yet reproduces the transpose target. The inverse is fitted
+        every ``feedback_update_every`` steps and blended at ``feedback_lr``.
+        """
+        targets: list[Tensor | None] = [None] * len(acts)
+        targets[-1] = output_target(y, acts[-1])
+        self._steps += 1
+        update = self._steps % max(self.config.feedback_update_every, 1) == 0
+        for layer in range(min(len(weight_names), len(acts) - 1) - 1, -1, -1):
+            nxt = targets[layer + 1]
+            if nxt is None:
+                break
+            weight = geometry.params[weight_names[layer]]
+            if nxt.shape[-1] != weight.shape[0]:
+                break
+            inverse = self._inverse_map(
+                weight_names[layer], weight, acts[layer], acts[layer + 1], update=update
+            )
+            targets[layer] = acts[layer] + (nxt - acts[layer + 1]) @ inverse
+        return targets
+
+    def _inverse_map(
+        self,
+        name: str,
+        weight: Tensor,
+        pre: Tensor,
+        post: Tensor,
+        *,
+        update: bool,
+    ) -> Tensor:
+        """The inverse map for one weight, fitted in place from the batch.
+
+        Initialised as the weight itself, so the first step walks the
+        transpose map. A ridge solve regresses ``post @ B ≈ pre``; the
+        adaptive box moves ``B`` along the reconstruction gradient instead
+        of solving. Both stay under ``no_grad``: the inverse is credit state,
+        not an autograd path.
+        """
+        inverse = self._inverse.get(name)
+        if (
+            inverse is None
+            or inverse.shape != weight.shape
+            or inverse.device != weight.device
+        ):
+            inverse = weight.detach().clone()
+            self._inverse[name] = inverse
+        if not update:
+            return inverse
+        with torch.no_grad():
+            pre = pre.detach().float()
+            post = post.detach().float()
+            if self.config.adaptive_feedback:
+                residual = pre - post @ inverse.float()
+                step = self.config.feedback_lr * (post.T @ residual) / post.shape[0]
+                inverse.add_(step.to(inverse.dtype))
+                return inverse
+            gram = post.T @ post
+            scale = gram.diagonal().mean().clamp_min(1e-6)
+            ridge = (
+                1e-3
+                * scale
+                * torch.eye(gram.shape[0], device=gram.device, dtype=gram.dtype)
+            )
+            fitted = torch.linalg.solve(gram + ridge, post.T @ pre)
+            rate = self.config.feedback_lr
+            inverse.mul_(1 - rate).add_(fitted.to(inverse.dtype), alpha=rate)
+            return inverse
 
     def _graph_target_grads(
         self,

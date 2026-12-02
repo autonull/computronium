@@ -843,5 +843,53 @@ class TestLocalGoodnessRealization:
         )
 
 
+class TestTargetInversionLearnedInverse:
+    """The learned-inverse box replaces the transpose walk (TODO114 H2)."""
+
+    def test_learned_inverse_moves_off_transpose(self, device) -> None:
+        """The fitted inverse must stop being the forward weight's transpose.
+        A transposed walk reproduces the default law; the learned box is only
+        a different cell when its per-layer map moves.
+        """
+        torch.manual_seed(0)
+        geometry = FeedforwardGeometry(
+            GeometryConfig.feedforward(
+                input_dim=8,
+                output_dim=8,
+                hidden_dims=(16,),
+                init_scale=0.1,
+            )
+        )
+        geometry.to(device)
+        substrate = DigitalSubstrate(SubstrateConfig.digital(device=device))
+        credit = TargetInversionCredit(
+            CreditAssignmentConfig.target_inversion(
+                learned_feedback=True,
+                feedback_lr=0.5,
+            )
+        )
+        weight_names = _learnable_weight_names(geometry.params)
+        grads: list[Tensor] = []
+        for _ in range(3):
+            x = torch.randn(32, 8, device=device)
+            y = torch.randint(0, 8, (32,), device=device)
+            with torch.enable_grad():
+                state = SystemState(x=x, y=y)
+                state.activations = get_activations(geometry, substrate, x)
+                grads = credit.compute_pseudo_gradient(
+                    {Phase.NUDGED: state}, None, geometry
+                )
+            assert len(grads) == len(weight_names) == 2
+            for grad, name in zip(grads, weight_names, strict=True):
+                assert grad.shape == geometry.params[name].shape
+                assert torch.isfinite(grad).all()
+            assert set(credit._inverse) == set(weight_names)
+        assert all(
+            not torch.equal(credit._inverse[name], geometry.params[name])
+            for name in weight_names
+        ), "the learned inverse must leave the transpose map"
+        assert any(grad.abs().max() > 0 for grad in grads)
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v", "--tb=short"])
