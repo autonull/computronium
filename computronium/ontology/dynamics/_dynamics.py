@@ -2486,6 +2486,7 @@ class PCALMDynamics(_SettleTelemetry):
     ) -> tuple[list[Tensor], list[Tensor]]:
         """Compiled PC-ALM settling path."""
         from computronium.acceleration.pcalm_kernels import _compiled_pcalm_settle
+        from computronium.ontology.dynamics._settle_driver import FiniteGuard
 
         beta = self.config.beta if target is not None else 0.0
         acts, dual_vars = _compiled_pcalm_settle(
@@ -2501,6 +2502,11 @@ class PCALMDynamics(_SettleTelemetry):
             target,
             self.config.max_steps,
         )
+        # Check for NaN/Inf in compiled path (guard is lazy, so check here)
+        guard = FiniteGuard()
+        guard.observe("activations (pc_alm compiled)", acts, self.config.max_steps - 1)
+        guard.observe("dual variables (pc_alm compiled)", dual_vars, self.config.max_steps - 1)
+        guard.raise_if_diverged()
         self._settle_steps_used = self.config.max_steps
         return acts, dual_vars
 

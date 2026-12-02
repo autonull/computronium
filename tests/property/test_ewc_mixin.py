@@ -85,6 +85,7 @@ class TestEWCMixinIsolation:
 
     def test_compute_loss_positive_for_known_task(self) -> None:
         """ewc_compute_loss returns positive loss when params drift."""
+        torch.manual_seed(0)
         model, loader = self._model_and_loader()
         model.ewc_update_fisher(loader, task_id=0)
 
@@ -179,6 +180,7 @@ class TestEWCMixinNoCrossTaskInterference:
 
     def test_loss_computation_is_task_specific(self) -> None:
         """EWC loss for task A doesn't depend on task B's drift."""
+        torch.manual_seed(0)
         model, loader = self._model_and_loader()
         model.ewc_update_fisher(loader, task_id=0)
         model.ewc_update_fisher(loader, task_id=1)

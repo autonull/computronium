@@ -135,6 +135,7 @@ class TestTransitionGraphProtocol:
 
     def test_protocol_methods_exist(self) -> None:
         """All required protocol methods are implemented."""
+        torch.manual_seed(0)
         model = LinearOnlyModel((4, 8, 2))
 
         # transition_modules

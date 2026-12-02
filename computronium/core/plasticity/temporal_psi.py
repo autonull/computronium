@@ -211,7 +211,7 @@ class TemporalPsiPlasticity:
 def create_temporal_psi_plasticity(
     trace_decay: float = 0.9,
     ridge_lambda: float = 1e-3,
-    replace_readout: bool = False,
+    replace_readout: bool = True,
     trace_decay_schedule: str = "constant",
 ) -> TemporalPsiPlasticity:
     return TemporalPsiPlasticity(

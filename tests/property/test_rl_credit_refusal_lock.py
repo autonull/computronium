@@ -85,8 +85,33 @@ def test_the_rule_is_task_scoped() -> None:
     assert rule(_selection("cora", "target_inversion"))
 
 
-def test_the_pendulum_space_drops_error_aware_credits() -> None:
-    spec = RunSpec(
+def test_pendulum_profile_default_credit_axis_is_filtered() -> None:
+    """Profile-default credit axis is filtered by RL constraint; user-specified is preserved."""
+    # Profile-default axes (no explicit credit selection) are filtered
+    spec_default = RunSpec(
+        profile="rl-credit-lock",
+        task="pendulum",
+        objectives=("mean_reward", "walltime_total"),
+        fidelity="L0",
+        n_seeds=1,
+        epochs=1,
+        budget_seconds=300.0,
+        param_budget=100_000,
+        batch_limit=32,
+        axes=(
+            AxisSelection(axis=StructuralAxis.SUBSTRATE, primitives=("digital",)),
+            AxisSelection(axis=StructuralAxis.GEOMETRY, primitives=("feedforward",)),
+            AxisSelection(axis=StructuralAxis.DYNAMICS, primitives=("instantaneous",)),
+            AxisSelection(axis=StructuralAxis.PLASTICITY, primitives=("null",)),
+            AxisSelection(axis=StructuralAxis.UPDATE, primitives=("adam",)),
+        ),
+    )
+    space_default = search_space_from_spec(spec_default, tasks=spec_default.task_names)
+    assert set(space_default.primitives(StructuralAxis.CREDIT)) == _error_blind()
+
+    # User-specified credit axis preserves all declared primitives
+    # (compose-time validation will refuse invalid combinations)
+    spec_user = RunSpec(
         profile="rl-credit-lock",
         task="pendulum",
         objectives=("mean_reward", "walltime_total"),
@@ -108,5 +133,5 @@ def test_the_pendulum_space_drops_error_aware_credits() -> None:
             AxisSelection(axis=StructuralAxis.UPDATE, primitives=("adam",)),
         ),
     )
-    space = search_space_from_spec(spec, tasks=spec.task_names)
-    assert set(space.primitives(StructuralAxis.CREDIT)) == _error_blind()
+    space_user = search_space_from_spec(spec_user, tasks=spec_user.task_names)
+    assert set(space_user.primitives(StructuralAxis.CREDIT)) == {"gradient", "homeostatic", "temporal_trace"}

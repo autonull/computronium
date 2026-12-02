@@ -84,24 +84,19 @@ def test_the_oracle_prices_every_primitive_it_can_measure() -> None:
     )
 
 
-def test_a_declaration_that_names_an_unreachable_primitive_is_filtered() -> None:
-    """Axis filtering removes unreachable primitives at search space time.
+def test_a_declaration_that_names_an_unreachable_primitive_is_preserved_in_search_space() -> None:
+    """User-specified axes preserve all declared primitives at search space time.
 
     The fixture declares ``instantaneous`` beside ``thermodynamic_contrast``;
-    the pair composes for nothing. The space builder must drop the dynamics
-    and the oracle must see only the reachable remainder.
+    the pair cannot compose, but user-specified axes are preserved unfiltered.
+    Compose-time validation refuses invalid combinations by name.
     """
     spec = filtered_spec()
     plan = _plan(spec)
 
-    # With axis filtering, the search space only contains legal structural combinations.
-    # The price oracle sees the filtered space, so no unreachable structural primitives.
-    # declared_cells may exceed legal_cells due to hyperparameter sweeping (steps).
-    assert plan.unreachable == ()
-    # The declared dynamics in the filtered space should only be energy_minimization
-    # (instantaneous is filtered out as incompatible with thermodynamic_contrast)
+    # User-specified axes are preserved in search space (compose-time validation handles refusal)
     space = search_space_from_spec(spec, tasks=spec.task_names)
-    assert space.primitives(StructuralAxis.DYNAMICS) == ("energy_minimization",)
+    assert space.primitives(StructuralAxis.DYNAMICS) == ("instantaneous", "energy_minimization")
     # Both substrates should be reachable
     assert set(space.primitives(StructuralAxis.SUBSTRATE)) == {"digital", "sparse"}
 

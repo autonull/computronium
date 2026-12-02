@@ -691,10 +691,10 @@ def _filter_axes_for_validity(  # ruff: ignore[complex-structure, too-many-state
     interpreter-based evaluation). Conservative: no primitive the exact path
     accepts may be dropped.
 
-    Every primitive is kept only if it participates in at least one legal
-    combination of the declared space. A primitive that cannot compose with the
-    rest of the declaration is unreachable, whether the declaration named it or
-    inherited it.
+    User-specified axes (explicitly declared in the RunSpec) are preserved
+    unfiltered — only profile-default axes are subject to validity filtering.
+    This allows users to explore primitives that may not compose with the
+    current selection; compose-time validation will refuse invalid combinations.
     """
     from itertools import product
 
@@ -714,6 +714,11 @@ def _filter_axes_for_validity(  # ruff: ignore[complex-structure, too-many-state
             in valid_names_by_axis.get(axis_spec.axis_kind.value, set())
             or not valid_names_by_axis.get(axis_spec.axis_kind.value)
         ]
+
+    # Determine which axes are user-specified (explicitly declared in spec)
+    user_specified_axes = {
+        axis for axis in StructuralAxis if spec.selection(axis) is not None
+    }
 
     # Group primitives by axis
     primitives_by_axis: dict[StructuralAxis, list[str]] = {}
@@ -758,8 +763,12 @@ def _filter_axes_for_validity(  # ruff: ignore[complex-structure, too-many-state
     return [
         axis_spec
         for axis_spec in axes_snapshot
-        if axis_spec.name in valid_by_axis.get(axis_spec.axis_kind, set())
-        or not valid_by_axis.get(axis_spec.axis_kind)
+        if (
+            # User-specified axes pass through unfiltered
+            axis_spec.axis_kind in user_specified_axes
+            or axis_spec.name in valid_by_axis.get(axis_spec.axis_kind, set())
+            or not valid_by_axis.get(axis_spec.axis_kind)
+        )
     ]
 
 
