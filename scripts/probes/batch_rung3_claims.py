@@ -29,7 +29,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, Final
 
-from computronium.experiment.sec_loop import _coordinate, _measure
+from computronium.experiment.sec_loop import _box_summary, _coordinate, _measure
 from computronium.experiment.sec_pilot import base_schedule
 from computronium.validation.preregistration import (
     EffectSizeRegistration,
@@ -43,20 +43,22 @@ OUT_PATH: Final = ROOT / "results" / "todo114" / "rung3_claims.json"
 STORE_PATH: Final = ROOT / "experiments" / "todo114_rung3.duckdb"
 TREATMENT_CLAIM: Final = "target_inversion"
 TREATMENT_LR: Final = 0.5
-PARAM_AXES: Final = frozenset({
-    "credit",
+AXIS_NAMES: Final = (
+    "substrate",
     "geometry",
     "dynamics",
     "plasticity",
+    "credit",
     "update",
-})
+)
+PARAM_PREFIXES: Final = frozenset(AXIS_NAMES[1:])
 
 
 def _params(box: dict[str, Any]) -> dict[str, Any]:
     return {
         key: value
         for key, value in box.items()
-        if "." in key and key.partition(".")[0] in PARAM_AXES
+        if "." in key and key.partition(".")[0] in PARAM_PREFIXES
     }
 
 
@@ -65,7 +67,7 @@ def _coordinate_for(box: dict[str, Any], *, feedback_lr: float) -> Any:
 
     task = str(box["task_id"])
     coordinate = _coordinate(
-        {axis: str(box[axis]) for axis in PARAM_AXES},
+        {axis: str(box[axis]) for axis in AXIS_NAMES},
         task_id=task,
         shape=task_shape(task),
     )
@@ -153,8 +155,12 @@ async def _run_claim(  # ruff: ignore[too-many-locals]
         [float(cell["val_acc"] or 0.0) for cell in controls],
         seed=schedule.seed,
     )
+    actual_box = _box_summary(control, schedule)
+    mismatch = registration.box_mismatch(actual_box)
     verdict = (
-        "claim" if paired.passes_effect_size(registration, box=box) else "coordinate"
+        "claim"
+        if mismatch is None and paired.passes_effect_size(registration, box=actual_box)
+        else "coordinate"
     )
     return {
         "claim": registration.claim,
@@ -170,7 +176,12 @@ async def _run_claim(  # ruff: ignore[too-many-locals]
             "cohens_dz": paired.cohens_dz,
         },
         "verdict": verdict,
-        "stop_reason": ("fixed-n paired comparison completed at the registered box"),
+        "box_mismatch": mismatch,
+        "stop_reason": (
+            "fixed-n paired comparison completed at the registered box"
+            if mismatch is None
+            else f"the registered box disagrees with the run: {mismatch}"
+        ),
         "walltime_s": time.monotonic() - started,
     }
 

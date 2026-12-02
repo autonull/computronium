@@ -76,12 +76,15 @@ from the settled activations and walks the DTP correction
 **Artifacts:** `results/todo114/target_inversion_box.json`,
 `experiments/todo114_target_inversion_box.duckdb` (gitignored).
 
-### H3 — Batch Rung 3: Pre-registered n_max Claims — QUEUED
+### H3 — Batch Rung 3: Pre-registered n_max Claims — RUNNING
 
 **Pre-registration:** `configs/preregistrations/target_inversion_learned_inverse.json`
 (`val_acc`, `min_d=0.8`, `alpha=0.05`, 5 seeds, box L2/50 epochs).
 
-**Runner:** `scripts/probes/batch_rung3_claims.py` (dry-run verified).
+**Runner:** `scripts/probes/batch_rung3_claims.py`. The first pass caught two
+runner defects: the coordinate builder dropped `substrate`, and the verdict
+compared the registration against itself instead of the run's box. Both are
+fixed; a 1-epoch smoke returned a measured verdict (10 cells, 214 s).
 
 **Correction from the sketch:** seeds are **5**, the repo floor
 (`DEFAULT_MIN_SEEDS`), not 3. A 3-seed pair raises before the interval.
@@ -90,19 +93,29 @@ from the settled activations and walks the DTP correction
 `feedback_lr=0.05` (the registered default). Fixed-n: every seed runs before
 the interval is read.
 
-**Command:**
+**Command (running 2026-12-02 12:41 UTC, PID 3048071):**
 
 ```bash
-nohup uv run python scripts/probes/batch_rung3_claims.py \
-  --prereg configs/preregistrations/target_inversion_learned_inverse.json \
-  --device cuda --parallel 2 \
-  > logs/batch_rung3_$(date +%s).log 2>&1 &
+nohup uv run python scripts/probes/batch_runner.py \
+  --spec /tmp/opencode/t114_h3_spec.json \
+  > logs/t114_h3_launch.log 2>&1 &
+# spec: scripts/probes/batch_runner.py -> batch_rung3_claims.py --device cpu
 ```
 
-**Cost:** 5 seeds × 2 arms × 50 epochs. The 20-step CPU pilot is ~0.013 s/step
-(`target_inversion`), so one full cell is ~20 min; 10 cells at parallel 2
-≈ 100 min. Price a fresh 1-epoch cell before launch and set the watchdog to
-2×.
+Log: `logs/t114_h3_claim_1796233285.log`; ledger:
+`logs/t114_h3_claim_result.json`.
+
+**Device:** CPU, matching the pre-registered box. The CUDA rung is a separate
+measurement (D14: one-batch parity passes, the step diverges), so the claim
+runs the rung that trained the H2 pilot.
+
+**Cost:** the 1-epoch smoke measured ~43 s/cell; 50 epochs ≈ 36 min/cell.
+10 cells at parallel 2 ≈ **3 hours**. Watchdog = 2× the pilot price ≈ 6 hours.
+
+**Gate:** `uv run comp gate breadth` exits 0 (already green).
+
+**Stop rule:** one verdict per claim (`claim` / `coordinate` / `defect`);
+`inconclusive` is a coordinate result, never a retry.
 
 **Gate:** `uv run comp gate breadth` exits 0 (already green).
 
@@ -128,7 +141,7 @@ returns a `claim`.
 |-------|------|-----------|
 | H1 | G0 + affected ladders | DONE (3 composition tests) |
 | H2 | G0 + new box test | DONE (credit + lock tests 56 passed) |
-| H3 | `uv run comp gate breadth` exits 0 + pre-registration | Green, queued |
+| H3 | `uv run comp gate breadth` exits 0 + pre-registration | Green, running |
 | H4 | H3 claim + budget allocation | Blocked |
 
 ## Acceptance Criteria
@@ -137,7 +150,7 @@ returns a `claim`.
 - [x] `comp gate breadth` exits 0 (17 error-aware credits).
 - [x] `eligibility_prop` ladder confirmed or triaged (unconfirmed at seed 2).
 - [x] `target_inversion` non-transpose box declared and measured (H2).
-- [ ] All rung-3 claims registered with a verdict (H3 runner ready, not run).
+- [ ] All rung-3 claims registered with a verdict (H3 running; smoke verdict `coordinate`).
 - [ ] Hyperband completes under the 500 GPU-hr budget (blocked on H3).
 
 ## Output Tracking
@@ -147,4 +160,4 @@ returns a `claim`.
 | H1 | `eligibility_prop`, delayed_cue | L0, 1 seed, `trace_decay=0.9` | confirm seed 2 | <1 s | none | unconfirmed (0.0859 < 0.1) | coordinate result |
 | H1 | `target_inversion`, mnist | L0, 1 seed, `feedback_scale=0.01` | confirm seed 2 | <1 s | none | confirmed (0.1141 > 0.106) | transpose box |
 | H2 | `target_inversion`, mnist | L0, 20 steps, learned inverse | 3 rungs + confirm | <2 s | none | clears (0.1453 / 0.2063) | `learned_feedback` + DTP |
-| H3 | `target_inversion`, mnist | L2, 50 epochs, 5 seeds | fixed-n, 2 arms | queued | pending | pending | runner ready |
+| H3 | `target_inversion`, mnist | L2, 50 epochs, 5 seeds | fixed-n, 2 arms | running | none | pending | smoke 1 epoch: 214 s, `coordinate` (dz −0.56) |
