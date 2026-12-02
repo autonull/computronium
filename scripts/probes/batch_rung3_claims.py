@@ -6,14 +6,20 @@ committed registrations, runs the paired seeds at the box each file declares,
 and writes one verdict per claim. Nothing is stopped early: every seed runs
 before the interval is asked.
 
+Every cell is written twice as it finishes (TODO115 P2): once as the record the
+evaluation produced, and once as a JSONL progress line. A long run with one end
+line is not a record.
+
 The treatment arm is the learned-inverse box's best ``feedback_lr``; the
 control is the registered box's own default. A claim whose registration does
-not match the treatment box is refused by name, never re-boxed.
+not match the treatment box is refused by name, never re-boxed. A claim that
+passes ``--pilot`` must read a positive L1 direction from that file first.
 
 Run::
 
     uv run python scripts/probes/batch_rung3_claims.py \
         --prereg configs/preregistrations/target_inversion_learned_inverse.json \
+        --pilot results/todo115/pilot_target_inversion.json \
         --device cuda --parallel 2
     uv run python scripts/probes/batch_rung3_claims.py --dry-run
 """
@@ -24,79 +30,106 @@ import argparse
 import asyncio
 import json
 import sys
+import threading
 import time
 from dataclasses import replace
 from pathlib import Path
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
-from computronium.experiment.sec_loop import _box_summary, _coordinate, _measure
-from computronium.experiment.sec_pilot import base_schedule
+from computronium.experiment.evidence.store import RecordStore, StoreConfig
+from computronium.experiment.execution.claim_box import (
+    coordinate_for_box,
+    schedule_for_box,
+)
+from computronium.experiment.sec_loop import _box_summary, _measure
 from computronium.validation.preregistration import (
     EffectSizeRegistration,
     paired_comparison,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping
+
+    from computronium.experiment.schema.record import Record
 
 __all__ = ["main"]
 
 ROOT: Final = Path(__file__).resolve().parents[2]
 OUT_PATH: Final = ROOT / "results" / "todo114" / "rung3_claims.json"
 STORE_PATH: Final = ROOT / "experiments" / "todo114_rung3.duckdb"
+PROGRESS_PATH: Final = ROOT / "results" / "todo115" / "rung3_claim_progress.jsonl"
 TREATMENT_CLAIM: Final = "target_inversion"
 TREATMENT_LR: Final = 0.5
-AXIS_NAMES: Final = (
-    "substrate",
-    "geometry",
-    "dynamics",
-    "plasticity",
-    "credit",
-    "update",
-)
-PARAM_PREFIXES: Final = frozenset(AXIS_NAMES[1:])
-
-
-def _params(box: dict[str, Any]) -> dict[str, Any]:
-    return {
-        key: value
-        for key, value in box.items()
-        if "." in key and key.partition(".")[0] in PARAM_PREFIXES
-    }
 
 
 def _coordinate_for(box: dict[str, Any], *, feedback_lr: float) -> Any:
-    from computronium.experiment.kernel.evaluate import task_shape
-
-    task = str(box["task_id"])
-    coordinate = _coordinate(
-        {axis: str(box[axis]) for axis in AXIS_NAMES},
-        task_id=task,
-        shape=task_shape(task),
-    )
-    return replace(
-        coordinate,
-        params={
-            **_params(box),
-            "credit.learned_feedback": True,
-            "credit.feedback_lr": feedback_lr,
-        },
+    return coordinate_for_box(
+        box,
+        overrides={"credit.learned_feedback": True, "credit.feedback_lr": feedback_lr},
     )
 
 
-def _schedule(box: dict[str, Any], device: str):
-    task = str(box["task_id"])
-    base = base_schedule(task, device)
-    if base is None:
-        msg = f"{task} has no base box"
-        raise ValueError(msg)
-    return replace(
-        base,
-        fidelity=str(box["fidelity"]),
-        epochs=int(box["epochs"]),
-        seed=0,
-        n_seeds=1,
-        batch_limit=int(box["batch_limit"]),
-        param_budget=int(box["param_budget"]),
-        budget_id=str(box["budget_id"]),
-    )
+def _schedule(box: dict[str, Any], device: str) -> Any:
+    return schedule_for_box(box, device)
+
+
+def _progress_writer(path: Path) -> Callable[[dict[str, Any]], None]:
+    """Append one line per finished cell, flushed before the next cell starts."""
+    lock = threading.Lock()
+
+    def write(line: dict[str, Any]) -> None:
+        with lock:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps(line, default=str) + "\n")
+                handle.flush()
+
+    return write
+
+
+def _store_sink(store: RecordStore) -> Callable[[Record], None]:
+    """Write the record a cell produced, creating its run once."""
+    created: set[str] = set()
+    lock = threading.Lock()
+
+    def sink(record: Record) -> None:
+        with lock:
+            if record.run_id not in created:
+                if store.query_run(record.run_id) is None:
+                    store.create_run(run_id=record.run_id)
+                created.add(record.run_id)
+            store.append(record)
+
+    return sink
+
+
+def _summary(values: list[float]) -> dict[str, float]:
+    return {
+        "mean": sum(values) / len(values),
+        "min": min(values),
+        "max": max(values),
+        "spread": max(values) - min(values),
+    }
+
+
+def _pilot_refusal(
+    pilot: Mapping[str, Any], registration: EffectSizeRegistration
+) -> str | None:
+    """Why a pilot does not authorise the claim, or ``None`` when it does."""
+    direction = float(pilot.get("direction_l1", pilot.get("direction", 0.0)))
+    if pilot.get("verdict") != "positive" or direction <= 0:
+        return (
+            "the fidelity pilot reports no positive L1 direction "
+            f"(direction_l1={direction:+.4f}); record a coordinate, do not claim"
+        )
+    declared = registration.box or {}
+    for key, value in (pilot.get("box") or {}).items():
+        if key in declared and declared[key] != value:
+            return (
+                "the pilot box disagrees with the registration: "
+                f"{key}: pilot {value!r}, registered {declared[key]!r}"
+            )
+    return None
 
 
 async def _run_claim(  # ruff: ignore[too-many-locals]
@@ -104,6 +137,10 @@ async def _run_claim(  # ruff: ignore[too-many-locals]
     device: str,
     treatment_lr: float,
     semaphore: asyncio.Semaphore,
+    *,
+    sink: Callable[[Record], None] | None = None,
+    progress: Callable[[dict[str, Any]], None] | None = None,
+    pilot: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     box = registration.box or {}
     if str(box.get("credit")) != TREATMENT_CLAIM:
@@ -112,6 +149,15 @@ async def _run_claim(  # ruff: ignore[too-many-locals]
             "verdict": "refused",
             "reason": f"the claim names {box.get('credit')}, not {TREATMENT_CLAIM}",
         }
+    if pilot is not None:
+        refusal = _pilot_refusal(pilot, registration)
+        if refusal is not None:
+            return {
+                "claim": registration.claim,
+                "box": box,
+                "verdict": "coordinate",
+                "stop_reason": refusal,
+            }
     schedule = _schedule(box, device)
     control = _coordinate_for(box, feedback_lr=float(box["credit.feedback_lr"]))
     treatment = _coordinate_for(box, feedback_lr=treatment_lr)
@@ -120,8 +166,23 @@ async def _run_claim(  # ruff: ignore[too-many-locals]
     async def _one(coordinate: Any, seed: int, arm: str) -> dict[str, Any]:
         async with semaphore:
             cell = await asyncio.to_thread(
-                _measure, coordinate, replace(schedule, seed=seed)
+                _measure,
+                coordinate,
+                replace(schedule, seed=seed),
+                sink=sink,
             )
+        line = {
+            "claim": registration.claim,
+            "arm": arm,
+            "seed": seed,
+            "status": cell["status"],
+            "val_acc": cell["val_acc"],
+            "walltime_s": cell["walltime_s"],
+            "record_id": cell.get("record_id"),
+            "ts": time.time(),
+        }
+        if progress is not None:
+            progress(line)
         return {
             "arm": arm,
             "seed": seed,
@@ -145,14 +206,17 @@ async def _run_claim(  # ruff: ignore[too-many-locals]
         return {
             "claim": registration.claim,
             "box": box,
-            "cells": cells,
+            "cells": len(cells),
+            "cells_detail": cells,
             "verdict": "defect",
             "stop_reason": f"{len(defects)} cell(s) did not measure",
             "walltime_s": time.monotonic() - started,
         }
+    control_values = [float(cell["val_acc"] or 0.0) for cell in controls]
+    treatment_values = [float(cell["val_acc"] or 0.0) for cell in treatments]
     paired = paired_comparison(
-        [float(cell["val_acc"] or 0.0) for cell in treatments],
-        [float(cell["val_acc"] or 0.0) for cell in controls],
+        treatment_values,
+        control_values,
         seed=schedule.seed,
     )
     actual_box = _box_summary(control, schedule)
@@ -162,11 +226,19 @@ async def _run_claim(  # ruff: ignore[too-many-locals]
         if mismatch is None and paired.passes_effect_size(registration, box=actual_box)
         else "coordinate"
     )
+    control_summary = _summary(control_values)
+    treatment_summary = _summary(treatment_values)
     return {
         "claim": registration.claim,
         "box": box,
         "treatment_lr": treatment_lr,
-        "cells": cells,
+        "cells": len(cells),
+        "cells_detail": cells,
+        "seed_spread": max(control_summary["spread"], treatment_summary["spread"]),
+        "min": min(control_summary["min"], treatment_summary["min"]),
+        "max": max(control_summary["max"], treatment_summary["max"]),
+        "control": control_summary,
+        "treatment": treatment_summary,
         "effect": {
             "n": paired.n,
             "mean_diff": paired.mean_diff,
@@ -188,11 +260,28 @@ async def _run_claim(  # ruff: ignore[too-many-locals]
 
 async def _main_async(args: argparse.Namespace) -> int:
     registrations = [EffectSizeRegistration.load(path) for path in args.prereg]
+    pilot = (
+        None
+        if args.pilot is None
+        else json.loads(args.pilot.read_text(encoding="utf-8"))
+    )
     semaphore = asyncio.Semaphore(args.parallel)
-    results = await asyncio.gather(*[
-        _run_claim(registration, args.device, args.treatment_lr, semaphore)
-        for registration in registrations
-    ])
+    progress = _progress_writer(args.progress)
+    args.store.parent.mkdir(parents=True, exist_ok=True)
+    with RecordStore(StoreConfig(path=args.store)) as store:
+        sink = _store_sink(store)
+        results = await asyncio.gather(*[
+            _run_claim(
+                registration,
+                args.device,
+                args.treatment_lr,
+                semaphore,
+                sink=sink,
+                progress=progress,
+                pilot=pilot,
+            )
+            for registration in registrations
+        ])
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(results, indent=1), encoding="utf-8")
     for result in results:
@@ -217,6 +306,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--treatment-lr", type=float, default=TREATMENT_LR)
     parser.add_argument("--out", type=Path, default=OUT_PATH)
     parser.add_argument("--store", type=Path, default=STORE_PATH)
+    parser.add_argument("--progress", type=Path, default=PROGRESS_PATH)
+    parser.add_argument(
+        "--pilot",
+        type=Path,
+        help="Fidelity pilot JSON; the claim refuses when its L1 direction is <=0",
+    )
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
     if args.dry_run:

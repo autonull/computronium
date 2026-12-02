@@ -65,6 +65,7 @@ from computronium.experiment.sec_status import CELL_STATUS, RowStatus
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
+    from computronium.experiment.schema.record import Record
     from computronium.experiment.sec_interaction import (
         InteractionCell,
         InteractionEffect,
@@ -1963,7 +1964,11 @@ def deadline_params(budget_s: float | None) -> dict[str, Any]:
 
 
 def _measure(
-    coord: Coordinate, run: Schedule, budget_s: float | None = None
+    coord: Coordinate,
+    run: Schedule,
+    budget_s: float | None = None,
+    *,
+    sink: Callable[[Record], None] | None = None,
 ) -> dict[str, Any]:
     """One screened cell: status, number, cost, box and replay hash.
 
@@ -1975,6 +1980,10 @@ def _measure(
     ``budget_s`` is a cooperative training deadline: the trainer stops itself
     mid-epoch and the cell is reported as a ``timeout``. A cancelled thread
     would keep the device (TODO104 A3).
+
+    ``sink`` receives the record the cell produced. A caller that keeps a
+    corpus passes a store writer; the screen's own callers pass nothing, so a
+    measurement is written once and never copied into a second shape.
     """
     from computronium.experiment.schema.seed_registries import seed_all_registries
 
@@ -2026,12 +2035,15 @@ def _measure(
         status=_screen_status(),
         extra_payload={"defect": defect},
     )
+    if sink is not None:
+        sink(record)
     return {
         "status": "defect" if defect else "measured",
         "val_acc": None if defect else float(metrics.get("val_acc", 0.0)),
         "loss": float(metrics.get("loss", float("inf"))),
         "walltime_s": eval_result.walltime_s,
         "replay_hash": record.to_dict()["provenance"]["code_sha"],
+        "record_id": record.record_id,
         "box": box,
         "reason": defect,
     }

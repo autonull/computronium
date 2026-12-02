@@ -58,84 +58,113 @@ Remaining enforcement:
 - **P3** implements the fidelity pilot.
 - **P4** selects the next claim by census.
 
-### P1 — Move reusable batch infrastructure out of probes
+### P1 — Move reusable batch infrastructure out of probes — DONE 2026-12-02
 
-`scripts/probes/batch_runner.py` is reusable infrastructure with smoke tests
-only. Move it to `computronium/experiment/execution/batch.py` and keep the
-probe as a thin caller.
+The runner now lives at `computronium/experiment/execution/batch.py`;
+`scripts/probes/batch_runner.py` is a thin caller. `BatchSpec.load` refuses a
+spec with no `pilot_walltime_s`; `run_batch` takes an injectable `root` for the
+tests; `BatchResult` names the log, exit code, gate and progress line count.
 
-Tests (`tests/unit/experiment/test_batch_runner.py`):
+Tests (`tests/unit/experiment/test_batch_runner.py`, 6 passed in ~4 s):
 
 - spec load, missing pilot price refuses;
 - watchdog = multiplier × pilot;
 - process-group kill leaves no orphan;
 - red gate refuses the launch;
 - result JSON names log, exit code and gate;
-- a completed launch returns `done`.
+- a completed launch returns `done`;
+- a stale heartbeat kills the launch.
 
 Gate: `uv run python -m pytest tests/unit/experiment/test_batch_runner.py -q`
-under 10 s.
+passes under 10 s.
 
-### P2 — Per-cell records and heartbeat
+### P2 — Per-cell records and heartbeat — DONE 2026-12-02
 
-- `batch_rung3_claims.py` must append each cell record to a store and write
-  one JSONL progress line immediately. H3 currently returns only an end
-  summary, so its 10 cells are absent from the corpus and the 3-hour run was
-  opaque.
-- `batch.py` must read the progress file and kill when its mtime is older than
-  3× the measured cell price.
-- The result payload carries `cells`, `seed_spread`, `min`, `max` and
-  `box_mismatch`.
+- `sec_loop._measure` takes an optional `sink`; the record built by
+  `record_from_evaluation` is written once, by its producer.
+- `batch_rung3_claims.py` opens one `RecordStore`, creates each run once, and
+  appends every cell record. It also appends one JSONL progress line per cell
+  immediately (`--progress`, default
+  `results/todo115/rung3_claim_progress.jsonl`).
+- `batch.py` reads the spec's `progress_file` and kills a launch whose
+  heartbeat is older than `heartbeat_multiplier` × the pilot price (default
+  3×). A missing progress file is fresh; the watchdog still bounds a cell that
+  never writes.
+- The claim verdict carries `cells`, `seed_spread`, `min`, `max`,
+  `box_mismatch`, and per-arm `control`/`treatment` summaries.
 
-Gate: 1-epoch smoke writes 10 progress lines and 10 stored cells.
+Smoke evidence (1 epoch, 10 batches, `/tmp/opencode/smoke.duckdb`):
+10 progress lines = 10 stored records; verdict
+`cells=10, seed_spread=0.0875, min=0.04375, max=0.14375, box_mismatch=None`.
 
-### P3 — Fidelity pilot runner
+Gate: 1-epoch smoke writes 10 progress lines and 10 stored cells. PASS.
 
-New `scripts/probes/batch_claim_pilot.py`:
+### P3 — Fidelity pilot runner — DONE 2026-12-02
 
-- run one seed per arm at L0 (1 epoch) and L1 (5 epochs), as a fidelity
-  ladder over the same box;
-- write direction, paired difference and price to
-  `results/todo115/pilot_*.json`;
-- exit `coordinate` and skip the claim when the L1 direction is ≤0.
+`scripts/probes/batch_claim_pilot.py` runs one seed per arm at L0 (1 epoch)
+and L1 (5 epochs) over the same declared box. It writes
+`results/todo115/pilot_*.json` with `direction_l0`, `direction_l1`,
+`paired_difference`, measured `price_s`, projected `claim_price_s`, and the
+box. Exit codes: 0 positive, 2 coordinate, 1 defect.
 
-Cost: L0 ~43 s/cell, L1 ~215 s/cell; two arms ≈ 5 min.
+Exercised on the census top (a capacity knob, so this is infrastructure
+evidence, not a claim):
+
+```text
+pilot geometry.hidden_dim=256 vs default: L0 +0.1722, L1 +0.0472
+price L1 1.19 s/cell; projected 5-seed two-arm claim 5.97 s
+verdict positive
+```
+
+The claim runner now takes `--pilot`. A non-positive pilot returns
+`verdict=coordinate` before any seed, with zero progress lines and zero stored
+records (verified).
 
 Gate: the pilot names its own box and writes a direction; the claim reads the
-pilot file before launch.
+pilot file before launch. PASS.
 
-### P4 — Claim census
+### P4 — Claim census — DONE 2026-12-02
 
-New `scripts/probes/claim_census.py`:
+`scripts/probes/claim_census.py` reads every corpus store read-only, keeps
+legal measured L2 cells, groups them into ladders by structural box, requires
+one declared varied knob and `n>=5`, drops plateaus and undeclared knobs, and
+ranks each rung by `val_acc - bar`.
 
-- read the corpus, keep legal measured cells at L2 and `n>=5`;
-- compute headroom `val_acc - bar`, grouped by credit, family and knob;
-- drop plateau rows (all rungs on one number) and cells without a declared
-  knob;
-- rank the remaining cells and write `results/todo115/claim_census.json`.
+Result (`results/todo115/claim_census.json`):
 
-The W9 rungs were L0/20 steps; the census must re-measure or re-read at L2
-before ranking. Existing bounds to re-check against the census:
-`surrogate` 0.5109, `natural_gradient` 0.5547, `target_inversion` 0.1078.
-Do not assume those numbers survive at L2.
+```text
+121 legal cells from 1309 L2 records
+next: gradient digits geometry.hidden_dim=256 headroom=+0.8833
+mechanism=False
+```
+
+The finding is negative and actionable: the corpus has no L2 ladder whose
+knob is a `credit`/`update`/`dynamics` mechanism. Every surviving ladder is a
+capacity knob (`geometry.hidden_dim`). The next claim therefore needs a **new
+L2 cell**, not another run of an existing box. `uv run comp gate breadth`
+passes (17 error-aware credits).
 
 Gate: census JSON names at least ten legal cells and one next candidate; run
-`uv run comp gate breadth` after any new store.
+`uv run comp gate breadth` after any new store. PASS.
 
-### P5 — The next claim
+### P5 — The next claim — PENDING
 
-Choose the census's top cell whose mechanism is readable and whose family
-already has two breadth families. Run P3 first; run P2 only if P3 direction is
-positive. H4 starts only after a claim clears.
-
-Candidates, in order, subject to the census:
+P4 removed the easy route: no existing L2 mechanism ladder can be claimed.
+Choose one of the plan's candidates and run P3 on it before pre-registering:
 
 1. A credit with a large L0 headroom (`surrogate`, `natural_gradient`) whose
-   knob is declared and whose L2 cell has not been measured.
+   knob is declared and whose L2 cell has not been measured. The census shows
+   `surrogate` already has L2 cells; check whether the specific family/knob is
+   unmeasured before using it.
 2. `eligibility_prop` `trace_decay` on a family other than `delayed_cue`,
-   because its 0.1068 was a plateau against a 0.1 bar.
+   because its 0.1068 was a plateau against a 0.1 bar. Breadth gate shows
+   `eligibility_prop` on `continual, sequence`; `delayed_cue` is the measured
+   family, so the next pilot must name the other family.
 3. A new target-inversion mechanism (DTP reconstruction correction or fixed
    random inverse), not the learned-inverse box already measured.
+
+P3 must report a positive L1 direction before P5 launches. H4 stays deferred:
+no rung-3 claim has cleared.
 
 ## Remaining Work Collected
 
@@ -143,84 +172,97 @@ Candidates, in order, subject to the census:
 - H3 claim: done, `coordinate`; the learned-inverse box is not re-claimable
   without a mechanism change.
 - `eligibility_prop`: unconfirmed at seed 2 and plateaued on `trace_decay`;
-  needs another family.
-- Batch runner: smoke-tested only, still under `scripts/probes/`.
-- Per-cell records and heartbeat: missing; H3 cells are not in the corpus.
-- Fidelity pilot runner: missing.
-- Claim census: missing.
-- Seed spread and box mismatch are not in every verdict payload.
+  needs another family (`continual` or `sequence`, not `delayed_cue`).
+- P5 next claim: blocked by P4's negative finding. The corpus has no L2
+  mechanism ladder; a new L2 cell is required. Run P3 on one of the three
+  candidates first, then pre-register the claim.
+- Batch runner: moved and tested; no remaining work.
+- Per-cell records and heartbeat: landed and smoke-tested; no remaining work.
+- Fidelity pilot runner: landed and exercised; no remaining work.
+- Claim census: landed; reports 121 legal cells and a capacity-only top cell.
+- Seed spread and box mismatch: now in the claim verdict; H3's old payload is
+  historical and is not rewritten.
 
 ## Acceptance Criteria
 
 - [x] `AGENTS.experimenting.md` carries the two general rules + four claim safeguards.
-- [ ] `test_batch_runner.py` passes in under 10 s.
-- [ ] A 1-epoch smoke writes one progress line and one stored record per cell.
-- [ ] The pilot reports a direction and a price; a non-positive pilot stops
+- [x] `test_batch_runner.py` passes in under 10 s.
+- [x] A 1-epoch smoke writes one progress line and one stored record per cell.
+- [x] The pilot reports a direction and a price; a non-positive pilot stops
       before the claim.
-- [ ] The census ranks legal L2/n≥5 cells and names the next candidate.
+- [x] The census ranks legal L2/n≥5 cells and names the next candidate.
 - [ ] The next claim is pre-registered before its first seed and reports seed
       spread and box mismatch.
 - [ ] H4 starts only after a claim clears.
 
 ## Gates
 
-| Phase | Gate |
-|-------|------|
-| P0 | review diff of `AGENTS.experimenting.md` |
-| P1 | `uv run python -m pytest tests/unit/experiment/test_batch_runner.py -q` |
-| P2 | 1-epoch smoke: progress lines == stored cells |
-| P3 | pilot report with direction and price |
-| P4 | census JSON + `uv run comp gate breadth` |
-| P5 | pre-registration committed before the first seed |
+| Phase | Gate | Status |
+|-------|------|--------|
+| P0 | review diff of `AGENTS.experimenting.md` | PASS |
+| P1 | `uv run python -m pytest tests/unit/experiment/test_batch_runner.py -q` | PASS (6 tests, ~4 s) |
+| P2 | 1-epoch smoke: progress lines == stored cells | PASS (10 = 10) |
+| P3 | pilot report with direction and price | PASS (L1 +0.0472; non-positive stops) |
+| P4 | census JSON + `uv run comp gate breadth` | PASS (121 cells; breadth PASS) |
+| P5 | pre-registration committed before the first seed | PENDING |
 
 ## Budget
 
-- P3 pilot: ~5 min on CPU.
+- P3 pilot: measured 1.19 s/cell at L1 on `digits`; the plan's 5 min estimate
+  was conservative for this box. Price the real claim from its own pilot.
 - P4 census: ~1 min.
 - P5 claim: priced from P3, never from a guess.
 
 ## First Steps
 
 ```bash
-# P1 tests after the move
+# P1 tests (landed)
 uv run python -m pytest tests/unit/experiment/test_batch_runner.py -q
 
-# P3 pilot on the next candidate, before any claim
-uv run python scripts/probes/batch_claim_pilot.py --credit <census-top> --device cpu
-
-# P4 census after the pilot
+# P4 census (landed) — read the candidate and its blocker
 uv run python scripts/probes/claim_census.py
-uv run comp gate breadth
+
+# P3 pilot on the chosen P5 candidate, before any claim
+uv run python scripts/probes/batch_claim_pilot.py \
+    --box <candidate_box.json> --knob <knob> --treatment <value> --device cpu
+
+# P5 only after a positive pilot: pre-register, then launch with --pilot
+uv run python scripts/probes/batch_rung3_claims.py \
+    --prereg <configs/preregistrations/claim.json> \
+    --pilot results/todo115/<pilot>.json --device cpu
 ```
 
-## Fresh-session handoff (2026-12-02)
+## Fresh-session handoff (2026-12-02, after P1–P4)
 
 **State.** TODO114 is closed: H3 returned `coordinate` (learned inverse
-inferior at L2/50 epochs; 10,200 s), H4 is deferred. TODO115 P0 is done: the
-SEC loop now carries the two-loop fairness wall and the two claim records.
-There are no active jobs.
+inferior at L2/50 epochs; 10,200 s), H4 is deferred. TODO115 P0–P4 are done.
+P5 is pending because the census found no L2 mechanism ladder; the top legal
+cell is a capacity knob on `gradient` and is explicitly marked
+`candidate_status: capacity-only`. There are no active jobs.
 
 **First action.**
 
 ```bash
 uv sync --dev --all-extras
 uv run python -c "import optuna, scipy, torchvision, pytest"
-# P1: move the batch runner, then its tests
-uv run python -m pytest tests/unit/experiment/test_batch_runner.py -q
+uv run python scripts/probes/claim_census.py
 ```
 
-**Read.** `TODO115.md`, `AGENTS.experimenting.md` (the “Exploration and
-confirmation” and “A claim needs two records” paragraphs), then
-`scripts/probes/batch_runner.py`, `scripts/probes/batch_rung3_claims.py`, and
-`results/todo114/rung3_claims.json` (local, gitignored).
+**Read.** `TODO115.md`, `AGENTS.experimenting.md` (the “Claim hardening”
+paragraphs), then `computronium/experiment/execution/batch.py`,
+`scripts/probes/batch_rung3_claims.py`,
+`scripts/probes/batch_claim_pilot.py`, `scripts/probes/claim_census.py`, and
+`results/todo115/claim_census.json` (local, gitignored).
 
-**Do not rerun H3.** The learned-inverse box is settled as a coordinate; a new
-attempt needs a new mechanism, not another run of the same box. Do not start H4
-until a rung-3 claim clears.
+**Do not rerun H3 or the census's capacity-only top cell.** The learned-inverse
+box is settled as a coordinate; the top census cell already has an L2
+measurement. P5 needs a new mechanism or an unmeasured family/knob. Do not
+start H4 until a rung-3 claim clears.
 
-**Order.** P1 (tested runner) → P2 (per-cell record + heartbeat) → P3 (pilot)
-→ P4 (census) → P5 (one claim). P3 must report a positive direction before P5
-launches.
+**Order.** P5 only: choose candidate 1, 2 or 3, run
+`batch_claim_pilot.py`, and launch `batch_rung3_claims.py --pilot` only if L1
+direction is positive. The claim runner now stores every cell and writes one
+progress line per cell; the batch runner kills on a stale heartbeat.
 
 **Artifacts.** `results/` and `*.duckdb*` are gitignored; the plan carries the
 numbers. A fresh session that needs an artifact must read it locally or
