@@ -45,6 +45,10 @@ number lives.
 
 **Scope: capability → tuning → comparison.** The validation phase produces a **capability map**, not a leaderboard. Tune each rule to its best declared box, then compare at matched boxes: an under-tuned comparison is not evidence, and a low cell is a defect probe first. A comparison is made after tuning, never instead of it.
 
+**Exploration and confirmation are two loops.** The map is explored adaptively: unequal effort is allowed because it is search. A claim is confirmed at fixed effort: pre-registered, paired seeds, matched boxes. Exploration records never enter a confirmation's interval; a confirmation runs at its registered box on data the exploration did not use. The wall between them is the fairness mechanism, not a promise.
+
+**A claim needs two records.** The defect probe cleared its named test (parity, positive control, or mechanism removal) and a tuning record at the arm's best declared box. An open defect debt or tuning debt leaves the result a coordinate, not a claim.
+
 **The SEC decision loop (no wall-clock target):**
 
 0. **DECIDE** — Write the decision, the two actions, the error costs, and the stop rule. If the decision is "X beats Y", it is competitiveness and needs matched boxes; if it is "is this wired?", it is validation.
@@ -73,6 +77,11 @@ Repo example for a screening cell: `uv run python -m computronium.experiment.sur
 **Watchdog, not timebox.** Rung cost is `fixed startup + pilot × rung size`; kill a rung 0–3 at `2 ×` that measured cost. A cell with no pilot uses the environment's 5-min foreground cap as a **bootstrap cap**: measure that first run, then set the 2× watchdog. A rung that exceeds its watchdog is a cost-model defect or a bad cell: kill, record, re-price. Rung 4 uses the pre-registered HPO budget, not a per-run clock. Do not use a global 5/10/25-minute budget as the primary control; the watchdog is a safety cap, not the methodology. A long run (rung 3+) needs a named claim, a box, a pre-registered `n_max`, and a stop rule; otherwise it is not a run, it is a budget leak.
 
 **Error control.** Screening (rungs 0–2) may stop freely. A claim (rung 3) must use either a pre-registered `n_max` with a fixed-n CI and no peeking, or a sequential/always-valid confidence sequence. Never stop a fixed-n comparison early and report its CI as if it were sequential. Until a confidence-sequence helper exists, `paired_comparison` is fixed-n: fix `n_max` before the run and do not peek. A registration is committed **before** the first seed: a margin committed with its result is **post-hoc** and cannot carry a claim. A gate is a predicate the repository evaluates (`comp gate ...`), not a sentence a session asserts; if it cannot be run as a check with an exit code, it is not a gate.
+**Claim hardening (binding amendment 2026-12-02, TODO115).** A rung-3 claim is expensive and fixed-n, so it gets four cheap safeguards; the seed floor is hard, the rest are defaults a named reason may override.
+- **Direction before claim.** A claim is preceded by a fidelity pilot at L0/L1 (≤5 epochs), one seed per arm, at the same box. The pilot reports the effect direction; a direction ≤0 records a coordinate and does not launch the claim. The pilot is another box and never replaces the claim.
+- **Five seeds and spread.** Five is the claim floor. The verdict carries mean, CI, minimum and maximum; a single-seed ladder can choose a knob that the seed spread does not support.
+- **Smoke is a real cell.** A dry run checks the plan only. The smoke runs the full builder, evaluation, box comparison and store write at one epoch; a missing axis or a self-comparing box check can survive every dry run and fail only in a real cell.
+- **One heartbeat per cell.** A long cell writes its corpus record and one progress line per cell, and the runner kills on a stale heartbeat as well as on its watchdog. A long run with one end line is not a record.
 
 **The tuning ladder (minimum fair chance).** Before a cross-credit comparison, each rule gets its best declared box:
 
@@ -288,7 +297,10 @@ Hyperband: many configurations at 1 epoch, promote the top fraction to 5, then
 pre-register the search space, the promotion rule, and the total budget.
 Report the box and the cost beside the metric.
 
-**Success Criteria (per domain):**
+**Success Criteria (historical defaults, 2026-11-25):**
+These are defaults, not policy for a new task: a task's own declared
+`task_pass_bar` or pre-registered threshold overrides them, and the map reports
+the bar it used beside each cell.
 - Vision (MNIST/CIFAR): best val_acc > 0.95
 - Graph classification: best val_acc > 0.70
 - Node classification (Cora): best val_acc > 0.75
@@ -370,39 +382,7 @@ Report the box and the cost beside the metric.
 
 ---
 
-## The self-stabilizing loop
-
-**The SEC methodology is a fixed point of the process it describes.**
-
-| Computronium (system) | SEC Methodology (development) |
-|----------------------|-------------------------------|
-| 6 axes × primitives → search space | decision loop × rung ladder × defect triage → fix space |
-| Positive control (gate) | Positive control PASS (100% target) |
-| Energy minimization (settle to fixed point) | DECIDE→FALSIFY→TRIAGE→FIX→VERIFY (stop when decided) |
-| Credit assignment (local learning signal) | Viability ladder (minimum fair chance before ranking) |
-| Defect patterns (symptom → cause) | Defect triage (defect / capability gap / coordinate result) |
-| Harness reliability (heartbeat, deadline) | Test selection by symbol, kill logging, measured pricing |
-| Excluded possibilities (S/G/D/C/U/P) | Question excluded possibilities table |
-| Normalized metrics (ruler-relative) | Per-domain success criteria + declared hyperparameter box |
-| Claim eligibility (n≥5, replay hash) | Targeted tests + commit with evidence |
-| Search space breadth | Every arm at its best declared box before any comparison |
-| Time/effort control | Rung ladder + 2× measured-cost watchdog (no wall-clock budget) |
-| Competitiveness HPO | Successive halving / Hyperband under a total budget |
-| Statistical error control | Sequential/always-valid CI for claims; no optional stopping |
-
-**Why it stabilizes:**
-
-1. **Every anomaly is a triage question** — low val_acc ≠ "algorithm failure"; it is a defect, a capability gap, or a coordinate result, and the viability ladder gives every approach a minimum fair chance before any verdict.
-2. **Every assumption is testable** — "unfixable upstream" gets a concrete test.
-3. **Every fix has a file** — symptom → fix → file mapping prevents drift.
-4. **Every run priced from reality** — no stale L0 positive control pricing.
-5. **Context preserved in code** — AGENTS.md rules, not prose in TODOs.
-6. **Every negative has an exit** — a named defect with a failing test, a capability gap with the primitive that closes it, or a boxed coordinate result. "Unconcluded" is not a permanent state.
-7. **Tuning before ranking** — each arm reaches its best declared box before any comparison; the capability map is the artifact.
-8. **Time is an outcome** — the rung ladder and the 2× measured-cost watchdog replace arbitrary clocks; a cheap decision stops cheap.
-9. **Claims control error** — screening stops freely; claims use sequential or fixed-n CIs, never optional stopping.
-
-**The meta-stabilization:** The SEC methodology was refined by the same cycle it describes:
-> DECIDE (decision + box) → FALSIFY (smallest rung) → TRIAGE (defect/capability gap/coordinate) → FIX (integrate into AGENTS.md) → VERIFY (tests pass) → RECORD+COMMIT
-
-This document *is* the fixed point. The methodology describes the process that produced it.
+**Meta-stabilization.** The methodology was refined by the cycle it describes:
+DECIDE → FALSIFY → TRIAGE → FIX → VERIFY → RECORD. The document is the fixed
+point, not a second rule table: every row above is a default a named reason may
+override, and a rule that needs a measurement names where the number lives.
