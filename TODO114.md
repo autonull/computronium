@@ -2,23 +2,25 @@
 
 ## Context
 
-TODO112 (P5 transition), TODO113 (legacy property failures) and TODO114 H1/H2
-are complete.
+TODO112 (P5 transition), TODO113 (legacy property failures) and all TODO114
+blocks are complete.
 
 - G0 green: `tests/composition/test_legal_space_composes.py -m slow` → 3 passed.
 - Breadth gate green: `uv run comp gate breadth` exits 0 (17 credits).
 - Affected credit + lock tests: 56 passed.
 - H1 (ladder confirmation) and H2 (learned-inverse box) measured 2026-12-02.
+- H3 claim registered and measured 2026-12-02: verdict **coordinate**.
 
-**SEC loop: rung 2 ladder done → H1 confirmation done → H2 box done.
-Next: H3 rung-3 claims (pre-registered) → H4 Hyperband (blocked on H3).**
+**SEC loop closed at rung 3: one claim registered, verdict coordinate.
+H4 Hyperband is deferred — no arm cleared rung 3, so successive halving has no
+population. The next rung-3 candidate is another credit or box, not this one.**
 
 ## Open Coordinate Results (W9 + TODO114)
 
 | Credit | Status | Next Action |
 |--------|--------|-------------|
 | `eligibility_prop` | unconfirmed at seed 2 (0.0859 < 0.1 bar); `trace_decay` plateau (best 0.1068) | Not H3-eligible. Price `trace_decay` on another family. |
-| `target_inversion` | transpose confirmed at seed 2 (0.1141 > 0.106); learned box best 0.1453 at `feedback_lr=0.5`, confirm 0.2063 > 0.106 | H3 claim at the learned box. |
+| `target_inversion` | transpose confirmed at seed 2 (0.1141 > 0.106); learned box clears at L0/20 steps (`feedback_lr=0.5`) but is **inferior** at L2/50 epochs (mean diff −0.1052, dz −0.9566) | H3 done: coordinate. Do not claim this box; try another credit or inverse box. |
 | `rtrl_reference` | no-knob (exact reference) | None |
 | `zeroth_order` | within-ceiling (0.034 s/step, 60 s ceiling) | None |
 | `unbiased_rtrl` | within-ceiling (0.026 s/step, 60 s ceiling) | None |
@@ -76,7 +78,7 @@ from the settled activations and walks the DTP correction
 **Artifacts:** `results/todo114/target_inversion_box.json`,
 `experiments/todo114_target_inversion_box.duckdb` (gitignored).
 
-### H3 — Batch Rung 3: Pre-registered n_max Claims — RUNNING
+### H3 — Batch Rung 3: Pre-registered n_max Claims — DONE 2026-12-02 (COORDINATE)
 
 **Pre-registration:** `configs/preregistrations/target_inversion_learned_inverse.json`
 (`val_acc`, `min_d=0.8`, `alpha=0.05`, 5 seeds, box L2/50 epochs).
@@ -93,39 +95,31 @@ fixed; a 1-epoch smoke returned a measured verdict (10 cells, 214 s).
 `feedback_lr=0.05` (the registered default). Fixed-n: every seed runs before
 the interval is read.
 
-**Command (running 2026-12-02 12:41 UTC, PID 3048071):**
+**Result (2026-12-02, 10,200 s = 2 h 50 min):**
 
-```bash
-nohup uv run python scripts/probes/batch_runner.py \
-  --spec /tmp/opencode/t114_h3_spec.json \
-  > logs/t114_h3_launch.log 2>&1 &
-# spec: scripts/probes/batch_runner.py -> batch_rung3_claims.py --device cpu
-```
+| Arm | Seed 0 | 1 | 2 | 3 | 4 |
+|---|---|---|---|---|---|
+| control `feedback_lr=0.05` | 0.8991 | 0.7532 | 0.8873 | 0.8043 | 0.8861 |
+| treatment `feedback_lr=0.5` | 0.8545 | 0.5183 | 0.6807 | 0.8235 | 0.8270 |
 
-Log: `logs/t114_h3_claim_1796233285.log`; ledger:
-`logs/t114_h3_claim_result.json`.
-
-**Device:** CPU, matching the pre-registered box. The CUDA rung is a separate
-measurement (D14: one-batch parity passes, the step diverges), so the claim
-runs the rung that trained the H2 pilot.
-
-**Cost:** the 1-epoch smoke measured ~43 s/cell; 50 epochs ≈ 36 min/cell.
-10 cells at parallel 2 ≈ **3 hours**. Watchdog = 2× the pilot price ≈ 6 hours.
+- mean diff (treatment − control) = **−0.1052**,
+  CI [−0.1912, −0.0220], p = 0.046, dz = **−0.9566**.
+- Verdict: **coordinate** — the learned inverse at `feedback_lr=0.5` is
+  *inferior* to the default at full training. The H2 20-step lead was a
+  short-horizon transient, not a claim.
+- Artifacts: `results/todo114/rung3_claims.json`;
+  `logs/t114_h3_claim_1796233285.log`.
 
 **Gate:** `uv run comp gate breadth` exits 0 (already green).
 
 **Stop rule:** one verdict per claim (`claim` / `coordinate` / `defect`);
 `inconclusive` is a coordinate result, never a retry.
 
-**Gate:** `uv run comp gate breadth` exits 0 (already green).
+### H4 — Batch Rung 4: Hyperband under Total Budget — DEFERRED
 
-**Stop rule:** one verdict per claim (`claim` / `coordinate` / `defect`);
-`inconclusive` is a coordinate result, never a retry.
-
-### H4 — Batch Rung 4: Hyperband under Total Budget — BLOCKED
-
-**Blocked on H3:** no arm has a cleared rung-3 claim yet. Start when H3
-returns a `claim`.
+**Deferred on H3:** the one rung-3 claim returned `coordinate`, so no arm has
+a cleared claim and there is no population to halve. Start H4 when a future
+rung-3 claim clears.
 
 - **Arms:** credits that cleared rung 3 (currently none).
 - **Fidelity ladder:** L0 (1 epoch) → L1 (5 epochs) → L2 (20 epochs).
@@ -141,8 +135,8 @@ returns a `claim`.
 |-------|------|-----------|
 | H1 | G0 + affected ladders | DONE (3 composition tests) |
 | H2 | G0 + new box test | DONE (credit + lock tests 56 passed) |
-| H3 | `uv run comp gate breadth` exits 0 + pre-registration | Green, running |
-| H4 | H3 claim + budget allocation | Blocked |
+| H3 | `uv run comp gate breadth` exits 0 + pre-registration | Done — coordinate |
+| H4 | H3 claim + budget allocation | Deferred (no claim) |
 
 ## Acceptance Criteria
 
@@ -150,8 +144,8 @@ returns a `claim`.
 - [x] `comp gate breadth` exits 0 (17 error-aware credits).
 - [x] `eligibility_prop` ladder confirmed or triaged (unconfirmed at seed 2).
 - [x] `target_inversion` non-transpose box declared and measured (H2).
-- [ ] All rung-3 claims registered with a verdict (H3 running; smoke verdict `coordinate`).
-- [ ] Hyperband completes under the 500 GPU-hr budget (blocked on H3).
+- [x] All rung-3 claims registered with a verdict (one claim: `coordinate`).
+- [ ] Hyperband completes under the 500 GPU-hr budget (deferred: no rung-3 claim).
 
 ## Output Tracking
 
@@ -160,4 +154,4 @@ returns a `claim`.
 | H1 | `eligibility_prop`, delayed_cue | L0, 1 seed, `trace_decay=0.9` | confirm seed 2 | <1 s | none | unconfirmed (0.0859 < 0.1) | coordinate result |
 | H1 | `target_inversion`, mnist | L0, 1 seed, `feedback_scale=0.01` | confirm seed 2 | <1 s | none | confirmed (0.1141 > 0.106) | transpose box |
 | H2 | `target_inversion`, mnist | L0, 20 steps, learned inverse | 3 rungs + confirm | <2 s | none | clears (0.1453 / 0.2063) | `learned_feedback` + DTP |
-| H3 | `target_inversion`, mnist | L2, 50 epochs, 5 seeds | fixed-n, 2 arms | running | none | pending | smoke 1 epoch: 214 s, `coordinate` (dz −0.56) |
+| H3 | `target_inversion`, mnist | L2, 50 epochs, 5 seeds | fixed-n, 2 arms | 10,200 s | none | `coordinate` (mean diff −0.1052, dz −0.9566, p 0.046) | learned inverse inferior at full training |
