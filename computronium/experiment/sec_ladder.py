@@ -481,6 +481,59 @@ def _run_point(
     return LadderRung(factor, value, "measured", float(acc), evaluation.walltime_s)
 
 
+def _credit_approximation_parameters(spec_id: str) -> tuple[str, ...] | None:
+    """Get approximation parameters from a credit primitive's IDENTITY_CARD.
+
+    Returns the declared approximation_parameters if the credit has an
+    IDENTITY_CARD with them, otherwise None.
+    """
+    if not spec_id.startswith("primitive.credit_assignment."):
+        return None
+    primitive_name = spec_id.split(".")[-1]
+
+    # Map primitive name to class name
+    # Some primitives have non-standard class names
+    class_name_map = {
+        "eligibility_prop": "EligibilityPropCredit",
+        "rtrl_reference": "RTRLReference",
+        "unbiased_rtrl": "UnbiasedOnlineRTRLCredit",
+        "temporal_trace": "TemporalTraceCredit",
+        "target_inversion": "TargetInversionCredit",
+        "homeostatic": "HomeostaticCredit",
+        "pc_alm": "PCALMCredit",
+        "pepita": "PepitaCredit",
+        "gradient": "GradientCredit",
+        "surrogate": "SurrogateCredit",
+        "local_goodness": "LocalGoodnessCredit",
+        "local_contrastive": "LocalContrastiveCredit",
+        "local_supervision": "LocalSupervisionCredit",
+        "random_projections": "RandomProjectionsCredit",
+        "score_function": "ScoreFunctionCredit",
+        "forward_tangent": "ForwardTangentCredit",
+        "lemma": "LemmaCredit",
+        "zeroth_order": "ZerothOrderCredit",
+    }
+
+    class_name = class_name_map.get(primitive_name)
+    if class_name is None:
+        # Fallback: standard naming convention
+        class_name = (
+            "".join(part.capitalize() for part in primitive_name.split("_")) + "Credit"
+        )
+
+    try:
+        from computronium.ontology import credit as credit_module
+
+        credit_class = getattr(credit_module, class_name, None)
+        if credit_class is not None:
+            identity_card = getattr(credit_class, "IDENTITY_CARD", None)
+            if identity_card is not None:
+                return identity_card.approximation_parameters
+    except ImportError:
+        pass
+    return None
+
+
 def ladder_knob(spec_id: str, base: Any, axis: str = _AXIS) -> tuple[str, float] | None:
     """The primitive's primary active numeric knob and its default.
 
@@ -489,17 +542,40 @@ def ladder_knob(spec_id: str, base: Any, axis: str = _AXIS) -> tuple[str, float]
     axis is the primitive's own: a dynamics row ladders a dynamics knob, not a
     credit one (measured 2026-11-20: the credit-only ladder recorded conv and
     error_predictive_coding as "no point trained").
+
+    For credit primitives that declare `reads` (have a `reads` classmethod),
+    the ladder knobs are drawn from the primitive's
+    IDENTITY_CARD.approximation_parameters (TODO112 D14 ladder-table).
+    For credits without a `reads` declaration, fall back to PRIMARY_KNOBS/LADDER_KNOBS.
     """
     from computronium.experiment.kernel.compose import harvest_schema
     from computronium.experiment.schema.axis import StructuralAxis
 
-    names = PRIMARY_KNOBS.get(spec_id, LADDER_KNOBS[axis])
+    # Check if this credit declares `reads`
+    law_reads = _law_reads(base) if axis == "credit" else None
+
+    if law_reads is not None:
+        # Credit declares what it reads: use IDENTITY_CARD.approximation_parameters
+        # as the primary knobs, then filter by what the law actually reads
+        approx_params = _credit_approximation_parameters(spec_id)
+        if approx_params:
+            # Filter approximation_parameters by law_reads
+            names = tuple(name for name in approx_params if name in law_reads)
+            # If no approximation_parameters match law_reads, fall back to law_reads
+            if not names:
+                names = tuple(law_reads)
+        else:
+            # No approximation_parameters: use law_reads directly
+            names = tuple(law_reads)
+    else:
+        # Credit does not declare `reads`: use standard fallback
+        approx_params = _credit_approximation_parameters(spec_id)
+        if approx_params:
+            names = tuple(approx_params)
+        else:
+            names = PRIMARY_KNOBS.get(spec_id, LADDER_KNOBS[axis])
+
     values = harvest_schema().active(base).values_for_axis(StructuralAxis(axis))
-    if axis == "credit" and (law_reads := _law_reads(base)) is not None:
-        # A knob the law declares it does not read is withdrawn from the
-        # ladder, never swept: three identical numbers are a plateau on a knob
-        # that was never wired, not a capability boundary (TODO97 S9e).
-        names = tuple(name for name in names if name in law_reads)
     for name in names:
         value = values.get(name)
         if isinstance(value, float) and not isinstance(value, bool) and value > 0:

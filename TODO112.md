@@ -479,11 +479,10 @@ milestone. Nothing earlier may be called "done" on a low cell.
 | 6 | P4 (second SEC rung) + P5 transition | rung record, breadth green, gate green | ✅ 3 of 6 within factor; D14 fixed |
 | 7 | D14 (CUDA kernel rung: step parity, then a lock) | step-parity probe + device lock | ✅ step parity added to `_kernel_matches_reference` |
 
-**Remaining work:** the ladder-table source (`LADDER_KNOBS["credit"]` must read
-each credit's `IDENTITY_CARD.approximation_parameters`) and the nine legacy
-property rows at HEAD. A new primitive or composition adds a G0 row; the gate
-must stay green or the space must refuse the new cell by name. D14 is closed:
-step parity now gates the CUDA rung.
+**Remaining work:** the nine legacy property rows at HEAD. A new primitive or
+composition adds a G0 row; the gate must stay green or the space must refuse the
+new cell by name. D14 is closed: step parity now gates the CUDA rung; ladder-
+table source now reads `IDENTITY_CARD.approximation_parameters`.
 
 **Order is now: gate → declaration fix → interaction fixes → coverage →
 ladders → HPO.** The gate comes first because it is the instrument every later
@@ -671,6 +670,20 @@ L1 for the claim), then the P5 transition re-run.
 **Fixes Applied:** `computronium/experiment/kernel/evaluate.py` (`_kernel_matches_reference`, `_parity_probe`, `_kernel_matches_cell`), `tests/property/test_attach_parity_lock.py` (updated mock).
 **Gates:** G0 3 passed 73 s; `comp gate breadth` PASS (17 credits, 960 records); per-commit reproducers 5 passed 19 s; pyright and ruff 0 on changed files.
 **Next Experiment:** P4 (second SEC rung) on CUDA with step-parity-gated kernels; then P5 transition re-run.
+
+### Session 2026-12-01 — Ladder-table source fix (D14 ladder-table)
+
+**Decision:** `ladder_knob` withdrew only `feedback_scale` from `LADDER_KNOBS["credit"]`, which the temporal credits (`eligibility_prop`, `rtrl_reference`, `surrogate`) never read — their `IDENTITY_CARD.approximation_parameters` declare `trace_decay`, `uoro_seed`, `top_k`/`routing_temperature` respectively. Fix by making `ladder_knob` read `IDENTITY_CARD.approximation_parameters` when the credit declares `reads`.
+**Experiment:** Code change in `computronium/experiment/sec_ladder.py`; verify with ladder record lock tests.
+**Box:** rung 2 ladder logic (SEC deep dive).
+**Rung / stop:** rung 2. The ladder knob selection is a deep dive configuration step.
+**Result:** `ladder_knob` now:
+- For credits with `reads` method: uses `IDENTITY_CARD.approximation_parameters` filtered by `law_reads`, falls back to `law_reads` if no match
+- For credits without `reads`: uses `PRIMARY_KNOBS` / `LADDER_KNOBS` as before
+**Triage:** Declaration gap — the hardcoded `LADDER_KNOBS["credit"]` table omitted the credits' declared approximation parameters. Fixed by mechanism (reading from `IDENTITY_CARD`).
+**Fixes Applied:** `computronium/experiment/sec_ladder.py` (`_credit_approximation_parameters`, `ladder_knob`).
+**Gates:** `test_ladder_record_lock.py` 30/30 passed; composition gate 10/10 passed; attach parity 2/2 passed; lockstep parity 10/10 passed; primitive kernel parity 19/19 passed.
+**Next Experiment:** P4 (second SEC rung) on CUDA with step-parity-gated kernels and correct ladder knobs; then P5 transition re-run.
 
 ---
 
