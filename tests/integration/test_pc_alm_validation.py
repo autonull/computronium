@@ -481,10 +481,8 @@ class TestPCALMConfiguration:
         with pytest.raises(ValueError, match="geometry cannot host settling dynamics"):
             config.validate()
 
-    def test_pcalm_beta_matching_warning(self):
-        """Beta mismatch between dynamics and credit should warn."""
-        import warnings
-
+    def test_pcalm_beta_mismatch_is_refused(self):
+        """The dual scale is one declaration: a second one is refused (P8)."""
         from computronium.ontology.system import SystemConfig
 
         config = SystemConfig(
@@ -493,14 +491,12 @@ class TestPCALMConfiguration:
                 input_dim=10, output_dim=2, hidden_dims=(16,)
             ),
             dynamics=StateDynamicsConfig.pc_alm(beta=0.5),
-            credit=CreditAssignmentConfig.pc_alm(beta=0.1),  # Mismatch!
+            credit=CreditAssignmentConfig.pc_alm(beta=0.1),
             update=ParameterUpdateConfig.euclidean(),
         )
 
-        with warnings.catch_warnings(record=True) as w:
-            warnings.simplefilter("always")
+        with pytest.raises(ValueError, match="PC-ALM dual scale"):
             config.validate()
-            assert any("PC-ALM beta mismatch" in str(warning.message) for warning in w)
 
     def test_pcalm_credit_type_validation(self):
         """PC-ALM dynamics requires pc_alm or thermodynamic_contrast credit."""

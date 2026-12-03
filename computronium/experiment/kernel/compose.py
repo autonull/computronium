@@ -753,6 +753,12 @@ def _compose_configs_cached(
         gcfg = replace(gcfg, sequence=True, hidden_dims=gcfg.hidden_dims[:1])
 
     dcfg = _build_dynamics_config(active, dynamics_name, coordinate)
+    if ccfg.credit_type == "pc_alm" and "credit.beta" not in coordinate.params:
+        # PC-ALM's dual scale is one declaration: the dynamics owns it, and
+        # the credit normalizes by the same value. A box that names only
+        # ``dynamics.beta`` therefore moves the law it thinks it moves; a box
+        # that names both must name them equal (`SystemConfig.validate`).
+        ccfg = replace(ccfg, beta=float(dcfg.beta))
     ucfg = _build_update_config(active, coordinate)
     substrate_config = _build_substrate_config(
         substrate_name,

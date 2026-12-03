@@ -411,6 +411,29 @@ Two findings, both defects:
 one declaration; the L1 box is refused until the step-29 divergence is fixed.
 Both are recorded as defects, not as coordinates.
 
+### P9 — One dual scale for `pc_alm` — 2026-12-03 (fix landed; re-pilot pending)
+
+**Defect (P8).** `pc_alm`'s dual scale was declared twice — `credit.beta`
+normalized the weight update and `dynamics.beta` scaled the dual step — and
+composition only *warned* on a mismatch. A beta ladder therefore measured
+the control twice (L0 byte-identical 0.4341 at 0.05, 0.5 and 5.0).
+
+**Fix (one source of truth).**
+- `compose_configs` derives the credit's scale from the dynamics when the box
+  names only `dynamics.beta`, so the single knob reaches the law.
+- `SystemConfig.validate` refuses a box that names both unequally; the warning
+  that let the phantom through is gone.
+- Tests: `test_claim_pilot_guard.py::test_pc_alm_dual_scale_is_derived_from
+  _the_dynamics` (the derived value reaches the credit) and
+  `test_pc_alm_validation.py::test_pcalm_beta_mismatch_is_refused` (the second
+  declaration is refused). `tests/unit/experiment` + the pc_alm integration
+  suite: 286 passed.
+
+**Re-pilot at the single knob** (`dynamics.beta` 0.5 vs 0.05, L0/L1):
+```text
+result pending
+```
+
 ## Remaining Work Collected
 
 - H4 Hyperband: **settled** (TODO116) — the bracket's best is

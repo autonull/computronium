@@ -787,15 +787,25 @@ class SystemConfig:
                 )
 
     def _validate_beta_matching_pc_alm(self) -> None:
-        """PC-ALM dynamics requires matching beta (dual LR scale)."""
-        if self.dynamics.dynamics_type == "pc_alm":
-            if abs(self.dynamics.beta - self.credit.beta) > 1e-6:
-                warnings.warn(
-                    f"PC-ALM beta mismatch: dynamics.beta={self.dynamics.beta} "
-                    f"!= credit.beta={self.credit.beta}. Dual LR scaling may be incorrect.",
-                    UserWarning,
-                    stacklevel=2,
-                )
+        """PC-ALM's dual scale is one declaration, so a box cannot name two.
+
+        ``credit.beta`` normalizes the weight update and ``dynamics.beta``
+        scales the dual step; composition derives the first from the second
+        when the box names only the dynamics (TODO115 P8). A box that names
+        both must name them equal — a warning let a phantom ladder through
+        (L0 byte-identical at 0.05/0.5/5.0), so this is a refusal.
+        """
+        if self.dynamics.dynamics_type != "pc_alm":
+            return
+        if self.credit.credit_type not in PC_ALM_DUAL_CREDITS:
+            return
+        if abs(self.dynamics.beta - self.credit.beta) <= 1e-6:
+            return
+        raise ValueError(
+            f"PC-ALM dual scale is declared twice: dynamics.beta="
+            f"{self.dynamics.beta:g} != credit.beta={self.credit.beta:g}. "
+            "Name only dynamics.beta; the credit takes its scale from it."
+        )
 
     # --- Substrate-Dynamics Validation Methods ---
 

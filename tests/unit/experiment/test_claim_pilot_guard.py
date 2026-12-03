@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from computronium.experiment.execution.claim_box import refuse_phantom_knob
+from computronium.experiment.execution.claim_box import (
+    coordinate_for_box,
+    refuse_phantom_knob,
+)
 
 _BOX = {
     "substrate": "digital",
@@ -55,6 +58,35 @@ def test_reconstruction_rank_is_a_phantom_without_the_switch() -> None:
     """A rank the walk does not read would measure the control twice."""
     with pytest.raises(ValueError, match="reconstruction_rank"):
         refuse_phantom_knob(_BOX, "credit.reconstruction_rank", 16)
+
+
+def test_pc_alm_dual_scale_is_derived_from_the_dynamics() -> None:
+    """The dual scale is one declaration: the dynamics' value reaches the law.
+
+    P8 measured the defect: ``credit.beta`` at 0.05/0.5/5.0 produced
+    byte-identical L0 cells, because the law reads the dynamics' scale. The
+    box therefore names only ``dynamics.beta`` and composition derives the
+    credit's value from it.
+    """
+    from computronium.experiment.kernel.compose import compose_configs
+    from computronium.experiment.kernel.evaluate import task_shape
+
+    box = {
+        **_BOX,
+        "dynamics": "pc_alm",
+        "credit": "pc_alm",
+        "dynamics.beta": 0.2,
+    }
+    coordinate = coordinate_for_box(box)
+    config = compose_configs(
+        coordinate=coordinate,
+        geometry={"hidden_dim": 128, "num_layers": 2},
+        input_shape=task_shape("mnist").input_shape,
+        output_dim=10,
+        param_budget=150000,
+    )
+    assert config.dynamics.beta == pytest.approx(0.2)
+    assert config.credit.beta == pytest.approx(0.2)
 
 
 def test_the_learned_switch_itself_is_read() -> None:

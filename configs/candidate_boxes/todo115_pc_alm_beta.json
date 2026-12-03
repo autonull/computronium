@@ -8,7 +8,6 @@
     "update": "euclidean",
     "geometry.hidden_dim": 128,
     "geometry.num_layers": 2,
-    "credit.beta": 0.5,
     "update.step_size": 0.01,
     "fidelity": "L2",
     "seed": 0,
@@ -22,6 +21,7 @@
     "param_budget": 150000,
     "device": "cuda",
     "precision": "fp32",
-    "num_workers": 0
+    "num_workers": 0,
+    "dynamics.beta": 0.5
   }
 }
