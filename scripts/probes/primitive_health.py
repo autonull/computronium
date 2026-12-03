@@ -55,8 +55,10 @@ def _coordinate(answer: PrimitiveAnswer) -> Any:
     )
 
 
-def _health(answer: PrimitiveAnswer, device: str) -> dict[str, Any]:
-    """One L0 cell for the answer: measured, crashed or refused."""
+def _health(
+    answer: PrimitiveAnswer, device: str, *, rung0_only: bool = False
+) -> dict[str, Any]:
+    """Rung 0, then (unless asked) one L0 cell: measured, crashed or refused."""
     coordinate = _coordinate(answer)
     if answer.task is None:
         msg = f"{answer.axis} {answer.primitive}: no declaring task"
@@ -74,6 +76,18 @@ def _health(answer: PrimitiveAnswer, device: str) -> dict[str, Any]:
         batch_limit=1,
     )
     zero = rung_zero(_box_summary(coordinate, schedule), device=device)
+    if rung0_only:
+        return {
+            "axis": answer.axis,
+            "primitive": answer.primitive,
+            "family": answer.family,
+            "task": answer.task,
+            "status": zero.status,
+            "val_acc": None,
+            "walltime_s": zero.walltime_s,
+            "reason": zero.reason,
+            "rung": 0,
+        }
     if zero.status != "composed":
         # Rung 0 is composition and one dry step: a box that cannot train
         # is a defect here, before a cell is spent (TODO117 P1).
@@ -102,13 +116,19 @@ def _health(answer: PrimitiveAnswer, device: str) -> dict[str, Any]:
     }
 
 
-def _answers(only: tuple[str, ...], primitive: str | None) -> Iterable[PrimitiveAnswer]:
+def _answers(
+    only: tuple[str, ...],
+    primitive: str | None,
+    families: tuple[str, ...],
+) -> Iterable[PrimitiveAnswer]:
     for answer in primitive_answers():
         if not answer.composed:
             continue
         if only and answer.axis not in only:
             continue
         if primitive is not None and answer.primitive != primitive:
+            continue
+        if families and answer.family not in families:
             continue
         yield answer
 
@@ -117,11 +137,17 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--only", action="append", default=[], help="Axis to sweep")
     parser.add_argument("--primitive", default=None, help="One primitive to sweep")
+    parser.add_argument("--family", action="append", default=[], help="Family to sweep")
+    parser.add_argument(
+        "--rung0-only",
+        action="store_true",
+        help="Rung 0 for every primitive; spend no cell",
+    )
     parser.add_argument("--device", default="auto", help="Cell device")
     parser.add_argument("--out", type=Path, default=OUT_PATH)
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
-    answers = tuple(_answers(tuple(args.only), args.primitive))
+    answers = tuple(_answers(tuple(args.only), args.primitive, tuple(args.family)))
     if args.dry_run:
         for answer in answers:
             print(f"{answer.axis:10} {answer.primitive:28} {answer.family}")
@@ -130,14 +156,16 @@ def main(argv: list[str] | None = None) -> int:
     rows: list[dict[str, Any]] = []
     for answer in answers:
         print(f"sweep {answer.axis} {answer.primitive}", flush=True)
-        row = _health(answer, args.device)
+        row = _health(answer, args.device, rung0_only=args.rung0_only)
         rows.append(row)
         print(
             f"  {row['status']} val_acc={row['val_acc']} "
             f"({row['walltime_s'] or 0.0:.1f} s) {row['reason'] or ''}",
             flush=True,
         )
-    crashed = [row for row in rows if row["status"] == "crashed"]
+    crashed = [
+        row for row in rows if row["status"] == "crashed" and not args.rung0_only
+    ]
     refused = [row for row in rows if row["status"] == "refused"]
     defective = [row for row in rows if row["status"] == "defective"]
     payload = {
