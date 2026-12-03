@@ -30,7 +30,6 @@ import argparse
 import asyncio
 import json
 import sys
-import threading
 import time
 from dataclasses import replace
 from pathlib import Path
@@ -41,6 +40,7 @@ from computronium.experiment.execution.claim_box import (
     coordinate_for_box,
     schedule_for_box,
 )
+from computronium.experiment.execution.streams import progress_writer, record_sink
 from computronium.experiment.sec_loop import _box_summary, _measure
 from computronium.validation.preregistration import (
     EffectSizeRegistration,
@@ -74,36 +74,6 @@ def _json_value(text: str) -> Any:
         return json.loads(text)
     except json.JSONDecodeError:
         return text
-
-
-def _progress_writer(path: Path) -> Callable[[dict[str, Any]], None]:
-    """Append one line per finished cell, flushed before the next cell starts."""
-    lock = threading.Lock()
-
-    def write(line: dict[str, Any]) -> None:
-        with lock:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            with path.open("a", encoding="utf-8") as handle:
-                handle.write(json.dumps(line, default=str) + "\n")
-                handle.flush()
-
-    return write
-
-
-def _store_sink(store: RecordStore) -> Callable[[Record], None]:
-    """Write the record a cell produced, creating its run once."""
-    created: set[str] = set()
-    lock = threading.Lock()
-
-    def sink(record: Record) -> None:
-        with lock:
-            if record.run_id not in created:
-                if store.query_run(record.run_id) is None:
-                    store.create_run(run_id=record.run_id)
-                created.add(record.run_id)
-            store.append(record)
-
-    return sink
 
 
 def _summary(values: list[float]) -> dict[str, float]:
@@ -272,10 +242,10 @@ async def _main_async(args: argparse.Namespace) -> int:
         else json.loads(args.pilot.read_text(encoding="utf-8"))
     )
     semaphore = asyncio.Semaphore(args.parallel)
-    progress = _progress_writer(args.progress)
+    progress = progress_writer(args.progress)
     args.store.parent.mkdir(parents=True, exist_ok=True)
     with RecordStore(StoreConfig(path=args.store)) as store:
-        sink = _store_sink(store)
+        sink = record_sink(store)
         results = await asyncio.gather(*[
             _run_claim(
                 registration,
