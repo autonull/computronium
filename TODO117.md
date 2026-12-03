@@ -1,166 +1,170 @@
-# TODO117 — Make the system refuse bad boxes (post-TODO115)
+# TODO117 — One command that begins a fair run (post-TODO115)
 
 ## Context
 
-TODO115 was a long plan. Its plan-level lessons are already law (claim
-hardening, direction before claim, one heartbeat per cell). This plan is about
-the *system*: five defects that the same session hit are still open, and each
-one cost evidence or hid a result. All five are static — no GPU cell is
-needed to close them.
+`AGENTS.experimenting.md` makes rungs 0–2 **mandatory** for a new rule or a new
+composition: wired → trains → viable across its knob. The repository cannot run
+that ladder today for a *claim box*:
 
-**Measured defects (2026-12-03).**
+- rung 0 is ad-hoc: TODO115 P8 spent three hand-written probes
+  (`pc_alm_wiring`, `pc_alm_divergence`, `credit_coverage`) to answer "is the
+  law wired?";
+- rung 1 is the *claim's* fidelity pilot (`batch_claim_pilot.py`), not a
+  ladder: it runs two arms at L0/L1 and reports a direction;
+- rung 2 has no entry path: `sec_ladder.run_ladder` exists and has a lock
+  (`tests/property/test_ladder_record_lock.py`), but it ladders the *declared
+  primitive surface* (spec rows), never a claim box;
+- rung 0 can be skipped: a box composes a pair the declared space forbids
+  (TODO115 P8: `pc_alm` × `instantaneous` returned no update) and only the
+  pilot's knob guard catches knobs, never pairings, never dropped params;
+- the gate cannot run beside the cell: `comp gate breadth` read a **locked**
+  store as `unreadable stores: 1` and still passed during TODO115 P7's claim;
+- the ladder's knob is an axis-level table (`LADDER_KNOBS["credit"]` starts at
+  `feedback_scale`), so a new rule can be laddered on a knob its law does not
+  read — the same shape as TODO115 P8's inert `credit.beta`.
 
-| # | Symptom (measured) | Root cause |
-|---|---|---|
-| D27 | A hand-declared box composed `pc_alm` × `instantaneous` and returned no pseudo-gradient: two identical arms, the P5 phantom class (TODO115 P8) | `compose_configs` never consults the declared space's availability rules for a box; the space refuses that pairing and composition does not |
-| D28 | `credit.beta` at 0.05/0.5/5.0 gave byte-identical L0 cells (0.4341) — a phantom knob survived the pilot guard and dry runs (TODO115 P8/P9) | one law, two declarations; composition *warned* on the mismatch instead of refusing it |
-| D29 | `for_axis` filters box params to the accepted list, so a retired or mistyped knob is silently dropped and the box measures the control | the filter is the only reader of a box's params; nothing names what it dropped |
-| D30 | `comp gate breadth` printed `unreadable stores: 1` for a store that was *locked* by a running claim, and still passed | a concurrent writer is read as a corrupt store; the gate cannot be trusted while a cell runs |
-| D31 | `docs/IDENTITY_CARDS.md` was stale at HEAD; the drift lock reported 31 drifted lines for one stale row | the lock walks a stripped subsequence, so the first mismatch cascades; drift is invisible per commit |
-
-**Cost already paid.** D27 wasted two cells (P5). D28 wasted four (P8/P9).
-D30 means a gate cannot be run during a claim — so the longest, most
-expensive cell is the least supervised. D31 means a card can be wrong for
-many commits without a red test.
+Each of these was paid for with cells: P5's phantom pair (2 cells), P8's inert
+knob (4 cells), P7's claim priced 4× low (3120 s vs 797 s projected). The
+ladder is the fairness mechanism; where it is missing, the run is not fair.
 
 ## Goal
 
-Every box the repository is about to spend a cell on is *composed and
-refused* before the launch, not only after it. A gate runs beside a claim. A
-card cannot drift. All checks are static: seconds, no GPU, no store write.
+One GPU-free-or-cheap entry path that takes a **box** through rungs 0–2 and
+refuses it when it cannot be fair, plus the three checks that make each rung
+honest. Static work first; the only cells are the ladder's own.
+
+**Definition of done:**
+
+```bash
+uv run comp ladder --box configs/candidate_boxes/<box>.json --device cuda
+# rung 0  static: compose, refusals, derived/dropped params, non-zero update
+# rung 1  one L0 cell (1 epoch, 1 seed) — does it train?
+# rung 2  3 knob points at L1, 1 seed each + 1 confirmation seed at the best
+# emits one ladder record per rung; prices rung 3 from the claim's own fidelity
+```
+
+A phantom box is refused in seconds; the ladder completes on one GPU in
+≈8 min; rung 0 runs CPU-only.
 
 ## Work Blocks
 
-### P1 — A box check that composes (`comp cell`)
+### P1 — `comp ladder`: the box entry path for rungs 0–2
 
-Add one subcommand: `uv run comp cell --box <box.json|--json ...>`. It must:
-compose the box through `compose_configs`, print the six axes, the derived
-params, the law's `reads`, and the dropped params a box declared that no
-accepted list carries; exit 0 legal, 1 refused, 2 undeclared (a knob dropped).
-`--dry-run` is not a second path: the check *is* the dry run.
+`computronium/experiment/sec_ladder.py` already has `run_ladder` (3 points ×
+`LADDER_FACTORS`, one confirmation seed, a `LadderRecord`, a lock). Wire it to
+a *box*: derive the base coordinate with `coordinate_for_box`, pick the knob
+from the law (P3), and run rungs 0→1→2 in order, stopping at the first
+definitive outcome. Rung 0 is the static check (P2) — no cell.
 
-Gate: `python -m pytest tests/unit/experiment/test_cell_check.py` covers a
-legal box, a phantom pairing (D27), a dropped param (D29), and a derived
-param (the `pc_alm` dual scale).
+A facade command `uv run comp ladder --box b.json [--knob k --values a,b,c]`
+prints the rung, its verdict, and its cost, and writes the ladder record to
+the store the caller names. One sink, not a second writer.
 
-### P2 — Composition consults the declared space
+Gate: `python -m pytest tests/unit/experiment/test_ladder_box.py` — a box whose
+law is unwired stops at rung 0 with a defect; a wired box climbs; a box with
+an unread knob is refused; `test_ladder_record_lock.py` keeps passing.
 
-`compose_configs` refuses a coordinate the space does not allow: the pair
-predicates in `seed_registries.py` become one check, evaluated against the
-composed coordinate (`comp cell` is the same call). A hand-declared box that
-the sampled space would never produce is a refusal, not a cell.
+### P2 — Rung 0 is composition, not a probe script
 
-Gate: the D27 box (`pc_alm` × `instantaneous`) is refused with the space's
-own message; `tests/composition/test_legal_space_composes.py` keeps passing.
+`compose_configs` must answer rung 0 for a hand-declared box:
 
-### P3 — A second declaration is refused, never warned
+- **pairing**: refuse a coordinate the declared space forbids (the
+  `seed_registries.py` pair rules evaluated on the box), so
+  `pc_alm` × `instantaneous` is a refusal with the space's own message;
+- **dropped params**: `for_axis` reports the keys it filters, and composition
+  refuses a `params` key that no accepted list carries (a retired or mistyped
+  knob today measures the control silently);
+- **derived params**: one list of derived knobs, printed by the check
+  (`pc_alm`'s dual scale is the first: `credit.beta` from `dynamics.beta`).
 
-Every "N matching" soft validator becomes a refusal or is deleted: a box names
-one value, the law derives the rest (D28 is the pattern). `SystemConfig`
-keeps a single list of derived knobs, and the compose layer is the only place
-they are derived.
+Gate: `tests/unit/experiment/test_box_refusal.py` — the D27 box, a box with a
+dropped key, and a box with a derived key; `test_legal_space_composes.py` and
+the full legal-space lock stay green.
 
-Gate: `pyright` + one test per derived pair; `ruff` catches a validator that
-warns where it should refuse (`grep -n "warnings.warn" system.py` has no
-duplicate-declaration case left).
+### P3 — The ladder knob comes from the law
 
-### P4 — The gate reads a busy store as busy
+`ladder_knob` must return a knob the *primitive's* `reads` declares; an
+axis-level fallback (`LADDER_KNOBS["credit"]`) is a second table and is
+deleted where a `reads` exists. A primitive with no readable numeric knob is
+`unimplemented` with the knob it would need — the existing verdict — not a
+silent `feedback_scale` ladder.
 
-`comp gate breadth` (and every store reader) distinguishes `busy` (a writer
-holds the lock) from `unreadable` (a corrupt or missing store): exit 2 for
-busy, and never count a busy store as assessed. The claim runner writes
-`experiments/<name>.duckdb` and the gate runs beside it, so this is the
-common case, not the corner.
+Gate: `tests/property/test_ladder_record_lock.py` gains one case per credit
+family: the returned knob is in `reads`, and `local_goodness` ladders
+`readout_error` rather than `feedback_scale`.
 
-Gate: a test opens a store, holds the write lock, and asserts the gate
-returns `busy` and exit 2 — not `unreadable` and 0.
+### P4 — A gate runs beside a cell
 
-### P5 — The card lock compares row by row
+Every store reader distinguishes **busy** (a writer holds the lock) from
+**unreadable** (corrupt or missing): `comp gate ...` exits 2 on busy and never
+counts a busy store as assessed. This is the common case, not the corner: the
+gate exists to be run while a claim runs.
 
-`test_identity_cards_drift_lock.py` keys the generated cards by name and
-compares each row, so one stale row reports one path and a name. Add the
-lock to the per-commit list in `AGENTS.testing.md` (it is seconds), and to
-`AGENTS.md`'s "Rules are enforced by tooling".
+Gate: a test holds the write lock on a store and asserts the gate reports
+`busy` and exit 2; a corrupt file still reports `unreadable`.
 
-Gate: a deliberately stale row reports exactly one drifted name; the real
-document passes.
+### P5 — Price a rung from the rung it will run
 
-### P6 — A cell failure names its mechanism
+`batch_claim_pilot` projects the claim from its *last* pilot level (5 epochs);
+TODO115 P6 and P7 both measured 3.9–4.0× that (`831.7 → 3355 s`,
+`797.8 → 3120.6 s`). The projection is `cell_price(claim fidelity) × arms ×
+seeds`; the pilot's price at the claim's fidelity is the anchor.
 
-The runtime error that killed both L1 arms read `NaN/Inf detected in
-activations (pc_alm compiled) at step 29`. It must carry the layer index, the
-largest \|act\|, the step's scale (`lr`, `beta`), and the settle's path
-(eager/compiled). The declared bound (P9's ceiling) is a compose-time refusal,
-so this message only serves the *undeclared* case.
+Gate: a test pins the arithmetic to a fixed cell price and the L1→L2 ratio.
 
-Gate: a unit test forces a NaN and asserts the message names the layer and
-the scale.
+### Hygiene (round close, not blocks)
 
-### P7 — A claim is priced from the cell it will run
+- The card lock compares row by row, so one stale row reports one name; the
+  subsequence walk reported 31. (TODO115 D31.)
+- A NaN cell names its layer, the largest \|act\| and the step's scale.
+  (TODO115 P9's message named only "step 29".)
 
-P6 and P7 both projected the claim from the *pilot's last level* (5 epochs)
-and measured 3.9–4.0× that (`831.7 → 3355 s`, `797.8 → 3120.6 s`). The
-projection is `cell_price(claim fidelity) × arms × seeds`, and the pilot's
-price at the claim's fidelity is a measured anchor, not an extrapolation.
-
-Gate: `batch_claim_pilot.py` prints the projected price and a test pins the
-arithmetic to a fixed cell price (`claim_price_s == cell_price × arms ×
-seeds` at the claim's fidelity).
-
-### P8 — Add the cost model to the plan template
-
-Every plan that spends a cell carries a `Budget` line with the *measured*
-price of the cell it will run, and the projection's error is recorded when a
-claim lands. The two 4× misses above are the evidence for the rule.
-
-Gate: `python -m pytest tests/unit/test_plan_templates.py` — or, because a
-plan is prose, a checklist row in `AGENTS.experimenting.md`.
+These do not block fairness; they belong to the round-close hygiene pass.
 
 ## Remaining Work Collected
 
-- D27–D31 are open; P1–P7 close them.
-- P1 and P2 are the same call: build `comp cell` on the composition path,
-  then make composition refuse the space's illegal pair. Do not write a second
-  legality table — P2 is the check P1 runs.
-- The `pc_alm` claim is blocked by design: its knob is a stability axis
-  (TODO115 P9). The next *science* claim is `local_goodness readout_error`,
-  after P1–P3 exist, so its box is composed before a cell is spent.
-- The `target_inversion` fixed inverse vs `gradient` matched-box comparison
-  is still the highest-value claim in the corpus and is *not* in this plan:
-  it needs cells, not system work.
+- P1 needs P2 (rung 0) and P3 (the knob) to be honest; build P2 and P3
+  first, then wire the command. One path, no second legality table.
+- Rung 3 (claim) is *not* in this plan: it is `batch_rung3_claims.py`, it is
+  already pre-registered per claim, and it needs cells.
+- The next *science* claim — `target_inversion` fixed inverse vs `gradient` at
+  matched boxes, ≈52 min — is not in this plan either. This plan exists so
+  that claim is composed before it is spent.
+- `pc_alm` stays a bracketed defect (its `beta` is a stability axis); the
+  fixture for P2 is that box.
 
 ## Acceptance Criteria
 
-- [ ] `comp cell --box b.json` composes a box, prints derived and dropped
-      params, and exits 0/1/2.
+- [ ] `comp ladder --box b.json` runs rungs 0/1/2 on one box and stops at the
+      first definitive outcome (defect, coordinate, or ladder range).
 - [ ] The D27 box is refused by composition with the space's own rule.
-- [ ] No soft validator warns on a second declaration; each is derived or
-      refused.
-- [ ] A locked store is `busy`, exit 2, and is not counted as assessed.
-- [ ] The card lock reports one drifted name per stale row.
-- [ ] A NaN cell names the layer, the largest \|act\| and the step's scale.
-- [ ] The claim projection uses the claim's fidelity price.
-- [ ] Every new check is seconds and GPU-free.
+- [ ] A box key no accepted list carries is reported and refused.
+- [ ] The ladder knob is in the primitive's `reads`; a law with no readable
+      numeric knob is `unimplemented`, not laddered on an axis table.
+- [ ] A locked store is `busy` (exit 2) and is not counted as assessed.
+- [ ] The rung-3 price is `cell_price(claim fidelity) × arms × seeds`.
+- [ ] Rung 0 is CPU-only seconds; the ladder on one GPU is ≈8 min.
 
 ## Gates
 
 | Phase | Gate | Status |
 |-------|------|--------|
-| P1 | `test_cell_check.py` (legal, phantom, dropped, derived) | pending |
-| P2 | D27 box refused; `test_legal_space_composes.py` green | pending |
-| P3 | derived-pair tests + no duplicate-declaration warning left | pending |
-| P4 | busy-vs-unreadable store test (exit 2) | pending |
-| P5 | one stale row → one reported name | pending |
-| P6 | NaN message names layer and scale | pending |
-| P7 | projection arithmetic pinned to a fixed price | pending |
-| P8 | the plan template carries a measured budget line | pending |
+| P1 | `test_ladder_box.py` (stops at rung 0, climbs, refuses) | pending |
+| P2 | `test_box_refusal.py` (pairing, dropped key, derived key) | pending |
+| P3 | knob ∈ `reads` for every credit family | pending |
+| P4 | busy store → exit 2; corrupt store → unreadable | pending |
+| P5 | projection arithmetic pinned at the claim fidelity | pending |
 
 ## Budget
 
-- P1–P8 are static: a test suite run is seconds to a minute. No GPU cell,
-  no store write, no claim.
-- The measured cell prices this plan uses as anchors: pilot L1 79.8 s,
-  claim L2/20 cell 312.1 s (TODO115 P7).
+Anchors measured in TODO115: L0 cell 15.9 s (frozen inverse) and 51–95 s
+(`pc_alm`); L1 cell 79.8 s; claim L2/20 cell 312.1 s.
+
+- rung 0: seconds, CPU, for any box.
+- rung 1: one L0 cell ≈ 16–95 s by credit.
+- rung 2: 4 cells at L1 ≈ 320 s, plus the confirmation seed.
+- the ladder end to end ≈ 8 min on one GPU for a frozen-inverse box.
+- P1–P5 themselves: a test run, minutes; no GPU.
 
 ## First Steps
 
@@ -168,40 +172,44 @@ plan is prose, a checklist row in `AGENTS.experimenting.md`.
 uv sync --dev --all-extras
 uv run python -c "import optuna, scipy, torchvision, pytest"
 
-# the five defects, reproduced statically
-uv run python scripts/probes/pc_alm_wiring.py         # D27: no update at wrong dynamics
-uv run python -m pytest tests/property/test_identity_cards_drift_lock.py -q   # D31
-uv run comp gate breadth                               # D30: read the busy line
+# the six facts this plan closes, reproduced in seconds
+uv run python scripts/probes/pc_alm_wiring.py                        # rung 0 skipped today
+uv run python -m pytest tests/unit/experiment/test_claim_pilot_guard.py -q   # knobs only
+uv run comp gate breadth                                              # a locked store is "unreadable"
+uv run python -m pytest tests/property/test_ladder_record_lock.py -q    # the ladder exists, unwired to a box
+uv run python -c "from computronium.experiment.sec_deep_dive import LADDER_KNOBS as K; print(K['credit'])"
 
 # after P1
-uv run comp cell --box configs/candidate_boxes/todo115_pc_alm_beta.json
+uv run comp ladder --box configs/candidate_boxes/todo115_pc_alm_beta.json --device cuda
 ```
 
 ## Fresh-session handoff (2026-12-03, planned)
 
-**State.** TODO115 (P1–P9) is complete. Its science is narrow: the
-frozen-inverse family is settled (transpose 0.27; random 0.9015 and polar
-0.8981, both claims), H4 is a `feedback_scale` plateau, `surrogate
-credit_norm=rms` is a coordinate, and `pc_alm` is a bracketed defect (its
-`beta` is a stability axis; the divergence is the unbounded dual step).
-This plan closes the five *system* defects that session hit.
+**State.** TODO115 (P1–P9) is complete and narrow: the frozen-inverse family is
+settled (transpose 0.27; random 0.9015 and polar 0.8981, both claims at
+L2/20), H4 is a `feedback_scale` plateau (TODO116), `surrogate
+credit_norm=rms` is a coordinate, and `pc_alm` is a bracketed defect — its
+`beta` is a stability axis, bracketed to `[0.05, 0.2]`, and it has no
+mechanism ladder at that box. This plan builds the missing rung 0–2 path so
+the next claim is fair before it is spent.
 
-**First action.** Read D27–D31 above, then P1. The five defects reproduce in
-seconds with the three commands above; do not spend a cell to see them.
+**First action.** Run the four commands above: they reproduce the six facts in
+seconds, no GPU. Then P2 and P3 (both static), then P1.
 
-**Read.** `TODO115.md` (P8, P9), this file, `AGENTS.experimenting.md`
-(defect triage + claim hardening), `computronium/experiment/kernel/compose.py`
-(`compose_configs`), `computronium/experiment/schema/harvest.py`
-(`for_axis` drops unknown params), `computronium/experiment/schema/
-seed_registries.py` (the space's pair rules),
-`computronium/experiment/execution/claim_box.py` (`refuse_phantom_knob`),
-`computronium/ontology/system.py` (`_validate_beta_matching_pc_alm`),
-`tests/property/test_identity_cards_drift_lock.py`.
+**Read.** `TODO115.md` (P8, P9), this file, `AGENTS.experimenting.md` (rungs,
+claim hardening, defect triage), `computronium/experiment/sec_ladder.py`
+(`run_ladder`, `ladder_knob`, `LadderRecord`),
+`tests/property/test_ladder_record_lock.py` (the existing ladder lock),
+`computronium/experiment/kernel/compose.py` (`compose_configs`),
+`computronium/experiment/schema/harvest.py` (`for_axis` filter),
+`computronium/experiment/schema/seed_registries.py` (the space's pair rules),
+`computronium/experiment/execution/claim_box.py` (`refuse_phantom_knob`).
 
-**Do not.** Do not overwrite TODO116 (H4, complete). Do not rerun the
-TODO115 settled boxes. Do not write a second legality table: P1 and P2 are
-one path.
+**Do not.** Do not overwrite TODO116 (H4, complete). Do not rerun the TODO115
+settled boxes. Do not write a second legality table or a second knob table:
+P1–P3 are one path. Do not turn this into a claim: no rung 3 cell here.
 
-**Next.** After P1–P3, compose the `local_goodness readout_error` box before
-a cell, then pilot it; the matched-box `target_inversion` vs `gradient`
-comparison is the claim after that.
+**Next.** After P1–P3, run the ladder on the `local_goodness` box (knob
+`readout_error`), then pre-register the `target_inversion` fixed inverse vs
+`gradient` matched-box comparison — that is the corpus's highest-value claim
+and it needs cells, not checks.
