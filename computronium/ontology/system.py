@@ -6,6 +6,7 @@ import logging
 import warnings
 from dataclasses import dataclass
 from enum import StrEnum
+from types import MappingProxyType
 from typing import (
     TYPE_CHECKING,
     Final,
@@ -427,12 +428,25 @@ PC_ALM_GEOMETRIES: Final[frozenset[str]] = frozenset({
 #: rho=1.0). A declared ceiling refuses the box by name instead of crashing the
 #: cell (TODO97 S9d).
 PC_ALM_GAIN_CEILING: Final[float] = 2.0
-#: ``dynamics.beta`` is the dual step of the PC-ALM settle; above this the
-#: primal-dual iterate diverges (measured 2026-12-03, P9: beta 0.5 and 0.2 are
-#: non-finite at step 29, 0.05 completes; the bracket (0.05, 0.2) is untested).
-#: The ceiling is the first measured divergent point, so a diverging box is
-#: refused by name instead of measured as NaN.
-PC_ALM_BETA_CEILING: Final[float] = 0.2
+#: The measured stability ceilings per dynamics primitive, one table for every
+#: axis (TODO118 P2). A row exists only after its measurement: the pc_alm
+#: dual step is the first (0.5 and 0.2 non-finite at step 29, 0.05 completes,
+#: bracket (0.05, 0.2) untested). A dynamics with a numeric step/beta knob and
+#: no row is a **gap**, not a silent default; the census names it.
+STABILITY_CEILINGS: Final = MappingProxyType({
+    "pc_alm": MappingProxyType({"beta": 0.2}),
+})
+
+
+def stability_ceiling(dynamics: str, knob: str) -> float | None:
+    """The measured stability ceiling for a dynamics knob, or ``None``.
+
+    A dynamics with a numeric step/beta knob and no row is a gap: the census
+    names it and the pilot that closes it, never an invented ceiling.
+    """
+    return STABILITY_CEILINGS.get(dynamics, {}).get(knob)
+
+
 # The PC-ALM credit reads ``dual_vars``, which only ``pc_alm`` dynamics
 # writes; with any other dynamics it degenerates to a zero update.
 PC_ALM_DUAL_CREDITS: Final[frozenset[str]] = frozenset({"pc_alm"})
@@ -452,7 +466,6 @@ __all__ = [
     "LOCAL_STACK_CREDITS",
     "LOCAL_STACK_GEOMETRIES",
     "NO_FAST_WEIGHT_GEOMETRIES",
-    "PC_ALM_BETA_CEILING",
     "PC_ALM_CREDITS",
     "PC_ALM_CREDIT_DYNAMICS",
     "PC_ALM_DUAL_CREDITS",
@@ -462,6 +475,7 @@ __all__ = [
     "QUANTUM_DYNAMICS",
     "RECURRENT_DYNAMICS",
     "SPIKE_INTEGRATION_CREDITS",
+    "STABILITY_CEILINGS",
     "THERMO_CREDITS",
     "THERMO_CREDIT_DYNAMICS",
     "TRANSFORMER_UNPAIRED_CREDITS",
@@ -471,6 +485,7 @@ __all__ = [
     "SystemConfig",
     "SystemState",
     "detach_geometry_state",
+    "stability_ceiling",
 ]
 
 
@@ -733,16 +748,14 @@ class SystemConfig:
                 f"at or above the settle's stability bound "
                 f"{PC_ALM_GAIN_CEILING:g}"
             )
-        if (
-            self.dynamics.dynamics_type == "pc_alm"
-            and self.dynamics.beta >= PC_ALM_BETA_CEILING
-        ):
+        ceiling = stability_ceiling(self.dynamics.dynamics_type, "beta")
+        beta = getattr(self.dynamics, "beta", None)
+        if ceiling is not None and isinstance(beta, float) and beta >= ceiling:
             raise ValueError(
-                f"PC-ALM dynamics with beta={self.dynamics.beta:g} is at or "
-                f"above the dual step's measured stability ceiling "
-                f"{PC_ALM_BETA_CEILING:g}: beta 0.5 and 0.2 diverge at step "
-                "29 at this box and 0.05 completes; name a beta below the "
-                "ceiling"
+                f"{self.dynamics.dynamics_type} dynamics with beta={beta:g} is "
+                f"at or above the measured stability ceiling {ceiling:g}: beta "
+                "0.5 and 0.2 diverge at step 29 at this box and 0.05 "
+                "completes; name a beta below the ceiling"
             )
 
     def _validate_residual_connections(self) -> None:

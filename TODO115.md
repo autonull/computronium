@@ -527,6 +527,10 @@ mechanism.
   readout_error` — a declared boolean whose law carries the target (L1 best
   0.8417). Its ladder is a coordinate (TODO117); a claim needs a positive
   pilot at a new declared axis and its own pre-registration.
+- The primitive census (TODO118 P0) now asks all 75 primitives: 11 have no
+  legal family base box (a named rule each) and 3 dynamics steps have no
+  measured ceiling. Those are the next **capability** work; a claim follows
+  only a positive pilot.
 - Batch runner, per-cell records, heartbeat, pilot, census and the phantom
   guard: landed; no remaining infrastructure work.
 - Seed spread and box mismatch are in the claim verdict; the H3 payload is

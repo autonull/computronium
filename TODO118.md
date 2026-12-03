@@ -1,167 +1,130 @@
-# TODO118 — The fixed-inverse claim against `gradient` at matched boxes
+# TODO118 — Every primitive answers rungs 0–2, a named gap, or a refusal
 
 ## Context
 
-TODO115 P6 cleared the fixed random inverse against the **transpose** walk
-(`+0.6316` mean difference, `dz +23.85`, control 0.2699, treatment 0.9015). The
-census after that store still reports no L2 mechanism ladder: the next candidate
-is `gradient` at `geometry.hidden_dim=256`, `mechanism_readable=false`.
+This plan began with one matched claim (fixed inverse vs `gradient`) and one
+capability (`pc_alm`'s dual step). Both are instances of one question asked of
+a single primitive. The corpus has **75 declared primitives** across six axes,
+and rung 0 (`AGENTS.experimenting.md`) applies to all of them:
 
-TODO117 then ran the missing rung 0–2 path on a box. The next *claim* is the one
-the census cannot see: the fixed inverse against **`gradient`** at matched boxes
-(the declared base box changed, not the knob). It was never registered — the P6
-registration names the transpose walk as its control, not `gradient`.
+- a primitive either composes a legal cell in a declared family base, or the
+  space refuses it by a named rule;
+- a composed primitive either ladders a knob its law declares it reads, or its
+  ladder is `unimplemented` with the knob it would need — never a silent
+  axis-table fallback;
+- a dynamics stability knob either has a **measured** ceiling, or it is a named
+  gap with the pilot that closes it — never an invented bound.
 
-## Goal
+## P0 — The primitive census (landed 2026-12-03, seconds, CPU)
 
-One pre-registered, fixed-n claim: `target_inversion` with
-`credit.fixed_random_inverse=true` at `feedback_scale=0.01` versus `gradient` at
-the matched base box, L2/20, five seeds per arm.
-
-A pilot precedes it: one seed per arm at L0 (1 epoch) and L1 (5 epochs), same
-boxes. A non-positive L1 direction records a coordinate and does not launch the
-claim. The registration is committed **before** the first claim seed; `n_max=5`,
-no peeking, `min_d=0.8`, `alpha=0.05`.
-
-**Outcome (2026-12-03).** The pilot is **negative**: the fixed inverse is worse
-than `gradient` at matched boxes, so the claim is **not launched** and no
-registration is written (a margin committed after the pilot is post-hoc).
+`primitive_census.primitive_answers()` asks every declared primitive at every
+declared family base (`BASE_BOXES`) through the space's own `_is_legal`, then
+`ladder_knob`. No cell is trained. 75 primitives in 10.7 s.
 
 ```text
-L0: control 0.9597, treatment 0.7206, direction −0.2391
-L1: control 0.9779, treatment 0.8725, direction −0.1054   (209.4 s/cell pair)
-verdict coordinate; projected claim 4189 s; defects 0
+composed, laddered       55   (e.g. credit target_inversion → credit.feedback_scale)
+composed, no numeric knob  9   (e.g. substrate digital, credit gradient, plasticity null)
+refused by a named rule  11   (capability gaps, one rule each)
+stability gaps            3   (dynamics step_size: energy_minimization, lazy, instantaneous)
 ```
 
-The P6 claim (fixed inverse vs the **transpose walk**) stands: `+0.6316` at
-L2/20. Against `gradient`, the fixed inverse is a coordinate. Both arms
-measured; the runner printed "keeping the reference rung (kernel step failed)"
-for the gradient reference rung, which did not enter either number.
+The 11 refused primitives need a declared base box, not a repair:
 
-## Work Blocks
+| Gap | Rule that refuses it |
+|---|---|
+| `dynamics pc_alm`, `credit pc_alm` | `pc_alm_dynamics`, `pc_alm_credit_dynamics` |
+| `dynamics diffusion` | `diffusion_dynamics_credit` |
+| `dynamics error_predictive_coding`, `predictive_settling`, `spike_integration` | `predictive_settling_credit`, `spike_integration_credit` |
+| `credit surrogate` | `surrogate_credit_requires_routing_geometry` |
+| `credit pc_alm` | `pc_alm_credit_dynamics` |
+| `plasticity conflict_adaptive`, `temporal_psi` | `readout_replacing_plasticity_gradient_*` |
+| `geometry spatial_lattice` | `nonlayered_geometry_dynamics` |
+| `substrate complex` | `complex_substrate_real_compute` |
 
-### P0 — Facts, no GPU (minutes)
+Gate: `tests/unit/experiment/test_primitive_census.py` — every primitive
+answers; every refusal names a rule; every composed primitive is laddered or
+`unimplemented`; every stability knob has a ceiling or a gap; the gap list is
+named and short.
 
-- `compose_box` for both boxes: treatment (`target_inversion`, fixed inverse) and
-  control (`gradient`) are composed, not refused.
-- The treatment's law reads `fixed_random_inverse`; the control's reads nothing.
-  `refuse_phantom_knob` must accept the treatment (the law reads the knob).
-- Price from the box it will run: `claim_price_seconds` at L2/20 × 2 arms × 5
-  seeds.
+### P1 — Close the base-box gaps (static, one row per gap)
 
-Gate: `tests/unit/experiment/test_matched_boxes.py` — both boxes compose, the
-treatment reads its switch, the boxes differ only in `credit` + switch, and the
-price is the measured L1 cell projected to L2.
+Add the 11 missing family base boxes (e.g. `pc_alm` credit + `pc_alm` dynamics;
+`surrogate` credit + routing geometry; `temporal_psi`/`conflict_adaptive`
+plasticity bases; `spatial_lattice` + its dynamics; `complex` substrate with a
+real compute) and re-run the census. A gap closes only when its primitive
+composes **and** ladders a knob or is `unimplemented`. No cell.
 
-**Landed.** `refuse_phantom_box` in `claim_box.py` (both boxes compose, the
-pair differs, each differing `credit.*` knob is in the treated law's `reads`).
-Both candidate boxes compose; `credit.learned_feedback=false` is *not* read by
-the fixed inverse and was removed from the treatment box (it would repeat the
-control).
+Gate: `gap_answers()` is empty; the census test stays green.
 
-### P1 — The pilot: direction at L0/L1 (≈4 min GPU)
+### P2 — Stability ceilings: measured, never invented (one pilot per knob)
 
-`scripts/probes/batch_matched_pilot.py` runs both boxes at L0/L1, one seed per
-arm, and writes direction, paired difference, price, and a verdict:
-`positive` (L1 > 0) launches the claim; `coordinate` (≤0) refuses it; `defect`
-(a cell failed) refuses it. Exit 0/2/1.
+One row exists: `pc_alm.beta` 0.2 (0.5/0.2 non-finite at step 29, 0.05
+completes; the bracket (0.05, 0.2) untested). The remaining numeric dynamics
+steps are gaps:
 
-Gate: `tests/unit/experiment/test_matched_pilot.py` — a negative direction is a
-coordinate, a failed cell a defect, and the pilot refuses a control box the
-treatment's law does not match.
+| Dynamics knob | State | Close |
+|---|---|---|
+| `pc_alm.beta` | measured ceiling 0.2 | done; factory default 0.05 |
+| `energy_minimization.step_size` | unmeasured | one L1 stability sweep, then a row |
+| `lazy.step_size` | unmeasured | one L1 stability sweep, then a row |
+| `instantaneous.step_size` | unmeasured, may be a phantom | one pilot: does the law read it? |
 
-### P2 — Pre-register before the first seed
+Gate: the census test's ceiling-or-gap check; a new ceiling is a new row in
+`STABILITY_CEILINGS` only after its measurement.
 
-**Not launched.** The L1 direction is negative (P1), so the pair records a
-coordinate; a registration written now would be post-hoc and cannot carry a
-claim. The tool is in place for the next mechanism claim.
+### P3 — Pilots: one seed per arm, every credit (≈68 cells, batch)
 
-`EffectSizeRegistration` for the pair, committed *before* the claim:
-metrics `val_acc`, `min_d=0.8`, `alpha=0.05`, `min_seeds=5`, box = treatment
-box (the registration refuses a re-boxed claim by name).
+For each of the 17 credits with a ladder knob, one L0/L1 pilot (one seed per
+arm) against its made-control (gradient or the law's own box). Batched, it is
+minutes to an hour on one GPU; a positive L1 direction launches one claim, a
+negative direction records a coordinate. The matched fixed-inverse pilot is the
+first instance: L1 −0.1054 → coordinate, no cell spent.
 
-Gate: the registration file parses, its box matches the treatment box, and a box
-mismatch returns a named refusal.
+### P4 — Claims: positive pilot, committed registration, fixed-n
 
-### P3 — The claim: ten cells, fixed-n
+A claim is pre-registered before its first seed, five paired seeds per arm at
+L2/20, no early stop. A positive pilot without a registration is a budget
+leak; a claim within 1σ of its threshold is `marginal`, not met.
 
-**Not launched.** No cell was spent: a negative pilot does not become a claim.
+### P5 — Verdicts recorded where the mechanism lives
 
-Run five paired seeds per arm at L2/20 against the registration. The verdict is
-`claim` only if the paired CI clears `min_d` in the registered direction; else
-`coordinate`. No early stop.
+Each verdict goes to the primitive's identity card or docstring, not only to
+the log; the plan and the corpus store carry the same number.
 
-Gate: the claim JSON carries per-seed cells, mean, CI, min/max, spread,
-`box_mismatch=None`, five progress lines and five stored records.
+## Results so far
 
-### P4 — Record, then handoff
-
-Write the verdict where the mechanism lives (the claim's docstring or identity
-card, not only in the log), update this file, and commit. A claim that does not
-clear is a coordinate, not a failed claim; a claim within 1σ of its threshold is
-`marginal` and is re-measured, not met.
-
-**Landed.** `refuse_phantom_box` and the matched pilot mode are committed; the
-coordinate is recorded here and in `TODO115.md`.
-
-### P5 — The leftover capability: the dual step's ceiling (landed)
-
-`pc_alm`'s `dynamics.beta` is unbounded: P9 measured 0.5 and 0.2 non-finite at
-settle step 29 and 0.05 completing, so the default 0.5 was a defect that could
-only be discovered as NaN. The declared space now refuses `beta >= 0.2` by name
-(`PC_ALM_BETA_CEILING`), and the factory's default is the measured completing
-value 0.05 instead of the diverging 0.5. The bracket `(0.05, 0.2)` stays
-untested and is not a claim.
-
-Gate: `tests/property/test_ladder_record_lock.py::test_a_pc_alm_dual_step_above
-_its_ceiling_is_refused` — the ceiling and 0.5 are refused with "stability
-ceiling", 0.05 is legal; the generated pc_alm invariants stay finite.
-
-## Remaining Work Collected
-
-- The matched pair is a **coordinate**; do not rerun it as a claim. The P6 claim
-  is against the transpose walk, not `gradient`.
-- The `pc_alm` ceiling is a **capability**, not a claim: `beta` 0.2/0.5 are
-  refused by name and the default is 0.05.
-- The next mechanism claim must change a *different* declared axis (a new
-  mechanism), and it needs its own plan and a positive pilot before any cell.
-- Rung-3 cells are spent only on a positive pilot with a committed
-  registration; nothing in this plan owes a cell.
-- Hygiene (card lock, NaN naming) stays the round-close pass.
-
-## Acceptance Criteria
-
-- [x] Both boxes compose and the pair differs by the declared switch.
-- [x] The pilot reports direction and price at L0/L1.
-- [x] A non-positive L1 direction stops before pre-registration.
-- [x] Verdict, price and the negative direction are recorded and committed.
-- [x] A `pc_alm` dual step at or above its measured ceiling is refused by name
-      and the factory default is the completing value.
-
-## Budget
-
-- P0: seconds, CPU.
-- P1: 2 levels × 2 arms × one seed ≈ 4 cells; **measured** 37.1 s (L0) +
-  209.4 s (L1) = 4.1 min on one GPU.
-- P3: not run (negative pilot); a claim would be 10 cells at L2/20 ≈ 52 min.
+| Item | Verdict | Number |
+|---|---|---|
+| fixed inverse vs `gradient` | coordinate | L1 −0.1054 (4.1 min) |
+| fixed inverse vs transpose (P6) | claim | +0.6316, dz +23.85 |
+| `local_goodness` (`readout_error`) | coordinate (ladder) | off 0.9170 / on 0.9804; 3815 s projected |
+| `pc_alm.beta` ceiling | capability | 0.2 refused; default 0.05 |
 
 ## Do not
 
-- Do not rerun the P6 or P7 boxes (already claimed).
-- Do not claim from the pilot: the pilot is another box.
-- Do not stop the fixed-n claim early or report its CI as sequential.
-- Do not re-box between the pilot and the claim.
+- Do not claim a primitive whose pilot is not positive.
+- Do not invent a ceiling: a measured row or a named gap.
+- Do not let `for_axis` drop a knob silently, or an axis table choose it.
+- Do not spend a rung-3 cell before a committed registration.
 
 ## Gates
 
 | Phase | Gate | Status |
 |-------|------|--------|
-| P0 | rung 0 for both matched boxes | PASS (6 tests) |
-| P1 | pilot direction and price | PASS (coordinate: L1 −0.1054, 4.1 min) |
-| P2 | registration committed before the first seed | NOT LAUNCHED (negative pilot) |
-| P3 | 10-cell claim at the registered box | NOT LAUNCHED (no cell spent) |
-| P4 | verdict recorded, handoff updated | PASS |
-| P5 | `pc_alm` dual step ceiling refused; default 0.05 | PASS (1 lock + generated invariants) |
+| P0 | primitive census: every primitive answers | PASS (75; 6 tests) |
+| P1 | close the 11 base-box gaps | pending (rows) |
+| P2 | stability ceiling or named gap per dynamics | PARTIAL (1 measured, 3 gaps) |
+| P3 | one pilot per ladderable credit | IN PROGRESS (1 of 17) |
+| P4 | claim only after positive pilot + registration | pending |
+| P5 | verdict recorded per primitive | pending |
+
+## Budget
+
+- P0: 10.7 s, CPU, one sweep.
+- P1: static; one sweep rerun per row batch.
+- P2: one L1 stability sweep per dynamics (~2–5 min GPU each).
+- P3: 17 credits × 4 cells (L0/L1 × 2 arms) ≈ 68 cells; minutes-to-an-hour.
+- P4: 10 cells per claim at L2/20 ≈ 52 min on one GPU.
 
 ## First Steps
 
@@ -169,13 +132,19 @@ ceiling", 0.05 is legal; the generated pc_alm invariants stay finite.
 uv sync --dev --all-extras
 uv run python -c "import optuna, scipy, torchvision, pytest"
 
-# P0, seconds
+uv run python -m pytest tests/unit/experiment/test_primitive_census.py -q
 uv run python -m pytest tests/unit/experiment/test_matched_boxes.py -q
-uv run python -m pytest tests/unit/experiment/test_matched_pilot.py -q
+uv run python -m pytest tests/property/test_ladder_record_lock.py -q
 
-# P1, ≈4 min GPU
-uv run python scripts/probes/batch_matched_pilot.py \
-    --treatment-box configs/candidate_boxes/todo118_target_inversion_fixed_inverse.json \
-    --control-box configs/candidate_boxes/todo118_gradient_matched.json \
-    --device cuda --out results/todo118/pilot_fixed_inverse_vs_gradient.json
+# the census, printed
+uv run python - <<'EOF'
+from computronium.experiment.execution.primitive_census import (
+    gap_answers, primitive_answers, stability_gaps,
+)
+answers = primitive_answers()
+for a in answers:
+    print(a.axis, a.primitive, a.status, a.family, a.knob, a.reason)
+print("gaps", gap_answers(answers))
+print("stability gaps", stability_gaps(answers))
+EOF
 ```

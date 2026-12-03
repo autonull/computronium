@@ -547,7 +547,7 @@ def test_a_pc_alm_dual_step_above_its_ceiling_is_refused() -> None:
     from dataclasses import replace
 
     from computronium.experiment.sec_loop import _is_legal, screen_coordinate
-    from computronium.ontology.system import PC_ALM_BETA_CEILING
+    from computronium.ontology.system import stability_ceiling
 
     base = screen_coordinate(
         {
@@ -561,14 +561,15 @@ def test_a_pc_alm_dual_step_above_its_ceiling_is_refused() -> None:
         "dynamics",
         "pc_alm",
     )
-    at_ceiling = replace(
-        base, params={**base.params, "dynamics.beta": PC_ALM_BETA_CEILING}
-    )
+    ceiling = stability_ceiling("pc_alm", "beta")
+    assert ceiling is not None
+    at_ceiling = replace(base, params={**base.params, "dynamics.beta": ceiling})
     legal, reason = _is_legal(at_ceiling, "mnist")
 
     assert not legal
     assert reason is not None and "stability ceiling" in reason
-    assert PC_ALM_BETA_CEILING < 0.5
+    assert ceiling < 0.5
+    assert stability_ceiling("energy_minimization", "beta") is None
     small = replace(base, params={**base.params, "dynamics.beta": 0.05})
     assert _is_legal(small, "mnist")[0]
 
