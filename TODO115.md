@@ -411,7 +411,7 @@ Two findings, both defects:
 one declaration; the L1 box is refused until the step-29 divergence is fixed.
 Both are recorded as defects, not as coordinates.
 
-### P9 — One dual scale for `pc_alm` — 2026-12-03 (fix landed; defect bracketed)
+### P9 — One dual scale for `pc_alm` — 2026-12-03 (fix landed; defect bracketed, no claim)
 
 **Defect (P8).** `pc_alm`'s dual scale was declared twice — `credit.beta`
 normalized the weight update and `dynamics.beta` scaled the dual step — and
@@ -450,13 +450,30 @@ not a verdict.
 |---|---|
 | Named mechanism | the dual step is unbounded: `dynamics.beta` scales the dual update, and nothing refuses a value the relaxation cannot carry |
 | Failing test | an L1 `pc_alm` cell must finish at the box's declared beta: 0.5 fails at step 29 |
-| Bracket | 0.5 diverges, 0.05 completes; one bisect cell (0.2) narrows it |
+| Bracket | `[0.05, 0.2]`: 0.2 and 0.5 diverge at step 29, 0.05 completes |
 | Fix | declare a measured ceiling on `dynamics.beta` at this box in `SystemConfig.validate`, so the diverging box is refused, not measured as NaN |
 | Cost | the L1 treatment cell cost 261.6 s; one bisect pilot ≈ 700 s |
 
-**Do not claim.** `dynamics.beta` is now a ladder knob that reaches the law,
-but the ladder has no stable control above 0.05 and no bound yet. The claim
-waits for the bracket and the refusal.
+**Bisect cell (P9c).** Box control `dynamics.beta=0.05`, treatment 0.2:
+```text
+L0: control 0.6138, treatment 0.6157, direction +0.0019
+L1: control 0.2245 (252.3 s), treatment defect (NaN/Inf, step 29)
+walltime 504.2 s
+```
+The bracket is now `[0.05, 0.2]`, and the knob is a **stability** axis, not
+an accuracy axis: below the bound the two cells are indistinguishable at L0
+(`+0.0019`), and at L1 the larger value does not complete. So `pc_alm` has
+no mechanism ladder to claim at this box — a beta ladder measures the
+divergence, not the mechanism. Triage: **coordinate result** (accuracy does
+not move with the knob, `+0.0019` at L0) plus **defect** (the dual step is
+unbounded between 0.05 and 0.2).
+
+**Do not claim.** `dynamics.beta` reaches the law, but it is a stability
+knob: below the bound the accuracy does not move (`+0.0019` at L0) and
+above it the cell does not finish. `pc_alm` therefore has no mechanism
+ladder at this box; the fix (a declared ceiling, so the diverging box is
+refused) stands on its own as a capability, and the claim goes to another
+mechanism.
 
 ## Remaining Work Collected
 
@@ -495,13 +512,17 @@ waits for the bracket and the refusal.
   (`credit.beta`, `dynamics.beta`) and composition only warns on a
   mismatch, so the pair is the coordinate. Closing it needs one source of
   truth for the dual scale, then `dynamics.beta` is the ladder knob.
-- P9: the dual scale is now one declaration and the single knob reaches the
-  law (L0 +0.1797). The fix is not a claim: the L1 control diverges at
-  step 29, so the knob's admissible range is `[0.05, 0.5]` and undeclared.
-- Next scientific work: one bisect cell at `dynamics.beta=0.2` to narrow the
-  bracket, then a declared ceiling in `SystemConfig.validate`; after that a
-  stable ladder and the `pc_alm` claim. The second candidate is
-  `local_goodness readout_error` (a declared boolean, L1 best 0.8417).
+- P9: the dual scale is one declaration and the knob reaches the law
+  (L0 +0.1797). It is a **stability** knob: the bracket is `[0.05, 0.2]`,
+  and below the bound the accuracy is flat (`+0.0019` at L0). `pc_alm` has
+  no mechanism ladder at this box; do not claim it.
+- P9 fix: declare the measured ceiling on `dynamics.beta` at this box in
+  `SystemConfig.validate`, so a diverging box is refused instead of
+  measured as NaN. That is the remaining capability work, not a sweep.
+- Next scientific work: the declared ceiling (a `pc_alm` capability), then
+  the next mechanism claim at `local_goodness readout_error` — a declared
+  boolean whose law carries the target (L1 best 0.8417). It needs a pilot
+  and its own pre-registration.
 - Batch runner, per-cell records, heartbeat, pilot, census and the phantom
   guard: landed; no remaining infrastructure work.
 - Seed spread and box mismatch are in the claim verdict; the H3 payload is
@@ -544,6 +565,8 @@ waits for the bracket and the refusal.
 - [x] The single knob reaches the law (L0 0.4341 → 0.6138, +0.1797).
 - [x] The L1 divergence is bracketed to `[0.05, 0.5]` and the treatment
       cell completes (0.2245).
+- [x] The bisect narrows the bracket to `[0.05, 0.2]` and shows the knob is
+      a stability axis (L0 +0.0019).
 
 ## Gates
 
@@ -573,6 +596,7 @@ waits for the bracket and the refusal.
 | P8d | the divergence is not one settle | PASS (60 CPU steps finite on both paths) |
 | P9a | derive and refusal locks for the dual scale | PASS (286 tests) |
 | P9b | re-pilot at the single knob | PASS (L0 +0.1797; L1 control NaN, treatment 0.2245) |
+| P9c | bisect at `dynamics.beta` 0.05 vs 0.2 | PASS (bracket `[0.05, 0.2]`; L0 +0.0019) |
 
 ## Budget
 
@@ -595,6 +619,7 @@ waits for the bracket and the refusal.
   divergence probes are CPU-seconds.
 - P9 re-pilot: 690.4 s for two cells at L1 plus two at L0; the L1 treatment
   cell is 261.6 s, so one bisect pilot ≈ 700 s at the same box.
+- P9 bisect: 504.2 s (L1 control 252.3 s, L1 treatment died at step 29).
 
 ## First Steps
 
@@ -641,7 +666,7 @@ uv run python scripts/probes/pc_alm_wiring.py
 uv run python scripts/probes/pc_alm_divergence.py
 uv run python scripts/probes/credit_coverage.py
 
-# P9 re-pilot at the single knob (landed; read the verdict from the JSON)
+# P9 bisect at the single knob (landed; the box is a bracketed defect)
 uv run python scripts/probes/batch_claim_pilot.py \
     --box configs/candidate_boxes/todo115_pc_alm_beta.json \
     --knob dynamics.beta --control 0.5 --treatment 0.05 --device cuda
@@ -664,9 +689,13 @@ a **bracketed defect**, not a claim:
    derived into the credit, an unequal pair is refused).
 2. The single knob now reaches the law: L0 moves 0.4341 → 0.6138
    (`+0.1797`) where the pre-fix box was byte-identical.
-3. The L1 box diverges at `dynamics.beta=0.5` (`NaN/Inf`, step 29) and
-   completes at 0.05 (0.2245). One settle is finite, so the blow-up is the
-   unbounded dual step in training.
+3. The L1 box diverges at `dynamics.beta` 0.2 and 0.5 (`NaN/Inf`, step 29)
+   and completes at 0.05 (0.2245). One settle is finite, so the blow-up is
+   the unbounded dual step in training, bracketed to `[0.05, 0.2]`.
+4. The knob is a **stability** axis, not an accuracy axis: below the bound
+   the L0 cells are indistinguishable (0.6138 vs 0.6157, `+0.0019`). `pc_alm`
+   has no mechanism ladder at this box, so the claim moves to another
+   mechanism and the ceiling becomes a declared capability.
 
 **First action.**
 
@@ -693,11 +722,11 @@ the duals), `computronium/ontology/credit/__init__.py` (`PCALMCredit`),
 `adaptive_feedback` without `learned_feedback=true` is a phantom; a
 `pc_alm` credit without `pc_alm` dynamics returns no update.
 
-**Next.** One bisect pilot at `dynamics.beta=0.2` narrows the bracket
-`[0.05, 0.5]`, then a declared ceiling in `SystemConfig.validate` refuses
-the diverging box; after that the ladder is stable and `pc_alm` can claim. The
-second mechanism candidate is `local_goodness readout_error`. A claim still
-needs a ladder knob the law reads and a control cell that finishes.
+**Next.** Declare the measured ceiling on `dynamics.beta` in
+`SystemConfig.validate`, so a diverging box is refused (a capability, not a
+sweep). Then the next mechanism claim is `local_goodness readout_error`,
+whose law carries the target. A claim still needs a ladder knob the law
+reads and a control cell that finishes.
 
 **Artifacts.** `results/` and `*.duckdb*` are gitignored; the plan carries
 the numbers. A fresh session that needs an artifact must read it locally or

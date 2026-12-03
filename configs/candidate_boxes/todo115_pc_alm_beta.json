@@ -22,6 +22,6 @@
     "device": "cuda",
     "precision": "fp32",
     "num_workers": 0,
-    "dynamics.beta": 0.5
+    "dynamics.beta": 0.05
   }
 }
