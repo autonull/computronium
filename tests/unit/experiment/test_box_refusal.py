@@ -45,13 +45,17 @@ def test_the_d27_pair_is_refused_by_the_space_rule() -> None:
     assert "pc_alm_credit_dynamics" in composition.reason
 
 
-def test_a_key_the_selected_primitive_does_not_accept_is_refused() -> None:
-    """``for_axis`` filters the key silently, so composition refuses it."""
+def test_a_key_the_selected_primitive_filters_is_reported_not_refused() -> None:
+    """A family base's structural key is filtered by ``for_axis`` and reported.
+
+    The census's health sweep found the stricter rule refused every family
+    base box that carries ``geometry.input_hw`` for a geometry primitive that
+    does not accept it: a filtered key is not a retired knob.
+    """
     composition = compose_box(_box(credit="gradient", **{"credit.credit_norm": "rms"}))
-    assert composition.status == "refused"
+    assert composition.composed
     assert composition.dropped == ("credit.credit_norm",)
-    assert composition.reason is not None
-    assert "credit.credit_norm" in composition.reason
+    assert composition.reason is None
 
 
 def test_a_key_no_active_spec_carries_is_refused() -> None:

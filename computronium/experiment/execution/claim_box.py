@@ -135,8 +135,10 @@ def compose_box(  # ruff: ignore[too-many-return-statements]
 
     Rung 0 is composition, not a probe script: the pairing rule is the
     declared space's (``void_refusal``, then ``SystemConfig.validate`` via
-    ``_compose_rejection``), and a parameter the selected primitive does not
-    accept is refused instead of filtered silently by ``for_axis``.
+    ``_compose_rejection``). A box key no active spec carries is refused;
+    a key the *selected* primitive filters (``for_axis``) is reported in
+    ``dropped`` and composition proceeds — a family base box carries its
+    structural params, and refusing them would refuse the family.
     """
     from computronium.experiment.kernel.compose import (
         compose_configs,
@@ -174,30 +176,25 @@ def compose_box(  # ruff: ignore[too-many-return-statements]
         (target, source, _source_value(active.values, target, source))
         for target, source in derived_params(coordinate).items()
     )
-    unknown = active.unknown(coordinate.params)
-    dropped = tuple(
+    retired = tuple(
+        qualified
+        for axis in StructuralAxis
+        for qualified in active.retired_for_axis(axis, coordinate.params)
+    )
+    filtered = tuple(
         qualified
         for axis in StructuralAxis
         for name in active.dropped_for_axis(axis, getattr(coordinate, axis.value))
         if (qualified := f"{axis.value}.{name}") in coordinate.params
     )
-    if unknown:
+    if retired:
         return _refused(
             coordinate,
             schedule,
-            f"box names parameters no active spec carries: {', '.join(unknown)}",
+            f"box names parameters no axis primitive declares: {', '.join(retired)}",
             derived,
-            dropped=dropped,
-            unknown=unknown,
-        )
-    if dropped:
-        return _refused(
-            coordinate,
-            schedule,
-            "box names parameters the selected primitive does not accept "
-            f"(for_axis drops them): {', '.join(dropped)}",
-            derived,
-            dropped=dropped,
+            dropped=filtered,
+            unknown=retired,
         )
     shape = task_shape(task)
     param_budget = int(schedule.param_budget)
@@ -227,8 +224,8 @@ def compose_box(  # ruff: ignore[too-many-return-statements]
         status="composed",
         reason=None,
         derived=derived,
-        dropped=dropped,
-        unknown=unknown,
+        dropped=filtered,
+        unknown=retired,
     )
 
 

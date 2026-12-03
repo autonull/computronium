@@ -759,6 +759,14 @@ def _compose_configs_cached(  # ruff: ignore[too-many-locals]
         params={key: _restore_mutable(value) for key, value in coord_params},
     )
     geometry_dict = {k: _restore_mutable(v) for k, v in geometry_explicit}
+    # A family base box carries geometry keys (``input_hw``, ``in_channels``)
+    # that the selected topology's builder does not read: filter by the one
+    # table of allowed keys instead of passing them to the builder. Found by
+    # the primitive health sweep (TODO118 P1).
+    allowed = allowed_geometry_keys(geometry)
+    geometry_dict = {
+        key: value for key, value in geometry_dict.items() if key in allowed
+    }
 
     active = harvest_schema().active(coordinate)
     substrate_name = coordinate.substrate

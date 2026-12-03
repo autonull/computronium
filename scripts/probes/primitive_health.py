@@ -27,8 +27,8 @@ from computronium.experiment.execution.primitive_census import (
     primitive_answers,
 )
 from computronium.experiment.kernel.evaluate import evaluate_cell
-from computronium.experiment.sec_ladder import LADDER_SEED, _run_point
-from computronium.experiment.sec_loop import screen_coordinate
+from computronium.experiment.sec_ladder import LADDER_SEED, _run_point, rung_zero
+from computronium.experiment.sec_loop import _box_summary, screen_coordinate
 from computronium.experiment.sec_pilot import base_schedule
 
 if TYPE_CHECKING:
@@ -73,6 +73,21 @@ def _health(answer: PrimitiveAnswer, device: str) -> dict[str, Any]:
         n_seeds=1,
         batch_limit=1,
     )
+    zero = rung_zero(_box_summary(coordinate, schedule), device=device)
+    if zero.status != "composed":
+        # Rung 0 is composition and one dry step: a box that cannot train
+        # is a defect here, before a cell is spent (TODO117 P1).
+        return {
+            "axis": answer.axis,
+            "primitive": answer.primitive,
+            "family": answer.family,
+            "task": answer.task,
+            "status": zero.status,
+            "val_acc": None,
+            "walltime_s": zero.walltime_s,
+            "reason": zero.reason,
+            "rung": 0,
+        }
     rung = _run_point(evaluate_cell, coordinate, schedule, 1.0, 1.0, LADDER_SEED)
     return {
         "axis": answer.axis,
@@ -83,6 +98,7 @@ def _health(answer: PrimitiveAnswer, device: str) -> dict[str, Any]:
         "val_acc": rung.val_acc,
         "walltime_s": rung.walltime_s,
         "reason": rung.reason,
+        "rung": 1,
     }
 
 
@@ -123,10 +139,12 @@ def main(argv: list[str] | None = None) -> int:
         )
     crashed = [row for row in rows if row["status"] == "crashed"]
     refused = [row for row in rows if row["status"] == "refused"]
+    defective = [row for row in rows if row["status"] == "defective"]
     payload = {
         "rows": rows,
         "measured": sum(row["status"] == "measured" for row in rows),
         "crashed": len(crashed),
+        "defective": len(defective),
         "refused": len(refused),
         "device": args.device,
         "walltime_s": time.monotonic() - started,
@@ -138,7 +156,7 @@ def main(argv: list[str] | None = None) -> int:
         f"{len(refused)} refused; wrote {args.out}",
         flush=True,
     )
-    if crashed:
+    if crashed or defective:
         return 1
     return 0 if not refused else 2
 

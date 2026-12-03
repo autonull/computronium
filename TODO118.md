@@ -32,16 +32,29 @@ composed primitive at its declared family base and records `measured`,
 `crashed` (with the reason) or `refused`. This is the defect list, produced
 by using the experiment system, not by reading it.
 
-First sweep (credit + dynamics, one process, GPU):
+First sweep (credit + dynamics, one process, GPU), then geometry:
 
 | Finding | Primitive | Evidence |
 |---|---|---|
 | defect: resource | `credit rtrl_reference` | CUDA OOM, 1.19 GiB request, standalone process — the full RTRL Jacobian exceeds the box; the close is a declared resource ceiling (refuse before allocating) or a truncated/block RTRL |
+| defect: composition | `geometry nca` | rung 0: "NcaGeometry expects states (B, C, 16, 16), got (2, 1, 28, 28)" — the vision base is flat; the NCA needs a grid base box |
+| defect: composition | `geometry routing` | rung 0: "GradientCredit: no gradient reached target indices [1]" — the routing geometry crushes the target; it needs a routing-compatible base |
+| defect: base box | `geometry graph` | rung 0 refusal: `credit.lr` is named by the graph base and declared by no credit primitive |
 | capability warning | `local_goodness`, `pepita`, `random_projections`, `temporal_trace`, `thermodynamic_contrast` | "keeping the reference rung (kernel step failed)" — the attached kernel backend's step fails and the reference is used; name it once as a declared capability or fix the backend |
+
+Defects found by using the instrument, and fixed:
+- a family base's geometry keys (`geometry.input_hw`, `in_channels`) were
+  passed to a topology that does not read them; `compose_configs` now filters
+  them by `allowed_geometry_keys`;
+- a filtered key was *refused* by `compose_box`; it is now reported in
+  `dropped`, while a key no axis primitive declares (`credit.betas`) is still
+  refused;
+- `rung_zero` now dry-steps every credit, so NCA's shape mismatch and the
+  routing gradient are rung-0 defects (no cell spent), not training crashes.
 
 The per-axis sweep (substrate, geometry, dynamics, plasticity, credit, update;
 each in its own process) is the P1 gate: every composed primitive has a row,
-every crash names a reason, and no row is silently missing.
+every crash/defect names a reason, and no row is silently missing.
 
 Gate: the health record covers every composed primitive; a crash names its
 reason; a fixed defect changes its row from `crashed` to `measured`.
@@ -100,7 +113,7 @@ unless a measured defect demands one.
 | Phase | Gate | Status |
 |-------|------|--------|
 | P0 | primitive census: every primitive answers | PASS (75; 8 tests) |
-| P1 | health by use: one L0 cell per composed primitive | IN PROGRESS (rtrl OOM; 5 kernel warnings) |
+| P1 | health by use: one L0 cell per composed primitive | IN PROGRESS (rtrl OOM; 2 rung-0 defects; 1 base-box refusal; 5 kernel warnings) |
 | P2 | HPO readiness: domain + ≥2 families for every knob | PASS (55/55; 64/75; 0 single-family) |
 | P3 | optimizer exercised over all primitives | pending |
 | P4 | defects recorded and fixed | pending |

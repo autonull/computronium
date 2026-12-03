@@ -13,6 +13,7 @@ from computronium.experiment.legality.dsl import (
     expr_from_string,
 )
 from computronium.experiment.schema.axis import (
+    AXES_REGISTRIES,
     NO_DEFAULT,
     AxisKind,
     Domain,
@@ -151,8 +152,32 @@ class ActiveSpace:
         )
 
     def unknown(self, names: Iterable[str]) -> tuple[str, ...]:
-        """The names no active spec carries: retired, mistyped or other-axis."""
+        """The names no active spec carries: filtered, retired or other-axis."""
         return tuple(sorted(name for name in names if name not in self.values))
+
+    def retired_for_axis(
+        self, axis: StructuralAxis, names: Iterable[str]
+    ) -> tuple[str, ...]:
+        """The names no primitive on one axis declares at all: retired/mistyped.
+
+        A family base carries structural keys (``geometry.input_hw``) that the
+        selected primitive may filter; those compose and are reported as
+        dropped. A key no primitive on the axis accepts is a retired knob and
+        is refused (TODO118 P2, found by the health sweep).
+        """
+        known: set[str] = set()
+        for primitive in AXES_REGISTRIES[axis].keys():  # ruff: ignore[in-dict-keys]
+            axis_spec = get_axis_spec(axis, primitive)
+            if axis_spec is not None:
+                known |= axis_spec.accepted_params
+        prefix = f"{axis.value}."
+        return tuple(
+            sorted(
+                name
+                for name in names
+                if name.startswith(prefix) and name.split(".", 1)[1] not in known
+            )
+        )
 
 
 @dataclass(frozen=True, slots=True)
