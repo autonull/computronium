@@ -423,17 +423,27 @@ class HybridCredit:
         op = self._resolved_substrate().get_forward_operator()
         with torch.no_grad():
             boundary = geometry._apply_layers(x, tuple(trunk_layers), op)
-        boundary = boundary.detach().requires_grad_(True)
-        logits = geometry._apply_layers(boundary, tuple(head_layers), op)
-        head_loss = self._head_loss(y, logits)
-        weight_names = _learnable_weight_names(geometry.params)
-        head_names = [n for n in weight_names if _stack_index(n) >= split]
-        head_params = [geometry.params[n] for n in head_names]
-        head_biases = (
-            self._head_bias_names(geometry, split) if self.config.train_biases else []
-        )
-        targets = [boundary, *head_params, *[geometry.params[n] for n in head_biases]]
-        grads = self.head_credit.gradient_of(head_loss, targets)
+        # The pipeline runs a non-autograd credit under ``no_grad``; the head
+        # builds its own graph on the detached boundary, so it must open grad
+        # locally or the head loss carries no graph (TODO118 P3).
+        with torch.enable_grad():
+            boundary = boundary.detach().requires_grad_(True)
+            logits = geometry._apply_layers(boundary, tuple(head_layers), op)
+            head_loss = self._head_loss(y, logits)
+            weight_names = _learnable_weight_names(geometry.params)
+            head_names = [n for n in weight_names if _stack_index(n) >= split]
+            head_params = [geometry.params[n] for n in head_names]
+            head_biases = (
+                self._head_bias_names(geometry, split)
+                if self.config.train_biases
+                else []
+            )
+            targets = [
+                boundary,
+                *head_params,
+                *[geometry.params[n] for n in head_biases],
+            ]
+            grads = self.head_credit.gradient_of(head_loss, targets)
         return (
             dict(zip(head_names, grads[1 : 1 + len(head_params)])),
             dict(zip(head_biases, grads[1 + len(head_params) :])),
@@ -468,10 +478,12 @@ class HybridCredit:
             return []
         stack = self._stack(geometry)
         parts = self._split(stack)
-        head_grads, head_bias_grads, delta = self._head_pass(
-            stack, free.x, free.y, parts
-        )
-        trunk_grads, trunk_bias_grads = self._trunk_pass(stack, parts, free.x, delta)
+        # The stack reads a flat row; a spatial task hands the raw image and
+        # the geometry's own forward flattens it. The head/trunk passes step
+        # the stack directly, so they must flatten at the same seam.
+        x = free.x.flatten(1) if free.x.dim() > 2 else free.x
+        head_grads, head_bias_grads, delta = self._head_pass(stack, x, free.y, parts)
+        trunk_grads, trunk_bias_grads = self._trunk_pass(stack, parts, x, delta)
         weight_names = _learnable_weight_names(stack.params)
         self._bias_cache = (
             {**trunk_bias_grads, **head_bias_grads}

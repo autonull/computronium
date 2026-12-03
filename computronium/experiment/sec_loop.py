@@ -891,8 +891,9 @@ def _params_for(
             for key, value in box.base_coordinate.items():
                 if "." in key and key.partition(".")[0] in _PARM_AXES:
                     params.setdefault(key, value)
-    # Default credit/update params
-    params.setdefault("credit.lr", 0.01)
+    # Default update params. ``credit.lr`` used to sit here too, but no credit
+    # declares an lr: the update rule owns it, and the default made every
+    # family base without its own params a box the space refuses (TODO118 P3).
     params.setdefault("update.step_size", 0.01)
     geometry = axes["geometry"]
     # A task's pixel grid is the task's own (TODO104 A10): a usps cell must
@@ -1039,12 +1040,35 @@ def _own_knob_overrides(
     return kept
 
 
+def _geometry_credit(
+    axes: dict[str, str], own_knobs: str | None = None
+) -> dict[str, str]:
+    """The default credit follows the geometry's batch layout.
+
+    Exact backprop reads a flat batch and is the axis default; a recurrent
+    geometry owns a time axis, so a default credit on it is the temporal
+    estimator. An explicitly selected credit wins, and a non-default credit a
+    caller carries is kept: a time-major credit on a flat task reaches the
+    screen and is refused by name instead of being silently reset
+    (TODO118 P2).
+    """
+    if own_knobs == "credit":
+        return axes
+    if axes["geometry"] == "recurrent" and axes["credit"] == _AXIS_DEFAULTS["credit"]:
+        axes["credit"] = "eligibility_prop"
+    return axes
+
+
 def _coordinate(
     axes: dict[str, str],
     own_knobs: str | None = None,
     task_id: str | None = None,
     shape: TaskShape | None = None,
+    *,
+    declared_credit: bool = False,
 ) -> Coordinate:
+    if not declared_credit:
+        axes = _geometry_credit(axes, own_knobs)
     return Coordinate(
         substrate=axes["substrate"],
         geometry=axes["geometry"],
@@ -1096,7 +1120,15 @@ def screen_coordinate(
                             and key != "geometry"
                         ):
                             axes.setdefault(key, value)
-        return _coordinate(axes, own_knobs=axis or None, task_id=task_id, shape=shape)
+        return _coordinate(
+            axes,
+            own_knobs=axis or None,
+            task_id=task_id,
+            shape=shape,
+            declared_credit="credit" in box,
+        )
+    if "credit" not in box:
+        axes = _geometry_credit(axes, axis or None)
     return Coordinate(
         substrate=axes["substrate"],
         geometry=axes["geometry"],

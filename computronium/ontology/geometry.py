@@ -1341,10 +1341,12 @@ def routing_weights(
 ) -> Tensor:
     """Selection weights for a hard top-k gate, with an optional relaxation.
 
-    ``None`` is the hard forward: one-hot over the top-k logits, renormalized
-    by k. ``"soft"`` is the temperature-smoothed reference (no hard
-    selection). ``"ste"`` keeps the hard forward and routes the gradient
-    through the soft one: ``hard + soft − soft.detach()``.
+    ``None`` and ``"ste"`` are the hard forward (one-hot over the top-k logits,
+    renormalized by k) with a straight-through gradient through the soft
+    relaxation: the gate's selection has no derivative of its own, and an exact
+    credit that differentiates the hard value would otherwise reach no gate
+    weight at all. ``"soft"`` is the temperature-smoothed reference (no hard
+    selection).
     """
     scaled = logits / temperature
     soft = torch.softmax(scaled, dim=-1)
@@ -1355,10 +1357,8 @@ def routing_weights(
     match surrogate:
         case "soft":
             return soft
-        case "ste":
-            return hard + soft - soft.detach()
         case _:
-            return hard
+            return hard + soft - soft.detach()
 
 
 @geometry_backend("routing")

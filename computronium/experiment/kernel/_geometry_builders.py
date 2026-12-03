@@ -340,19 +340,17 @@ def _derive_tile_compression(
 def _derive_nca_params(
     topology: str,
     geometry: dict[str, object],
-    param_budget: int,
     hidden: int,
     input_shape: tuple[int, ...],
 ) -> tuple[tuple[int, int], int]:
     if topology != "nca":
         return (16, 16), hidden
 
+    # The grid is the task's own state space, not a budget knob: a smaller
+    # grid cannot read the task's pixels (the forward refuses a mismatched
+    # extent), so a budget that cannot fit the task's grid refuses the cell
+    # instead of silently shrinking the data (TODO118 P3).
     nca_grid_hw = _as_int_pair(geometry.get("grid_hw"), spatial_extent(input_shape))
-    if param_budget > 0 and "grid_hw" not in geometry:
-        max_grid_area = max(1, param_budget // max(1, hidden * hidden))
-        task_side = min(spatial_extent(input_shape))
-        grid_side = max(1, min(int(max_grid_area**0.5), task_side))
-        nca_grid_hw = (grid_side, grid_side)
 
     user_channels = geometry.get("channels")
     if user_channels is not None:
@@ -641,9 +639,7 @@ def build_nca_config(
     geometry: dict[str, object],
     input_shape: tuple[int, ...],
 ) -> GeometryConfig:
-    nca_grid_hw, channels = _derive_nca_params(
-        "nca", geometry, param_budget, hidden, input_shape
-    )
+    nca_grid_hw, channels = _derive_nca_params("nca", geometry, hidden, input_shape)
     return GeometryConfig.nca(
         channels=channels,
         hidden=hidden,
@@ -875,7 +871,7 @@ def build_geometry_config_dispatch(  # ruff: ignore[complex-structure, too-many-
     init_scheme, init_scale = _derive_init_params(geometry)
     npt, tpl = _derive_tile_params(topology, geometry, param_budget, hidden, depth)
     _nca_grid_hw, _channels = _derive_nca_params(
-        topology, geometry, param_budget, hidden, input_shape
+        topology, geometry, hidden, input_shape
     )
     kernel_size, in_channels, input_hw, pool_hw, conv_channels = _derive_conv_params(
         topology, geometry, param_budget, input_shape, depth, output_dim

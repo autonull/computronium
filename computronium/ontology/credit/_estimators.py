@@ -80,6 +80,10 @@ class _EstimatorCredit:
     phases: ClassVar[tuple[Phase, ...]] = (Phase.FREE,)
     error_blind: ClassVar[bool] = False
     requires_autograd: ClassVar[bool] = False
+    #: The pseudo-gradient is a Monte Carlo estimate: one draw may be exactly
+    #: zero without the law being a no-op, so rung 0 must not read a single
+    #: zero draw as a defect (TODO118 P3).
+    stochastic: ClassVar[bool] = True
 
     def surrogate_objective(
         self,

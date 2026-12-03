@@ -151,6 +151,17 @@ def error_blind_credit(credit: str) -> bool:
     return bool(getattr(instance, "error_blind", False))
 
 
+def stochastic_credit(credit: str) -> bool:
+    """Whether a credit declares a Monte Carlo pseudo-gradient.
+
+    Reads the ``stochastic`` ClassVar on the implementation the config names.
+    A stochastic estimate can draw exactly zero without the law being a no-op,
+    so rung 0's all-zero check must skip it (TODO118 P3).
+    """
+    instance = _credit_instance(credit)
+    return bool(getattr(instance, "stochastic", False))
+
+
 def sequence_credit(credit: str) -> bool:
     """Whether a credit declares that it reads a time-major state.
 

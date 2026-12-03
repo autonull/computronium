@@ -209,12 +209,19 @@ def compose_box(  # ruff: ignore[too-many-return-statements]
         if key.startswith("geometry.")
     }
     try:
+        # The task owns the data a topology may read (a graph cell's
+        # ``edge_index``); composing without it refuses every graph cell even
+        # though the space declared the cell legal. The same task instance the
+        # admission gate uses is the one source of that data (TODO118 P3).
+        from computronium.experiment.kernel.evaluate import _task
+
         compose_configs(
             coordinate=coordinate,
             geometry=geometry_explicit,
             input_shape=shape.input_shape,
             output_dim=shape.output_dim,
             param_budget=param_budget,
+            task=_task(task, "cpu"),
         )
     except (ValueError, TypeError) as exc:
         return _refused(coordinate, schedule, f"compose: {exc}", derived)

@@ -113,14 +113,18 @@ class _TemporalCredit:
         never opens the recurrence (both the reference and the estimator rules
         unroll under ``no_grad``).
         """
-        detached = states.detach().requires_grad_(True)
-        weight = linear_out.weight
-        logits = detached @ weight.T
-        if linear_out.bias is not None:
-            # Out-of-place: in-place adds pin the settle graph
-            logits = logits + linear_out.bias  # ruff: ignore[non-augmented-assignment]
-        loss = cross_entropy(logits.reshape(-1, logits.shape[-1]), y.reshape(-1))
-        (signal, out_grad) = torch.autograd.grad(loss, (detached, weight))
+        # The pipeline runs a non-autograd credit under ``no_grad``; this
+        # readout builds its own one-step graph on the detached hidden states,
+        # so it must open grad locally or ``autograd.grad`` sees no graph.
+        with torch.enable_grad():
+            detached = states.detach().requires_grad_(True)
+            weight = linear_out.weight
+            logits = detached @ weight.T
+            if linear_out.bias is not None:
+                # Out-of-place: in-place adds pin the settle graph
+                logits = logits + linear_out.bias  # ruff: ignore[non-augmented-assignment]
+            loss = cross_entropy(logits.reshape(-1, logits.shape[-1]), y.reshape(-1))
+            (signal, out_grad) = torch.autograd.grad(loss, (detached, weight))
         return signal, out_grad
 
     def compute_pseudo_gradient(

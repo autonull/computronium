@@ -12,7 +12,11 @@ from functools import lru_cache
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
-from computronium.core.label_channel import LabelChannelSystem, augmented_input_shape
+from computronium.core.label_channel import (
+    LabelChannelSystem,
+    augmented_input_shape,
+    label_augmented,
+)
 from computronium.core.logging import get_logger
 from computronium.core.pipeline import _task_loss_tensor, forward_pass
 from computronium.core.system_trainer import (
@@ -162,6 +166,8 @@ def _dry_run_trainable(  # ruff: ignore[too-many-statements, too-many-branches, 
     """
     import torch
 
+    from computronium.core.system_trainer.spec import stochastic_credit
+
     # Only run dry-run for credits that have known failure modes
     credit_name = coordinate.credit
     checked = _DRY_RUN_CREDITS if checks is None else checks
@@ -214,6 +220,15 @@ def _dry_run_trainable(  # ruff: ignore[too-many-statements, too-many-branches, 
                 x, y = _synthetic_batch(batch_size, input_shape, output_dim)
         else:
             x, y = _synthetic_batch(batch_size, input_shape, output_dim)
+
+        # A label-channel credit reads its target from the input's last
+        # ``label_dim`` features. The training seam appends them
+        # (``LabelChannelSystem.train_step``); the dry run bypasses that seam,
+        # so it must append the same channel or the geometry is built for a
+        # widened input and reads a narrow one (TODO118 P3).
+        label_dim = int(getattr(system, "label_dim", 0) or 0)
+        if label_dim:
+            x = label_augmented(x, y, label_dim)
 
         # A sequence geometry reads (time, batch, input) and a sequence target
         # (time, batch); a synthetic 2-D batch would be flattened by the
@@ -277,8 +292,12 @@ def _dry_run_trainable(  # ruff: ignore[too-many-statements, too-many-branches, 
                     f"pseudo_gradient count mismatch: got {len(pseudo_grads)}, expected {len(weight_names)}",
                 )
 
-            # Check for all-zero gradients (no-op)
-            if all(g.abs().max() == 0 for g in pseudo_grads):
+            # Check for all-zero gradients (no-op). A Monte Carlo estimator
+            # can draw exactly zero without the law being a no-op, so its
+            # declaration exempts it from this check (TODO118 P3).
+            if not stochastic_credit(credit_name) and all(
+                g.abs().max() == 0 for g in pseudo_grads
+            ):
                 return False, "all-zero pseudo-gradients (no-op)"
 
         return True, "ok"  # ruff: ignore[try-consider-else]

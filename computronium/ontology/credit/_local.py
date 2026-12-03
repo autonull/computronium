@@ -121,7 +121,10 @@ class LocalSupervisionCredit:
         """Every Linear's input activity, in stack order (a detached chain)."""
         inputs: list[Tensor] = []
         linears: list[int] = []
-        h = x
+        # The layer product reads a flat row; a spatial task hands the raw
+        # image and the geometry's own forward flattens it. The recompute
+        # bypasses that forward, so it flattens at the same seam.
+        h = x.flatten(1) if x.dim() > 2 else x
         with torch.no_grad():
             for index, layer in enumerate(stack._layers):
                 if isinstance(layer, nn.Linear):

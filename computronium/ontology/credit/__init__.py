@@ -3550,7 +3550,11 @@ class PepitaCredit:
         free = states.get(Phase.FREE)
         if free is None or free.x is None or free.y is None:
             return []
-        x, y = free.x, free.y
+        # The modulation is a flat-row product; a spatial task hands the raw
+        # image and the geometry's own forward flattens it. Flatten here too so
+        # the modulated stream is the geometry's own input width.
+        x = free.x.flatten(1) if free.x.dim() > 2 else free.x
+        y = free.y
         substrate = self._resolved_substrate()
         with torch.no_grad():
             logits1 = geometry.forward(x, substrate)

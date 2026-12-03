@@ -183,10 +183,12 @@ BASE_BOXES: Final[Mapping[str, BaseBox]] = MappingProxyType({
         param_budget=600_000,
         base_coordinate={
             "geometry": "causal_transformer",
-            "geometry.vocab_size": 65,
-            "geometry.d_model": 256,
-            "geometry.n_layers": 4,
-            "geometry.n_heads": 4,
+            # The composer's config keys, not the factory's names: a
+            # ``d_model``/``n_layers`` key is a declaration no active spec
+            # carries, and ``vocab_size`` is the task's output dim.
+            "geometry.hidden_dim": 256,
+            "geometry.num_layers": 4,
+            "geometry.num_heads": 4,
             "geometry.seq_len": 128,
             "geometry.patch_size": 0,
         },

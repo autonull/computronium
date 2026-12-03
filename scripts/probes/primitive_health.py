@@ -1,14 +1,21 @@
-"""One L0 cell per composed primitive: the defect sweep (TODO118 P1).
+"""Rung 0 for every declared primitive, and one L0 cell per family (TODO118 P1/P2).
 
-The census says where a primitive composes; it does not say whether it trains.
-This probe spends one L0 cell (1 epoch, 1 seed) on every composed primitive at
-its declared family base and records: measured, crashed with the reason, or
-refused by the space. The record is the defect list, produced by using the
-experiment system rather than by reading its declarations.
+Rung 0 is composition plus one dry step, no cell: every declared primitive
+gets a row — ``composed``, ``defective`` (the law is unwired, with the reason)
+or ``refused`` (the space's rule). A census gap is a declared refusal, not a
+crash, so its row carries the census's own rule.
 
-Exit codes: 0 every cell measured, 1 at least one defective cell, 2 refused.
+One L0 cell per family (``--family``) is the data-dependent layer: the family's
+declared base box at 1 epoch, 1 seed, batch limit 1. It catches shape, dtype
+and memory defects at the family's real data, and spends at most one cell per
+family.
 
-    uv run python scripts/probes/primitive_health.py --device cuda
+Exit codes: 0 no defective or crashed row, 1 a defective, crashed or
+census-disagreeing row.
+
+    uv run python scripts/probes/primitive_health.py --rung0-only --device cuda
+    uv run python scripts/probes/primitive_health.py \\
+        --family vision --family graph --family sequence --device cuda
     uv run python scripts/probes/primitive_health.py --axis dynamics --device cpu
 """
 
@@ -29,10 +36,10 @@ from computronium.experiment.execution.primitive_census import (
 from computronium.experiment.kernel.evaluate import evaluate_cell
 from computronium.experiment.sec_ladder import LADDER_SEED, _run_point, rung_zero
 from computronium.experiment.sec_loop import _box_summary, screen_coordinate
-from computronium.experiment.sec_pilot import base_schedule
+from computronium.experiment.sec_pilot import BASE_BOXES, base_schedule
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Mapping
 
 __all__ = ["main"]
 
@@ -42,8 +49,6 @@ OUT_PATH: Final = ROOT / "results" / "todo118" / "primitive_health.json"
 
 def _coordinate(answer: PrimitiveAnswer) -> Any:
     """The answer's cell: its family base box with its own primitive selected."""
-    from computronium.experiment.sec_pilot import BASE_BOXES
-
     if answer.family is None:
         msg = f"{answer.axis} {answer.primitive}: no declaring family"
         raise ValueError(msg)
@@ -55,19 +60,12 @@ def _coordinate(answer: PrimitiveAnswer) -> Any:
     )
 
 
-def _health(
-    answer: PrimitiveAnswer, device: str, *, rung0_only: bool = False
-) -> dict[str, Any]:
-    """Rung 0, then (unless asked) one L0 cell: measured, crashed or refused."""
-    coordinate = _coordinate(answer)
-    if answer.task is None:
-        msg = f"{answer.axis} {answer.primitive}: no declaring task"
-        raise ValueError(msg)
-    base = base_schedule(answer.task, device)
+def _schedule(task: str, device: str) -> Any:
+    base = base_schedule(task, device)
     if base is None:
-        msg = f"{answer.task}: declares no base schedule"
+        msg = f"{task}: declares no base schedule"
         raise ValueError(msg)
-    schedule = replace(
+    return replace(
         base,
         fidelity="L0",
         epochs=1,
@@ -75,69 +73,160 @@ def _health(
         n_seeds=1,
         batch_limit=1,
     )
-    zero = rung_zero(_box_summary(coordinate, schedule), device=device)
-    if rung0_only:
-        return {
-            "axis": answer.axis,
-            "primitive": answer.primitive,
-            "family": answer.family,
-            "task": answer.task,
-            "status": zero.status,
-            "val_acc": None,
-            "walltime_s": zero.walltime_s,
-            "reason": zero.reason,
-            "rung": 0,
-        }
-    if zero.status != "composed":
-        # Rung 0 is composition and one dry step: a box that cannot train
-        # is a defect here, before a cell is spent (TODO117 P1).
-        return {
-            "axis": answer.axis,
-            "primitive": answer.primitive,
-            "family": answer.family,
-            "task": answer.task,
-            "status": zero.status,
-            "val_acc": None,
-            "walltime_s": zero.walltime_s,
-            "reason": zero.reason,
-            "rung": 0,
-        }
-    rung = _run_point(evaluate_cell, coordinate, schedule, 1.0, 1.0, LADDER_SEED)
+
+
+def _row(
+    *,
+    axis: str,
+    primitive: str,
+    family: str | None,
+    task: str | None,
+    status: str,
+    walltime_s: float | None,
+    reason: str | None,
+    rung: int,
+    val_acc: float | None = None,
+    source: str = "rung0",
+) -> dict[str, Any]:
     return {
-        "axis": answer.axis,
-        "primitive": answer.primitive,
-        "family": answer.family,
-        "task": answer.task,
-        "status": rung.status,
-        "val_acc": rung.val_acc,
-        "walltime_s": rung.walltime_s,
-        "reason": rung.reason,
-        "rung": 1,
+        "axis": axis,
+        "primitive": primitive,
+        "family": family,
+        "task": task,
+        "status": status,
+        "val_acc": val_acc,
+        "walltime_s": walltime_s,
+        "reason": reason,
+        "rung": rung,
+        "source": source,
     }
+
+
+def _health(
+    answer: PrimitiveAnswer, device: str, *, rung0_only: bool = False
+) -> dict[str, Any]:
+    """Rung 0, then (unless asked) one L0 cell: composed, defective or refused."""
+    if not answer.composed:
+        return _row(
+            axis=answer.axis,
+            primitive=answer.primitive,
+            family=answer.family,
+            task=answer.task,
+            status="refused",
+            walltime_s=0.0,
+            reason=answer.reason,
+            rung=0,
+            source="census",
+        )
+    coordinate = _coordinate(answer)
+    if answer.task is None:
+        msg = f"{answer.axis} {answer.primitive}: no declaring task"
+        raise ValueError(msg)
+    schedule = _schedule(answer.task, device)
+    zero = rung_zero(_box_summary(coordinate, schedule), device=device)
+    if rung0_only or zero.status != "composed":
+        return _row(
+            axis=answer.axis,
+            primitive=answer.primitive,
+            family=answer.family,
+            task=answer.task,
+            status=zero.status,
+            walltime_s=zero.walltime_s,
+            reason=zero.reason,
+            rung=0,
+            source="rung0" if zero.status != "composed" else "rung0-composed",
+        )
+    rung = _run_point(evaluate_cell, coordinate, schedule, 1.0, 1.0, LADDER_SEED)
+    return _row(
+        axis=answer.axis,
+        primitive=answer.primitive,
+        family=answer.family,
+        task=answer.task,
+        status=rung.status,
+        walltime_s=rung.walltime_s,
+        reason=rung.reason,
+        rung=1,
+        val_acc=rung.val_acc,
+    )
 
 
 def _answers(
     only: tuple[str, ...],
     primitive: str | None,
     families: tuple[str, ...],
+    *,
+    any_family: bool = False,
 ) -> Iterable[PrimitiveAnswer]:
+    """The census answers the filters select.
+
+    ``families`` keeps an answer whose first legal family is requested, or
+    (``any_family``) whose legal families include a requested one.
+    """
     for answer in primitive_answers():
-        if not answer.composed:
-            continue
         if only and answer.axis not in only:
             continue
         if primitive is not None and answer.primitive != primitive:
             continue
-        if families and answer.family not in families:
-            continue
+        if families:
+            declared = answer.families if any_family else (answer.family,)
+            if not any(family in declared for family in families):
+                continue
         yield answer
+
+
+def _family_base(family: str, device: str) -> dict[str, Any]:
+    """One L0 cell at the family's declared base box, no varied primitive."""
+    base = BASE_BOXES[family]
+    coordinate = screen_coordinate(
+        dict(base.base_coordinate or {}), "", "", task_id=base.task_id
+    )
+    schedule = _schedule(base.task_id, device)
+    zero = rung_zero(_box_summary(coordinate, schedule), device=device)
+    if zero.status != "composed":
+        return _row(
+            axis="",
+            primitive="base",
+            family=family,
+            task=base.task_id,
+            status=zero.status,
+            walltime_s=zero.walltime_s,
+            reason=zero.reason,
+            rung=0,
+            source="rung0",
+        )
+    rung = _run_point(evaluate_cell, coordinate, schedule, 1.0, 1.0, LADDER_SEED)
+    return _row(
+        axis="",
+        primitive="base",
+        family=family,
+        task=base.task_id,
+        status=rung.status,
+        walltime_s=rung.walltime_s,
+        reason=rung.reason,
+        rung=1,
+        val_acc=rung.val_acc,
+    )
+
+
+def _print(row: Mapping[str, Any]) -> None:
+    label = row["family"] or "-"
+    print(
+        f"  {row['status']} val_acc={row['val_acc']} "
+        f"({row['walltime_s'] or 0.0:.1f} s) [{label}] {row['reason'] or ''}",
+        flush=True,
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--only", action="append", default=[], help="Axis to sweep")
     parser.add_argument("--primitive", default=None, help="One primitive to sweep")
-    parser.add_argument("--family", action="append", default=[], help="Family to sweep")
+    parser.add_argument(
+        "--family",
+        action="append",
+        default=[],
+        help="One L0 cell per family base box",
+    )
     parser.add_argument(
         "--rung0-only",
         action="store_true",
@@ -147,46 +236,65 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, default=OUT_PATH)
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
-    answers = tuple(_answers(tuple(args.only), args.primitive, tuple(args.family)))
+    families = tuple(dict.fromkeys(args.family))
+    family_work: tuple[str, ...] = ()
+    if families and args.primitive is not None:
+        answers = tuple(
+            _answers(
+                tuple(args.only),
+                args.primitive,
+                families,
+                any_family=True,
+            )
+        )
+    elif families:
+        answers = ()
+        family_work = families
+    else:
+        answers = tuple(_answers(tuple(args.only), args.primitive, ()))
     if args.dry_run:
+        for family in family_work:
+            print(f"base        {family}")
         for answer in answers:
             print(f"{answer.axis:10} {answer.primitive:28} {answer.family}")
         return 0
     started = time.monotonic()
     rows: list[dict[str, Any]] = []
+    for family in family_work:
+        print(f"family {family}", flush=True)
+        row = _family_base(family, args.device)
+        rows.append(row)
+        _print(row)
     for answer in answers:
         print(f"sweep {answer.axis} {answer.primitive}", flush=True)
         row = _health(answer, args.device, rung0_only=args.rung0_only)
         rows.append(row)
-        print(
-            f"  {row['status']} val_acc={row['val_acc']} "
-            f"({row['walltime_s'] or 0.0:.1f} s) {row['reason'] or ''}",
-            flush=True,
-        )
-    crashed = [
-        row for row in rows if row["status"] == "crashed" and not args.rung0_only
-    ]
-    refused = [row for row in rows if row["status"] == "refused"]
+        _print(row)
+    crashed = [row for row in rows if row["status"] == "crashed"]
     defective = [row for row in rows if row["status"] == "defective"]
+    refused = [row for row in rows if row["status"] == "refused"]
+    disagreements = [row for row in refused if row["source"] == "rung0"]
     payload = {
         "rows": rows,
+        "composed": sum(row["status"] == "composed" for row in rows),
         "measured": sum(row["status"] == "measured" for row in rows),
         "crashed": len(crashed),
         "defective": len(defective),
         "refused": len(refused),
+        "census_refused": sum(row["source"] == "census" for row in refused),
         "device": args.device,
         "walltime_s": time.monotonic() - started,
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(payload, indent=1), encoding="utf-8")
     print(
-        f"{payload['measured']} measured, {len(crashed)} crashed, "
-        f"{len(refused)} refused; wrote {args.out}",
+        f"{payload['composed']} composed, {payload['measured']} measured, "
+        f"{len(crashed)} crashed, {len(defective)} defective, "
+        f"{len(refused)} refused ({payload['census_refused']} census); "
+        f"wrote {args.out}",
         flush=True,
     )
-    if crashed or defective:
-        return 1
-    return 0 if not refused else 2
+    return 1 if crashed or defective or disagreements else 0
 
 
 if __name__ == "__main__":
