@@ -390,7 +390,10 @@ paragraphs), `computronium/ontology/credit/__init__.py` (the
 `results/todo115/fixed_inverse_claim.json` (local, gitignored).
 
 **Do not rerun.** The `surrogate credit_norm=rms` box and the P6
-`fixed_random_inverse` box are settled. H4 can start, but price it first.
+`fixed_random_inverse` box are settled. H4 is done (TODO116): its bracket's
+best is `feedback_scale=1` (L2 0.9051), tied with `3.16228` and `10` at
+every rung — a plateau consistent with `grad_clip=1.0`; it spent 1704.7 s of
+3600 s and is a configuration plateau, not a mechanism claim.
 `adaptive_feedback` without `learned_feedback=true` is a phantom and the pilot
 refuses it; if it is claimed, pre-register it with the learned box as control.
 Candidate 2 cannot start on a flat task because `eligibility_prop` is a

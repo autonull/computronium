@@ -178,12 +178,22 @@ class HyperbandBracket:
         return min(n, max(self.floor, ceil(n / self.reduction_factor)))
 
 
-def _rank(cells: tuple[CellResult, ...] | list[CellResult]) -> list[CellResult]:
-    """Measured cells by descending val_acc; a tie goes to the arm name."""
+def _rank(
+    cells: tuple[CellResult, ...] | list[CellResult], order: Mapping[str, int]
+) -> list[CellResult]:
+    """Measured cells by descending val_acc; a tie goes to the declared order.
+
+    A tie is not a change: the pre-registered arm order decides it, never a
+    lexicographic arm name (``feedback_scale=1`` sorts before
+    ``feedback_scale=10`` and would publish an arbitrary winner).
+    """
     measured = [
         cell for cell in cells if cell.status == "measured" and cell.val_acc is not None
     ]
-    return sorted(measured, key=lambda cell: (-(cell.val_acc or 0.0), cell.arm))
+    return sorted(
+        measured,
+        key=lambda cell: (-(cell.val_acc or 0.0), order.get(cell.arm, len(order))),
+    )
 
 
 def _cell(arm: str, rung: Rung, measured: Mapping[str, Any]) -> CellResult:
@@ -202,10 +212,12 @@ def _cell(arm: str, rung: Rung, measured: Mapping[str, Any]) -> CellResult:
     )
 
 
-def _best(rungs: tuple[RungResult, ...] | list[RungResult]) -> CellResult | None:
+def _best(
+    rungs: tuple[RungResult, ...] | list[RungResult], order: Mapping[str, int]
+) -> CellResult | None:
     """The best measured cell at the highest completed fidelity."""
     for rung in reversed(rungs):
-        ranked = _rank(rung.cells)
+        ranked = _rank(rung.cells, order)
         if ranked:
             return ranked[0]
     return None
@@ -223,6 +235,7 @@ def run_bracket(bracket: HyperbandBracket, evaluate: CellEvaluator) -> BracketRe
     """
     candidates = list(bracket.arms)
     by_name = {arm.name: arm for arm in bracket.arms}
+    order = {arm.name: index for index, arm in enumerate(bracket.arms)}
     spent = 0.0
     completed: list[RungResult] = []
     for rung in bracket.rungs:
@@ -233,7 +246,7 @@ def run_bracket(bracket: HyperbandBracket, evaluate: CellEvaluator) -> BracketRe
                 return BracketResult(
                     status="budget-exhausted",
                     rungs=tuple(completed),
-                    best=_best(completed),
+                    best=_best(completed, order),
                     spent_s=spent,
                     remaining_s=bracket.budget_s - spent,
                     stop_reason=(
@@ -244,12 +257,12 @@ def run_bracket(bracket: HyperbandBracket, evaluate: CellEvaluator) -> BracketRe
             cell = _cell(arm.name, rung, evaluate(arm, rung.fidelity, rung.epochs))
             spent += cell.walltime_s or 0.0
             cells.append(cell)
-        ranked = _rank(cells)
+        ranked = _rank(cells, order)
         if not ranked:
             return BracketResult(
                 status="defect",
                 rungs=tuple(completed),
-                best=_best(completed),
+                best=_best(completed, order),
                 spent_s=spent,
                 remaining_s=bracket.budget_s - spent,
                 stop_reason=f"{rung.fidelity}: no cell measured",
@@ -268,7 +281,7 @@ def run_bracket(bracket: HyperbandBracket, evaluate: CellEvaluator) -> BracketRe
     return BracketResult(
         status="completed",
         rungs=tuple(completed),
-        best=_best(completed),
+        best=_best(completed, order),
         spent_s=spent,
         remaining_s=bracket.budget_s - spent,
     )

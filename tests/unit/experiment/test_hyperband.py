@@ -117,6 +117,18 @@ def test_floor_beats_the_fraction() -> None:
     assert len(result.rungs[1].cells) == 3
 
 
+def test_a_tie_goes_to_the_declared_order() -> None:
+    """A tie is not a change: the pre-registered order picks, not the name."""
+    scores = {"b": 0.9, "a": 0.9}
+    calls: list[tuple[str, str, int]] = []
+    result = run_bracket(
+        _bracket(scores, rungs=(Rung("L0", 1),), floor=1),
+        _evaluator(scores, calls),
+    )
+    assert result.best is not None
+    assert result.best.arm == "b"
+
+
 def test_the_pre_registration_round_trips_and_validates() -> None:
     bracket = _bracket({"a": 1.0, "b": 2.0, "c": 3.0})
     assert HyperbandBracket.from_dict(bracket.to_dict()) == bracket
