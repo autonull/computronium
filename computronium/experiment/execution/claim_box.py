@@ -25,6 +25,7 @@ __all__ = [
     "box_from_record",
     "coordinate_for_box",
     "params_from_box",
+    "refuse_phantom_knob",
     "schedule_for_box",
 ]
 
@@ -105,3 +106,32 @@ def box_from_record(record: Record) -> dict[str, Any]:
     box.update({field: getattr(schedule, field) for field in SCHEDULE_FIELDS})
     box.update(record.params)
     return box
+
+
+def refuse_phantom_knob(box: Mapping[str, Any], knob: str, treatment: Any) -> None:
+    """Refuse a pilot whose treatment the law at the box does not read.
+
+    A sampled knob the composed config never sees is a phantom: the treatment
+    cell would be byte-identical to the control, and a flat direction would be
+    recorded as a mechanism result (measured 2026-12-02: ``adaptive_feedback``
+    was neither declared nor read without ``learned_feedback``, and the P5
+    pilot spent both arms on the transpose box). The law's own ``reads``
+    declaration is the authority, so this is the same set the ladder's knob
+    filter uses.
+
+    Raises:
+        ValueError: The treated box's law does not read ``knob``.
+    """
+    from computronium.experiment.sec_ladder import _law_reads
+
+    axis, _, name = knob.partition(".")
+    if axis != "credit":
+        return
+    treated = coordinate_for_box(box, overrides={knob: treatment})
+    reads = _law_reads(treated)
+    if reads is not None and name not in reads:
+        msg = (
+            f"{knob}={treatment!r} is not read by {treated.credit}: "
+            "the treatment cell would repeat the control"
+        )
+        raise ValueError(msg)

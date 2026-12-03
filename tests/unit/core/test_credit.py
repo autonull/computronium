@@ -891,5 +891,71 @@ class TestTargetInversionLearnedInverse:
         assert any(grad.abs().max() > 0 for grad in grads)
 
 
+class TestTargetInversionFixedInverse:
+    """The fixed-random box freezes its inverse and leaves the transpose walk."""
+
+    def _grads(
+        self, credit: TargetInversionCredit, geometry, substrate, x, y
+    ) -> list[Tensor]:
+        with torch.enable_grad():
+            state = SystemState(x=x, y=y)
+            state.activations = get_activations(geometry, substrate, x)
+            return credit.compute_pseudo_gradient({Phase.NUDGED: state}, None, geometry)
+
+    def _geometry(self, device) -> FeedforwardGeometry:
+        torch.manual_seed(0)
+        geometry = FeedforwardGeometry(
+            GeometryConfig.feedforward(
+                input_dim=8,
+                output_dim=8,
+                hidden_dims=(16,),
+                init_scale=0.1,
+            )
+        )
+        geometry.to(device)
+        return geometry
+
+    def test_fixed_inverse_is_frozen_and_not_transpose(self, device) -> None:
+        """The draw is deterministic, orthogonal-ish, and never updated."""
+        geometry = self._geometry(device)
+        substrate = DigitalSubstrate(SubstrateConfig.digital(device=device))
+        credit = TargetInversionCredit(
+            CreditAssignmentConfig.target_inversion(fixed_random_inverse=True)
+        )
+        weight_names = _learnable_weight_names(geometry.params)
+        x = torch.randn(32, 8, device=device)
+        y = torch.randint(0, 8, (32,), device=device)
+        grads = self._grads(credit, geometry, substrate, x, y)
+        first = {name: inverse.clone() for name, inverse in credit._inverse.items()}
+        assert set(first) == set(weight_names) == set(credit._inverse)
+        for _ in range(3):
+            grads = self._grads(credit, geometry, substrate, x, y)
+        assert all(
+            torch.equal(first[name], credit._inverse[name]) for name in weight_names
+        ), "the fixed inverse must not move after its draw"
+        assert all(
+            not torch.equal(credit._inverse[name], geometry.params[name])
+            for name in weight_names
+        ), "the fixed inverse must not be the transpose map"
+        assert any(grad.abs().max() > 0 for grad in grads)
+
+    def test_fixed_inverse_changes_the_walk(self, device) -> None:
+        """The transpose box and the fixed-random box are different cells."""
+        geometry = self._geometry(device)
+        substrate = DigitalSubstrate(SubstrateConfig.digital(device=device))
+        fixed = TargetInversionCredit(
+            CreditAssignmentConfig.target_inversion(fixed_random_inverse=True)
+        )
+        transpose = TargetInversionCredit(CreditAssignmentConfig.target_inversion())
+        x = torch.randn(32, 8, device=device)
+        y = torch.randint(0, 8, (32,), device=device)
+        fixed_grads = self._grads(fixed, geometry, substrate, x, y)
+        transpose_grads = self._grads(transpose, geometry, substrate, x, y)
+        assert any(
+            not torch.allclose(a, b, atol=1e-6)
+            for a, b in zip(fixed_grads, transpose_grads, strict=True)
+        )
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v", "--tb=short"])

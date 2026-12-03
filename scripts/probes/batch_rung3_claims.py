@@ -10,8 +10,8 @@ Every cell is written twice as it finishes (TODO115 P2): once as the record the
 evaluation produced, and once as a JSONL progress line. A long run with one end
 line is not a record.
 
-The treatment arm is the learned-inverse box's best ``feedback_lr``; the
-control is the registered box's own default. A claim whose registration does
+The treatment arm is the registered box plus ``--knob``/``--treatment``; the
+control is the registered box's own value. A claim whose registration does
 not match the treatment box is refused by name, never re-boxed. A claim that
 passes ``--pilot`` must read a positive L1 direction from that file first.
 

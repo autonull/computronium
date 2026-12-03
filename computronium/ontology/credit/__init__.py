@@ -21,6 +21,7 @@ from computronium.ontology._utils import (
     PoolContext,
     _acts_list,
     _block_transition_acts,
+    _fixed_random_matrix,
     _learnable_weight_names,
     _propagate_targets,
     _weight_acts,
@@ -209,6 +210,12 @@ class CreditAssignmentConfig:
             B_i ← B_i + feedback_lr·δ_{i+1}ᵀ a_i on the layered chain
             (the factory's ``create_native_fa_adaptive`` arm). Fixed
             random projections when False.
+        fixed_random_inverse: Walk the target with a fixed random inverse
+            B_l (seeded by the weight name) instead of ``W_lᵀ``: transpose
+            feedback vanishes on vision, and the learned inverse is worse at
+            full training. The difference-target correction is kept, so the
+            walk is ``t_l = a_l + (t_{l+1} − a_{l+1}) @ B_l`` with B_l
+            frozen after its deterministic draw.
         feedback_lr: EMA rate toward the ridge solution (learned_feedback)
         feedback_update_every: Steps between learned-feedback updates
         label_dim: Width of the trailing label channel the credit reads as its
@@ -243,6 +250,7 @@ class CreditAssignmentConfig:
     homeostatic_scaling: bool = False
     learned_feedback: bool = False
     adaptive_feedback: bool = False
+    fixed_random_inverse: bool = False
     feedback_lr: float = 0.05  # measured insane at 0.5 (‖B‖ collapse, TODO12b H6)
     feedback_update_every: int = 1
     train_biases: bool = False
@@ -455,7 +463,7 @@ class CreditAssignmentConfig:
         )
 
     @classmethod
-    def target_inversion(
+    def target_inversion(  # ruff: ignore[too-many-arguments] (config mirrors the knobs)
         cls,
         *,
         beta: float = 0.5,
@@ -465,19 +473,22 @@ class CreditAssignmentConfig:
         feedback_scale: float = 0.01,
         learned_feedback: bool = False,
         adaptive_feedback: bool = False,
+        fixed_random_inverse: bool = False,
         feedback_lr: float = 0.05,
         feedback_update_every: int = 1,
     ) -> CreditAssignmentConfig:
-        """Target propagation, optionally with a learned inverse box.
+        """Target propagation, optionally with a learned or random inverse.
 
         ``learned_feedback`` replaces the transpose walk with a per-layer
         inverse regressed from the settled activations, so the backward map is
         no longer ``Wᵀ`` (Difference Target Propagation; Lee et al. 2015).
         The inverse is EMA-blended at ``feedback_lr`` every
         ``feedback_update_every`` steps; ``adaptive_feedback`` selects the
-        Adaptive-FA reconstruction rule instead of the ridge solve. The default
-        box stays transpose, so a coordinate that does not name the switch
-        measures the original law.
+        Adaptive-FA reconstruction rule instead of the ridge solve.
+        ``fixed_random_inverse`` freezes the per-layer map at its deterministic
+        random draw: the transpose walk is replaced by a random B, and no
+        reconstruction update runs. The default box stays transpose, so a
+        coordinate that does not name a switch measures the original law.
         """
         return cls(
             credit_type="target_inversion",
@@ -488,6 +499,7 @@ class CreditAssignmentConfig:
             feedback_scale=feedback_scale,
             learned_feedback=learned_feedback,
             adaptive_feedback=adaptive_feedback,
+            fixed_random_inverse=fixed_random_inverse,
             feedback_lr=feedback_lr,
             feedback_update_every=feedback_update_every,
         )
@@ -813,6 +825,8 @@ class CreditAssignmentConfig:
             "orthogonal_init": {"domain": [True, False]},
             "readout_error": {"domain": [True, False]},
             "learned_feedback": {"domain": [True, False]},
+            "adaptive_feedback": {"domain": [True, False]},
+            "fixed_random_inverse": {"domain": [True, False]},
             "feedback_lr": {"domain": (1e-3, 0.5, "log")},
             "feedback_update_every": {"domain": (1, 10, "int")},
             "a_plus": {
@@ -2734,7 +2748,7 @@ class TargetInversionCredit:
 
     def __init__(self, config: CreditAssignmentConfig | None = None):
         self.config = config or CreditAssignmentConfig.target_inversion()
-        #: The learned inverse B_l for each weight name; transposed walk if empty.
+        #: The learned or fixed inverse B_l per weight name; transposed walk if empty.
         self._inverse: dict[str, Tensor] = {}
         self._steps = 0
 
@@ -2747,14 +2761,19 @@ class TargetInversionCredit:
         at this box. The accuracy ruler still ties at chance — a plateau on
         an unimplemented row, not an inert knob.
 
-        The learned-inverse box reads the inverse map it fits, so its rate
-        and update cadence are declared only when that box is selected.
+        The learned-inverse box reads the inverse map it fits, so its rate,
+        update cadence and adaptation rule are declared only when that box
+        is selected. The fixed-random box reads its switch and the scale it
+        applies to the resulting delta.
         """
+        if config.fixed_random_inverse:
+            return frozenset({"feedback_scale", "fixed_random_inverse"})
         if not config.learned_feedback:
             return frozenset({"feedback_scale"})
         return frozenset({
             "feedback_scale",
             "learned_feedback",
+            "adaptive_feedback",
             "feedback_lr",
             "feedback_update_every",
         })
@@ -2796,7 +2815,9 @@ class TargetInversionCredit:
             return self._cell_target_grads(acts, y, weight_names, geometry, cells)
 
         targets = (
-            self._learned_targets(acts, y, weight_names[:n_trans], geometry)
+            self._fixed_targets(acts, y, weight_names[:n_trans], geometry)
+            if self.config.fixed_random_inverse
+            else self._learned_targets(acts, y, weight_names[:n_trans], geometry)
             if self.config.learned_feedback
             else _propagate_targets(acts, y, weight_names[:n_trans], geometry)
         )
@@ -2821,6 +2842,49 @@ class TargetInversionCredit:
             grads.append(grad * self.config.feedback_scale)
 
         return grads
+
+    def _fixed_targets(
+        self,
+        acts: list[Tensor],
+        y: Tensor,
+        weight_names: list[str],
+        geometry: Geometry,
+    ) -> list[Tensor | None]:
+        """Difference-target propagation through a fixed random inverse.
+        Each layer's map ``B_l`` is drawn once, orthogonally, from a generator
+        seeded by the weight name, and never trained. The walk keeps the
+        reconstruction correction, so it is the learned-inverse walk with a
+        random B; the draw is deterministic across runs and seeds.
+        """
+        targets: list[Tensor | None] = [None] * len(acts)
+        targets[-1] = output_target(y, acts[-1])
+        for layer in range(min(len(weight_names), len(acts) - 1) - 1, -1, -1):
+            nxt = targets[layer + 1]
+            weight = geometry.params[weight_names[layer]]
+            if nxt is None or nxt.shape[-1] != weight.shape[0]:
+                break
+            inverse = self._fixed_inverse(weight_names[layer], weight)
+            targets[layer] = acts[layer] + (nxt - acts[layer + 1]) @ inverse
+        return targets
+
+    def _fixed_inverse(self, name: str, weight: Tensor) -> Tensor:
+        """The frozen random inverse for one weight, drawn once per credit."""
+        inverse = self._inverse.get(name)
+        if (
+            inverse is None
+            or inverse.shape != weight.shape
+            or inverse.device != weight.device
+            or inverse.dtype != weight.dtype
+        ):
+            inverse = _fixed_random_matrix(
+                f"target_inversion.{name}",
+                *weight.shape,
+                device=weight.device,
+                dtype=weight.dtype,
+                orthogonal=True,
+            )
+            self._inverse[name] = inverse
+        return inverse
 
     def _learned_targets(
         self,

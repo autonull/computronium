@@ -28,6 +28,7 @@ from typing import Any, Final
 
 from computronium.experiment.execution.claim_box import (
     coordinate_for_box,
+    refuse_phantom_knob,
     schedule_for_box,
 )
 from computronium.experiment.sec_loop import _measure
@@ -143,6 +144,11 @@ def main(argv: list[str] | None = None) -> int:
     if control == treatment:
         msg = f"knob {knob}: control and treatment are the same value"
         raise SystemExit(msg)
+    try:
+        refuse_phantom_knob(box, knob, treatment)
+    except ValueError as exc:
+        print(f"defect: {exc}", file=sys.stderr)
+        return 1
     name = (
         f"pilot_{box.get('credit', 'claim')}_"
         f"{knob.replace('.', '_')}_{str(treatment).replace('.', '_')}.json"
