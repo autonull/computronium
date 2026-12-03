@@ -12,7 +12,9 @@ import pytest
 
 from computronium.experiment.execution.primitive_census import (
     gap_answers,
+    hpo_gaps,
     primitive_answers,
+    single_family,
     stability_gaps,
 )
 from computronium.experiment.schema.axis import AXES_REGISTRIES, StructuralAxis
@@ -113,6 +115,26 @@ def test_the_pc_alm_ceiling_is_the_measured_one() -> None:
             input_shape=(784,),
             output_dim=10,
         )
+
+
+def test_every_laddered_knob_has_a_declared_sweep_domain(sweep) -> None:
+    """A knob with no domain cannot be optimized: the HPO gap is named."""
+    _expected, answers = sweep
+    assert hpo_gaps(answers) == ()
+
+
+def test_every_laddered_primitive_is_versatile(sweep) -> None:
+    """A hyperparameter optimized on one family will not generalize.
+
+    The census names a single-family primitive as a versatility gap; with no
+    such gap, every laddered knob can be optimized across >=2 declared
+    families (TODO118 P2).
+    """
+    _expected, answers = sweep
+    assert single_family(answers) == ()
+    for answer in answers:
+        if answer.ladders:
+            assert answer.versatile, (answer.axis, answer.primitive)
 
 
 def test_the_gap_list_is_short_and_named(sweep) -> None:

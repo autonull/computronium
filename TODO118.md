@@ -1,130 +1,118 @@
-# TODO118 — Every primitive answers rungs 0–2, a named gap, or a refusal
+# TODO118 — Primitives free of defects, HPO-ready for versatile tasks
 
 ## Context
 
-This plan began with one matched claim (fixed inverse vs `gradient`) and one
-capability (`pc_alm`'s dual step). Both are instances of one question asked of
-a single primitive. The corpus has **75 declared primitives** across six axes,
-and rung 0 (`AGENTS.experimenting.md`) applies to all of them:
+Results are byproducts; the target is the instrument. This stage has three
+jobs, in order:
 
-- a primitive either composes a legal cell in a declared family base, or the
-  space refuses it by a named rule;
-- a composed primitive either ladders a knob its law declares it reads, or its
-  ladder is `unimplemented` with the knob it would need — never a silent
-  axis-table fallback;
-- a dynamics stability knob either has a **measured** ceiling, or it is a named
-  gap with the pilot that closes it — never an invented bound.
+1. every declared primitive is **free of defects** — it composes, trains one
+   cell without a crash, and its ladder answers honestly;
+2. every laddered knob is **sweepable across versatile tasks** — a declared
+   domain and ≥2 declared families, so hyperparameter optimization can
+   generalize;
+3. the **experiment system is defect-free through use** — candidate
+   generation, one step, store and heartbeat are exercised over all primitives,
+   and each defect is fixed or declared as a capability.
 
-## P0 — The primitive census (landed 2026-12-03, seconds, CPU)
+No claim is needed for any of this. A claim is a byproduct of a good
+instrument; the instrument comes first.
 
-`primitive_census.primitive_answers()` asks every declared primitive at every
-declared family base (`BASE_BOXES`) through the space's own `_is_legal`, then
-`ladder_knob`. No cell is trained. 75 primitives in 10.7 s.
+## P0 — The primitive census (landed 2026-12-03, 10.7 s, CPU)
+
+`primitive_census.primitive_answers()` asks every declared primitive in every
+declared family base: 75 primitives, 55 laddered, 9 composed with no numeric
+knob, 11 refused by a named rule, 3 dynamics steps with no measured ceiling.
+Every refusal names its rule; every composed primitive names its family, task
+and knob.
+
+## P1 — Health by use: one L0 cell per composed primitive
+
+`scripts/probes/primitive_health.py` spends one L0 cell (1 epoch, 1 seed) per
+composed primitive at its declared family base and records `measured`,
+`crashed` (with the reason) or `refused`. This is the defect list, produced
+by using the experiment system, not by reading it.
+
+First sweep (credit + dynamics, one process, GPU):
+
+| Finding | Primitive | Evidence |
+|---|---|---|
+| defect: resource | `credit rtrl_reference` | CUDA OOM, 1.19 GiB request, standalone process — the full RTRL Jacobian exceeds the box; the close is a declared resource ceiling (refuse before allocating) or a truncated/block RTRL |
+| capability warning | `local_goodness`, `pepita`, `random_projections`, `temporal_trace`, `thermodynamic_contrast` | "keeping the reference rung (kernel step failed)" — the attached kernel backend's step fails and the reference is used; name it once as a declared capability or fix the backend |
+
+The per-axis sweep (substrate, geometry, dynamics, plasticity, credit, update;
+each in its own process) is the P1 gate: every composed primitive has a row,
+every crash names a reason, and no row is silently missing.
+
+Gate: the health record covers every composed primitive; a crash names its
+reason; a fixed defect changes its row from `crashed` to `measured`.
+
+### P2 — HPO readiness for versatile tasks (landed 2026-12-03, 26 s, CPU)
+
+A knob can be optimized only if it has a declared domain, and it can
+generalize only if its primitive composes in more than one declared family.
+The census now carries `families` and `sweepable` per primitive:
 
 ```text
-composed, laddered       55   (e.g. credit target_inversion → credit.feedback_scale)
-composed, no numeric knob  9   (e.g. substrate digital, credit gradient, plasticity null)
-refused by a named rule  11   (capability gaps, one rule each)
-stability gaps            3   (dynamics step_size: energy_minimization, lazy, instantaneous)
+laddered knobs with a declared sweep domain: 55 / 55   (hpo_gaps == ())
+primitives composing in >=2 families:      64 / 75
+laddered primitives with one family:        0           (single_family == ())
 ```
 
-The 11 refused primitives need a declared base box, not a repair:
+Gate: `tests/unit/experiment/test_primitive_census.py` — `hpo_gaps` is empty,
+`single_family` is empty, and every laddered primitive is versatile.
 
-| Gap | Rule that refuses it |
-|---|---|
-| `dynamics pc_alm`, `credit pc_alm` | `pc_alm_dynamics`, `pc_alm_credit_dynamics` |
-| `dynamics diffusion` | `diffusion_dynamics_credit` |
-| `dynamics error_predictive_coding`, `predictive_settling`, `spike_integration` | `predictive_settling_credit`, `spike_integration_credit` |
-| `credit surrogate` | `surrogate_credit_requires_routing_geometry` |
-| `credit pc_alm` | `pc_alm_credit_dynamics` |
-| `plasticity conflict_adaptive`, `temporal_psi` | `readout_replacing_plasticity_gradient_*` |
-| `geometry spatial_lattice` | `nonlayered_geometry_dynamics` |
-| `substrate complex` | `complex_substrate_real_compute` |
+### P3 — Exercise the optimizer over all primitives
 
-Gate: `tests/unit/experiment/test_primitive_census.py` — every primitive
-answers; every refusal names a rule; every composed primitive is laddered or
-`unimplemented`; every stability knob has a ceiling or a gap; the gap list is
-named and short.
+Run the search space (`iter_candidates`, Hyperband, the store, the heartbeat)
+across the 55 laddered knobs and their families. The defects are the system's,
+not the primitives': a candidate that cannot compose, a cache that goes stale,
+a record without its progress line, a worker that leaks. Fix each or name its
+capability. No claim.
 
-### P1 — Close the base-box gaps (static, one row per gap)
+Gate: every proposed cell composes and runs one step; the store has one record
+per cell; a defect names its layer and reason.
 
-Add the 11 missing family base boxes (e.g. `pc_alm` credit + `pc_alm` dynamics;
-`surrogate` credit + routing geometry; `temporal_psi`/`conflict_adaptive`
-plasticity bases; `spatial_lattice` + its dynamics; `complex` substrate with a
-real compute) and re-run the census. A gap closes only when its primitive
-composes **and** ladders a knob or is `unimplemented`. No cell.
+### P4 — Record defects and fixes
 
-Gate: `gap_answers()` is empty; the census test stays green.
+Write each defect where it lives (the primitive's identity card, the runner's
+docstring, the store's schema), update this file, and commit. No new lock
+unless a measured defect demands one.
 
-### P2 — Stability ceilings: measured, never invented (one pilot per knob)
-
-One row exists: `pc_alm.beta` 0.2 (0.5/0.2 non-finite at step 29, 0.05
-completes; the bracket (0.05, 0.2) untested). The remaining numeric dynamics
-steps are gaps:
-
-| Dynamics knob | State | Close |
-|---|---|---|
-| `pc_alm.beta` | measured ceiling 0.2 | done; factory default 0.05 |
-| `energy_minimization.step_size` | unmeasured | one L1 stability sweep, then a row |
-| `lazy.step_size` | unmeasured | one L1 stability sweep, then a row |
-| `instantaneous.step_size` | unmeasured, may be a phantom | one pilot: does the law read it? |
-
-Gate: the census test's ceiling-or-gap check; a new ceiling is a new row in
-`STABILITY_CEILINGS` only after its measurement.
-
-### P3 — Pilots: one seed per arm, every credit (≈68 cells, batch)
-
-For each of the 17 credits with a ladder knob, one L0/L1 pilot (one seed per
-arm) against its made-control (gradient or the law's own box). Batched, it is
-minutes to an hour on one GPU; a positive L1 direction launches one claim, a
-negative direction records a coordinate. The matched fixed-inverse pilot is the
-first instance: L1 −0.1054 → coordinate, no cell spent.
-
-### P4 — Claims: positive pilot, committed registration, fixed-n
-
-A claim is pre-registered before its first seed, five paired seeds per arm at
-L2/20, no early stop. A positive pilot without a registration is a budget
-leak; a claim within 1σ of its threshold is `marginal`, not met.
-
-### P5 — Verdicts recorded where the mechanism lives
-
-Each verdict goes to the primitive's identity card or docstring, not only to
-the log; the plan and the corpus store carry the same number.
-
-## Results so far
+## Historical results (still valid, not the current aim)
 
 | Item | Verdict | Number |
 |---|---|---|
 | fixed inverse vs `gradient` | coordinate | L1 −0.1054 (4.1 min) |
 | fixed inverse vs transpose (P6) | claim | +0.6316, dz +23.85 |
-| `local_goodness` (`readout_error`) | coordinate (ladder) | off 0.9170 / on 0.9804; 3815 s projected |
+| `local_goodness` (`readout_error`) | coordinate (ladder) | off 0.9170 / on 0.9804 |
 | `pc_alm.beta` ceiling | capability | 0.2 refused; default 0.05 |
 
 ## Do not
 
-- Do not claim a primitive whose pilot is not positive.
-- Do not invent a ceiling: a measured row or a named gap.
+- Do not chase a particular result or kind of result; measure what the cells do.
+- Do not invent a ceiling or a knob: a measured row or a named gap.
 - Do not let `for_axis` drop a knob silently, or an axis table choose it.
-- Do not spend a rung-3 cell before a committed registration.
+- Do not add a lock unless a measured defect demands it.
+- Do not spend a rung-3 cell on this stage.
 
 ## Gates
 
 | Phase | Gate | Status |
 |-------|------|--------|
-| P0 | primitive census: every primitive answers | PASS (75; 6 tests) |
-| P1 | close the 11 base-box gaps | pending (rows) |
-| P2 | stability ceiling or named gap per dynamics | PARTIAL (1 measured, 3 gaps) |
-| P3 | one pilot per ladderable credit | IN PROGRESS (1 of 17) |
-| P4 | claim only after positive pilot + registration | pending |
-| P5 | verdict recorded per primitive | pending |
+| P0 | primitive census: every primitive answers | PASS (75; 8 tests) |
+| P1 | health by use: one L0 cell per composed primitive | IN PROGRESS (rtrl OOM; 5 kernel warnings) |
+| P2 | HPO readiness: domain + ≥2 families for every knob | PASS (55/55; 64/75; 0 single-family) |
+| P3 | optimizer exercised over all primitives | pending |
+| P4 | defects recorded and fixed | pending |
 
 ## Budget
 
-- P0: 10.7 s, CPU, one sweep.
-- P1: static; one sweep rerun per row batch.
-- P2: one L1 stability sweep per dynamics (~2–5 min GPU each).
-- P3: 17 credits × 4 cells (L0/L1 × 2 arms) ≈ 68 cells; minutes-to-an-hour.
-- P4: 10 cells per claim at L2/20 ≈ 52 min on one GPU.
+- P0: 10.7 s CPU.
+- P1: one L0 cell per composed primitive; 0.1–15 s each; ≈10–20 min GPU for
+  all axes, one process per axis.
+- P2: 26 s CPU (the families sweep composes each family base).
+- P3: the cheapest search-space run that proposes and steps each cell;
+  no rung-3 cells.
 
 ## First Steps
 
@@ -132,19 +120,15 @@ the log; the plan and the corpus store carry the same number.
 uv sync --dev --all-extras
 uv run python -c "import optuna, scipy, torchvision, pytest"
 
+# P0/P2, seconds
 uv run python -m pytest tests/unit/experiment/test_primitive_census.py -q
-uv run python -m pytest tests/unit/experiment/test_matched_boxes.py -q
-uv run python -m pytest tests/property/test_ladder_record_lock.py -q
 
-# the census, printed
-uv run python - <<'EOF'
-from computronium.experiment.execution.primitive_census import (
-    gap_answers, primitive_answers, stability_gaps,
-)
-answers = primitive_answers()
-for a in answers:
-    print(a.axis, a.primitive, a.status, a.family, a.knob, a.reason)
-print("gaps", gap_answers(answers))
-print("stability gaps", stability_gaps(answers))
-EOF
+# P1, per axis, one process each
+uv run python scripts/probes/primitive_health.py --only credit --device cuda
+uv run python scripts/probes/primitive_health.py --only dynamics --device cuda
+# a suspect primitive, isolated
+uv run python scripts/probes/primitive_health.py --primitive rtrl_reference --device cuda
+
+# P3, the optimizer over the declared space
+uv run comp coverage combinations --task mnist --task delayed_cue --budget 20
 ```

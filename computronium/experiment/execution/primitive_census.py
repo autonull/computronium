@@ -22,8 +22,11 @@ if TYPE_CHECKING:
 __all__ = [
     "NUMERIC_KNOBS",
     "PrimitiveAnswer",
+    "base_boxes",
     "gap_answers",
+    "hpo_gaps",
     "primitive_answers",
+    "single_family",
     "stability_gaps",
 ]
 
@@ -47,6 +50,8 @@ class PrimitiveAnswer:
     reason: str | None
     knob: str | None
     knob_axis: str | None
+    families: tuple[str, ...] = ()
+    sweepable: bool = False
 
     @property
     def composed(self) -> bool:
@@ -58,8 +63,13 @@ class PrimitiveAnswer:
         """Whether the law declares a numeric knob its ladder can sweep."""
         return self.knob is not None
 
+    @property
+    def versatile(self) -> bool:
+        """Whether the primitive composes in at least two declared families."""
+        return len(self.families) >= 2
 
-def _base_boxes() -> Iterable[tuple[str, dict[str, object], str]]:
+
+def base_boxes() -> Iterable[tuple[str, dict[str, object], str]]:
     from computronium.experiment.sec_pilot import BASE_BOXES
 
     for family, base in BASE_BOXES.items():
@@ -73,14 +83,18 @@ def primitive_answers() -> tuple[PrimitiveAnswer, ...]:
     it; when none composes, the answer carries the last rule's refusal. The
     sweep spends no training cell: ``_is_legal`` is composition only.
     """
+    from computronium.experiment.kernel.compose import harvest_schema
     from computronium.experiment.sec_ladder import ladder_knob
     from computronium.experiment.sec_loop import _is_legal, screen_coordinate
 
+    specs = harvest_schema().by_name()
     answers: list[PrimitiveAnswer] = []
-    bases = tuple(_base_boxes())
+    bases = tuple(base_boxes())
     for axis in StructuralAxis:
         for primitive in sorted(AXES_REGISTRIES[axis].keys()):
             refusal: str | None = None
+            families: list[str] = []
+            first: tuple[str, str, str | None] | None = None
             for family, base, task in bases:
                 coordinate = screen_coordinate(
                     {**base, axis.value: primitive}, axis.value, primitive
@@ -89,25 +103,15 @@ def primitive_answers() -> tuple[PrimitiveAnswer, ...]:
                 if not legal:
                     refusal = reason
                     continue
-                knob = ladder_knob(
-                    f"primitive.{axis.value}.{primitive}",
-                    coordinate,
-                    axis.value,
-                )
-                answers.append(
-                    PrimitiveAnswer(
-                        axis=axis.value,
-                        primitive=primitive,
-                        family=family,
-                        task=task,
-                        status="composed",
-                        reason=None,
-                        knob=None if knob is None else knob[0],
-                        knob_axis=None if knob is None else knob[0].partition(".")[0],
+                families.append(family)
+                if first is None:
+                    knob = ladder_knob(
+                        f"primitive.{axis.value}.{primitive}",
+                        coordinate,
+                        axis.value,
                     )
-                )
-                break
-            else:
+                    first = (family, task, None if knob is None else knob[0])
+            if first is None:
                 answers.append(
                     PrimitiveAnswer(
                         axis=axis.value,
@@ -120,6 +124,29 @@ def primitive_answers() -> tuple[PrimitiveAnswer, ...]:
                         knob_axis=None,
                     )
                 )
+                continue
+            family, task, knob = first
+            spec = specs.get(knob or "")
+            domain = None if spec is None else spec.domain
+            sweepable = domain is not None and (
+                domain.members is not None
+                or domain.lo is not None
+                or domain.hi is not None
+            )
+            answers.append(
+                PrimitiveAnswer(
+                    axis=axis.value,
+                    primitive=primitive,
+                    family=family,
+                    task=task,
+                    status="composed",
+                    reason=None,
+                    knob=knob,
+                    knob_axis=None if knob is None else knob.partition(".")[0],
+                    families=tuple(families),
+                    sweepable=sweepable,
+                )
+            )
     return tuple(answers)
 
 
@@ -128,6 +155,38 @@ def gap_answers(
 ) -> tuple[PrimitiveAnswer, ...]:
     """Primitives no declared family base composes: the base box is the gap."""
     return tuple(answer for answer in answers if not answer.composed)
+
+
+def single_family(
+    answers: tuple[PrimitiveAnswer, ...],
+) -> tuple[tuple[str, str], ...]:
+    """Laddered primitives with only one declared family: the versatility gap.
+
+    A hyperparameter can be optimized on one family and will not generalize: a
+    primitive that composes in two or more declared families is versatile.
+    """
+    return tuple(
+        sorted(
+            (answer.axis, answer.primitive)
+            for answer in answers
+            if answer.ladders and not answer.versatile
+        )
+    )
+
+
+def hpo_gaps(
+    answers: tuple[PrimitiveAnswer, ...],
+) -> tuple[tuple[str, str, str], ...]:
+    """Laddered primitives whose knob has no declared sweep domain.
+
+    A knob with no domain cannot be optimized: it is a readiness gap (axis,
+    primitive, knob), never a silent constant.
+    """
+    gaps: list[tuple[str, str, str]] = []
+    for answer in answers:
+        if answer.ladders and not answer.sweepable and answer.knob is not None:
+            gaps.append((answer.axis, answer.primitive, answer.knob))
+    return tuple(gaps)
 
 
 def stability_gaps(
