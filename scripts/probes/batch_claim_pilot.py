@@ -40,9 +40,17 @@ LEVELS: Final = (("L0", 1), ("L1", 5))
 DEFAULT_CLAIM_SEEDS: Final = 5
 
 
+def _json_value(text: str) -> Any:
+    """Read a knob value from the CLI as JSON when it parses, else as text."""
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        return text
+
+
 def _candidate_box(
     args: argparse.Namespace,
-) -> tuple[dict[str, Any], str, float | None, float]:
+) -> tuple[dict[str, Any], str, Any, Any]:
     """The control box, its knob and the two values the pilot compares."""
     if args.candidate is not None:
         data = json.loads(args.candidate.read_text(encoding="utf-8"))
@@ -53,7 +61,7 @@ def _candidate_box(
             data = data.get("next_candidate") or cells[0]
         box = dict(data["box"])
         knob = str(data["knob"])
-        treatment = float(data.get("value", data.get("best_value")))
+        treatment = data.get("value", data.get("best_value"))
         raw_control = data.get("control_value", box.get(knob))
     else:
         if args.box is None or args.knob is None or args.treatment is None:
@@ -62,9 +70,11 @@ def _candidate_box(
         box = json.loads(args.box.read_text(encoding="utf-8"))
         box = dict(box.get("box", box))
         knob = str(args.knob)
-        treatment = float(args.treatment)
-        raw_control = args.control if args.control is not None else box.get(knob)
-    control = None if raw_control is None else float(raw_control)
+        treatment = _json_value(args.treatment)
+        raw_control = (
+            _json_value(args.control) if args.control is not None else box.get(knob)
+        )
+    control = raw_control
     if control is None:
         box.pop(knob, None)
     else:
@@ -75,8 +85,8 @@ def _candidate_box(
 def _run_level(
     box: dict[str, Any],
     knob: str,
-    control: float | None,
-    treatment: float,
+    control: Any,
+    treatment: Any,
     level: str,
     epochs: int,
     seed: int,
@@ -121,8 +131,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--index", type=int)
     parser.add_argument("--box", type=Path)
     parser.add_argument("--knob")
-    parser.add_argument("--treatment", type=float)
-    parser.add_argument("--control", type=float)
+    parser.add_argument("--treatment", type=str)
+    parser.add_argument("--control", type=str)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--claim-seeds", type=int, default=DEFAULT_CLAIM_SEEDS)
@@ -133,7 +143,10 @@ def main(argv: list[str] | None = None) -> int:
     if control == treatment:
         msg = f"knob {knob}: control and treatment are the same value"
         raise SystemExit(msg)
-    name = f"pilot_{box.get('credit', 'claim')}_{knob.replace('.', '_')}.json"
+    name = (
+        f"pilot_{box.get('credit', 'claim')}_"
+        f"{knob.replace('.', '_')}_{str(treatment).replace('.', '_')}.json"
+    )
     out = args.out or OUT_DIR / name
     if args.dry_run:
         print(
@@ -189,8 +202,8 @@ def main(argv: list[str] | None = None) -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(payload, indent=1), encoding="utf-8")
     print(
-        f"pilot {knob}={treatment:g} vs "
-        f"{'default' if control is None else f'{control:g}'} "
+        f"pilot {knob}={treatment!s} vs "
+        f"{'default' if control is None else f'{control!s}'} "
         f"L0={directions['L0']} L1={l1} -> {verdict}; wrote {out}",
         flush=True,
     )

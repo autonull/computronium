@@ -55,22 +55,25 @@ if TYPE_CHECKING:
 __all__ = ["main"]
 
 ROOT: Final = Path(__file__).resolve().parents[2]
-OUT_PATH: Final = ROOT / "results" / "todo114" / "rung3_claims.json"
-STORE_PATH: Final = ROOT / "experiments" / "todo114_rung3.duckdb"
+OUT_PATH: Final = ROOT / "results" / "todo115" / "rung3_claims.json"
+STORE_PATH: Final = ROOT / "experiments" / "todo115_rung3.duckdb"
 PROGRESS_PATH: Final = ROOT / "results" / "todo115" / "rung3_claim_progress.jsonl"
-TREATMENT_CLAIM: Final = "target_inversion"
-TREATMENT_LR: Final = 0.5
 
 
-def _coordinate_for(box: dict[str, Any], *, feedback_lr: float) -> Any:
-    return coordinate_for_box(
-        box,
-        overrides={"credit.learned_feedback": True, "credit.feedback_lr": feedback_lr},
-    )
+def _coordinate_for(box: dict[str, Any], *, knob: str, value: Any) -> Any:
+    return coordinate_for_box(box, overrides={knob: value})
 
 
 def _schedule(box: dict[str, Any], device: str) -> Any:
     return schedule_for_box(box, device)
+
+
+def _json_value(text: str) -> Any:
+    """Read a knob value from the CLI as JSON when it parses, else as text."""
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        return text
 
 
 def _progress_writer(path: Path) -> Callable[[dict[str, Any]], None]:
@@ -135,19 +138,21 @@ def _pilot_refusal(
 async def _run_claim(  # ruff: ignore[too-many-locals]
     registration: EffectSizeRegistration,
     device: str,
-    treatment_lr: float,
     semaphore: asyncio.Semaphore,
     *,
+    knob: str,
+    treatment: Any,
+    credit: str | None = None,
     sink: Callable[[Record], None] | None = None,
     progress: Callable[[dict[str, Any]], None] | None = None,
     pilot: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     box = registration.box or {}
-    if str(box.get("credit")) != TREATMENT_CLAIM:
+    if credit is not None and str(box.get("credit")) != credit:
         return {
             "claim": registration.claim,
             "verdict": "refused",
-            "reason": f"the claim names {box.get('credit')}, not {TREATMENT_CLAIM}",
+            "reason": f"the claim names {box.get('credit')}, not {credit}",
         }
     if pilot is not None:
         refusal = _pilot_refusal(pilot, registration)
@@ -159,8 +164,8 @@ async def _run_claim(  # ruff: ignore[too-many-locals]
                 "stop_reason": refusal,
             }
     schedule = _schedule(box, device)
-    control = _coordinate_for(box, feedback_lr=float(box["credit.feedback_lr"]))
-    treatment = _coordinate_for(box, feedback_lr=treatment_lr)
+    control = coordinate_for_box(box)
+    treated = _coordinate_for(box, knob=knob, value=treatment)
     started = time.monotonic()
 
     async def _one(coordinate: Any, seed: int, arm: str) -> dict[str, Any]:
@@ -197,7 +202,7 @@ async def _run_claim(  # ruff: ignore[too-many-locals]
     cells = await asyncio.gather(*[
         _one(coordinate, seed, arm)
         for seed in seeds
-        for arm, coordinate in (("control", control), ("treatment", treatment))
+        for arm, coordinate in (("control", control), ("treatment", treated))
     ])
     controls = [cell for cell in cells if cell["arm"] == "control"]
     treatments = [cell for cell in cells if cell["arm"] == "treatment"]
@@ -231,7 +236,8 @@ async def _run_claim(  # ruff: ignore[too-many-locals]
     return {
         "claim": registration.claim,
         "box": box,
-        "treatment_lr": treatment_lr,
+        "knob": knob,
+        "treatment_value": treatment,
         "cells": len(cells),
         "cells_detail": cells,
         "seed_spread": max(control_summary["spread"], treatment_summary["spread"]),
@@ -274,8 +280,10 @@ async def _main_async(args: argparse.Namespace) -> int:
             _run_claim(
                 registration,
                 args.device,
-                args.treatment_lr,
                 semaphore,
+                knob=args.knob,
+                treatment=_json_value(args.treatment),
+                credit=args.credit,
                 sink=sink,
                 progress=progress,
                 pilot=pilot,
@@ -303,7 +311,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--parallel", type=int, default=2)
-    parser.add_argument("--treatment-lr", type=float, default=TREATMENT_LR)
+    parser.add_argument("--knob", required=True, help="Declared knob to vary")
+    parser.add_argument(
+        "--treatment",
+        required=True,
+        help="Treatment value, read as JSON when it parses",
+    )
+    parser.add_argument("--credit", help="Require this credit, refute another")
     parser.add_argument("--out", type=Path, default=OUT_PATH)
     parser.add_argument("--store", type=Path, default=STORE_PATH)
     parser.add_argument("--progress", type=Path, default=PROGRESS_PATH)
@@ -315,13 +329,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
     if args.dry_run:
+        treatment = _json_value(args.treatment)
         for path in args.prereg:
             registration = EffectSizeRegistration.load(path)
             box = registration.box or {}
             print(
                 f"{path.name}: {registration.claim} "
                 f"n={registration.min_seeds} box={box.get('credit')} "
-                f"lr={box.get('credit.feedback_lr')} -> {args.treatment_lr}"
+                f"{args.knob}={box.get(args.knob)!r} -> {treatment!r}"
             )
         return 0
     return asyncio.run(_main_async(args))

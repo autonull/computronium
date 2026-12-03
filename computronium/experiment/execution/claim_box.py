@@ -38,6 +38,7 @@ AXIS_NAMES: Final = (
 )
 SCHEDULE_FIELDS: Final = (
     "fidelity",
+    "n_seeds",
     "epochs",
     "batch_limit",
     "batch_size",

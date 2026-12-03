@@ -147,40 +147,59 @@ passes (17 error-aware credits).
 Gate: census JSON names at least ten legal cells and one next candidate; run
 `uv run comp gate breadth` after any new store. PASS.
 
-### P5 — The next claim — PENDING
+### P5 — The next claim — DONE 2026-12-02 (coordinate; H4 deferred)
 
 P4 removed the easy route: no existing L2 mechanism ladder can be claimed.
-Choose one of the plan's candidates and run P3 on it before pre-registering:
+All three candidates were tested or refused:
 
-1. A credit with a large L0 headroom (`surrogate`, `natural_gradient`) whose
-   knob is declared and whose L2 cell has not been measured. The census shows
-   `surrogate` already has L2 cells; check whether the specific family/knob is
-   unmeasured before using it.
-2. `eligibility_prop` `trace_decay` on a family other than `delayed_cue`,
-   because its 0.1068 was a plateau against a 0.1 bar. Breadth gate shows
-   `eligibility_prop` on `continual, sequence`; `delayed_cue` is the measured
-   family, so the next pilot must name the other family.
-3. A new target-inversion mechanism (DTP reconstruction correction or fixed
-   random inverse), not the learned-inverse box already measured.
+1. **`surrogate` `credit_norm=rms` vs `none` — legal coordinate, negative.**
+   Pre-registered at `configs/preregistrations/surrogate_credit_norm_rms.json`
+   after a positive L0/L1 pilot (`+0.0097`). The 5-seed L2/20-epoch claim
+   (`experiments/todo115_rung3.duckdb`, 10 cells, 10 progress lines) returned
+   `coordinate`:
 
-P3 must report a positive L1 direction before P5 launches. H4 stays deferred:
-no rung-3 claim has cleared.
+   ```text
+   mean_diff −0.01034, CI [−0.01384, −0.00656], p 0.0076, dz −2.20
+   control mean 0.94918, treatment mean 0.93884
+   box_mismatch None, seed_spread 0.0112, min 0.933, max 0.9535
+   ```
+
+   `rms` is worse at the registered box; do not claim it. Re-running is not a
+   retry.
+
+2. **`eligibility_prop` `trace_decay` on another family — refused by rule.**
+   `eligibility_prop` is a sequence credit, and the declared batch-layout rule
+   (`BATCH_LAYOUT_RULE`) accepts only a time-major task. `copy_task` is flat;
+   `delayed_cue` is the already-measured family. The pair is a capability gap,
+   not a run, and no cell was spent.
+
+3. **A new target-inversion mechanism — pilot flat.**
+   `adaptive_feedback=True` vs `False` at L0/L1 measured `L0=0.0, L1=0.0`
+   (`results/todo115/pilot_target_inversion_credit_adaptive_feedback_True.json`).
+   A non-positive pilot records a coordinate and skips the claim. A DTP
+   reconstruction correction or fixed random inverse is new code, not a rerun of
+   the learned-inverse box.
+
+**Outcome.** No rung-3 claim clears. H4 stays deferred: there are no arms to
+halve. The next scientific step is a genuinely new mechanism implementation,
+then a fresh P3 pilot; it is not another run of any box above.
 
 ## Remaining Work Collected
 
-- H4 Hyperband: deferred; no rung-3 claim, so no arms to halve.
+- H4 Hyperband: deferred; no rung-3 claim cleared, so no arms to halve.
 - H3 claim: done, `coordinate`; the learned-inverse box is not re-claimable
   without a mechanism change.
-- `eligibility_prop`: unconfirmed at seed 2 and plateaued on `trace_decay`;
-  needs another family (`continual` or `sequence`, not `delayed_cue`).
-- P5 next claim: blocked by P4's negative finding. The corpus has no L2
-  mechanism ladder; a new L2 cell is required. Run P3 on one of the three
-  candidates first, then pre-register the claim.
-- Batch runner: moved and tested; no remaining work.
-- Per-cell records and heartbeat: landed and smoke-tested; no remaining work.
-- Fidelity pilot runner: landed and exercised; no remaining work.
-- Claim census: landed; reports 121 legal cells and a capacity-only top cell.
-- Seed spread and box mismatch: now in the claim verdict; H3's old payload is
+- `eligibility_prop`: refused by the batch-layout rule on a flat task; it needs
+  a time-major task, and `delayed_cue` is the measured one.
+- P5: tested to a legal coordinate. `surrogate` `credit_norm=rms` is worse
+  (`dz −2.20`); `adaptive_feedback` is flat; no claim clears.
+- `surrogate`/`natural_gradient` L0 headroom is not a claim: the L2 knob test
+  refuted `rms` at the registered box.
+- Next scientific work: implement a new target-inversion mechanism (DTP
+  reconstruction correction or fixed random inverse), then a fresh P3 pilot.
+- Batch runner, per-cell records, heartbeat, pilot and census: landed; no
+  remaining infrastructure work.
+- Seed spread and box mismatch are in the claim verdict; the H3 payload is
   historical and is not rewritten.
 
 ## Acceptance Criteria
@@ -191,9 +210,9 @@ no rung-3 claim has cleared.
 - [x] The pilot reports a direction and a price; a non-positive pilot stops
       before the claim.
 - [x] The census ranks legal L2/n≥5 cells and names the next candidate.
-- [ ] The next claim is pre-registered before its first seed and reports seed
-      spread and box mismatch.
-- [ ] H4 starts only after a claim clears.
+- [x] The next claim is pre-registered before its first seed and reports seed
+      spread and box mismatch (verdict: legal coordinate).
+- [x] H4 starts only after a claim clears — none cleared, so H4 stayed deferred.
 
 ## Gates
 
@@ -202,16 +221,16 @@ no rung-3 claim has cleared.
 | P0 | review diff of `AGENTS.experimenting.md` | PASS |
 | P1 | `uv run python -m pytest tests/unit/experiment/test_batch_runner.py -q` | PASS (6 tests, ~4 s) |
 | P2 | 1-epoch smoke: progress lines == stored cells | PASS (10 = 10) |
-| P3 | pilot report with direction and price | PASS (L1 +0.0472; non-positive stops) |
+| P3 | pilot report with direction and price | PASS (positive and negative pilots) |
 | P4 | census JSON + `uv run comp gate breadth` | PASS (121 cells; breadth PASS) |
-| P5 | pre-registration committed before the first seed | PENDING |
+| P5 | pre-registration committed before the first seed | PASS (coordinate, box matched) |
 
 ## Budget
 
-- P3 pilot: measured 1.19 s/cell at L1 on `digits`; the plan's 5 min estimate
-  was conservative for this box. Price the real claim from its own pilot.
+- P3 pilot: measured 0.4–1.2 s/cell at L1 on GPU for the tested boxes.
 - P4 census: ~1 min.
-- P5 claim: priced from P3, never from a guess.
+- P5 claim: measured ~25 min for 10 cells on one GPU (5 seeds × 2 arms at L2/20).
+- The next mechanism implementation is unpriced; pilot it before claiming.
 
 ## First Steps
 
@@ -219,26 +238,21 @@ no rung-3 claim has cleared.
 # P1 tests (landed)
 uv run python -m pytest tests/unit/experiment/test_batch_runner.py -q
 
-# P4 census (landed) — read the candidate and its blocker
+# P4 census (landed)
 uv run python scripts/probes/claim_census.py
 
-# P3 pilot on the chosen P5 candidate, before any claim
+# P5 is closed as a coordinate; do not rerun the same boxes.
+# Next: implement a new target-inversion mechanism, then:
 uv run python scripts/probes/batch_claim_pilot.py \
-    --box <candidate_box.json> --knob <knob> --treatment <value> --device cpu
-
-# P5 only after a positive pilot: pre-register, then launch with --pilot
-uv run python scripts/probes/batch_rung3_claims.py \
-    --prereg <configs/preregistrations/claim.json> \
-    --pilot results/todo115/<pilot>.json --device cpu
+    --box <new-mechanism-box.json> --knob <knob> --treatment <value> --device cuda
 ```
 
-## Fresh-session handoff (2026-12-02, after P1–P4)
+## Fresh-session handoff (2026-12-02, TODO115 closed)
 
-**State.** TODO114 is closed: H3 returned `coordinate` (learned inverse
-inferior at L2/50 epochs; 10,200 s), H4 is deferred. TODO115 P0–P4 are done.
-P5 is pending because the census found no L2 mechanism ladder; the top legal
-cell is a capacity knob on `gradient` and is explicitly marked
-`candidate_status: capacity-only`. There are no active jobs.
+**State.** TODO115 P1–P5 are complete. P5 is a legal coordinate, not a claim:
+`surrogate credit_norm=rms` is worse at L2/20 on MNIST (`dz −2.20`, p .0076),
+and `adaptive_feedback` is flat at L0/L1. H4 remains deferred; no claim cleared.
+There are no active jobs.
 
 **First action.**
 
@@ -249,20 +263,16 @@ uv run python scripts/probes/claim_census.py
 ```
 
 **Read.** `TODO115.md`, `AGENTS.experimenting.md` (the “Claim hardening”
-paragraphs), then `computronium/experiment/execution/batch.py`,
-`scripts/probes/batch_rung3_claims.py`,
-`scripts/probes/batch_claim_pilot.py`, `scripts/probes/claim_census.py`, and
-`results/todo115/claim_census.json` (local, gitignored).
+paragraphs), `computronium/experiment/execution/claim_box.py`,
+`scripts/probes/batch_rung3_claims.py`, `scripts/probes/batch_claim_pilot.py`,
+`scripts/probes/claim_census.py`, and
+`results/todo115/rung3_claims.json` (local, gitignored).
 
-**Do not rerun H3 or the census's capacity-only top cell.** The learned-inverse
-box is settled as a coordinate; the top census cell already has an L2
-measurement. P5 needs a new mechanism or an unmeasured family/knob. Do not
-start H4 until a rung-3 claim clears.
-
-**Order.** P5 only: choose candidate 1, 2 or 3, run
-`batch_claim_pilot.py`, and launch `batch_rung3_claims.py --pilot` only if L1
-direction is positive. The claim runner now stores every cell and writes one
-progress line per cell; the batch runner kills on a stale heartbeat.
+**Do not rerun.** The `surrogate credit_norm=rms` box and the
+`adaptive_feedback` box are settled coordinates. H4 must not start. The next
+claim needs a new mechanism (DTP reconstruction correction or fixed random
+inverse), a new pilot, and a new pre-registration. Candidate 2 cannot start on a
+flat task because `eligibility_prop` is a sequence credit.
 
 **Artifacts.** `results/` and `*.duckdb*` are gitignored; the plan carries the
 numbers. A fresh session that needs an artifact must read it locally or
