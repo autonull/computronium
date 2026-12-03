@@ -69,11 +69,11 @@ def test_a_derived_knob_is_printed_with_its_source() -> None:
         _box(
             dynamics="pc_alm",
             credit="pc_alm",
-            **{"dynamics.beta": 0.2},
+            **{"dynamics.beta": 0.05},
         )
     )
     assert composition.status == "composed"
-    assert composition.derived == (("credit.beta", "dynamics.beta", 0.2),)
+    assert composition.derived == (("credit.beta", "dynamics.beta", 0.05),)
 
 
 def test_a_box_that_names_both_dual_scales_is_refused() -> None:
@@ -82,7 +82,7 @@ def test_a_box_that_names_both_dual_scales_is_refused() -> None:
         _box(
             dynamics="pc_alm",
             credit="pc_alm",
-            **{"dynamics.beta": 0.2, "credit.beta": 0.5},
+            **{"dynamics.beta": 0.05, "credit.beta": 0.1},
         )
     )
     assert composition.status == "refused"

@@ -526,6 +526,7 @@ def test_a_pc_alm_step_above_its_stability_bound_is_refused() -> None:
         "dynamics",
         "pc_alm",
     )
+    base = replace(base, params={**base.params, "dynamics.beta": 0.05})
     large = replace(base, params={**base.params, "dynamics.step_size": 1.0})
     legal, reason = _is_legal(large, "mnist")
 
@@ -533,6 +534,43 @@ def test_a_pc_alm_step_above_its_stability_bound_is_refused() -> None:
     assert reason is not None and "stability bound" in reason
     assert PC_ALM_GAIN_CEILING <= 1.0 * (1.0 + 1.0)
     assert _is_legal(base, "mnist")[0]
+
+
+def test_a_pc_alm_dual_step_above_its_ceiling_is_refused() -> None:
+    """The dual step's measured ceiling refuses a diverging box by name.
+
+    Measured 2026-12-03 (TODO115 P9): ``dynamics.beta`` 0.5 and 0.2 are
+    non-finite at settle step 29 at this box, while 0.05 completes; the
+    bracket (0.05, 0.2) is untested. The default 0.5 must therefore be
+    refused by composition, not measured as NaN (TODO118 leftover capability).
+    """
+    from dataclasses import replace
+
+    from computronium.experiment.sec_loop import _is_legal, screen_coordinate
+    from computronium.ontology.system import PC_ALM_BETA_CEILING
+
+    base = screen_coordinate(
+        {
+            "substrate": "digital",
+            "geometry": "feedforward",
+            "dynamics": "pc_alm",
+            "plasticity": "null",
+            "credit": "pc_alm",
+            "update": "euclidean",
+        },
+        "dynamics",
+        "pc_alm",
+    )
+    at_ceiling = replace(
+        base, params={**base.params, "dynamics.beta": PC_ALM_BETA_CEILING}
+    )
+    legal, reason = _is_legal(at_ceiling, "mnist")
+
+    assert not legal
+    assert reason is not None and "stability ceiling" in reason
+    assert PC_ALM_BETA_CEILING < 0.5
+    small = replace(base, params={**base.params, "dynamics.beta": 0.05})
+    assert _is_legal(small, "mnist")[0]
 
 
 def test_an_unfiled_crash_names_no_borrowed_lock() -> None:
@@ -563,6 +601,7 @@ def test_an_unfiled_crash_names_no_borrowed_lock() -> None:
             "credit": "pc_alm",
             "update": "euclidean",
             "dynamics.step_size": 0.1,
+            "dynamics.beta": 0.05,
         },
     }
     record = run_ladder(

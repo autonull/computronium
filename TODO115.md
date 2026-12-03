@@ -451,7 +451,7 @@ not a verdict.
 | Named mechanism | the dual step is unbounded: `dynamics.beta` scales the dual update, and nothing refuses a value the relaxation cannot carry |
 | Failing test | an L1 `pc_alm` cell must finish at the box's declared beta: 0.5 fails at step 29 |
 | Bracket | `[0.05, 0.2]`: 0.2 and 0.5 diverge at step 29, 0.05 completes |
-| Fix | declare a measured ceiling on `dynamics.beta` at this box in `SystemConfig.validate`, so the diverging box is refused, not measured as NaN |
+| Fix | declare a measured ceiling on `dynamics.beta` at this box in `SystemConfig.validate`, so the diverging box is refused, not measured as NaN (**fixed in TODO118**: `PC_ALM_BETA_CEILING=0.2`; factory default 0.05) |
 | Cost | the L1 treatment cell cost 261.6 s; one bisect pilot ≈ 700 s |
 
 **Bisect cell (P9c).** Box control `dynamics.beta=0.05`, treatment 0.2:
@@ -519,13 +519,14 @@ mechanism.
   (L0 +0.1797). It is a **stability** knob: the bracket is `[0.05, 0.2]`,
   and below the bound the accuracy is flat (`+0.0019` at L0). `pc_alm` has
   no mechanism ladder at this box; do not claim it.
-- P9 fix: declare the measured ceiling on `dynamics.beta` at this box in
-  `SystemConfig.validate`, so a diverging box is refused instead of
-  measured as NaN. That is the remaining capability work, not a sweep.
-- Next scientific work: the declared ceiling (a `pc_alm` capability), then
-  the next mechanism claim at `local_goodness readout_error` — a declared
-  boolean whose law carries the target (L1 best 0.8417). It needs a pilot
-  and its own pre-registration.
+- P9 fix: **landed in TODO118** — the measured ceiling on `dynamics.beta`
+  (`>= 0.2` refused, factory default 0.05) is declared in
+  `SystemConfig.validate`, so a diverging box is refused instead of measured
+  as NaN.
+- Next scientific work: the next mechanism claim at `local_goodness
+  readout_error` — a declared boolean whose law carries the target (L1 best
+  0.8417). Its ladder is a coordinate (TODO117); a claim needs a positive
+  pilot at a new declared axis and its own pre-registration.
 - Batch runner, per-cell records, heartbeat, pilot, census and the phantom
   guard: landed; no remaining infrastructure work.
 - Seed spread and box mismatch are in the claim verdict; the H3 payload is

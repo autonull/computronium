@@ -507,7 +507,10 @@ class StateDynamicsConfig:
         convergence_threshold: float = 1e-4,
         convergence_start: int = 5,
         step_size: float = 0.1,
-        beta: float = 0.5,
+        # The default is the measured completing value: 0.5 diverges at the
+        # mnist/feedforward box and 0.05 completes (TODO115 P9). A declared
+        # ceiling still refuses an explicit beta at or above it (TODO118).
+        beta: float = 0.05,
         rho: float = 1.0,
         prospective_leak: float = 0.0,
         momentum: float = 0.0,

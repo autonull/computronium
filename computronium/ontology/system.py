@@ -427,6 +427,12 @@ PC_ALM_GEOMETRIES: Final[frozenset[str]] = frozenset({
 #: rho=1.0). A declared ceiling refuses the box by name instead of crashing the
 #: cell (TODO97 S9d).
 PC_ALM_GAIN_CEILING: Final[float] = 2.0
+#: ``dynamics.beta`` is the dual step of the PC-ALM settle; above this the
+#: primal-dual iterate diverges (measured 2026-12-03, P9: beta 0.5 and 0.2 are
+#: non-finite at step 29, 0.05 completes; the bracket (0.05, 0.2) is untested).
+#: The ceiling is the first measured divergent point, so a diverging box is
+#: refused by name instead of measured as NaN.
+PC_ALM_BETA_CEILING: Final[float] = 0.2
 # The PC-ALM credit reads ``dual_vars``, which only ``pc_alm`` dynamics
 # writes; with any other dynamics it degenerates to a zero update.
 PC_ALM_DUAL_CREDITS: Final[frozenset[str]] = frozenset({"pc_alm"})
@@ -446,6 +452,7 @@ __all__ = [
     "LOCAL_STACK_CREDITS",
     "LOCAL_STACK_GEOMETRIES",
     "NO_FAST_WEIGHT_GEOMETRIES",
+    "PC_ALM_BETA_CEILING",
     "PC_ALM_CREDITS",
     "PC_ALM_CREDIT_DYNAMICS",
     "PC_ALM_DUAL_CREDITS",
@@ -725,6 +732,17 @@ class SystemConfig:
                 f"rho={self.dynamics.rho:g} has gain step_size*(1+rho)={gain:g}, "
                 f"at or above the settle's stability bound "
                 f"{PC_ALM_GAIN_CEILING:g}"
+            )
+        if (
+            self.dynamics.dynamics_type == "pc_alm"
+            and self.dynamics.beta >= PC_ALM_BETA_CEILING
+        ):
+            raise ValueError(
+                f"PC-ALM dynamics with beta={self.dynamics.beta:g} is at or "
+                f"above the dual step's measured stability ceiling "
+                f"{PC_ALM_BETA_CEILING:g}: beta 0.5 and 0.2 diverge at step "
+                "29 at this box and 0.05 completes; name a beta below the "
+                "ceiling"
             )
 
     def _validate_residual_connections(self) -> None:

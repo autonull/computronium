@@ -104,10 +104,25 @@ clear is a coordinate, not a failed claim; a claim within 1σ of its threshold i
 **Landed.** `refuse_phantom_box` and the matched pilot mode are committed; the
 coordinate is recorded here and in `TODO115.md`.
 
+### P5 — The leftover capability: the dual step's ceiling (landed)
+
+`pc_alm`'s `dynamics.beta` is unbounded: P9 measured 0.5 and 0.2 non-finite at
+settle step 29 and 0.05 completing, so the default 0.5 was a defect that could
+only be discovered as NaN. The declared space now refuses `beta >= 0.2` by name
+(`PC_ALM_BETA_CEILING`), and the factory's default is the measured completing
+value 0.05 instead of the diverging 0.5. The bracket `(0.05, 0.2)` stays
+untested and is not a claim.
+
+Gate: `tests/property/test_ladder_record_lock.py::test_a_pc_alm_dual_step_above
+_its_ceiling_is_refused` — the ceiling and 0.5 are refused with "stability
+ceiling", 0.05 is legal; the generated pc_alm invariants stay finite.
+
 ## Remaining Work Collected
 
 - The matched pair is a **coordinate**; do not rerun it as a claim. The P6 claim
   is against the transpose walk, not `gradient`.
+- The `pc_alm` ceiling is a **capability**, not a claim: `beta` 0.2/0.5 are
+  refused by name and the default is 0.05.
 - The next mechanism claim must change a *different* declared axis (a new
   mechanism), and it needs its own plan and a positive pilot before any cell.
 - Rung-3 cells are spent only on a positive pilot with a committed
@@ -120,6 +135,8 @@ coordinate is recorded here and in `TODO115.md`.
 - [x] The pilot reports direction and price at L0/L1.
 - [x] A non-positive L1 direction stops before pre-registration.
 - [x] Verdict, price and the negative direction are recorded and committed.
+- [x] A `pc_alm` dual step at or above its measured ceiling is refused by name
+      and the factory default is the completing value.
 
 ## Budget
 
@@ -144,6 +161,7 @@ coordinate is recorded here and in `TODO115.md`.
 | P2 | registration committed before the first seed | NOT LAUNCHED (negative pilot) |
 | P3 | 10-cell claim at the registered box | NOT LAUNCHED (no cell spent) |
 | P4 | verdict recorded, handoff updated | PASS |
+| P5 | `pc_alm` dual step ceiling refused; default 0.05 | PASS (1 lock + generated invariants) |
 
 ## First Steps
 

@@ -75,7 +75,7 @@ def test_pc_alm_dual_scale_is_derived_from_the_dynamics() -> None:
         **_BOX,
         "dynamics": "pc_alm",
         "credit": "pc_alm",
-        "dynamics.beta": 0.2,
+        "dynamics.beta": 0.05,
     }
     coordinate = coordinate_for_box(box)
     config = compose_configs(
@@ -85,8 +85,8 @@ def test_pc_alm_dual_scale_is_derived_from_the_dynamics() -> None:
         output_dim=10,
         param_budget=150000,
     )
-    assert config.dynamics.beta == pytest.approx(0.2)
-    assert config.credit.beta == pytest.approx(0.2)
+    assert config.dynamics.beta == pytest.approx(0.05)
+    assert config.credit.beta == pytest.approx(0.05)
 
 
 def test_the_learned_switch_itself_is_read() -> None:

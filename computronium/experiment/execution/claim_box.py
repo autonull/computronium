@@ -148,10 +148,12 @@ def compose_box(  # ruff: ignore[too-many-return-statements]
         compiled_void_rules,
         void_refusal,
     )
-    from computronium.experiment.schema import ensure_registries_seeded
     from computronium.experiment.schema.harvest import (
         InactiveHyperparameterError,
         harvest_schema,
+    )
+    from computronium.experiment.schema.seed_registries import (
+        ensure_registries_seeded,
     )
 
     # The declared space is a registry, and a registry is only the space once

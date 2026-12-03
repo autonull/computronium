@@ -3137,6 +3137,19 @@ def seed_all_registries() -> None:
         _seeding[0] = False
 
 
+def ensure_registries_seeded() -> None:
+    """Seed the declared space once, for a caller that asks the rules directly.
+
+    The lazy symbol path seeds on first access; a caller that reads the rule
+    registries without naming an axis symbol (rung 0, the legality gate) must
+    ask here, or an unseeded registry answers "no rule" for a refused pair
+    (TODO117 P2).
+    """
+    from computronium.experiment.schema import _ensure_registries_seeded
+
+    _ensure_registries_seeded()
+
+
 def verify_registry_completeness() -> dict[str, int]:
     """Verify all registries have expected counts.
 
