@@ -490,6 +490,9 @@ mechanism.
   test refuted `rms` at the registered box.
 - P6: `fixed_random_inverse` **cleared** at L2/20 (`dz +23.85`, control
   0.2699 vs treatment 0.9015, per-seed lift ≥ +0.60). Do not rerun this box.
+- P6 vs `gradient` at matched boxes (TODO118): L1 control 0.9779 vs treatment
+  0.8725, direction −0.1054 — a **coordinate**; the fixed inverse does not beat
+  `gradient`. Do not claim it; the P6 claim is against the transpose walk.
 - P6: `adaptive_feedback` is legal on the learned-inverse box and piloted
   `L0 −0.0654, L1 +0.0286`; the sign flip is not a claim. If it is claimed,
   it needs a new pre-registration and the learned box as its control.

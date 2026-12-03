@@ -13,7 +13,10 @@ Run from a census candidate::
 
 The candidate's ``box`` is the claim box (the pilot overrides only fidelity
 and epochs). ``--box`` plus ``--knob``/``--treatment`` runs a hand-declared
-box. Exit codes: 0 positive, 2 coordinate, 1 defect.
+box. ``--treatment-box`` plus ``--control-box`` runs a matched pair (TODO118:
+the fixed inverse against `gradient`); both boxes must compose, differ, and
+the treatment must read its switch. Exit codes: 0 positive, 2 coordinate,
+1 defect.
 """
 
 from __future__ import annotations
@@ -28,6 +31,7 @@ from typing import Any, Final
 
 from computronium.experiment.execution.claim_box import (
     coordinate_for_box,
+    refuse_phantom_box,
     refuse_phantom_knob,
     schedule_for_box,
 )
@@ -37,6 +41,7 @@ __all__ = ["main"]
 
 ROOT: Final = Path(__file__).resolve().parents[2]
 OUT_DIR: Final = ROOT / "results" / "todo115"
+MATCHED_OUT_DIR: Final = ROOT / "results" / "todo118"
 LEVELS: Final = (("L0", 1), ("L1", 5))
 DEFAULT_CLAIM_SEEDS: Final = 5
 
@@ -49,10 +54,29 @@ def _json_value(text: str) -> Any:
         return text
 
 
+def _box(path: Path) -> dict[str, Any]:
+    """The flat box a JSON file declares."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return dict(data.get("box", data))
+
+
 def _candidate_box(
     args: argparse.Namespace,
-) -> tuple[dict[str, Any], str, Any, Any]:
-    """The control box, its knob and the two values the pilot compares."""
+) -> tuple[dict[str, Any], dict[str, Any], str | None, Any, Any]:
+    """The control box, the treatment box, the knob and its two values."""
+    if args.treatment_box is not None:
+        if args.control_box is None:
+            msg = "--treatment-box needs --control-box"
+            raise SystemExit(msg)
+        treatment_box = _box(args.treatment_box)
+        control_box = _box(args.control_box)
+        return (
+            control_box,
+            treatment_box,
+            "box.credit",
+            control_box.get("credit"),
+            treatment_box.get("credit"),
+        )
     if args.candidate is not None:
         data = json.loads(args.candidate.read_text(encoding="utf-8"))
         cells = data.get("cells") or []
@@ -68,39 +92,40 @@ def _candidate_box(
         if args.box is None or args.knob is None or args.treatment is None:
             msg = "--box, --knob and --treatment are required without --candidate"
             raise SystemExit(msg)
-        box = json.loads(args.box.read_text(encoding="utf-8"))
-        box = dict(box.get("box", box))
+        box = _box(args.box)
         knob = str(args.knob)
         treatment = _json_value(args.treatment)
         raw_control = (
             _json_value(args.control) if args.control is not None else box.get(knob)
         )
     control = raw_control
+    control_box = dict(box)
+    treatment_box = dict(box)
     if control is None:
-        box.pop(knob, None)
+        control_box.pop(knob, None)
     else:
-        box[knob] = control
-    return box, knob, control, treatment
+        control_box[knob] = control
+    treatment_box[knob] = treatment
+    return control_box, treatment_box, knob, control, treatment
 
 
 def _run_level(
-    box: dict[str, Any],
-    knob: str,
-    control: Any,
-    treatment: Any,
+    control_box: dict[str, Any],
+    treatment_box: dict[str, Any],
     level: str,
     epochs: int,
     seed: int,
     device: str,
 ) -> dict[str, Any]:
     schedule = replace(
-        schedule_for_box(box, device),
+        schedule_for_box(treatment_box, device),
         fidelity=level,
         epochs=epochs,
         seed=seed,
+        n_seeds=1,
     )
-    controls = coordinate_for_box(box)
-    treated = coordinate_for_box(box, overrides={knob: treatment})
+    controls = coordinate_for_box(control_box)
+    treated = coordinate_for_box(treatment_box)
     measured: dict[str, dict[str, Any]] = {}
     for arm, coordinate in (("control", controls), ("treatment", treated)):
         measured[arm] = _measure(coordinate, schedule)
@@ -134,31 +159,47 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--knob")
     parser.add_argument("--treatment", type=str)
     parser.add_argument("--control", type=str)
+    parser.add_argument("--control-box", type=Path)
+    parser.add_argument("--treatment-box", type=Path)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--claim-seeds", type=int, default=DEFAULT_CLAIM_SEEDS)
     parser.add_argument("--out", type=Path)
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
-    box, knob, control, treatment = _candidate_box(args)
-    if control == treatment:
-        msg = f"knob {knob}: control and treatment are the same value"
-        raise SystemExit(msg)
-    try:
-        refuse_phantom_knob(box, knob, treatment)
-    except ValueError as exc:
-        print(f"defect: {exc}", file=sys.stderr)
-        return 1
+    control_box, treatment_box, knob, control, treatment = _candidate_box(args)
+    matched = args.treatment_box is not None
+    if matched:
+        try:
+            refuse_phantom_box(control_box, treatment_box)
+        except ValueError as exc:
+            print(f"defect: {exc}", file=sys.stderr)
+            return 1
+    else:
+        if control == treatment:
+            msg = f"knob {knob}: control and treatment are the same value"
+            raise SystemExit(msg)
+        try:
+            refuse_phantom_knob(control_box, str(knob), treatment)
+        except ValueError as exc:
+            print(f"defect: {exc}", file=sys.stderr)
+            return 1
     name = (
-        f"pilot_{box.get('credit', 'claim')}_"
-        f"{knob.replace('.', '_')}_{str(treatment).replace('.', '_')}.json"
+        f"pilot_{treatment_box.get('credit', 'claim')}_vs_"
+        f"{control_box.get('credit', 'control')}.json"
+        if matched
+        else (
+            f"pilot_{treatment_box.get('credit', 'claim')}_"
+            f"{str(knob).replace('.', '_')}_{str(treatment).replace('.', '_')}.json"
+        )
     )
-    out = args.out or OUT_DIR / name
+    out = args.out or (MATCHED_OUT_DIR if matched else OUT_DIR) / name
     if args.dry_run:
         print(
             json.dumps(
                 {
-                    "box": box,
+                    "control_box": control_box,
+                    "treatment_box": treatment_box,
                     "knob": knob,
                     "control_value": control,
                     "treatment_value": treatment,
@@ -171,7 +212,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     started = time.monotonic()
     levels = [
-        _run_level(box, knob, control, treatment, level, epochs, args.seed, args.device)
+        _run_level(control_box, treatment_box, level, epochs, args.seed, args.device)
         for level, epochs in LEVELS
     ]
     directions = {row["level"]: row["direction"] for row in levels}
@@ -187,7 +228,7 @@ def main(argv: list[str] | None = None) -> int:
         if defects
         else ("positive" if l1 is not None and l1 > 0 else "coordinate")
     )
-    claim_schedule = schedule_for_box(box, args.device)
+    claim_schedule = schedule_for_box(treatment_box, args.device)
     from computronium.experiment.schema.registries import claim_price_seconds
 
     pilot_cell_price = float(levels[-1]["cell_price_s"])
@@ -200,8 +241,9 @@ def main(argv: list[str] | None = None) -> int:
         seeds=args.claim_seeds,
     )
     payload = {
-        "claim_box": box,
-        "box": box,
+        "claim_box": treatment_box,
+        "control_box": control_box,
+        "box": treatment_box,
         "knob": knob,
         "control_value": control,
         "treatment_value": treatment,
@@ -221,8 +263,8 @@ def main(argv: list[str] | None = None) -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(payload, indent=1), encoding="utf-8")
     print(
-        f"pilot {knob}={treatment!s} vs "
-        f"{'default' if control is None else f'{control!s}'} "
+        f"pilot {treatment_box.get('credit')} vs {control_box.get('credit')} "
+        f"({knob}={treatment!s} vs {control!s}) "
         f"L0={directions['L0']} L1={l1} -> {verdict}; wrote {out}",
         flush=True,
     )

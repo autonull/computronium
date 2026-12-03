@@ -28,6 +28,7 @@ __all__ = [
     "compose_box",
     "coordinate_for_box",
     "params_from_box",
+    "refuse_phantom_box",
     "refuse_phantom_knob",
     "schedule_for_box",
 ]
@@ -261,6 +262,55 @@ def box_from_record(record: Record) -> dict[str, Any]:
     box.update({field: getattr(schedule, field) for field in SCHEDULE_FIELDS})
     box.update(record.params)
     return box
+
+
+def refuse_phantom_box(
+    control_box: Mapping[str, Any], treatment_box: Mapping[str, Any]
+) -> None:
+    """Refuse a matched pair that is not two cells (TODO118 P0/P1).
+
+    Both boxes must compose (rung 0), the pair must differ, and a differing
+    knob must be one the treated law declares it reads: two boxes that differ
+    only in an unread parameter train the same cell, and the pilot would spend
+    both arms measuring the control twice.
+
+    Raises:
+        ValueError: A box the space refuses, an identical pair, or a switch the
+            treated law does not read.
+    """
+    from computronium.experiment.sec_ladder import _law_reads
+
+    for label, box in (("control", control_box), ("treatment", treatment_box)):
+        composition = compose_box(box)
+        if not composition.composed:
+            msg = f"{label} box refused: {composition.reason}"
+            raise ValueError(msg)
+    differing = tuple(
+        sorted(
+            key
+            for key in set(control_box) | set(treatment_box)
+            if control_box.get(key) != treatment_box.get(key)
+        )
+    )
+    if not differing:
+        msg = "control and treatment are the same box: both arms would train one cell"
+        raise ValueError(msg)
+    switches = {
+        key.split(".", 1)[1]
+        for key in differing
+        if (key.startswith("credit.") and "." in key)
+    }
+    if not switches:
+        return
+    treated = coordinate_for_box(treatment_box)
+    reads = _law_reads(treated)
+    unread = tuple(sorted(switches - (reads or frozenset())))
+    if reads is not None and unread:
+        msg = (
+            f"{', '.join(unread)} is not read by {treated.credit}: "
+            "the treatment box would repeat the control"
+        )
+        raise ValueError(msg)
 
 
 def refuse_phantom_knob(box: Mapping[str, Any], knob: str, treatment: Any) -> None:
