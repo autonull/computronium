@@ -41,6 +41,22 @@ def test_fixed_random_inverse_is_read_at_its_own_box() -> None:
     refuse_phantom_knob(_BOX, "credit.fixed_random_inverse", True)
 
 
+def test_reconstruction_knobs_are_read_at_their_own_box() -> None:
+    """The polar-reconstruction box reads its switch and the rank it keeps."""
+    refuse_phantom_knob(_BOX, "credit.reconstruction_correction", True)
+    refuse_phantom_knob(
+        {**_BOX, "credit.reconstruction_correction": True},
+        "credit.reconstruction_rank",
+        16,
+    )
+
+
+def test_reconstruction_rank_is_a_phantom_without_the_switch() -> None:
+    """A rank the walk does not read would measure the control twice."""
+    with pytest.raises(ValueError, match="reconstruction_rank"):
+        refuse_phantom_knob(_BOX, "credit.reconstruction_rank", 16)
+
+
 def test_the_learned_switch_itself_is_read() -> None:
     """A switch is read at the box it selects, not at the box it leaves."""
     refuse_phantom_knob(_BOX, "credit.learned_feedback", True)

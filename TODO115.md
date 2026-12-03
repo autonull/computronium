@@ -261,6 +261,60 @@ does not group the fixed box as a mechanism ladder, because the arm switch is
 a mechanism flag rather than a numeric knob. `uv run comp gate breadth`
 passes (17 error-aware credits).
 
+### P7 — Polar reconstruction inverse — 2026-12-03 (pilot; claim pre-registered)
+
+**Mechanism.** `credit.reconstruction_correction` walks the target with the
+forward map's own reconstruction instead of `Wᵀ` or a random draw: for
+`W_l = U Σ Vᵀ`, `B_l = U Vᵀ` is the exact inverse `U Σ⁻¹ Vᵀ` whitened to unit
+gain. It carries the weight's directions and none of its spectrum, so the
+difference-target walk amplifies like P6's frozen draw instead of blowing up
+the way a raw pseudoinverse would. The map is drawn once from the weight the
+walk first sees and never trained; `credit.reconstruction_rank` keeps the
+top-r triplets (0 = the full spectrum). Tests:
+`tests/unit/core/test_credit.py::TestTargetInversionReconstructionInverse`
+(3: frozen and contractive, off transpose and off random, rank truncates) and
+`tests/unit/experiment/test_claim_pilot_guard.py` (rank is a phantom without
+the switch).
+
+**Why it is not a rerun.** P6 settled one frozen random B; P7's B comes from
+the weight's spectrum, so the boxes differ in where B points and agree in how
+much it amplifies. The single-knob runner cannot compare them — the treatment
+cell would carry both switches — so that matched-box comparison is a
+capability gap, not a run.
+
+**Pilots (1 seed per arm, GPU).**
+```text
+reconstruction vs transpose
+  L0: control 0.0991, treatment 0.8158, direction +0.7167
+  L1: control 0.2543, treatment 0.8789, direction +0.6246
+  price L1 79.8 s/cell; projected 5-seed claim 797.8 s; walltime 198.6 s
+  verdict positive
+rank ladder (control = full spectrum, direction at L0 / L1)
+  rank 2:  −0.4214 / −0.2396 (L1 treatment 0.6393)
+  rank 32: −0.0257 / −0.0054 (L1 treatment 0.8735)
+  full spectrum is the best declared point; truncation is monotone worse
+```
+The reconstruction lands where P6's draw did (L1 0.8789 vs 0.8725, one seed
+each): at this box the two differ by less than a seed's spread. A low-rank map
+loses far more than a random full-rank one, so accuracy tracks how much of the
+map is retained, not where it points.
+
+**Claim.** Pre-registered at
+`configs/preregistrations/target_inversion_reconstruction_correction.json`
+(committed before the first seed): 5 seeds per arm, L2/20, `min_d=0.8`,
+control = the transpose box at `feedback_scale=0.01`. Runner:
+```bash
+uv run python scripts/probes/batch_rung3_claims.py \
+    --prereg configs/preregistrations/target_inversion_reconstruction_correction.json \
+    --pilot results/todo115/pilot_target_inversion_reconstruction_true.json \
+    --knob credit.reconstruction_correction --treatment true \
+    --credit target_inversion --device cuda --parallel 2 \
+    --out results/todo115/reconstruction_claim.json \
+    --store experiments/todo115_reconstruction.duckdb \
+    --progress results/todo115/reconstruction_claim_progress.jsonl
+```
+**Verdict: pending.**
+
 ## Remaining Work Collected
 
 - H4 Hyperband: cleared to start — the P6 fixed-inverse claim cleared
@@ -279,6 +333,15 @@ passes (17 error-aware credits).
 - P6: `adaptive_feedback` is legal on the learned-inverse box and piloted
   `L0 −0.0654, L1 +0.0286`; the sign flip is not a claim. If it is claimed,
   it needs a new pre-registration and the learned box as its control.
+- P7: `reconstruction_correction` (polar factor of the forward map) is
+  implemented and frozen; its pilot is `L1 +0.6246` and its best declared
+  point is the full spectrum (rank 2 loses 0.2396, rank 32 loses 0.0054).
+  Its claim is pre-registered and pending.
+- P7 capability gap: the reconstruction against P6's random draw needs one
+  knob that names the inverse kind (or a runner that varies two switches);
+  the single-knob runner would carry both switches in the treatment cell.
+  The two pilots (0.8789 vs 0.8725) are one seed each — inside a seed's
+  spread, so they are not a matched-box result.
 - Next scientific work: H4 Hyperband is now eligible; price its arms before
   launching. The adaptive learned-inverse claim is a separate, cheaper
   candidate and needs its own pre-registration.
@@ -305,6 +368,12 @@ passes (17 error-aware credits).
 - [x] The fixed-random claim verdict is recorded (`verdict=claim`, dz +23.85).
 - [x] Census and breadth pass after the fixed store (121 cells, 17 credits).
 - [x] H4 starts only after a claim clears — the P6 fixed-inverse claim cleared.
+- [x] `reconstruction_correction` is implemented as a new mechanism, frozen
+      after its draw, with unit gain and off both the transpose and random maps.
+- [x] Its pilot reports a positive L1 direction (+0.6246) and a claim price.
+- [x] The rank ladder names the full spectrum as the best declared point
+      (rank 2 −0.2396, rank 32 −0.0054).
+- [x] The reconstruction claim is pre-registered before its first seed.
 
 ## Gates
 
@@ -322,6 +391,10 @@ passes (17 error-aware credits).
 | P6d | fixed-inverse pre-registration committed before the first seed | PASS |
 | P6e | fixed-inverse 5-seed L2/20 claim | PASS (`claim`; dz +23.85; box matched) |
 | P6f | census + `uv run comp gate breadth` after the fixed store | PASS (121 cells; 1329 records; breadth 17) |
+| P7a | reconstruction mechanism + guard tests | PASS (3 + 6 tests) |
+| P7b | reconstruction pilot: direction and price | PASS (L1 +0.6246; 79.8 s/cell) |
+| P7c | rank ladder at L1 against the full spectrum | PASS (rank 2 −0.2396; rank 32 −0.0054; full rank best) |
+| P7d | reconstruction pre-registration committed before the first seed | PASS |
 
 ## Budget
 
@@ -334,6 +407,10 @@ passes (17 error-aware credits).
   10 cells at L2/20. The projection used a 5-epoch cell for a 20-epoch
   claim, so it was a lower bound by 4×.
 - The next mechanism after P6 is unpriced; pilot it before claiming.
+- P7 pilot: 15.9 s/L0 cell and 79.8 s/L1 cell (polar reconstruction, full
+  spectrum). The rank ladder cost 197.7 s and 192.9 s at two points.
+- P7 claim: projected 797.8 s from the L1 cell price; P6's projection was a
+  4× lower bound, so expect up to ~55 min for 10 cells at L2/20.
 
 ## First Steps
 
@@ -347,6 +424,24 @@ uv run python scripts/probes/claim_census.py
 # P6 guard and mechanism tests (landed)
 uv run python -m pytest tests/unit/experiment/test_claim_pilot_guard.py -q
 uv run python -m pytest tests/unit/core/test_credit.py -q -k TargetInversion
+
+# P7 mechanism and guard tests (landed)
+uv run python -m pytest tests/unit/core/test_credit.py -q -k ReconstructionInverse
+
+# P7 pilot (landed; re-measure, do not re-claim, if the artifact is gone)
+uv run python scripts/probes/batch_claim_pilot.py \
+    --box configs/candidate_boxes/todo115_target_inversion_reconstruction.json \
+    --knob credit.reconstruction_correction --treatment true --device cuda
+
+# P7 claim (pre-registered; read the verdict from the JSON)
+uv run python scripts/probes/batch_rung3_claims.py \
+    --prereg configs/preregistrations/target_inversion_reconstruction_correction.json \
+    --pilot results/todo115/pilot_target_inversion_reconstruction_true.json \
+    --knob credit.reconstruction_correction --treatment true \
+    --credit target_inversion --device cuda --parallel 2 \
+    --out results/todo115/reconstruction_claim.json \
+    --store experiments/todo115_reconstruction.duckdb \
+    --progress results/todo115/reconstruction_claim_progress.jsonl
 
 # P6 claim (pre-registered; read the verdict from the JSON)
 uv run python scripts/probes/batch_rung3_claims.py \

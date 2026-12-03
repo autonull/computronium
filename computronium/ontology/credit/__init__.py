@@ -216,6 +216,15 @@ class CreditAssignmentConfig:
             full training. The difference-target correction is kept, so the
             walk is ``t_l = a_l + (t_{l+1} − a_{l+1}) @ B_l`` with B_l
             frozen after its deterministic draw.
+        reconstruction_correction: Walk the target with the forward map's own
+            reconstruction instead of ``W_lᵀ`` or a random draw: ``B_l`` is
+            the polar factor ``U Vᵀ`` of ``W_l = U Σ Vᵀ``, the exact inverse
+            ``U Σ⁻¹ Vᵀ`` whitened to unit gain. It carries the weight's
+            directions without its spectrum, so the walk stays contractive
+            the way a random orthogonal draw does — the two boxes differ
+            only in where B points, not in how much it amplifies.
+        reconstruction_rank: Singular triplets kept by
+            ``reconstruction_correction`` (0 = the full spectrum).
         feedback_lr: EMA rate toward the ridge solution (learned_feedback)
         feedback_update_every: Steps between learned-feedback updates
         label_dim: Width of the trailing label channel the credit reads as its
@@ -251,6 +260,8 @@ class CreditAssignmentConfig:
     learned_feedback: bool = False
     adaptive_feedback: bool = False
     fixed_random_inverse: bool = False
+    reconstruction_correction: bool = False
+    reconstruction_rank: int = 0
     feedback_lr: float = 0.05  # measured insane at 0.5 (‖B‖ collapse, TODO12b H6)
     feedback_update_every: int = 1
     train_biases: bool = False
@@ -474,6 +485,8 @@ class CreditAssignmentConfig:
         learned_feedback: bool = False,
         adaptive_feedback: bool = False,
         fixed_random_inverse: bool = False,
+        reconstruction_correction: bool = False,
+        reconstruction_rank: int = 0,
         feedback_lr: float = 0.05,
         feedback_update_every: int = 1,
     ) -> CreditAssignmentConfig:
@@ -487,8 +500,11 @@ class CreditAssignmentConfig:
         Adaptive-FA reconstruction rule instead of the ridge solve.
         ``fixed_random_inverse`` freezes the per-layer map at its deterministic
         random draw: the transpose walk is replaced by a random B, and no
-        reconstruction update runs. The default box stays transpose, so a
-        coordinate that does not name a switch measures the original law.
+        reconstruction update runs. ``reconstruction_correction`` freezes it at
+        the weight's own polar factor instead, so the walk carries the forward
+        map's directions at the same unit gain. The default box stays
+        transpose, so a coordinate that does not name a switch measures the
+        original law.
         """
         return cls(
             credit_type="target_inversion",
@@ -500,6 +516,8 @@ class CreditAssignmentConfig:
             learned_feedback=learned_feedback,
             adaptive_feedback=adaptive_feedback,
             fixed_random_inverse=fixed_random_inverse,
+            reconstruction_correction=reconstruction_correction,
+            reconstruction_rank=reconstruction_rank,
             feedback_lr=feedback_lr,
             feedback_update_every=feedback_update_every,
         )
@@ -827,6 +845,8 @@ class CreditAssignmentConfig:
             "learned_feedback": {"domain": [True, False]},
             "adaptive_feedback": {"domain": [True, False]},
             "fixed_random_inverse": {"domain": [True, False]},
+            "reconstruction_correction": {"domain": [True, False]},
+            "reconstruction_rank": {"domain": (1, 128, "int")},
             "feedback_lr": {"domain": (1e-3, 0.5, "log")},
             "feedback_update_every": {"domain": (1, 10, "int")},
             "a_plus": {
@@ -2729,6 +2749,9 @@ class TargetInversionCredit:
         deviations_from_literature=(
             "inverse mappings are the weight TRANSPOSE unless "
             "``learned_feedback`` selects the learned-inverse box",
+            "``fixed_random_inverse`` walks a frozen random orthogonal map and "
+            "``reconstruction_correction`` walks the weight's polar factor "
+            "``U Vᵀ`` — the same unit gain, a different direction",
             "output target is one-hot(y) for a class index and y itself for a "
             "continuous target (the propagation map is the same linear walk)",
             "tile meshes propagate targets over assembled blocks with "
@@ -2750,6 +2773,8 @@ class TargetInversionCredit:
         self.config = config or CreditAssignmentConfig.target_inversion()
         #: The learned or fixed inverse B_l per weight name; transposed walk if empty.
         self._inverse: dict[str, Tensor] = {}
+        #: The frozen polar reconstruction B_l per weight name.
+        self._reconstruction: dict[str, Tensor] = {}
         self._steps = 0
 
     @classmethod
@@ -2764,8 +2789,15 @@ class TargetInversionCredit:
         The learned-inverse box reads the inverse map it fits, so its rate,
         update cadence and adaptation rule are declared only when that box
         is selected. The fixed-random box reads its switch and the scale it
-        applies to the resulting delta.
+        applies to the resulting delta; the reconstruction box likewise reads
+        its switch, the rank it keeps and that scale.
         """
+        if config.reconstruction_correction:
+            return frozenset({
+                "feedback_scale",
+                "reconstruction_correction",
+                "reconstruction_rank",
+            })
         if config.fixed_random_inverse:
             return frozenset({"feedback_scale", "fixed_random_inverse"})
         if not config.learned_feedback:
@@ -2815,7 +2847,9 @@ class TargetInversionCredit:
             return self._cell_target_grads(acts, y, weight_names, geometry, cells)
 
         targets = (
-            self._fixed_targets(acts, y, weight_names[:n_trans], geometry)
+            self._reconstruction_targets(acts, y, weight_names[:n_trans], geometry)
+            if self.config.reconstruction_correction
+            else self._fixed_targets(acts, y, weight_names[:n_trans], geometry)
             if self.config.fixed_random_inverse
             else self._learned_targets(acts, y, weight_names[:n_trans], geometry)
             if self.config.learned_feedback
@@ -2842,6 +2876,57 @@ class TargetInversionCredit:
             grads.append(grad * self.config.feedback_scale)
 
         return grads
+
+    def _reconstruction_targets(
+        self,
+        acts: list[Tensor],
+        y: Tensor,
+        weight_names: list[str],
+        geometry: Geometry,
+    ) -> list[Tensor | None]:
+        """Difference-target propagation through the forward map's own reconstruction.
+
+        ``B_l`` is the polar factor of ``W_l``, drawn once from the weight
+        the walk first sees and never trained. The walk keeps the
+        difference-target correction, so it differs from the fixed-random box
+        only in where B points — not in how much it amplifies.
+        """
+        targets: list[Tensor | None] = [None] * len(acts)
+        targets[-1] = output_target(y, acts[-1])
+        for layer in range(min(len(weight_names), len(acts) - 1) - 1, -1, -1):
+            nxt = targets[layer + 1]
+            weight = geometry.params[weight_names[layer]]
+            if nxt is None or nxt.shape[-1] != weight.shape[0]:
+                break
+            inverse = self._reconstruction_inverse(weight_names[layer], weight)
+            targets[layer] = acts[layer] + (nxt - acts[layer + 1]) @ inverse
+        return targets
+
+    def _reconstruction_inverse(self, name: str, weight: Tensor) -> Tensor:
+        """The frozen polar reconstruction of one weight.
+
+        For ``W = U Σ Vᵀ`` the exact inverse is ``U Σ⁻¹ Vᵀ``; a random
+        initialisation makes its smallest singular value tiny, so the raw
+        pseudoinverse would blow the walk up. ``U Vᵀ`` is that inverse
+        whitened to unit gain: the weight's directions, none of its spectrum.
+        ``reconstruction_rank`` keeps the top-r triplets (0 = all of them).
+        """
+        inverse = self._reconstruction.get(name)
+        if (
+            inverse is not None
+            and inverse.shape == weight.shape
+            and inverse.device == weight.device
+            and inverse.dtype == weight.dtype
+        ):
+            return inverse
+        with torch.no_grad():
+            matrix = weight.detach().reshape(weight.shape[0], -1).float()
+            left, _s, right = torch.linalg.svd(matrix, full_matrices=False)
+            kept = min(self.config.reconstruction_rank or left.shape[1], left.shape[1])
+            inverse = (left[:, :kept] @ right[:kept]).reshape(weight.shape)
+            inverse = inverse.to(weight.dtype)
+        self._reconstruction[name] = inverse
+        return inverse
 
     def _fixed_targets(
         self,

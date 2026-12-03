@@ -957,5 +957,127 @@ class TestTargetInversionFixedInverse:
         )
 
 
+class TestTargetInversionReconstructionInverse:
+    """The polar-reconstruction box walks the weight's own directions."""
+
+    def _grads(
+        self, credit: TargetInversionCredit, geometry, substrate, x, y
+    ) -> list[Tensor]:
+        with torch.enable_grad():
+            state = SystemState(x=x, y=y)
+            state.activations = get_activations(geometry, substrate, x)
+            return credit.compute_pseudo_gradient({Phase.NUDGED: state}, None, geometry)
+
+    def _geometry(self, device) -> FeedforwardGeometry:
+        torch.manual_seed(0)
+        geometry = FeedforwardGeometry(
+            GeometryConfig.feedforward(
+                input_dim=8,
+                output_dim=8,
+                hidden_dims=(16,),
+                init_scale=0.1,
+            )
+        )
+        geometry.to(device)
+        return geometry
+
+    def test_reconstruction_inverse_is_frozen_and_contractive(self, device) -> None:
+        """The map is drawn once, is the weight's polar factor, and has unit gain.
+
+        ``B = U Vᵀ`` of ``W = U Σ Vᵀ`` is orthogonal on its retained
+        subspace, so a difference mapped back cannot grow: the walk stays the
+        size of the delta it carries, the way the random draw does.
+        """
+        geometry = self._geometry(device)
+        substrate = DigitalSubstrate(SubstrateConfig.digital(device=device))
+        credit = TargetInversionCredit(
+            CreditAssignmentConfig.target_inversion(reconstruction_correction=True)
+        )
+        weight_names = _learnable_weight_names(geometry.params)
+        x = torch.randn(32, 8, device=device)
+        y = torch.randint(0, 8, (32,), device=device)
+        grads = self._grads(credit, geometry, substrate, x, y)
+        first = {
+            name: inverse.clone() for name, inverse in credit._reconstruction.items()
+        }
+        assert set(first) == set(weight_names) == set(credit._reconstruction)
+        for _ in range(3):
+            grads = self._grads(credit, geometry, substrate, x, y)
+        assert all(
+            torch.equal(first[name], credit._reconstruction[name])
+            for name in weight_names
+        ), "the reconstruction must not move after its draw"
+        assert not credit._inverse, "the frozen box must not fit a learned inverse"
+        for name in weight_names:
+            inverse = credit._reconstruction[name]
+            weight = geometry.params[name]
+            assert inverse.shape == weight.shape
+            assert torch.linalg.norm(inverse, 2) <= 1.0 + 1e-4
+            flat, inverse_flat = (
+                weight.reshape(weight.shape[0], -1),
+                inverse.reshape(inverse.shape[0], -1),
+            )
+            polar = torch.linalg.svd(flat, full_matrices=False)
+            expected = polar.U @ polar.Vh
+            assert torch.allclose(inverse_flat, expected, atol=1e-5)
+        assert any(grad.abs().max() > 0 for grad in grads)
+
+    def test_reconstruction_inverse_changes_the_walk(self, device) -> None:
+        """The reconstruction box, the random box and the transpose are three cells."""
+        geometry = self._geometry(device)
+        substrate = DigitalSubstrate(SubstrateConfig.digital(device=device))
+        cells = {
+            "reconstruction": CreditAssignmentConfig.target_inversion(
+                reconstruction_correction=True
+            ),
+            "random": CreditAssignmentConfig.target_inversion(
+                fixed_random_inverse=True
+            ),
+            "transpose": CreditAssignmentConfig.target_inversion(),
+        }
+        x = torch.randn(32, 8, device=device)
+        y = torch.randint(0, 8, (32,), device=device)
+        grads = {
+            key: self._grads(TargetInversionCredit(config), geometry, substrate, x, y)
+            for key, config in cells.items()
+        }
+        for key in ("random", "transpose"):
+            assert any(
+                not torch.allclose(a, b, atol=1e-7)
+                for a, b in zip(grads["reconstruction"], grads[key], strict=True)
+            ), f"the reconstruction box must differ from the {key} box"
+
+    def test_reconstruction_rank_truncates_the_spectrum(self, device) -> None:
+        """A rank below the spectrum keeps fewer triplets and moves the walk."""
+        geometry = self._geometry(device)
+        substrate = DigitalSubstrate(SubstrateConfig.digital(device=device))
+        full = TargetInversionCredit(
+            CreditAssignmentConfig.target_inversion(reconstruction_correction=True)
+        )
+        truncated = TargetInversionCredit(
+            CreditAssignmentConfig.target_inversion(
+                reconstruction_correction=True, reconstruction_rank=2
+            )
+        )
+        x = torch.randn(32, 8, device=device)
+        y = torch.randint(0, 8, (32,), device=device)
+        full_grads = self._grads(full, geometry, substrate, x, y)
+        truncated_grads = self._grads(truncated, geometry, substrate, x, y)
+        name = _learnable_weight_names(geometry.params)[0]
+        assert torch.linalg.matrix_rank(full._reconstruction[name]) > 2
+        assert (
+            torch.linalg.matrix_rank(
+                truncated._reconstruction[name].reshape(
+                    truncated._reconstruction[name].shape[0], -1
+                )
+            )
+            <= 2
+        )
+        assert any(
+            not torch.allclose(a, b, atol=1e-7)
+            for a, b in zip(full_grads, truncated_grads, strict=True)
+        )
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v", "--tb=short"])

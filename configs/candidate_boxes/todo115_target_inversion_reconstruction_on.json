@@ -1,0 +1,31 @@
+{
+  "box": {
+    "substrate": "digital",
+    "geometry": "feedforward",
+    "dynamics": "instantaneous",
+    "plasticity": "null",
+    "credit": "target_inversion",
+    "update": "euclidean",
+    "geometry.hidden_dim": 128,
+    "geometry.num_layers": 2,
+    "credit.feedback_scale": 0.01,
+    "update.step_size": 0.01,
+    "credit.learned_feedback": false,
+    "credit.fixed_random_inverse": false,
+    "credit.reconstruction_correction": true,
+    "credit.reconstruction_rank": 0,
+    "fidelity": "L2",
+    "seed": 0,
+    "n_seeds": 1,
+    "epochs": 20,
+    "batch_limit": 0,
+    "batch_size": 32,
+    "steps_per_task": 0,
+    "budget_id": "base-vision",
+    "task_id": "mnist",
+    "param_budget": 150000,
+    "device": "cuda",
+    "precision": "fp32",
+    "num_workers": 0
+  }
+}
