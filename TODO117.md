@@ -156,9 +156,8 @@ These do not block fairness; they belong to the round-close hygiene pass.
   legality table and no second knob table.
 - Rung 3 (claim) is *not* in this plan: it is `batch_rung3_claims.py`, it is
   already pre-registered per claim, and it needs cells.
-- The real ladder smoke on one GPU is **not run here**: the CPU smoke reaches
-  rung 2 on the target-inversion box; the ≈8 min projection is the same path
-  with `--device cuda`.
+- The real ladder smoke **ran**: 5.2 min on an RTX 3080, rung 2 reached; no
+  further measurement is owed inside this plan.
 - The next *science* claim — `target_inversion` fixed inverse vs `gradient` at
   matched boxes, ≈52 min — is not in this plan either. This plan exists so
   that claim is composed before it is spent.
@@ -180,8 +179,21 @@ These do not block fairness; they belong to the round-close hygiene pass.
       numeric knob is `unimplemented`, not laddered on an axis table.
 - [x] A locked store is `busy` (exit 2) and is not counted as assessed.
 - [x] The rung-3 price is `cell_price(claim fidelity) × arms × seeds`.
-- [x] Rung 0 is CPU-only seconds; the ladder's rung 2 path is unchanged
-      (`run_ladder`); the GPU ≈8 min projection is not re-measured here.
+- [x] Rung 0 is CPU-only seconds; the real GPU ladder on one box ran in
+      5.2 min (rung 0 0.1 s, rung 1 19.9 s, rung 2 290.1 s), inside the
+      ≈8 min projection.
+
+## First ladders on a box (2026-12-03, RTX 3080)
+
+| Box | Rung 0 | Rung 1 (L0) | Rung 2 (L1, best + confirm) | Verdict | Rung 3 price |
+|---|---|---|---|---|---|
+| `todo115_target_inversion_reconstruction` | composed | 0.0991 (29.5 s) | `feedback_scale` 0.1/1/10 → 0.2543 / 0.2543 | coordinate (`tuned`) | 16.8 s (table) |
+| `todo117_local_goodness` (`readout_error`) | composed | 0.9656 (19.9 s) | off 0.9170 / on 0.9804 / confirm 0.9807 | coordinate (`tuned`) | 3815.3 s |
+
+Both boxes stop at a coordinate: `target_inversion` is the settled P6/P7
+family, and `local_goodness` is now a capability ladder — a milestone, not a
+claim. `pc_alm`'s own box still stops at rung 2 (no `reads` declaration;
+the derived `dynamics.beta` source ladders it).
 
 ## Gates
 
@@ -237,7 +249,8 @@ L2/20), H4 is a `feedback_scale` plateau (TODO116), `surrogate
 credit_norm=rms` is a coordinate, and `pc_alm` is a bracketed defect — its
 `beta` is a stability axis, bracketed to `[0.05, 0.2]`, and it has no
 mechanism ladder at that box. TODO117 landed the missing rung 0–2 path so the
-next claim is fair before it is spent.
+next claim is fair before it is spent; the first real ladders ran on an RTX 3080
+(target_inversion 0.2543; local_goodness `readout_error` 0.9804), both coordinates.
 
 **First action.** Run the seconds-scale gates above. P1–P5 are landed; do not
 rebuild them.
@@ -256,8 +269,12 @@ harvest.py` (`for_axis`, `dropped_for_axis`, `unknown`),
 settled boxes. Do not write a second legality table or a second knob table:
 P1–P3 are one path. Do not turn this into a claim: no rung 3 cell here.
 
-**Next.** Run the ladder on the `local_goodness` box (knob `readout_error`),
-then pre-register the `target_inversion` fixed inverse vs `gradient`
-matched-box comparison — that is the corpus's highest-value claim and it needs
-cells, not checks. The one open *measurement* is the ≈8 min GPU ladder; the
-CPU smoke already reaches rung 2.
+**Next.** The local_goodness ladder is a coordinate (off 0.9170 / on 0.9804 /
+confirm 0.9807 at L1, rung 2 `tuned`, 3815 s projected). The next *claim* is
+`target_inversion` fixed inverse vs `gradient` at matched boxes (10 cells at
+L2/20, ≈52 min). It is **outside this plan**: pre-register it first
+(`scripts/probes/batch_rung3_claims.py`), then spend the cells. Do not run it as
+another ladder — TODO117 has no rung 3 cell.
+
+**Measurement closed.** The GPU ladder ran on one box (RTX 3080): rung 0 0.1 s +
+rung 1 19.9 s + rung 2 290.1 s = 5.2 min, inside the ≈8 min projection.
