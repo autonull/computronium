@@ -61,7 +61,10 @@ not a benchmark.
 - Gates: 329 unit/experiment + ladder passed; 8 census tests; 40 targeted
   family/temporal/geometry tests; ruff/pyright clean on changed files. One
   pre-existing failure: `test_thermodynamic_contrast` (fails at HEAD);
-  `cl_runner` is GPU-contention flaky and passes standalone.
+  `cl_runner` is GPU-contention flaky and passes standalone. The long
+  capability suite (20 min) passes 72/75; its 3 × 300 s timeouts
+  (`state_dynamics.lazy/diffusion/predictive_settling`) are 4-worker compile
+  contention and pass standalone (`lazy` 41 s).
 
 ## P0 — Census and HPO readiness (done)
 
