@@ -261,7 +261,7 @@ does not group the fixed box as a mechanism ladder, because the arm switch is
 a mechanism flag rather than a numeric knob. `uv run comp gate breadth`
 passes (17 error-aware credits).
 
-### P7 — Polar reconstruction inverse — 2026-12-03 (pilot; claim pre-registered)
+### P7 — Polar reconstruction inverse — 2026-12-03 (claim cleared)
 
 **Mechanism.** `credit.reconstruction_correction` walks the target with the
 forward map's own reconstruction instead of `Wᵀ` or a random draw: for
@@ -279,8 +279,8 @@ the switch).
 **Why it is not a rerun.** P6 settled one frozen random B; P7's B comes from
 the weight's spectrum, so the boxes differ in where B points and agree in how
 much it amplifies. The single-knob runner cannot compare them — the treatment
-cell would carry both switches — so that matched-box comparison is a
-capability gap, not a run.
+cell would carry both switches — so the contrast is a matched-seed coordinate
+taken from the two claims, not a third run (see the verdict).
 
 **Pilots (1 seed per arm, GPU).**
 ```text
@@ -313,13 +313,33 @@ uv run python scripts/probes/batch_rung3_claims.py \
     --store experiments/todo115_reconstruction.duckdb \
     --progress results/todo115/reconstruction_claim_progress.jsonl
 ```
-**Verdict: pending.**
+**Verdict: CLAIM** (`results/todo115/reconstruction_claim.json`):
+```text
+mean_diff +0.6283, CI [+0.6090, +0.6505], p 0.0076, dz +24.66
+control mean 0.26986 (min 0.2261, max 0.2991, spread 0.0730)
+treatment mean 0.89808 (min 0.8943, max 0.9008, spread 0.0065)
+box_mismatch None, cells 10, progress lines 10, walltime 3120.6 s
+```
+The polar reconstruction escapes the transpose walk where P6's random draw
+does (0.89808 vs 0.90146, one seed each in the pilot, both claims at the same
+control box). **Cross-claim coordinate**: the two treatment arms share the
+same box and seeds, so their matched-seed difference is a number the two
+claims already hold — reconstruction minus random is `+0.0012, 0.0, −0.0006,
+−0.0083, −0.0090` (mean **−0.0033**, sd 0.0049), computed after both
+claims, so it is exploratory and not a claim: the two frozen inverses are
+indistinguishable at this box. The outlier is the box that fits its inverse
+to the data (H3: 0.741 at `feedback_lr=0.5`, 0.846 at the default), and it
+was measured at 50 epochs, so it is not comparable at this box and epochs.
+Census after the new store: 121 legal cells from 1342 L2 records; the next
+candidate is still the capacity box (`gradient digits
+geometry.hidden_dim=256`, headroom +0.8833, `mechanism=False`).
+`uv run comp gate breadth` passes (17 error-aware credits).
 
 ## Remaining Work Collected
 
-- H4 Hyperband: cleared to start — the P6 fixed-inverse claim cleared
-  (`dz +23.85`); H4 was deferred only for lack of a claim. It is still
-  unpriced and needs its own arms and budget.
+- H4 Hyperband: **settled** (TODO116) — the bracket's best is
+  `feedback_scale=1` (L2 0.9051), tied with `3.16228` and `10`; a
+  configuration plateau, not a mechanism claim.
 - H3 claim: done, `coordinate`; the learned-inverse box is not re-claimable
   without a mechanism change.
 - `eligibility_prop`: refused by the batch-layout rule on a flat task; it needs
@@ -336,15 +356,19 @@ uv run python scripts/probes/batch_rung3_claims.py \
 - P7: `reconstruction_correction` (polar factor of the forward map) is
   implemented and frozen; its pilot is `L1 +0.6246` and its best declared
   point is the full spectrum (rank 2 loses 0.2396, rank 32 loses 0.0054).
-  Its claim is pre-registered and pending.
-- P7 capability gap: the reconstruction against P6's random draw needs one
-  knob that names the inverse kind (or a runner that varies two switches);
-  the single-knob runner would carry both switches in the treatment cell.
-  The two pilots (0.8789 vs 0.8725) are one seed each — inside a seed's
-  spread, so they are not a matched-box result.
-- Next scientific work: H4 Hyperband is now eligible; price its arms before
-  launching. The adaptive learned-inverse claim is a separate, cheaper
-  candidate and needs its own pre-registration.
+  Its claim **cleared** (`dz +24.66`, control 0.2699 vs treatment 0.8981).
+  Do not rerun this box.
+- P7: the reconstruction and P6's random draw are indistinguishable at the
+  shared box and seeds (matched-seed mean −0.0033, sd 0.0049) — an
+  exploratory cross-claim coordinate, not a claim. A pre-registered version
+  needs one knob that names the inverse kind; the single-knob runner would
+  put both switches in the treatment cell.
+- Next scientific work: the frozen-inverse family is settled at this box
+  (transpose 0.27, either frozen inverse ≈ 0.90). A new claim needs a
+  mechanism the corpus has not measured — the batch runner prices a mechanism
+  pilot before the claim. The cheapest open question left is a
+  *single-inverse-kind knob* so a pre-registered reconstruction-vs-random
+  comparison can run; that is new code, not a rerun.
 - Batch runner, per-cell records, heartbeat, pilot, census and the phantom
   guard: landed; no remaining infrastructure work.
 - Seed spread and box mismatch are in the claim verdict; the H3 payload is
@@ -374,6 +398,9 @@ uv run python scripts/probes/batch_rung3_claims.py \
 - [x] The rank ladder names the full spectrum as the best declared point
       (rank 2 −0.2396, rank 32 −0.0054).
 - [x] The reconstruction claim is pre-registered before its first seed.
+- [x] The reconstruction claim verdict is recorded (`claim`, dz +24.66).
+- [x] Census and breadth pass after the reconstruction store (121 cells,
+      1342 records, 17 credits).
 
 ## Gates
 
@@ -395,6 +422,8 @@ uv run python scripts/probes/batch_rung3_claims.py \
 | P7b | reconstruction pilot: direction and price | PASS (L1 +0.6246; 79.8 s/cell) |
 | P7c | rank ladder at L1 against the full spectrum | PASS (rank 2 −0.2396; rank 32 −0.0054; full rank best) |
 | P7d | reconstruction pre-registration committed before the first seed | PASS |
+| P7e | reconstruction 5-seed L2/20 claim | PASS (`claim`; dz +24.66; box matched) |
+| P7f | census + `uv run comp gate breadth` after the reconstruction store | PASS (121 cells; 1342 records; breadth 17) |
 
 ## Budget
 
@@ -409,8 +438,8 @@ uv run python scripts/probes/batch_rung3_claims.py \
 - The next mechanism after P6 is unpriced; pilot it before claiming.
 - P7 pilot: 15.9 s/L0 cell and 79.8 s/L1 cell (polar reconstruction, full
   spectrum). The rank ladder cost 197.7 s and 192.9 s at two points.
-- P7 claim: projected 797.8 s from the L1 cell price; P6's projection was a
-  4× lower bound, so expect up to ~55 min for 10 cells at L2/20.
+- P7 claim: projected 797.8 s from the L1 cell price; measured 3120.6 s for
+  10 cells at L2/20 — 3.9× the projection, the same ratio P6 measured.
 
 ## First Steps
 
@@ -425,6 +454,15 @@ uv run python scripts/probes/claim_census.py
 uv run python -m pytest tests/unit/experiment/test_claim_pilot_guard.py -q
 uv run python -m pytest tests/unit/core/test_credit.py -q -k TargetInversion
 
+# P6 claim (pre-registered; read the verdict from the JSON)
+uv run python scripts/probes/batch_rung3_claims.py \
+    --prereg configs/preregistrations/target_inversion_fixed_random_inverse.json \
+    --pilot results/todo115/pilot_target_inversion_credit_fixed_random_inverse_True.json \
+    --knob credit.fixed_random_inverse --treatment true \
+    --credit target_inversion --device cuda --parallel 2 \
+    --out results/todo115/fixed_inverse_claim.json \
+    --store experiments/todo115_fixed_inverse.duckdb \
+    --progress results/todo115/fixed_inverse_claim_progress.jsonl
 # P7 mechanism and guard tests (landed)
 uv run python -m pytest tests/unit/core/test_credit.py -q -k ReconstructionInverse
 
@@ -443,57 +481,58 @@ uv run python scripts/probes/batch_rung3_claims.py \
     --store experiments/todo115_reconstruction.duckdb \
     --progress results/todo115/reconstruction_claim_progress.jsonl
 
-# P6 claim (pre-registered; read the verdict from the JSON)
-uv run python scripts/probes/batch_rung3_claims.py \
-    --prereg configs/preregistrations/target_inversion_fixed_random_inverse.json \
-    --pilot results/todo115/pilot_target_inversion_credit_fixed_random_inverse_True.json \
-    --knob credit.fixed_random_inverse --treatment true \
-    --credit target_inversion --device cuda --parallel 2 \
-    --out results/todo115/fixed_inverse_claim.json \
-    --store experiments/todo115_fixed_inverse.duckdb \
-    --progress results/todo115/fixed_inverse_claim_progress.jsonl
-# P5 and P6 boxes are settled; do not rerun them.
-# Next: implement a DTP reconstruction correction, then:
-uv run python scripts/probes/batch_claim_pilot.py \
-    --box <new-mechanism-box.json> --knob <knob> --treatment <value> --device cuda
+# P5, P6 and P7 boxes are settled; do not rerun them.
+# Next: one knob that names the inverse kind (transpose/random/reconstruction),
+# so the reconstruction-vs-random contrast can be pre-registered. New code, not a rerun.
 ```
 
-## Fresh-session handoff (2026-12-02, TODO115 P6 complete)
+## Fresh-session handoff (2026-12-03, TODO115 P7 complete)
 
-**State.** TODO115 P1–P6 are complete. P5 `surrogate credit_norm=rms` is a
-legal coordinate (`dz −2.20`, p .0076). P5's `adaptive_feedback` pilot was a
-phantom-knob defect; P6 corrected it and re-piloted `L0 −0.0654, L1 +0.0286`
-(sign flip, not a claim). P6's new `fixed_random_inverse` **cleared** at
-L2/20: control 0.2699 vs treatment 0.9015, mean diff +0.6316,
-CI [+0.6143, +0.6552], p .0063, dz +23.85, box matched. H4 is eligible to
-start; it is unpriced.
+**State.** TODO115 P1–P7 are complete. P5 `surrogate credit_norm=rms` is a
+legal coordinate (`dz −2.20`, p .0076). P6's `fixed_random_inverse`
+**cleared** at L2/20 (control 0.2699 vs treatment 0.9015, dz +23.85). P7's
+`reconstruction_correction` (the forward map's polar factor, frozen at unit
+gain) **cleared** at the same control box: control 0.2699 vs treatment
+0.8981, mean diff +0.6283, CI [+0.6090, +0.6505], p .0076, dz +24.66, box
+matched, 3120.6 s. Its rank ladder puts the full spectrum on top (rank 2
+loses 0.2396, rank 32 loses 0.0054 at L1). H4 is settled by TODO116
+(a `feedback_scale` plateau, L2 0.9051). The frozen-inverse family is
+settled at this box: the transpose walk sits at chance (0.27) and either
+frozen inverse reaches ≈ 0.90, indistinguishable from the other
+(matched-seed mean −0.0033, sd 0.0049, exploratory).
 
 **First action.**
 
 ```bash
 uv sync --dev --all-extras
 uv run python -c "import optuna, scipy, torchvision, pytest"
-cat results/todo115/fixed_inverse_claim.json   # local, gitignored
+cat results/todo115/reconstruction_claim.json       # local, gitignored
 uv run python scripts/probes/claim_census.py
 ```
 
-**Read.** `TODO115.md` (P6), `AGENTS.experimenting.md` (the “Claim hardening”
-paragraphs), `computronium/ontology/credit/__init__.py` (the
-`fixed_random_inverse` walk and `reads`), `computronium/experiment/execution/claim_box.py`
-(`refuse_phantom_knob`), `scripts/probes/batch_rung3_claims.py`,
-`scripts/probes/batch_claim_pilot.py`, `scripts/probes/claim_census.py`, and
-`results/todo115/fixed_inverse_claim.json` (local, gitignored).
+**Read.** `TODO115.md` (P6, P7), `AGENTS.experimenting.md` (the “Claim
+hardening” paragraphs), `computronium/ontology/credit/__init__.py` (the
+`reconstruction_correction` walk, `_reconstruction_inverse` and `reads`),
+`computronium/experiment/execution/claim_box.py` (`refuse_phantom_knob`),
+`scripts/probes/batch_rung3_claims.py`, `scripts/probes/batch_claim_pilot.py`,
+`scripts/probes/claim_census.py`,
+`configs/candidate_boxes/todo115_target_inversion_reconstruction*.json`, and
+`results/todo115/reconstruction_claim.json` (local, gitignored).
 
-**Do not rerun.** The `surrogate credit_norm=rms` box and the P6
-`fixed_random_inverse` box are settled. H4 is done (TODO116): its bracket's
-best is `feedback_scale=1` (L2 0.9051), tied with `3.16228` and `10` at
-every rung — a plateau consistent with `grad_clip=1.0`; it spent 1704.7 s of
-3600 s and is a configuration plateau, not a mechanism claim.
-`adaptive_feedback` without `learned_feedback=true` is a phantom and the pilot
-refuses it; if it is claimed, pre-register it with the learned box as control.
-Candidate 2 cannot start on a flat task because `eligibility_prop` is a
-sequence credit.
+**Do not rerun.** The `surrogate credit_norm=rms` box, the P6
+`fixed_random_inverse` box and the P7 `reconstruction_correction` box are
+settled. H4 is settled (TODO116). `adaptive_feedback` without
+`learned_feedback=true` is a phantom and the pilot refuses it; if it is
+claimed, pre-register it with the learned box as control. Candidate 2 cannot
+start on a flat task because `eligibility_prop` is a sequence credit.
 
-**Artifacts.** `results/` and `*.duckdb*` are gitignored; the plan carries the
-numbers. A fresh session that needs an artifact must read it locally or
+**Next.** The frozen-inverse family is settled; the next claim needs a
+mechanism the corpus has not measured. The cheapest open question is one
+knob that names the inverse kind (`transpose`/`random`/`reconstruction`), so
+the reconstruction-vs-random contrast can be pre-registered; the single-knob
+runner would otherwise put both switches in the treatment cell. That is new
+code and a new plan, not a rerun of any box here.
+
+**Artifacts.** `results/` and `*.duckdb*` are gitignored; the plan carries
+the numbers. A fresh session that needs an artifact must read it locally or
 re-measure it.
