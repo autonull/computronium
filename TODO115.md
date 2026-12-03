@@ -173,38 +173,123 @@ All three candidates were tested or refused:
    `delayed_cue` is the already-measured family. The pair is a capability gap,
    not a run, and no cell was spent.
 
-3. **A new target-inversion mechanism — pilot flat.**
+3. **A new target-inversion mechanism — pilot flat, then a defect.**
    `adaptive_feedback=True` vs `False` at L0/L1 measured `L0=0.0, L1=0.0`
    (`results/todo115/pilot_target_inversion_credit_adaptive_feedback_True.json`).
-   A non-positive pilot records a coordinate and skips the claim. A DTP
-   reconstruction correction or fixed random inverse is new code, not a rerun of
-   the learned-inverse box.
+   P6 found the flat number was an infrastructure defect, not a mechanism
+   coordinate: the flag was not a declared hyperparameter, the law did not
+   read it, and the pilot box selected it without the learned inverse, so both
+   arms composed the transpose walk. The corrected pilot is in P6. A DTP
+   reconstruction correction or fixed random inverse is new code, not a rerun
+   of the learned-inverse box; P6 implements the fixed random inverse.
 
-**Outcome.** No rung-3 claim clears. H4 stays deferred: there are no arms to
-halve. The next scientific step is a genuinely new mechanism implementation,
-then a fresh P3 pilot; it is not another run of any box above.
+**Outcome.** No rung-3 claim clears in P5. H4 stays deferred through P5:
+there are no arms to halve. The next scientific step is a genuinely new
+mechanism implementation, then a fresh P3 pilot; it is not another run of any
+box above. P6 implements that mechanism and clears its claim, so H4 becomes
+eligible after P6.
+
+### P6 — Fixed random inverse and the phantom-knob defect — DONE 2026-12-02
+**Defect (P5 candidate 3).** `credit.adaptive_feedback` was not a declared
+hyperparameter, was not in the learned box's `reads` set, and the P5 pilot
+selected it with `learned_feedback=false`. Composition therefore dropped the
+flag: both arms were the transpose walk, and `L0=0.0, L1=0.0` was an
+infrastructure defect, not a mechanism coordinate. The same inspection found
+that `adaptive_feedback` only selects the inversion rule inside the learned
+box, so the old box could not read it even if the flag had arrived.
+**Fixes.**
+- `CreditAssignmentConfig.hyperparameters` declares `adaptive_feedback` and
+  `fixed_random_inverse`.
+- `TargetInversionCredit.reads` declares `adaptive_feedback` at the learned
+  box, `fixed_random_inverse` at its own box, and keeps both off the
+  transpose box.
+- `claim_box.refuse_phantom_knob` refuses a pilot whose treatment the
+  treated law does not read; `batch_claim_pilot.py` exits 1 on that defect.
+  Tests: `tests/unit/experiment/test_claim_pilot_guard.py` (4 passed).
+**New mechanism.** `credit.fixed_random_inverse` replaces the transpose walk
+with a per-layer map B_l drawn once, orthogonally, from a generator seeded
+by the weight name, and never trained. The difference-target correction is
+kept: `t_l = a_l + (t_{l+1} − a_{l+1}) @ B_l`. Tests: 2 new cases in
+`tests/unit/core/test_credit.py`, both frozen and off the transpose walk.
+**Pilots (1 seed/arm, L0 1 epoch, L1 5 epochs, GPU).**
+```text
+fixed random inverse vs transpose
+  L0: control 0.0991, treatment 0.7206, direction +0.6215
+  L1: control 0.2543, treatment 0.8725, direction +0.6182
+  price L1 83.2 s/cell; projected 5-seed claim 831.7 s
+  verdict positive
+learned inverse + adaptive_feedback vs learned inverse
+  L0: control 0.8734, treatment 0.8080, direction −0.0654
+  L1: control 0.8659, treatment 0.8945, direction +0.0286
+  price L1 95.3 s/cell; projected 5-seed claim 953.2 s
+  verdict positive at L1, negative at L0: do not claim on a sign flip
+```
+**Claim.** Pre-registered at
+`configs/preregistrations/target_inversion_fixed_random_inverse.json`
+(committed before the first seed): 5 seeds per arm, L2/20, `min_d=0.8`,
+control = transpose box at `feedback_scale=0.01`. Runner:
+```bash
+uv run python scripts/probes/batch_rung3_claims.py \
+    --prereg configs/preregistrations/target_inversion_fixed_random_inverse.json \
+    --pilot results/todo115/pilot_target_inversion_credit_fixed_random_inverse_True.json \
+    --knob credit.fixed_random_inverse --treatment true \
+    --credit target_inversion --device cuda --parallel 2 \
+    --out results/todo115/fixed_inverse_claim.json \
+    --store experiments/todo115_fixed_inverse.duckdb \
+    --progress results/todo115/fixed_inverse_claim_progress.jsonl
+```
+**Verdict: CLAIM** (`results/todo115/fixed_inverse_claim.json`):
+```text
+mean_diff +0.6316, CI [+0.6143, +0.6552], p 0.0063, dz +23.85
+control mean 0.26986 (min 0.2261, max 0.2991, spread 0.0730)
+treatment mean 0.90146 (min 0.8987, max 0.9054, spread 0.0067)
+box_mismatch None, cells 10, progress lines 10, walltime 3355 s
+```
+The transpose walk is at chance on vision at this box (`0.27` mean); the
+frozen random inverse escapes it (`0.90` mean) with a per-seed lift of at
+least `+0.60`. The triage's named close condition — a random B — is the
+mechanism that works. The learned inverse is not: it is worse at full
+training (H3, `dz −2.20`), while the fixed draw is BP-grade.
+The pilot's projected price was a lower bound: it used the L1 cell price
+(5 epochs) for an L2 claim (20 epochs), so the measured claim cost 4× the
+projection. Price the next claim from the cell it will run, not the pilot's
+last level.
+Census after the new store: 121 legal cells from 1329 L2 records; the next
+candidate is still the capacity box (`gradient digits
+geometry.hidden_dim=256`, headroom +0.8833, `mechanism=False`). The census
+does not group the fixed box as a mechanism ladder, because the arm switch is
+a mechanism flag rather than a numeric knob. `uv run comp gate breadth`
+passes (17 error-aware credits).
 
 ## Remaining Work Collected
 
-- H4 Hyperband: deferred; no rung-3 claim cleared, so no arms to halve.
+- H4 Hyperband: cleared to start — the P6 fixed-inverse claim cleared
+  (`dz +23.85`); H4 was deferred only for lack of a claim. It is still
+  unpriced and needs its own arms and budget.
 - H3 claim: done, `coordinate`; the learned-inverse box is not re-claimable
   without a mechanism change.
 - `eligibility_prop`: refused by the batch-layout rule on a flat task; it needs
   a time-major task, and `delayed_cue` is the measured one.
-- P5: tested to a legal coordinate. `surrogate` `credit_norm=rms` is worse
-  (`dz −2.20`); `adaptive_feedback` is flat; no claim clears.
-- `surrogate`/`natural_gradient` L0 headroom is not a claim: the L2 knob test
-  refuted `rms` at the registered box.
-- Next scientific work: implement a new target-inversion mechanism (DTP
-  reconstruction correction or fixed random inverse), then a fresh P3 pilot.
-- Batch runner, per-cell records, heartbeat, pilot and census: landed; no
-  remaining infrastructure work.
+- P5: `surrogate` `credit_norm=rms` is worse (`dz −2.20`); no claim clears.
+  `adaptive_feedback`'s P5 pilot was a phantom-knob defect, corrected in P6.
+- `surrogate`/`natural_gradient` L0 headroom is not a claim: the L2 knob
+  test refuted `rms` at the registered box.
+- P6: `fixed_random_inverse` **cleared** at L2/20 (`dz +23.85`, control
+  0.2699 vs treatment 0.9015, per-seed lift ≥ +0.60). Do not rerun this box.
+- P6: `adaptive_feedback` is legal on the learned-inverse box and piloted
+  `L0 −0.0654, L1 +0.0286`; the sign flip is not a claim. If it is claimed,
+  it needs a new pre-registration and the learned box as its control.
+- Next scientific work: H4 Hyperband is now eligible; price its arms before
+  launching. The adaptive learned-inverse claim is a separate, cheaper
+  candidate and needs its own pre-registration.
+- Batch runner, per-cell records, heartbeat, pilot, census and the phantom
+  guard: landed; no remaining infrastructure work.
 - Seed spread and box mismatch are in the claim verdict; the H3 payload is
   historical and is not rewritten.
 
 ## Acceptance Criteria
 
-- [x] `AGENTS.experimenting.md` carries the two general rules + four claim safeguards.
+- [x] `AGENTS.experimenting.md` carries the two general rules + five claim safeguards.
 - [x] `test_batch_runner.py` passes in under 10 s.
 - [x] A 1-epoch smoke writes one progress line and one stored record per cell.
 - [x] The pilot reports a direction and a price; a non-positive pilot stops
@@ -212,7 +297,14 @@ then a fresh P3 pilot; it is not another run of any box above.
 - [x] The census ranks legal L2/n≥5 cells and names the next candidate.
 - [x] The next claim is pre-registered before its first seed and reports seed
       spread and box mismatch (verdict: legal coordinate).
-- [x] H4 starts only after a claim clears — none cleared, so H4 stayed deferred.
+- [x] `adaptive_feedback` is a declared hyperparameter, is read at the learned
+      box, and a pilot refuses a treatment the law does not read.
+- [x] `fixed_random_inverse` is implemented, frozen after its deterministic
+      draw, and proves a different cell from the transpose walk.
+- [x] The fixed-random pilot reports a positive L1 direction and a claim price.
+- [x] The fixed-random claim verdict is recorded (`verdict=claim`, dz +23.85).
+- [x] Census and breadth pass after the fixed store (121 cells, 17 credits).
+- [x] H4 starts only after a claim clears — the P6 fixed-inverse claim cleared.
 
 ## Gates
 
@@ -224,13 +316,24 @@ then a fresh P3 pilot; it is not another run of any box above.
 | P3 | pilot report with direction and price | PASS (positive and negative pilots) |
 | P4 | census JSON + `uv run comp gate breadth` | PASS (121 cells; breadth PASS) |
 | P5 | pre-registration committed before the first seed | PASS (coordinate, box matched) |
+| P6a | guard + declaration tests: `test_claim_pilot_guard.py` + `test_credit.py` | PASS (6 tests) |
+| P6b | fixed inverse unit tests: frozen, deterministic, off transpose | PASS (2 tests) |
+| P6c | fixed-inverse pilot: direction and price | PASS (L1 +0.6182; 83.2 s/cell) |
+| P6d | fixed-inverse pre-registration committed before the first seed | PASS |
+| P6e | fixed-inverse 5-seed L2/20 claim | PASS (`claim`; dz +23.85; box matched) |
+| P6f | census + `uv run comp gate breadth` after the fixed store | PASS (121 cells; 1329 records; breadth 17) |
 
 ## Budget
 
 - P3 pilot: measured 0.4–1.2 s/cell at L1 on GPU for the tested boxes.
 - P4 census: ~1 min.
 - P5 claim: measured ~25 min for 10 cells on one GPU (5 seeds × 2 arms at L2/20).
-- The next mechanism implementation is unpriced; pilot it before claiming.
+- P6 pilot: 18.0 s/L0 cell and 83.2 s/L1 cell (fixed inverse); 95.3 s/L1
+  cell (adaptive learned inverse).
+- P6 claim: projected 832 s from the L1 cell price; measured 3355 s for
+  10 cells at L2/20. The projection used a 5-epoch cell for a 20-epoch
+  claim, so it was a lower bound by 4×.
+- The next mechanism after P6 is unpriced; pilot it before claiming.
 
 ## First Steps
 
@@ -241,38 +344,57 @@ uv run python -m pytest tests/unit/experiment/test_batch_runner.py -q
 # P4 census (landed)
 uv run python scripts/probes/claim_census.py
 
-# P5 is closed as a coordinate; do not rerun the same boxes.
-# Next: implement a new target-inversion mechanism, then:
+# P6 guard and mechanism tests (landed)
+uv run python -m pytest tests/unit/experiment/test_claim_pilot_guard.py -q
+uv run python -m pytest tests/unit/core/test_credit.py -q -k TargetInversion
+
+# P6 claim (pre-registered; read the verdict from the JSON)
+uv run python scripts/probes/batch_rung3_claims.py \
+    --prereg configs/preregistrations/target_inversion_fixed_random_inverse.json \
+    --pilot results/todo115/pilot_target_inversion_credit_fixed_random_inverse_True.json \
+    --knob credit.fixed_random_inverse --treatment true \
+    --credit target_inversion --device cuda --parallel 2 \
+    --out results/todo115/fixed_inverse_claim.json \
+    --store experiments/todo115_fixed_inverse.duckdb \
+    --progress results/todo115/fixed_inverse_claim_progress.jsonl
+# P5 and P6 boxes are settled; do not rerun them.
+# Next: implement a DTP reconstruction correction, then:
 uv run python scripts/probes/batch_claim_pilot.py \
     --box <new-mechanism-box.json> --knob <knob> --treatment <value> --device cuda
 ```
 
-## Fresh-session handoff (2026-12-02, TODO115 closed)
+## Fresh-session handoff (2026-12-02, TODO115 P6 complete)
 
-**State.** TODO115 P1–P5 are complete. P5 is a legal coordinate, not a claim:
-`surrogate credit_norm=rms` is worse at L2/20 on MNIST (`dz −2.20`, p .0076),
-and `adaptive_feedback` is flat at L0/L1. H4 remains deferred; no claim cleared.
-There are no active jobs.
+**State.** TODO115 P1–P6 are complete. P5 `surrogate credit_norm=rms` is a
+legal coordinate (`dz −2.20`, p .0076). P5's `adaptive_feedback` pilot was a
+phantom-knob defect; P6 corrected it and re-piloted `L0 −0.0654, L1 +0.0286`
+(sign flip, not a claim). P6's new `fixed_random_inverse` **cleared** at
+L2/20: control 0.2699 vs treatment 0.9015, mean diff +0.6316,
+CI [+0.6143, +0.6552], p .0063, dz +23.85, box matched. H4 is eligible to
+start; it is unpriced.
 
 **First action.**
 
 ```bash
 uv sync --dev --all-extras
 uv run python -c "import optuna, scipy, torchvision, pytest"
+cat results/todo115/fixed_inverse_claim.json   # local, gitignored
 uv run python scripts/probes/claim_census.py
 ```
 
-**Read.** `TODO115.md`, `AGENTS.experimenting.md` (the “Claim hardening”
-paragraphs), `computronium/experiment/execution/claim_box.py`,
-`scripts/probes/batch_rung3_claims.py`, `scripts/probes/batch_claim_pilot.py`,
-`scripts/probes/claim_census.py`, and
-`results/todo115/rung3_claims.json` (local, gitignored).
+**Read.** `TODO115.md` (P6), `AGENTS.experimenting.md` (the “Claim hardening”
+paragraphs), `computronium/ontology/credit/__init__.py` (the
+`fixed_random_inverse` walk and `reads`), `computronium/experiment/execution/claim_box.py`
+(`refuse_phantom_knob`), `scripts/probes/batch_rung3_claims.py`,
+`scripts/probes/batch_claim_pilot.py`, `scripts/probes/claim_census.py`, and
+`results/todo115/fixed_inverse_claim.json` (local, gitignored).
 
-**Do not rerun.** The `surrogate credit_norm=rms` box and the
-`adaptive_feedback` box are settled coordinates. H4 must not start. The next
-claim needs a new mechanism (DTP reconstruction correction or fixed random
-inverse), a new pilot, and a new pre-registration. Candidate 2 cannot start on a
-flat task because `eligibility_prop` is a sequence credit.
+**Do not rerun.** The `surrogate credit_norm=rms` box and the P6
+`fixed_random_inverse` box are settled. H4 can start, but price it first.
+`adaptive_feedback` without `learned_feedback=true` is a phantom and the pilot
+refuses it; if it is claimed, pre-register it with the learned box as control.
+Candidate 2 cannot start on a flat task because `eligibility_prop` is a
+sequence credit.
 
 **Artifacts.** `results/` and `*.duckdb*` are gitignored; the plan carries the
 numbers. A fresh session that needs an artifact must read it locally or
