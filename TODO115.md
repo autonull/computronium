@@ -335,6 +335,82 @@ candidate is still the capacity box (`gradient digits
 geometry.hidden_dim=256`, headroom +0.8833, `mechanism=False`).
 `uv run comp gate breadth` passes (17 error-aware credits).
 
+### P8 — Batch mechanism map: `pc_alm` is a defect, not a ladder — 2026-12-03
+
+**Decision.** The census has no L2 mechanism ladder (P4/P6/P7). A ladder needs
+one *declared, varied* mechanism knob with `n≥5`. This block spends a batch of
+cheap probes to find which mechanism can carry one, and stops at the first
+defect instead of claiming.
+
+**Coverage (`scripts/probes/credit_coverage.py`, read-only, 1342+ records).**
+
+```text
+credit            L0 cells | L1 cells best | L2 cells best
+local_goodness         132 |      30 0.8417 |     20 1.0000
+local_contrastive       74 |       8 0.7295 |     10 0.9722
+surrogate               28 |      28 0.5234 |     20 1.0000
+random_projections     332 |      34 0.9219 |     15 1.0000
+pc_alm                 539 |      96 0.7500 |     55 1.0000
+thermodynamic_contrast 485 |     334 1.0000 |     58 1.0000
+```
+
+Every mechanism has cells; none has a ladder. `pc_alm` was the candidate: a
+numeric knob (`beta`), the widest L2 spread (`mean 0.4545`, `best 1.0000`) and
+its own dynamics axis.
+
+**Rung 0 — is the law wired? (`scripts/probes/pc_alm_wiring.py`).**
+
+```text
+pc_alm credit × dynamics   pseudo-grad norms (nudged, target passed)
+instantaneous              []            zero update: neither arm moves
+energy_minimization        []            zero update: neither arm moves
+pc_alm                     [0.452, 2.633] wired
+```
+`PCALMCredit` reads dual variables that only `pc_alm` dynamics writes, and only
+in the nudged phase. The declared space refuses that pairing
+(`seed_registries.py`: `pc_alm` credit ⊂ `pc_alm` dynamics), but a
+hand-declared box composes it and returns two identical arms — the P5 phantom
+class again, caught before a cell.
+
+**Rung 1 — the pilots (`configs/candidate_boxes/todo115_pc_alm_beta.json`).**
+
+```text
+credit.beta 5.0 vs 0.5   L0 0.4341 vs 0.4341  direction 0.0
+                         L1 both arms defect: NaN/Inf (pc_alm compiled) at step 29
+                         walltime 490.7 s
+credit.beta 0.05 vs 0.5  L0 0.4341 vs 0.4341  direction 0.0
+                         L1 both arms defect: NaN/Inf (pc_alm compiled) at step 29
+                         walltime 434.4 s
+```
+Two findings, both defects:
+
+1. **`credit.beta` is a phantom knob.** The contributions are byte-identical at
+   0.05, 0.5 and 5.0 — the dual scale the law reads comes from
+   `dynamics.beta`, so a beta ladder must move the pair and the single-knob
+   runner cannot express it. Composition only *warns* on the mismatch
+   (`PC-ALM beta mismatch: dynamics.beta=0.5 != credit.beta=5.0`), so the
+   phantom survives every dry run.
+2. **The box diverges at L1.** Both arms die at step 29 with `NaN/Inf` in the
+   activations, and both arms are the same cell, so the divergence is the box,
+   not the knob. The settle alone is finite: `scripts/probes/pc_alm_divergence.py`
+   runs 60 dual steps on CPU and both paths stay finite
+   (compiled `[45.9, 26.4, 10.8, 3.4]`, eager `[45.9, 26.4, 11.0, 5.6]`), so the
+   blow-up is in training, not in one relaxation.
+
+**Defect row (the next rung, not a claim).**
+
+| Field | Value |
+|---|---|
+| Named mechanism | the dual update's scale: `pc_alm` reads `beta` twice (credit and dynamics) and the training step applies the dual scale without a bound |
+| Failing test | an L1 `pc_alm` cell must finish: NaN/Inf at step 29 fails it today |
+| Fix | one source of truth for the dual scale — the credit takes it from the dynamics (or the box derives it), so a ladder knob reaches the law once |
+| Closes | a mechanism ladder at `pc_alm` (the first one the corpus would hold) |
+| Cost | a fix is CPU-seconds; the re-pilot is priced by the L0 cell (≈ 51 s/cell) |
+
+**Do not claim.** `credit.beta` is refused as a ladder knob until the pair is
+one declaration; the L1 box is refused until the step-29 divergence is fixed.
+Both are recorded as defects, not as coordinates.
+
 ## Remaining Work Collected
 
 - H4 Hyperband: **settled** (TODO116) — the bracket's best is
@@ -363,12 +439,19 @@ geometry.hidden_dim=256`, headroom +0.8833, `mechanism=False`).
   exploratory cross-claim coordinate, not a claim. A pre-registered version
   needs one knob that names the inverse kind; the single-knob runner would
   put both switches in the treatment cell.
-- Next scientific work: the frozen-inverse family is settled at this box
-  (transpose 0.27, either frozen inverse ≈ 0.90). A new claim needs a
-  mechanism the corpus has not measured — the batch runner prices a mechanism
-  pilot before the claim. The cheapest open question left is a
-  *single-inverse-kind knob* so a pre-registered reconstruction-vs-random
-  comparison can run; that is new code, not a rerun.
+- P8: `pc_alm` is the corpus's first mechanism candidate and it is a
+  **defect pair**, not a ladder: `credit.beta` does not reach the law
+  (L0 0.4341 at 0.05/0.5/5.0, byte-identical), and the L1 box diverges
+  (`NaN/Inf` at step 29, both arms). Do not claim either; do not rerun the
+  box until the fix lands.
+- P8 capability gap: `pc_alm`'s dual scale is declared twice
+  (`credit.beta`, `dynamics.beta`) and composition only warns on a
+  mismatch, so the pair is the coordinate. Closing it needs one source of
+  truth for the dual scale, then `dynamics.beta` is the ladder knob.
+- Next scientific work: the dual-scale fix (one declaration), then a
+  `pc_alm` L1 re-pilot; in parallel, pilot `local_goodness readout_error`
+  as the second mechanism candidate. A claim needs a ladder knob the law
+  reads and an L1 cell that finishes — neither exists at `pc_alm` yet.
 - Batch runner, per-cell records, heartbeat, pilot, census and the phantom
   guard: landed; no remaining infrastructure work.
 - Seed spread and box mismatch are in the claim verdict; the H3 payload is
@@ -401,6 +484,11 @@ geometry.hidden_dim=256`, headroom +0.8833, `mechanism=False`).
 - [x] The reconstruction claim verdict is recorded (`claim`, dz +24.66).
 - [x] Census and breadth pass after the reconstruction store (121 cells,
       1342 records, 17 credits).
+- [x] A credit whose dynamics does not write the state its law reads is
+      caught before a cell (`pc_alm` × instantaneous/energy → zero update).
+- [x] The batch map names `pc_alm`'s two defects: an inert `credit.beta`
+      (byte-identical arms) and a step-29 divergence at L1.
+- [x] The divergence is located outside one settle (60 CPU steps finite).
 
 ## Gates
 
@@ -424,6 +512,10 @@ geometry.hidden_dim=256`, headroom +0.8833, `mechanism=False`).
 | P7d | reconstruction pre-registration committed before the first seed | PASS |
 | P7e | reconstruction 5-seed L2/20 claim | PASS (`claim`; dz +24.66; box matched) |
 | P7f | census + `uv run comp gate breadth` after the reconstruction store | PASS (121 cells; 1342 records; breadth 17) |
+| P8a | coverage probe reads every store read-only | PASS (per-credit table) |
+| P8b | rung 0: `pc_alm` wired only at `pc_alm` dynamics | PASS (grads [] vs [0.452, 2.633]) |
+| P8c | `pc_alm` beta pilot, two values | PASS (defect recorded: L0 identical 0.4341; L1 NaN at step 29) |
+| P8d | the divergence is not one settle | PASS (60 CPU steps finite on both paths) |
 
 ## Budget
 
@@ -440,6 +532,10 @@ geometry.hidden_dim=256`, headroom +0.8833, `mechanism=False`).
   spectrum). The rank ladder cost 197.7 s and 192.9 s at two points.
 - P7 claim: projected 797.8 s from the L1 cell price; measured 3120.6 s for
   10 cells at L2/20 — 3.9× the projection, the same ratio P6 measured.
+- P8 pilots: 490.7 s and 434.4 s for two `pc_alm` beta points (L0+L1, one
+  seed per arm). The L0 cell is ≈ 51 s; the L1 arms died at step 29 for 0 s.
+- P8 probes: the coverage read ≈ 1 min over every store; the wiring and
+  divergence probes are CPU-seconds.
 
 ## First Steps
 
@@ -481,57 +577,73 @@ uv run python scripts/probes/batch_rung3_claims.py \
     --store experiments/todo115_reconstruction.duckdb \
     --progress results/todo115/reconstruction_claim_progress.jsonl
 
-# P5, P6 and P7 boxes are settled; do not rerun them.
-# Next: one knob that names the inverse kind (transpose/random/reconstruction),
-# so the reconstruction-vs-random contrast can be pre-registered. New code, not a rerun.
+# P8 rung 0: does the law read state the dynamics writes? (CPU, seconds)
+uv run python scripts/probes/pc_alm_wiring.py
+uv run python scripts/probes/pc_alm_divergence.py
+uv run python scripts/probes/credit_coverage.py
+
+# P8 pilot (landed; the box is a defect until the dual scale has one source)
+uv run python scripts/probes/batch_claim_pilot.py \
+    --box configs/candidate_boxes/todo115_pc_alm_beta.json \
+    --knob credit.beta --control 0.5 --treatment 5.0 --device cuda
+
+# P5, P6, P7 and P8 boxes are settled; do not rerun them.
+# Next: one source of truth for `pc_alm`'s dual scale, then the L1 re-pilot.
 ```
 
-## Fresh-session handoff (2026-12-03, TODO115 P7 complete)
+## Fresh-session handoff (2026-12-03, TODO115 P8 complete)
 
-**State.** TODO115 P1–P7 are complete. P5 `surrogate credit_norm=rms` is a
-legal coordinate (`dz −2.20`, p .0076). P6's `fixed_random_inverse`
-**cleared** at L2/20 (control 0.2699 vs treatment 0.9015, dz +23.85). P7's
-`reconstruction_correction` (the forward map's polar factor, frozen at unit
-gain) **cleared** at the same control box: control 0.2699 vs treatment
-0.8981, mean diff +0.6283, CI [+0.6090, +0.6505], p .0076, dz +24.66, box
-matched, 3120.6 s. Its rank ladder puts the full spectrum on top (rank 2
-loses 0.2396, rank 32 loses 0.0054 at L1). H4 is settled by TODO116
-(a `feedback_scale` plateau, L2 0.9051). The frozen-inverse family is
-settled at this box: the transpose walk sits at chance (0.27) and either
-frozen inverse reaches ≈ 0.90, indistinguishable from the other
-(matched-seed mean −0.0033, sd 0.0049, exploratory).
+**State.** TODO115 P1–P8 are complete. The frozen-inverse family is settled:
+P6's random draw and P7's polar reconstruction both **cleared** at L2/20
+(control 0.2699; treatment 0.9015 and 0.8981; `dz +23.85` and `+24.66`), and
+the transpose walk sits at chance. H4 is settled (TODO116, a
+`feedback_scale` plateau). P8 spent a batch map on the first mechanism
+candidate and stopped at two **defects**, not a claim:
+
+1. `pc_alm` is wired only with `pc_alm` dynamics — with instantaneous or
+   energy-minimization dynamics the credit returns no pseudo-gradient, so both
+   arms are one cell (the P5 phantom class, caught at rung 0).
+2. `credit.beta` does not reach the law: L0 is byte-identical (0.4341) at
+   0.05, 0.5 and 5.0, because the dual scale the law reads is
+   `dynamics.beta`. The pair must be one declaration before any ladder.
+3. The L1 box diverges: both arms die at step 29 with `NaN/Inf` in the
+   activations. One settle is finite (60 CPU steps, both paths), so the
+   blow-up is in training, not in the relaxation.
 
 **First action.**
 
 ```bash
 uv sync --dev --all-extras
 uv run python -c "import optuna, scipy, torchvision, pytest"
-cat results/todo115/reconstruction_claim.json       # local, gitignored
+uv run python scripts/probes/pc_alm_wiring.py      # rung 0, CPU, seconds
+cat results/todo115/pilot_pc_alm_beta_5.0.json      # local, gitignored
 uv run python scripts/probes/claim_census.py
 ```
 
-**Read.** `TODO115.md` (P6, P7), `AGENTS.experimenting.md` (the “Claim
-hardening” paragraphs), `computronium/ontology/credit/__init__.py` (the
-`reconstruction_correction` walk, `_reconstruction_inverse` and `reads`),
-`computronium/experiment/execution/claim_box.py` (`refuse_phantom_knob`),
-`scripts/probes/batch_rung3_claims.py`, `scripts/probes/batch_claim_pilot.py`,
-`scripts/probes/claim_census.py`,
-`configs/candidate_boxes/todo115_target_inversion_reconstruction*.json`, and
-`results/todo115/reconstruction_claim.json` (local, gitignored).
+**Read.** `TODO115.md` (P6, P7, P8), `AGENTS.experimenting.md` (the “Claim
+hardening” and defect-triage paragraphs),
+`computronium/ontology/credit/__init__.py` (`PCALMCredit`,
+`reconstruction_correction`), `computronium/ontology/dynamics/_dynamics.py`
+(`PCALMDynamics._finalize_pcalm_settle` writes the duals),
+`computronium/ontology/system.py` (`_validate_beta_matching_pc_alm` is a
+warning), `computronium/experiment/schema/seed_registries.py` (the space rule
+that already pairs `pc_alm` with `pc_alm` dynamics),
+`scripts/probes/pc_alm_wiring.py`, `scripts/probes/pc_alm_divergence.py`,
+`scripts/probes/credit_coverage.py`, and
+`configs/candidate_boxes/todo115_pc_alm_beta.json`.
 
 **Do not rerun.** The `surrogate credit_norm=rms` box, the P6
-`fixed_random_inverse` box and the P7 `reconstruction_correction` box are
-settled. H4 is settled (TODO116). `adaptive_feedback` without
-`learned_feedback=true` is a phantom and the pilot refuses it; if it is
-claimed, pre-register it with the learned box as control. Candidate 2 cannot
-start on a flat task because `eligibility_prop` is a sequence credit.
+`fixed_random_inverse` box, the P7 `reconstruction_correction` box and the
+P8 `pc_alm` beta box are settled. H4 is settled (TODO116).
+`adaptive_feedback` without `learned_feedback=true` is a phantom. Candidate 2
+cannot start on a flat task because `eligibility_prop` is a sequence credit.
 
-**Next.** The frozen-inverse family is settled; the next claim needs a
-mechanism the corpus has not measured. The cheapest open question is one
-knob that names the inverse kind (`transpose`/`random`/`reconstruction`), so
-the reconstruction-vs-random contrast can be pre-registered; the single-knob
-runner would otherwise put both switches in the treatment cell. That is new
-code and a new plan, not a rerun of any box here.
+**Next.** Fix the two P8 defects before any claim: one source of truth for
+`pc_alm`'s dual scale (so `dynamics.beta` is the single ladder knob), then
+an L1 cell that finishes. The second mechanism candidate is
+`local_goodness` `readout_error` (a declared boolean, L1 best 0.8417). A claim
+needs a ladder knob the law reads and an L1 cell that completes — neither
+exists at `pc_alm` today.
 
 **Artifacts.** `results/` and `*.duckdb*` are gitignored; the plan carries
 the numbers. A fresh session that needs an artifact must read it locally or
