@@ -150,3 +150,45 @@ def test_unseeded_registry_is_never_green(monkeypatch) -> None:
     )
     with pytest.raises(RuntimeError, match="no error-aware credits"):
         _run([])
+
+
+def _gate_args(root) -> SimpleNamespace:
+    return SimpleNamespace(root=str(root), format="json")
+
+
+def test_a_store_a_writer_holds_is_busy_and_exit_two(tmp_path, capsys) -> None:
+    """The gate runs beside a claim: a locked store is busy, never assessed.
+
+    Measured in TODO115 P7: ``comp gate breadth`` read a locked store as
+    ``unreadable stores: 1`` and passed. The common case is the gate running
+    while a claim writes, so busy is exit 2 and no record is counted.
+    """
+    from computronium.experiment.evidence.store import RecordStore, StoreConfig
+    from computronium.experiment.surface._cli._gates import (
+        _breadth_corpus,
+        _cmd_breadth,
+    )
+
+    experiments = tmp_path / "experiments"
+    experiments.mkdir()
+    path = experiments / "held.duckdb"
+    with RecordStore(StoreConfig(path=path)):
+        records, busy, unreadable = _breadth_corpus(tmp_path)
+        assert records == []
+        assert [name for name, _ in busy] == ["held.duckdb"]
+        assert unreadable == []
+        assert _cmd_breadth(_gate_args(tmp_path)) == 2
+
+
+def test_a_corrupt_store_is_unreadable_not_busy(tmp_path) -> None:
+    """A file with no database in it is unreadable, not a writer's lock."""
+    from computronium.experiment.surface._cli._gates import _breadth_corpus
+
+    experiments = tmp_path / "experiments"
+    experiments.mkdir()
+    (experiments / "broken.duckdb").write_bytes(b"not a database")
+
+    records, busy, unreadable = _breadth_corpus(tmp_path)
+    assert records == []
+    assert busy == []
+    assert [name for name, _ in unreadable] == ["broken.duckdb"]

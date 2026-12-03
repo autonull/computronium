@@ -23,7 +23,7 @@ from computronium.experiment.schema.axis import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterable, Mapping
 
     from computronium.experiment.legality.dsl import Expr
     from computronium.experiment.schema.coordinate import Coordinate
@@ -135,6 +135,24 @@ class ActiveSpace:
             for name, value in self.values_for_axis(axis).items()
             if name in accepted
         }
+
+    def dropped_for_axis(self, axis: StructuralAxis, primitive: str) -> tuple[str, ...]:
+        """Active names on one axis that the selected primitive does not accept.
+
+        A box key this reports would be filtered by :meth:`for_axis`: the
+        value measures the control silently, so composition refuses it.
+        """
+        axis_spec = get_axis_spec(axis, primitive)
+        if axis_spec is None:
+            return ()
+        accepted = axis_spec.accepted_params
+        return tuple(
+            sorted(name for name in self.values_for_axis(axis) if name not in accepted)
+        )
+
+    def unknown(self, names: Iterable[str]) -> tuple[str, ...]:
+        """The names no active spec carries: retired, mistyped or other-axis."""
+        return tuple(sorted(name for name in names if name not in self.values))
 
 
 @dataclass(frozen=True, slots=True)

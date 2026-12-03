@@ -26,7 +26,11 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Final, Literal, cast
 
-from computronium.experiment.sec_deep_dive import LADDER_FACTORS, LADDER_KNOBS
+from computronium.experiment.sec_deep_dive import (
+    CLAIM_SEEDS,
+    LADDER_FACTORS,
+    LADDER_KNOBS,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
@@ -40,15 +44,19 @@ __all__ = [
     "NEAR_CHANCE_FACTOR",
     "PRIMARY_KNOBS",
     "VERDICTS",
+    "BoxLadder",
     "LadderRecord",
     "LadderRung",
+    "RungZero",
     "chance_of",
     "ladder_rows",
     "main",
     "map_findings",
     "record_problems",
     "replay_hash",
+    "run_box_ladder",
     "run_ladder",
+    "rung_zero",
     "tuning_rows",
 ]
 
@@ -204,6 +212,68 @@ class LadderRecord:
         }
         data["replay"] = replay_hash(data)
         return data
+
+
+@dataclass(frozen=True, slots=True)
+class RungZero:
+    """Rung 0's answer for one box: composed, refused or defective.
+
+    ``derived`` carries the knobs composition supplied from another axis,
+    ``dropped`` the box keys ``for_axis`` would filter, and ``unknown`` the
+    keys no active spec carries. ``defective`` is a composed box whose law
+    measured no update: it would train the control twice.
+    """
+
+    status: Literal["composed", "refused", "defective"]
+    reason: str | None
+    derived: tuple[tuple[str, str, object], ...]
+    dropped: tuple[str, ...]
+    unknown: tuple[str, ...]
+    walltime_s: float
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "status": self.status,
+            "reason": self.reason,
+            "derived": [
+                {"knob": target, "from": source, "value": str(value)}
+                for target, source, value in self.derived
+            ],
+            "dropped": list(self.dropped),
+            "unknown": list(self.unknown),
+            "walltime_s": self.walltime_s,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class BoxLadder:
+    """One box's rungs 0-2, the first definitive outcome, and rung 3's price.
+
+    ``rung`` is how far the ladder climbed: 0 stopped at composition, 1 at the
+    training cell, 2 at the knob ladder. ``level`` is the L0 cell and
+    ``record`` the knob ladder, absent when the ladder stopped before them.
+    """
+
+    box: Mapping[str, Any]
+    zero: RungZero
+    rung: int
+    verdict: Verdict | Literal["refused"]
+    level: LadderRung | None
+    record: LadderRecord | None
+    price_s: float | None
+    walltime_s: float
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "box": dict(self.box),
+            "rung": self.rung,
+            "verdict": self.verdict,
+            "rung0": self.zero.to_dict(),
+            "rung1": None if self.level is None else self.level.to_dict(),
+            "rung2": None if self.record is None else self.record.to_dict(),
+            "rung3_price_s": self.price_s,
+            "walltime_s": self.walltime_s,
+        }
 
 
 @dataclass(frozen=True, slots=True)
@@ -534,7 +604,9 @@ def _credit_approximation_parameters(spec_id: str) -> tuple[str, ...] | None:
     return None
 
 
-def ladder_knob(spec_id: str, base: Any, axis: str = _AXIS) -> tuple[str, float] | None:
+def ladder_knob(  # ruff: ignore[complex-structure, too-many-branches]
+    spec_id: str, base: Any, axis: str = _AXIS
+) -> tuple[str, float] | None:
     """The primitive's primary active numeric knob and its default.
 
     The active space is the one declaration of which knobs a coordinate can
@@ -584,6 +656,9 @@ def ladder_knob(spec_id: str, base: Any, axis: str = _AXIS) -> tuple[str, float]
     values = harvest_schema().active(base).values_for_axis(StructuralAxis(axis))
     for name in names:
         value = values.get(name)
+        if isinstance(value, bool):
+            # A declared boolean is a readable knob: its ladder is off/on.
+            return f"{axis}.{name}", 1.0 if value else 0.0
         if isinstance(value, float) and not isinstance(value, bool) and value > 0:
             return f"{axis}.{name}", value
 
@@ -595,6 +670,8 @@ def ladder_knob(spec_id: str, base: Any, axis: str = _AXIS) -> tuple[str, float]
         )
         for name in names:
             value = geometry_values.get(name)
+            if isinstance(value, bool):
+                return f"geometry.{name}", 1.0 if value else 0.0
             if isinstance(value, float) and not isinstance(value, bool) and value > 0:
                 return f"geometry.{name}", value
 
@@ -718,6 +795,294 @@ def run_ladder(
     )
 
 
+def rung_zero(box: Mapping[str, Any], *, device: str | None = None) -> RungZero:
+    """Rung 0: compose the box, refuse it, or report the law as unwired.
+
+    Composition answers the space's rules (pairing, dropped and unknown keys,
+    derived knobs), and one one-step dry run answers whether the law writes
+    an update. Both are CPU-only seconds: no cell is trained.
+    """
+    from computronium.experiment.execution.claim_box import compose_box
+    from computronium.experiment.kernel.compose import _dry_run_trainable
+    from computronium.experiment.kernel.evaluate import _task, task_shape
+
+    started = time.perf_counter()
+    composition = compose_box(box, device=device)
+    if not composition.composed:
+        return RungZero(
+            status="refused",
+            reason=composition.reason,
+            derived=composition.derived,
+            dropped=composition.dropped,
+            unknown=composition.unknown,
+            walltime_s=time.perf_counter() - started,
+        )
+    coordinate = composition.coordinate
+    schedule = composition.schedule
+    shape = task_shape(schedule.task_id)
+    geometry = {
+        key.split(".", 1)[1]: value
+        for key, value in coordinate.params.items()
+        if key.startswith("geometry.")
+    }
+    ok, reason = _dry_run_trainable(
+        coordinate=coordinate,
+        geometry=geometry,
+        input_shape=shape.input_shape,
+        output_dim=shape.output_dim,
+        param_budget=int(schedule.param_budget),
+        task=_task(schedule.task_id, "cpu"),
+        checks=frozenset({coordinate.credit}),
+    )
+    return RungZero(
+        status="composed" if ok else "defective",
+        reason=None if ok else f"the law is unwired: {reason}",
+        derived=composition.derived,
+        dropped=composition.dropped,
+        unknown=composition.unknown,
+        walltime_s=time.perf_counter() - started,
+    )
+
+
+def run_box_ladder(  # ruff: ignore[too-many-locals]
+    box: Mapping[str, Any],
+    *,
+    device: str | None = None,
+    knob: str | None = None,
+    values: tuple[float, ...] | None = None,
+    evaluate: Callable[[Any, Schedule], Any] | None = None,
+) -> BoxLadder:
+    """Take one box through rungs 0-2, stopping at the first outcome.
+
+    Rung 0 is composition (no cell), rung 1 one L0 cell (1 epoch, 1 seed), and
+    rung 2 the knob ladder at L1 plus one confirmation seed. Rung 3 is priced
+    at the box's own fidelity and seed plan, so the price is the run the claim
+    would buy (TODO117 P1/P5).
+    """
+    from computronium.experiment.execution.claim_box import (
+        compose_box,
+        schedule_for_box,
+    )
+    from computronium.experiment.kernel.evaluate import evaluate_cell
+
+    started = time.perf_counter()
+    zero = rung_zero(box, device=device)
+    coordinate = compose_box(box, device=device).coordinate
+    schedule = schedule_for_box(box, device or str(box.get("device") or "auto"))
+    price = _claim_price(
+        _pilot_cell_price(coordinate.dynamics), claim_epochs=schedule.epochs
+    )
+    if zero.status != "composed":
+        return BoxLadder(
+            box=box,
+            zero=zero,
+            rung=0,
+            verdict="defective" if zero.status == "defective" else "refused",
+            level=None,
+            record=None,
+            price_s=price,
+            walltime_s=time.perf_counter() - started,
+        )
+    runner = evaluate or evaluate_cell
+    level = _run_point(
+        runner,
+        coordinate,
+        replace(schedule, fidelity="L0", epochs=1, seed=LADDER_SEED, n_seeds=1),
+        1.0,
+        1.0,
+        LADDER_SEED,
+    )
+    if level.status != "measured":
+        verdict = "defective" if level.status == "crashed" else "refused"
+        return BoxLadder(
+            box=box,
+            zero=zero,
+            rung=1,
+            verdict=verdict,
+            level=level,
+            record=None,
+            price_s=price,
+            walltime_s=time.perf_counter() - started,
+        )
+    spec_id = f"primitive.credit_assignment.{coordinate.credit}"
+    base = coordinate
+    if knob is not None:
+        selected = (knob, _knob_default(base, knob, values))
+        if not _knob_read_by_law(base, knob):
+            record = _refused_knob_record(spec_id, base, schedule, knob)
+            return BoxLadder(
+                box=box,
+                zero=zero,
+                rung=2,
+                verdict="refused",
+                level=level,
+                record=record,
+                price_s=price,
+                walltime_s=time.perf_counter() - started,
+            )
+    else:
+        selected = ladder_knob(spec_id, base, "credit")
+        if selected is None:
+            selected = _derived_source_knob(base)
+    if selected is None:
+        record = _no_knob_record(spec_id, schedule.task_id, _band_of(schedule.task_id))
+        return BoxLadder(
+            box=box,
+            zero=zero,
+            rung=2,
+            verdict="unimplemented",
+            level=level,
+            record=record,
+            price_s=price,
+            walltime_s=time.perf_counter() - started,
+        )
+    key, default = selected
+    band = _band_of(schedule.task_id)
+    measured = _measure(
+        runner,
+        base,
+        replace(schedule, fidelity="L1", epochs=5, seed=LADDER_SEED, n_seeds=1),
+        key,
+        default,
+        spec_id,
+        band,
+        values=values,
+    )
+    record = LadderRecord(
+        primitive=spec_id,
+        axis=key.partition(".")[0],
+        task=schedule.task_id,
+        knob=key,
+        default=default,
+        rungs=measured.rungs,
+        confirm=measured.confirm,
+        best=measured.best,
+        verdict=measured.verdict,
+        reason=measured.reason,
+        failing_test=verdict_lock(spec_id, measured.verdict),
+        close_condition=measured.close,
+        runs=len(measured.rungs) + (1 if measured.confirm is not None else 0),
+        walltime_s=measured.walltime_s,
+    )
+    if measured.best is not None and measured.best.walltime_s:
+        # The measured L1 cell is the anchor: the table is a lower bound.
+        price = _claim_price(measured.best.walltime_s, claim_epochs=schedule.epochs)
+    return BoxLadder(
+        box=box,
+        zero=zero,
+        rung=2,
+        verdict=measured.verdict,
+        level=level,
+        record=record,
+        price_s=price,
+        walltime_s=time.perf_counter() - started,
+    )
+
+
+def _claim_price(pilot_cell_price_s: float, *, claim_epochs: int) -> float:
+    """Rung 3's price: the pilot's measured cell at the claim's fidelity."""
+    from computronium.experiment.schema.registries import claim_price_seconds
+
+    return claim_price_seconds(
+        pilot_cell_price_s,
+        pilot_epochs=5,
+        claim_epochs=claim_epochs,
+        arms=2,
+        seeds=CLAIM_SEEDS,
+    )
+
+
+def _pilot_cell_price(dynamics: str) -> float:
+    """The L0 table's L1 cell price, when no cell has been measured yet."""
+    from computronium.experiment.schema.registries import cell_price_seconds
+
+    return cell_price_seconds(dynamics, epochs=5)
+
+
+def _band_of(task: str) -> float:
+    """The task's declared near-chance band, or none when it declares none."""
+    try:
+        from computronium.experiment.registry.task_registry import (
+            TaskRegistry,
+            primary_pass_bar,
+        )
+
+        bar = primary_pass_bar(TaskRegistry().get(task))
+    except KeyError, ValueError:
+        return 0.0
+    return 0.0 if bar is None else near_chance_band(bar.floor)
+
+
+def _knob_default(base: Any, knob: str, values: tuple[float, ...] | None) -> float:
+    """The box's own value for a knob; the middle point when it names none."""
+    from computronium.experiment.kernel.compose import harvest_schema
+
+    value = base.params.get(knob)
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    active = harvest_schema().active(base)
+    declared = active.values.get(knob)
+    if isinstance(declared, (int, float)) and not isinstance(declared, bool):
+        return float(declared)
+    members = _knob_members(base, knob)
+    if members is not None:
+        return 1.0 if members[-1] else 0.0
+    return float(values[len(values) // 2]) if values else 0.0
+
+
+def _knob_read_by_law(base: Any, knob: str) -> bool:
+    """Whether the credit law at the box declares it reads ``knob``.
+
+    A knob on another axis is outside the credit's reads declaration, so it is
+    not withdrawn here (``dynamics.beta`` is pc_alm's stability axis).
+    """
+    axis, _, name = knob.partition(".")
+    if axis != "credit":
+        return True
+    reads = _law_reads(base)
+    return reads is None or name in reads
+
+
+def _derived_source_knob(base: Any) -> tuple[str, float] | None:
+    """The source of a derived knob, when the box's law names no knob itself."""
+    from computronium.experiment.kernel.compose import derived_params, harvest_schema
+
+    derived = derived_params(base)
+    values = harvest_schema().active(base).values
+    for target, source in derived.items():
+        if target != "credit.beta":
+            continue
+        value = values.get(source)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            return source, float(value)
+    return None
+
+
+def _refused_knob_record(
+    spec_id: str, base: Any, schedule: Schedule, knob: str
+) -> LadderRecord:
+    """A record for a knob the law declares unread: a refusal, not a ladder."""
+    return LadderRecord(
+        primitive=spec_id,
+        axis=knob.partition(".")[0],
+        task=schedule.task_id,
+        knob=knob,
+        default=None,
+        rungs=(),
+        confirm=None,
+        best=None,
+        verdict="unimplemented",
+        reason=f"{knob} is not read by {base.credit}",
+        failing_test=failing_test(spec_id),
+        close_condition=(
+            "name a knob the law declares it reads, or select the box the law "
+            "reads it at"
+        ),
+        runs=0,
+        walltime_s=0.0,
+    )
+
+
 def _measure(
     runner: Callable[[Any, Schedule], CellEvaluation],
     base: Any,
@@ -726,10 +1091,12 @@ def _measure(
     default: float,
     spec_id: str,
     band: float,
+    *,
+    values: tuple[float, ...] | None = None,
 ) -> _Measured:
     """Run the rungs and the confirmation, then triage the result."""
     started = time.perf_counter()
-    rungs = _run_rungs(runner, base, schedule, key, default)
+    rungs = _run_rungs(runner, base, schedule, key, default, values=values)
     best = _best(rungs)
     confirm = (
         None
@@ -775,13 +1142,67 @@ def _ladder_setup(
     return evaluate or evaluate_cell, sched, base
 
 
+def _knob_members(base: Any, key: str) -> tuple[bool, ...] | None:
+    """The two values of a declared boolean knob, or ``None`` for a numeric one.
+
+    A boolean is a mechanism switch, not a scale: its ladder is off/on, and
+    multiplying a 0.0 default by the factors would measure off three times
+    (``local_goodness``'s ``readout_error`` is the first).
+    """
+    from computronium.experiment.kernel.compose import harvest_schema
+    from computronium.experiment.schema.axis import StructuralAxis
+
+    axis, _, name = key.partition(".")
+    active = harvest_schema().active(base)
+    for spec in active.by_axis_specs_for(StructuralAxis(axis)):
+        if spec.name != name:
+            continue
+        members = spec.domain.members or ()
+        if len(members) == 2 and all(isinstance(member, bool) for member in members):
+            return tuple(sorted(members))
+    return None
+
+
 def _run_rungs(
     runner: Callable[[Any, Schedule], CellEvaluation],
     base: Any,
     schedule: Schedule,
     key: str,
     default: float,
+    *,
+    values: tuple[float, ...] | None = None,
 ) -> tuple[LadderRung, ...]:
+    members = _knob_members(base, key)
+    if values is not None:
+        return tuple(
+            _run_point(
+                runner,
+                replace(
+                    base,
+                    params={
+                        **base.params,
+                        key: bool(value) if members is not None else value,
+                    },
+                ),
+                schedule,
+                value,
+                value,
+                LADDER_SEED,
+            )
+            for value in values
+        )
+    if members is not None:
+        return tuple(
+            _run_point(
+                runner,
+                replace(base, params={**base.params, key: member}),
+                schedule,
+                1.0 if member else 0.0,
+                1.0 if member else 0.0,
+                LADDER_SEED,
+            )
+            for member in members
+        )
     return tuple(
         _run_point(
             runner,

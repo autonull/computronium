@@ -8,9 +8,10 @@ that the claim can read back. This module is that single conversion.
 
 from __future__ import annotations
 
-from dataclasses import replace
-from typing import TYPE_CHECKING, Any, Final
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING, Any, Final, Literal
 
+from computronium.experiment.schema.axis import StructuralAxis
 from computronium.experiment.sec_loop import _coordinate
 from computronium.experiment.sec_pilot import base_schedule
 
@@ -22,7 +23,9 @@ if TYPE_CHECKING:
 
 __all__ = [
     "AXIS_NAMES",
+    "BoxComposition",
     "box_from_record",
+    "compose_box",
     "coordinate_for_box",
     "params_from_box",
     "refuse_phantom_knob",
@@ -96,6 +99,158 @@ def schedule_for_box(box: Mapping[str, Any], device: str) -> Schedule:
         batch_limit=int(box["batch_limit"]),
         param_budget=int(box["param_budget"]),
         budget_id=str(box["budget_id"]),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class BoxComposition:
+    """What rung 0 answered for a hand-declared box.
+
+    ``status`` is the space's own judgment: ``composed`` means the box names
+    a cell the declared space permits, ``refused`` carries the space's message.
+    ``derived`` names the knobs composition supplied from another axis,
+    ``dropped`` the box keys the selected primitive does not accept, and
+    ``unknown`` the keys no active spec carries.
+    """
+
+    coordinate: Coordinate
+    schedule: Schedule
+    status: Literal["composed", "refused"]
+    reason: str | None
+    derived: tuple[tuple[str, str, object], ...]
+    dropped: tuple[str, ...]
+    unknown: tuple[str, ...]
+
+    @property
+    def composed(self) -> bool:
+        """Whether the space permits the box."""
+        return self.status == "composed"
+
+
+def compose_box(  # ruff: ignore[too-many-return-statements]
+    box: Mapping[str, Any], *, device: str | None = None
+) -> BoxComposition:
+    """Compose a hand-declared box, or refuse it with the space's message.
+
+    Rung 0 is composition, not a probe script: the pairing rule is the
+    declared space's (``void_refusal``, then ``SystemConfig.validate`` via
+    ``_compose_rejection``), and a parameter the selected primitive does not
+    accept is refused instead of filtered silently by ``for_axis``.
+    """
+    from computronium.experiment.kernel.compose import (
+        compose_configs,
+        derived_params,
+    )
+    from computronium.experiment.kernel.evaluate import task_shape
+    from computronium.experiment.kernel.search_space import (
+        _compose_rejection,
+        compiled_void_rules,
+        void_refusal,
+    )
+    from computronium.experiment.schema import ensure_registries_seeded
+    from computronium.experiment.schema.harvest import (
+        InactiveHyperparameterError,
+        harvest_schema,
+    )
+
+    # The declared space is a registry, and a registry is only the space once
+    # it is seeded: an unseeded process would answer "no rule" for a pair the
+    # space refuses (TODO117 P2).
+    ensure_registries_seeded()
+    coordinate = coordinate_for_box(box)
+    schedule = schedule_for_box(box, device or str(box.get("device") or "auto"))
+    task = schedule.task_id
+    pairing = void_refusal(compiled_void_rules(), coordinate, task)
+    if pairing is not None:
+        return _refused(coordinate, schedule, pairing, ())
+    try:
+        active = harvest_schema().active(coordinate)
+    except InactiveHyperparameterError as exc:
+        return _refused(coordinate, schedule, str(exc), ())
+    derived = tuple(
+        (target, source, _source_value(active.values, target, source))
+        for target, source in derived_params(coordinate).items()
+    )
+    unknown = active.unknown(coordinate.params)
+    dropped = tuple(
+        qualified
+        for axis in StructuralAxis
+        for name in active.dropped_for_axis(axis, getattr(coordinate, axis.value))
+        if (qualified := f"{axis.value}.{name}") in coordinate.params
+    )
+    if unknown:
+        return _refused(
+            coordinate,
+            schedule,
+            f"box names parameters no active spec carries: {', '.join(unknown)}",
+            derived,
+            dropped=dropped,
+            unknown=unknown,
+        )
+    if dropped:
+        return _refused(
+            coordinate,
+            schedule,
+            "box names parameters the selected primitive does not accept "
+            f"(for_axis drops them): {', '.join(dropped)}",
+            derived,
+            dropped=dropped,
+        )
+    shape = task_shape(task)
+    param_budget = int(schedule.param_budget)
+    rejection = _compose_rejection(
+        coordinate, task, task_shape, param_budget, dry_run=False
+    )
+    if rejection is not None:
+        return _refused(coordinate, schedule, rejection, derived)
+    geometry_explicit = {
+        key.split(".", 1)[1]: value
+        for key, value in coordinate.params.items()
+        if key.startswith("geometry.")
+    }
+    try:
+        compose_configs(
+            coordinate=coordinate,
+            geometry=geometry_explicit,
+            input_shape=shape.input_shape,
+            output_dim=shape.output_dim,
+            param_budget=param_budget,
+        )
+    except (ValueError, TypeError) as exc:
+        return _refused(coordinate, schedule, f"compose: {exc}", derived)
+    return BoxComposition(
+        coordinate=coordinate,
+        schedule=schedule,
+        status="composed",
+        reason=None,
+        derived=derived,
+        dropped=dropped,
+        unknown=unknown,
+    )
+
+
+def _source_value(values: Mapping[str, Any], target: str, source: str) -> object:
+    """The value a derived knob takes, from its source's declaration."""
+    return values.get(source, values.get(target))
+
+
+def _refused(
+    coordinate: Coordinate,
+    schedule: Schedule,
+    reason: str,
+    derived: tuple[tuple[str, str, object], ...],
+    *,
+    dropped: tuple[str, ...] = (),
+    unknown: tuple[str, ...] = (),
+) -> BoxComposition:
+    return BoxComposition(
+        coordinate=coordinate,
+        schedule=schedule,
+        status="refused",
+        reason=reason,
+        derived=derived,
+        dropped=dropped,
+        unknown=unknown,
     )
 
 

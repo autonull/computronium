@@ -949,7 +949,12 @@ _composable_cache: dict[tuple, str | None] = {}
 
 
 def _compose_rejection(
-    coordinate: Coordinate, task: str, shape: ShapeResolver, param_budget: int
+    coordinate: Coordinate,
+    task: str,
+    shape: ShapeResolver,
+    param_budget: int,
+    *,
+    dry_run: bool = True,
 ) -> str | None:
     """Why the cell's configs do not compose and validate, or ``None`` if legal.
 
@@ -961,8 +966,12 @@ def _compose_rejection(
     preview, where "0 cells" without a cause is an unanswerable result.
 
     ``param_budget`` is the schedule's ceiling, so the space screens a cell at
-    the size the evaluator will train it; a space that screens a small cell and
-    a large one is the two-channel defect D5 named.
+    the size the evaluator will train it; a space that screens a small cell
+    and a large one is the two-channel defect D5 named.
+
+    ``dry_run=False`` answers the static question alone: composition and
+    validation, not the one-step trainability gate. A caller that runs its own
+    step (rung 0) does not pay the gate twice.
 
     Uses a module-level cache since the same (coordinate, task, param_budget)
     combinations are checked repeatedly during search space traversal.
@@ -994,6 +1003,7 @@ def _compose_rejection(
         coordinate.update,
         task,
         param_budget,
+        dry_run,
         validity_params,
     )
 
@@ -1038,18 +1048,19 @@ def _compose_rejection(
     # Dry-run gate: verify the cell can actually train (catches detached graphs,
     # FA contract failures, no-gradient-reached, etc.)
     # Run unconditionally - default param_budget=0 must not disable the gate.
-    dry_ok, dry_reason = _dry_run_trainable(
-        coordinate=coordinate,
-        geometry=geometry_explicit,
-        input_shape=task_shape.input_shape,
-        output_dim=task_shape.output_dim,
-        param_budget=param_budget,
-        task=task_instance,
-    )
-    if not dry_ok:
-        reason = f"dry-run gate: {dry_reason}"
-        _composable_cache[cache_key] = reason
-        return reason
+    if dry_run:
+        dry_ok, dry_reason = _dry_run_trainable(
+            coordinate=coordinate,
+            geometry=geometry_explicit,
+            input_shape=task_shape.input_shape,
+            output_dim=task_shape.output_dim,
+            param_budget=param_budget,
+            task=task_instance,
+        )
+        if not dry_ok:
+            reason = f"dry-run gate: {dry_reason}"
+            _composable_cache[cache_key] = reason
+            return reason
 
     _composable_cache[cache_key] = None
     return None

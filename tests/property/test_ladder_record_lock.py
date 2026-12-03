@@ -272,7 +272,9 @@ def test_the_ladder_withdraws_a_knob_the_law_declares_unread() -> None:
     ``local_goodness`` measured the same val_acc at 0.001/0.01/0.1 of
     ``feedback_scale``, and their pseudo-gradient norm is bit-identical at
     those scales. The ladder sweeps the knob the law declares it reads; a
-    credit whose declared ff law reads none has no ladder point here.
+    credit whose declared ff law reads none has no numeric ladder point here,
+    and ``local_goodness``'s declared switch (``readout_error``) ladders
+    off/on instead of a scale it does not read (TODO117 P3).
 
     S9e follow-up: the two credits S9b also swept still laddered the
     withdrawn knob. ``target_inversion`` declares it reads ``feedback_scale``
@@ -288,10 +290,42 @@ def test_the_ladder_withdraws_a_knob_the_law_declares_unread() -> None:
         return ladder_knob(f"primitive.credit_assignment.{credit}", base, "credit")
 
     assert knob("thermodynamic_contrast") == ("credit.beta", 0.5)
-    assert knob("local_goodness") is None
+    assert knob("local_goodness") == ("credit.readout_error", 0.0)
     assert knob("random_projections") == ("credit.feedback_scale", 0.01)
     assert knob("target_inversion") == ("credit.feedback_scale", 0.01)
     assert knob("zeroth_order") == ("credit.fd_step", 0.01)
+
+
+def test_the_ladder_knob_is_one_the_law_reads() -> None:
+    """Per credit family with a ``reads`` declaration, the knob is inside it."""
+    from computronium.experiment.sec_ladder import _law_reads, ladder_knob
+    from computronium.experiment.sec_loop import _AXIS_DEFAULTS, _coordinate
+
+    for credit in (
+        "thermodynamic_contrast",
+        "target_inversion",
+        "zeroth_order",
+        "local_goodness",
+    ):
+        base = _coordinate({**_AXIS_DEFAULTS, "credit": credit}, own_knobs="credit")
+        reads = _law_reads(base)
+        assert reads, f"{credit} declares reads"
+        knob = ladder_knob(f"primitive.credit_assignment.{credit}", base, "credit")
+        assert knob is not None, f"{credit} declares no readable knob"
+        assert knob[0].partition(".")[2] in reads
+
+
+def test_local_goodness_ladders_its_declared_switch() -> None:
+    """The ff law reads ``readout_error``; a scale it does not read is no ladder."""
+    from computronium.experiment.sec_ladder import ladder_knob
+    from computronium.experiment.sec_loop import _AXIS_DEFAULTS, _coordinate
+
+    base = _coordinate(
+        {**_AXIS_DEFAULTS, "credit": "local_goodness"}, own_knobs="credit"
+    )
+    assert ladder_knob(
+        "primitive.credit_assignment.local_goodness", base, "credit"
+    ) == ("credit.readout_error", 0.0)
 
 
 @_RUNS

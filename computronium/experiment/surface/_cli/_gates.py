@@ -12,6 +12,8 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from computronium.experiment.evidence.mirror import is_lock_conflict
+
 if TYPE_CHECKING:
     from computronium.experiment.evidence.breadth import BreadthGate
 
@@ -26,22 +28,29 @@ def _cmd_gate(args) -> int:
 
 
 def _breadth_corpus(root: Path):
-    """Every read record, plus the stores the corpus could not read."""
+    """Every read record, plus the stores that were busy or unreadable.
+
+    A store a writer holds is ``busy``, not ``unreadable``: the gate exists to
+    be run beside a claim, and a locked store is the common case. A busy store
+    is never assessed, so it cannot make the gate green or red.
+    """
     from computronium.experiment.evidence.corpus import default_store_paths
     from computronium.experiment.evidence.store import RecordStore, StoreConfig
 
     records = []
+    busy: list[tuple[str, str]] = []
     unreadable: list[tuple[str, str]] = []
     for path in default_store_paths(root):
         try:
             with RecordStore(StoreConfig(path=path, read_only=True)) as store:
                 records.extend(store.query_records())
         except Exception as exc:  # ruff: ignore[blind-except] - data boundary
-            unreadable.append((path.name, str(exc)))
-    return records, unreadable
+            target = busy if is_lock_conflict(exc) else unreadable
+            target.append((path.name, str(exc)))
+    return records, busy, unreadable
 
 
-def _breadth_payload(gate: BreadthGate, unreadable: list[tuple[str, str]]) -> dict:
+def _breadth_payload(gate: BreadthGate, busy, unreadable) -> dict:
     """The gate as JSON: one row per credit and its families."""
     return {
         "green": gate.green,
@@ -58,6 +67,7 @@ def _breadth_payload(gate: BreadthGate, unreadable: list[tuple[str, str]]) -> di
         "assessed_legacy": gate.assessed_legacy,
         "excluded_unbarred": gate.excluded_unbarred,
         "excluded_refused": gate.excluded_refused,
+        "busy": dict(busy),
         "unreadable": dict(unreadable),
     }
 
@@ -67,7 +77,7 @@ def _breadth_verdict(row) -> str:
     return "PASS" if row.green else "FAIL (needs another family)"
 
 
-def _render_breadth(gate: BreadthGate, unreadable: list[tuple[str, str]]) -> None:
+def _render_breadth(gate: BreadthGate, busy, unreadable) -> None:
     """The text report: the table and the exclusions."""
     print(
         "Breadth exit (AGENTS): every error-aware credit needs >=2 task families\n"
@@ -83,6 +93,10 @@ def _render_breadth(gate: BreadthGate, unreadable: list[tuple[str, str]]) -> Non
         f"excluded: {gate.excluded_unbarred} unbarred/below-bar, "
         f"{gate.excluded_refused} refused cells"
     )
+    if busy:
+        print(f"busy stores (held by a writer; not assessed): {len(busy)}")
+        for name, reason in busy:
+            print(f"  {name}: {reason}")
     if unreadable:
         print(f"unreadable stores: {len(unreadable)}")
         for name, reason in unreadable:
@@ -97,7 +111,11 @@ def _render_breadth(gate: BreadthGate, unreadable: list[tuple[str, str]]) -> Non
 
 
 def _cmd_breadth(args) -> int:
-    """Evaluate the AGENTS breadth exit over the corpus."""
+    """Evaluate the AGENTS breadth exit over the corpus.
+
+    A busy store is exit 2: the gate ran beside a writer and did not see the
+    store, so its verdict is incomplete, not a pass and not a failure.
+    """
     from computronium.experiment.evidence.breadth import breadth_gate
     from computronium.experiment.registry.task_registry import (
         TaskRegistry,
@@ -105,14 +123,16 @@ def _cmd_breadth(args) -> int:
     )
 
     registry = TaskRegistry()
-    records, unreadable = _breadth_corpus(Path(args.root))
+    records, busy, unreadable = _breadth_corpus(Path(args.root))
     gate = breadth_gate(
         records,
         lambda task: registry.get(task).task_families,
         lambda task: primary_pass_bar(registry.get(task)),
     )
     if args.format == "json":
-        print(json.dumps(_breadth_payload(gate, unreadable), indent=2))
+        print(json.dumps(_breadth_payload(gate, busy, unreadable), indent=2))
     else:
-        _render_breadth(gate, unreadable)
+        _render_breadth(gate, busy, unreadable)
+    if busy:
+        return 2
     return 0 if gate.green else 1

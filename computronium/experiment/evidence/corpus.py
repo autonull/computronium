@@ -16,10 +16,11 @@ measure chance by contract and never count toward breadth.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from computronium.core.system_trainer.spec import error_blind_credit
+from computronium.experiment.evidence.mirror import is_lock_conflict
 from computronium.experiment.evidence.store import RecordStore, StoreConfig
 from computronium.experiment.schema.axis import AXES_REGISTRIES, StructuralAxis
 from computronium.experiment.schema.seed_registries import seed_all_registries
@@ -73,6 +74,8 @@ class CorpusCoverage:
     pair_holes: tuple[tuple[str, str], ...]
     tasks: Mapping[str, int]
     untouched_tasks: tuple[str, ...]
+    #: Stores a writer holds right now: not assessed, and not unreadable.
+    busy: Mapping[str, str] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -102,16 +105,17 @@ class CorpusCoverage:
             "pair_holes": [_pair_key(pair) for pair in self.pair_holes],
             "tasks": dict(self.tasks),
             "untouched_tasks": list(self.untouched_tasks),
+            "busy": dict(self.busy),
             "unreadable": dict(self.unreadable),
         }
 
-    def render(self) -> str:
+    def render(self) -> str:  # ruff: ignore[complex-structure]
         """The report a reader receives; the probe's numbers, as text."""
         lines = [
             f"Corpus coverage: {self.records} PASS records = "
             f"{self.measurements} distinct measurements, over "
             f"{len(self.stores)} readable store(s) of "
-            f"{len(self.stores) + len(self.unreadable)} found",
+            f"{len(self.stores) + len(self.unreadable) + len(self.busy)} found",
             "Ruler: a measurement is one distinct measurement_key; a re-run "
             "adds a record, never a measurement.",
             "=" * 80,
@@ -158,6 +162,10 @@ class CorpusCoverage:
         else:
             lines.append("  every registered task is measured")
 
+        if self.busy:
+            lines.extend(["", "Busy stores (held by a writer; not assessed):"])
+            for path, reason in self.busy.items():
+                lines.append(f"  {path}: {reason}")
         if self.unreadable:
             lines.extend(["", "Unreadable stores (reported, never skipped):"])
             for path, reason in self.unreadable.items():
@@ -352,7 +360,9 @@ def _geometry_rows(
     return rows
 
 
-def scan_corpus(paths: Iterable[Path], *, root: Path | None = None) -> CorpusCoverage:
+def scan_corpus(  # ruff: ignore[too-many-locals]
+    paths: Iterable[Path], *, root: Path | None = None
+) -> CorpusCoverage:
     """Count every readable store once: PASS records and distinct measurements.
 
     Args:
@@ -376,6 +386,7 @@ def scan_corpus(paths: Iterable[Path], *, root: Path | None = None) -> CorpusCov
     task_measurements: dict[str, int] = {}
     geometry_records: dict[str, int] = {}
     unreadable: dict[str, str] = {}
+    busy: dict[str, str] = {}
     readable: list[str] = []
     measurements: set[str] = set()
     records = 0
@@ -386,7 +397,10 @@ def scan_corpus(paths: Iterable[Path], *, root: Path | None = None) -> CorpusCov
             with RecordStore(StoreConfig(path=path, read_only=True)) as store:
                 stored = store.query_records()
         except Exception as error:  # ruff: ignore[blind-except] - a stale store is data
-            unreadable[label] = str(error)
+            if is_lock_conflict(error):
+                busy[label] = str(error)
+            else:
+                unreadable[label] = str(error)
             continue
         readable.append(label)
         for record in stored:
@@ -425,4 +439,5 @@ def scan_corpus(paths: Iterable[Path], *, root: Path | None = None) -> CorpusCov
         pair_holes=pair_holes,
         tasks=dict(sorted(task_measurements.items())),
         untouched_tasks=tuple(sorted(registry_tasks - set(task_measurements))),
+        busy=busy,
     )

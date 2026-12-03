@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
 from typing import Any
 
 from ._profiles import CORE_COMMANDS, RUN_PROFILES
@@ -662,7 +663,27 @@ def _build_parser(  # ruff: ignore[too-many-statements, too-many-locals]
         help="Exit non-zero on any FAIL row or any uncovered coordinate",
     )
 
-    # Gate command — predicates the repo evaluates, never prose
+    # Ladder command — rungs 0-2 for one claim box (TODO117 P1)
+    p_ladder = sub.add_parser(
+        "ladder",
+        help="Take one claim box through rungs 0-2, stopping at the first outcome",
+    )
+    p_ladder.add_argument(
+        "--box", type=Path, required=True, help="Declared box JSON file"
+    )
+    p_ladder.add_argument(
+        "--knob", default=None, help="Knob the ladder sweeps (default: the law's)"
+    )
+    p_ladder.add_argument(
+        "--values",
+        default=None,
+        help="Comma-separated ladder points (default: the knob's declared factors)",
+    )
+    p_ladder.add_argument("--device", default="auto", help="Run device for rung 1/2")
+    p_ladder.add_argument(
+        "--out", type=Path, default=None, help="Write the ladder record here"
+    )
+
     p_gate = sub.add_parser(
         "gate",
         help="Gates the repo evaluates as predicates, not prose",

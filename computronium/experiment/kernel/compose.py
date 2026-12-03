@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, fields, replace
 from functools import lru_cache
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 from computronium.core.label_channel import LabelChannelSystem, augmented_input_shape
@@ -41,6 +42,7 @@ if TYPE_CHECKING:
     from computronium.ontology import GeometryConfig, System
 
 __all__ = [
+    "DERIVED_PARAMS",
     "GRID_CREDITS",
     "GRID_DYNAMICS",
     "GRID_UPDATES",
@@ -50,8 +52,16 @@ __all__ = [
     "build_geometry_config",
     "compose_cell_system",
     "compose_configs",
+    "derived_params",
     "geometry_param_count",
 ]
+
+#: Knobs composition derives from another axis's declaration. The rule is one
+#: table: composition applies it, and rung 0 prints it (TODO117 P2). A target
+#: the box names itself is not derived.
+DERIVED_PARAMS: Mapping[str, tuple[tuple[str, str], ...]] = MappingProxyType({
+    "credit.pc_alm": (("credit.beta", "dynamics.beta"),),
+})
 
 logger = get_logger(__name__)
 
@@ -115,6 +125,12 @@ def _synthetic_batch(batch_size: int, input_shape: tuple[int, ...], output_dim: 
     return x, y
 
 
+#: Credits the composition dry run gates: each had a known detached-graph or
+#: feedback-width failure mode. The search space keeps this set; rung 0's
+#: unwired check asks for every credit (TODO117 P2).
+_DRY_RUN_CREDITS: frozenset[str] = frozenset({"random_projections", "gradient"})
+
+
 def _dry_run_trainable(  # ruff: ignore[too-many-statements, too-many-branches, too-many-return-statements, too-many-locals, complex-structure]
     coordinate: Coordinate,
     geometry: Mapping[str, object],
@@ -122,6 +138,7 @@ def _dry_run_trainable(  # ruff: ignore[too-many-statements, too-many-branches, 
     output_dim: int,
     param_budget: int,
     task: Any | None = None,
+    checks: frozenset[str] | None = None,
 ) -> tuple[bool, str]:
     """Run a minimal dry-run to verify the cell can train.
 
@@ -137,6 +154,8 @@ def _dry_run_trainable(  # ruff: ignore[too-many-statements, too-many-branches, 
         output_dim: Number of output classes.
         param_budget: Parameter budget.
         task: Optional task instance for graph edge_index extraction.
+        checks: Credits the dry-run trains; ``None`` means the search space's
+            own gated set. Rung 0 passes every credit.
 
     Returns:
         (ok, reason): True if dry-run passes, False with reason if it fails.
@@ -145,11 +164,11 @@ def _dry_run_trainable(  # ruff: ignore[too-many-statements, too-many-branches, 
 
     # Only run dry-run for credits that have known failure modes
     credit_name = coordinate.credit
-    DRY_RUN_CREDITS: set[str] = {"random_projections", "gradient"}
+    checked = _DRY_RUN_CREDITS if checks is None else checks
     # Skip dry-run for graph geometry (requires full graph data, not dummy batch)
     if coordinate.geometry == "graph":
         return True, "graph geometry skipped"
-    if credit_name not in DRY_RUN_CREDITS:
+    if credit_name not in checked:
         return True, "credit not checked"
     # The gate scores the cell with cross-entropy on a task batch. An RL task
     # has no supervised label (pendulum's batch y is a dummy index into a
@@ -688,8 +707,26 @@ def _build_cache_key(
     )
 
 
+def derived_params(coordinate: Coordinate) -> dict[str, str]:
+    """The knobs composition derives, as ``target -> source`` qualified keys.
+
+    The conditions live in :data:`DERIVED_PARAMS`, so rung 0 and composition
+    cannot disagree about what a box derived. A target the box names itself is
+    not derived: the box is the declaration.
+    """
+    derived: dict[str, str] = {}
+    for primitive, rows in DERIVED_PARAMS.items():
+        axis, _, name = primitive.partition(".")
+        if getattr(coordinate, axis) != name:
+            continue
+        for target, source in rows:
+            if target not in coordinate.params:
+                derived[target] = source
+    return derived
+
+
 @lru_cache(maxsize=10000)
-def _compose_configs_cached(
+def _compose_configs_cached(  # ruff: ignore[too-many-locals]
     substrate: str,
     geometry: str,
     dynamics: str,
@@ -753,12 +790,23 @@ def _compose_configs_cached(
         gcfg = replace(gcfg, sequence=True, hidden_dims=gcfg.hidden_dims[:1])
 
     dcfg = _build_dynamics_config(active, dynamics_name, coordinate)
-    if ccfg.credit_type == "pc_alm" and "credit.beta" not in coordinate.params:
-        # PC-ALM's dual scale is one declaration: the dynamics owns it, and
-        # the credit normalizes by the same value. A box that names only
-        # ``dynamics.beta`` therefore moves the law it thinks it moves; a box
-        # that names both must name them equal (`SystemConfig.validate`).
-        ccfg = replace(ccfg, beta=float(dcfg.beta))
+    derived = derived_params(coordinate)
+    if derived:
+        # A derived knob has one declaration: the source axis owns it, and the
+        # target config takes the same value. PC-ALM's dual scale is the first
+        # (`credit.beta` from `dynamics.beta`); a box that names both must
+        # name them equal (`SystemConfig.validate`).
+        built = {
+            "geometry": gcfg,
+            "dynamics": dcfg,
+            "credit": ccfg,
+        }
+        for target, source in derived.items():
+            target_axis, target_name = target.split(".", 1)
+            source_axis, source_name = source.split(".", 1)
+            value = getattr(built[source_axis], source_name)
+            built[target_axis] = replace(built[target_axis], **{target_name: value})
+        gcfg, dcfg, ccfg = built["geometry"], built["dynamics"], built["credit"]
     ucfg = _build_update_config(active, coordinate)
     substrate_config = _build_substrate_config(
         substrate_name,

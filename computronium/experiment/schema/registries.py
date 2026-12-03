@@ -151,6 +151,26 @@ def cell_price_seconds(dynamics: str, *, epochs: int = 1) -> float:
     return base * max(1, epochs)
 
 
+def claim_price_seconds(
+    cell_price_s: float,
+    *,
+    pilot_epochs: int,
+    claim_epochs: int,
+    arms: int,
+    seeds: int,
+) -> float:
+    """Project a pilot's cell price to the claim's rung, arms and seeds.
+
+    The pilot anchors at its own *measured* cell price and scales it to the
+    claim's fidelity, not at the L0 table: TODO115 P6 and P7 projected a
+    5-epoch cell for a 20-epoch claim and understated the run 4×
+    (831.7 → 3355 s, 797.8 → 3120.6 s). A rung is priced from the rung it
+    will run.
+    """
+    ratio = claim_epochs / max(1, pilot_epochs)
+    return cell_price_s * ratio * arms * seeds
+
+
 @dataclass(frozen=True, slots=True)
 class ObjectiveSpec:
     """Specification for an objective function.
@@ -543,6 +563,7 @@ __all__ = [
     "StageId",
     "StageSpec",
     "cell_price_seconds",
+    "claim_price_seconds",
     "get_card_factor",
     "prior_value",
     "procedure_version_key",

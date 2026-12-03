@@ -187,7 +187,18 @@ def main(argv: list[str] | None = None) -> int:
         if defects
         else ("positive" if l1 is not None and l1 > 0 else "coordinate")
     )
-    l1_price = float(levels[-1]["cell_price_s"])
+    claim_schedule = schedule_for_box(box, args.device)
+    from computronium.experiment.schema.registries import claim_price_seconds
+
+    pilot_cell_price = float(levels[-1]["cell_price_s"])
+    pilot_epochs = LEVELS[-1][1]
+    claim_price = claim_price_seconds(
+        pilot_cell_price,
+        pilot_epochs=pilot_epochs,
+        claim_epochs=claim_schedule.epochs,
+        arms=2,
+        seeds=args.claim_seeds,
+    )
     payload = {
         "claim_box": box,
         "box": box,
@@ -201,7 +212,9 @@ def main(argv: list[str] | None = None) -> int:
         "verdict": verdict,
         "defects": defects,
         "price_s": {row["level"]: row["price_s"] for row in levels},
-        "claim_price_s": l1_price * 2.0 * args.claim_seeds,
+        "claim_fidelity": claim_schedule.fidelity,
+        "claim_epochs": claim_schedule.epochs,
+        "claim_price_s": claim_price,
         "claim_seeds": args.claim_seeds,
         "walltime_s": time.monotonic() - started,
     }
