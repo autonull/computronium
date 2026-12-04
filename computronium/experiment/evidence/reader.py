@@ -86,8 +86,17 @@ class ScreenRow:
 
     @property
     def reason(self) -> str | None:
-        """Why the row is what it is: its defect, or the slice's refusal."""
-        return self.screen.get("defect") or self.screen.get("reason")
+        """Why the row is what it is: its defect, its error, or the refusal.
+
+        A screen that raised carries the traceback's first line in ``error``
+        and its class in ``cause``; the writer's ``defect`` is the same
+        symptom, tidied. A row is unfiled only when neither names one.
+        """
+        return (
+            self.screen.get("defect")
+            or self.screen.get("error")
+            or self.screen.get("reason")
+        )
 
     @property
     def cell(self) -> Mapping[str, Any]:

@@ -117,7 +117,15 @@ def _cmd_defect(args: argparse.Namespace) -> int:  # ruff: ignore[complex-struct
 
 
 def _defect_row(row) -> dict:
-    """One defect screen as a row: what it screened, and why it is defective."""
+    """One defect screen as a row: what it screened, why, and what names it.
+
+    The class and the failing test come from the one register
+    (``sec_rows.DEFECT_LOCKS``): a row the register does not name is a
+    mechanism no class covers yet, and T1's work is landing its lock.
+    """
+    from computronium.experiment.sec_rows import defect_lock
+
+    lock = defect_lock(str(row.task) if row.task else None, str(row.reason or ""))
     return {
         "primitive": row.primitive,
         "family": (row.box.get("task") or "—"),
@@ -125,34 +133,41 @@ def _defect_row(row) -> dict:
         "seeds": row.box.get("n_seeds"),
         "val_acc": row.screen.get("val_acc"),
         "control": row.screen.get("control_val_acc"),
+        "cause": row.screen.get("cause"),
         "reason": row.reason,
+        "defect_class": None if lock is None else lock.name,
+        "failing_test": None if lock is None else lock.lock,
         "log": str(row.log),
         "line": row.line,
     }
 
 
 def _render_defects(corpus, defects) -> None:
-    """The defect queue: one line per row, and the reason it is unfiled."""
+    """The defect queue: one line per row, and the class the register names."""
     print("\nDefect Screens (the queue T1 files)")
     print("=" * 70)
     if not defects:
         print("  (none)")
         return
-    by_primitive: dict[str, int] = {}
+    classes: dict[str, int] = {}
     for row in defects:
-        by_primitive[row.primitive] = by_primitive.get(row.primitive, 0) + 1
+        said = _defect_row(row)["defect_class"] or "unregistered"
+        classes[said] = classes.get(said, 0) + 1
     print(
-        f"  {_plural(len(defects), 'row')}, {len(corpus.unfiled())} with no reason: "
-        "a defect nobody named"
+        f"  {_plural(len(defects), 'row')}, "
+        f"{classes.get('unregistered', 0)} without a class: a mechanism no "
+        f"lock names, {len(corpus.unfiled())} without a symptom"
     )
-    for primitive, count in sorted(by_primitive.items(), key=lambda kv: -kv[1]):
-        print(f"  {primitive}: {count}")
+    for name, count in sorted(classes.items(), key=lambda kv: -kv[1]):
+        print(f"  {name}: {count}")
     print()
     for row in defects:
-        said = row.reason or "unfiled"
+        said = _defect_row(row)
         print(
             f"  {row.primitive} on {row.task or '—'} "
-            f"val_acc={_reading(row.screen.get('val_acc'))} — {said}"
+            f"val_acc={_reading(row.screen.get('val_acc'))} — "
+            f"{said['defect_class'] or 'unregistered'}: "
+            f"{(row.reason or 'no symptom')[:80]}"
         )
 
 
@@ -186,6 +201,11 @@ def _cluster_defects(args: argparse.Namespace) -> int:
                 "screens": {
                     "total": len(defects),
                     "unfiled": len(corpus.unfiled()),
+                    "unregistered": sum(
+                        1
+                        for cluster in clusters
+                        if cluster["defect_class"] == "unregistered"
+                    ),
                     "clusters": clusters,
                 },
                 "store": store_clusters,
@@ -203,52 +223,66 @@ def _cluster_defects(args: argparse.Namespace) -> int:
     print("=" * 70)
     print(
         f"Total: {_plural(len(defects), 'row')}, "
-        f"{len(corpus.unfiled())} with no reason, "
-        f"{_plural(len(clusters), 'mechanism')}"
+        f"{len(corpus.unfiled())} without a symptom, "
+        f"{_plural(len(clusters), 'class')}"
     )
     for cluster in clusters:
         print(
-            f"\n{cluster['reason'] or 'unfiled'} "
+            f"\n{cluster['defect_class']} "
             f"({_plural(cluster['count'], 'row')}, "
             f"{_plural(len(cluster['primitives']), 'primitive')})"
         )
+        print(f"  lock: {cluster['failing_test'] or 'unregistered: no lock names it'}")
         print(f"  primitives: {_joined(cluster['primitives'])}")
         print(f"  families: {', '.join(cluster['families']) or '—'}")
-        print(
-            f"  val_acc: {_reading(cluster['mean_val_acc'])} "
-            f"(control {_reading(cluster['control_val_acc'])})"
-        )
+        print(f"  mechanisms: {'; '.join(cluster['mechanisms'][:3]) or '—'}")
     if store_clusters is not None:
         _render_store_clusters(store_clusters)
     return 0
 
 
 def _cluster_screens(defects) -> list[dict]:
-    """Group the defect rows by mechanism: the reason, or the unfiled name."""
+    """Group the defect rows by the class the register names, or by mechanism.
+
+    The class is the queue's key: a row the register names has a failing test,
+    and a row it does not is a mechanism T1 files by landing one. Within a
+    class, the mechanism (the traceback's first line) says which symptom.
+    """
+    from computronium.experiment.sec_rows import defect_lock
+
     grouped: dict[str, list] = {}
     for row in defects:
-        grouped.setdefault(row.reason or "", []).append(row)
+        lock = defect_lock(str(row.task) if row.task else None, str(row.reason or ""))
+        grouped.setdefault("unregistered" if lock is None else lock.name, []).append(
+            row
+        )
     clusters = []
-    for reason, rows in grouped.items():
+    for name, rows in grouped.items():
         values = [
             float(row.screen["val_acc"])
             for row in rows
             if row.screen.get("val_acc") is not None
         ]
+        lock = defect_lock(
+            str(rows[0].task) if rows[0].task else None, str(rows[0].reason or "")
+        )
         clusters.append({
-            "reason": reason,
+            "defect_class": name,
+            "failing_test": None if lock is None else lock.lock,
             "count": len(rows),
             "primitives": sorted({row.primitive for row in rows}),
             "families": sorted({str(row.task) for row in rows if row.task}),
-            "mean_val_acc": (round(sum(values) / len(values), 4) if values else None),
-            "control_val_acc": rows[0].screen.get("control_val_acc"),
+            "mechanisms": sorted({str(row.reason)[:80] for row in rows if row.reason}),
+            "measured": len(values),
         })
     return sorted(clusters, key=lambda cluster: -cluster["count"])
 
 
 def _plural(count: int, noun: str) -> str:
-    """``1 row``/``2 rows``: the count and its noun, singular or not."""
-    return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
+    """``1 row``/``2 rows``/``3 classes``: the count and its noun."""
+    if count == 1:
+        return f"{count} {noun}"
+    return f"{count} {noun}{'es' if noun.endswith('s') else 's'}"
 
 
 def _joined(names, limit: int = 6) -> str:

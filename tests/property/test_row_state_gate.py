@@ -40,6 +40,45 @@ def _row(task: str, defect: str) -> dict[str, object]:
     return map_row(CensusRow.from_entry(entry), _cell(task, defect))
 
 
+def test_a_runtime_error_symptom_files_the_class_the_register_names() -> None:
+    """A traceback is filed by its mechanism, not by naming it in prose."""
+    assert (
+        defect_lock(
+            "tiny_shakespeare",
+            "Training failed: \"normal_kernel_cuda\" not implemented for 'Long'",
+        )
+        is None
+    )
+    assert (
+        defect_lock(
+            "tiny_shakespeare",
+            "Training failed: SurrogateCredit: the geometry carries no hard top-k "
+            "gate; a surrogate without a selection is not an estimator",
+        ).name
+        == "surrogate_without_gate"
+    )
+    assert (
+        defect_lock(
+            "tiny_shakespeare",
+            "Training failed: The size of tensor a (128) must match the size of "
+            "tensor b (32) at non-singleton dimension 1",
+        ).name
+        == "token_shape"
+    )
+    # A mechanism no class names yet stays unregistered: T1 lands its lock.
+    assert (
+        defect_lock(
+            "tiny_shakespeare",
+            "Training failed: mat1 and mat2 must have the same dtype, but got Long",
+        )
+        is None
+    )
+    assert (
+        defect_lock("mnist", "param_count 234898 over ceiling").name
+        == "ceiling_overrun"
+    )
+
+
 def test_the_writer_emits_the_gates_state() -> None:
     """The cell statuses map onto the declared row states, in both readers."""
     assert CELL_STATUS["DEFECT"] is RowStatus.DEFECTIVE

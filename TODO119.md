@@ -304,29 +304,54 @@ distinct `record_id`; 1021 log lines carry a record, 370 distinct — the same
 cells re-run). The reader merges the two to **9520** records. The same lesson
 as TODO118's correction: the surface was one path, the system is every path.
 
-## The defect queue (117 measured, 101 unfiled)
+## The defect queue (117 rows, 8 classes, 26 unregistered)
 
-The 117 `DEFECT` screens carry **no test and no class**; 101 carry **no
-reason** at all (`screen.defect` and `screen.reason` are null) — unfiled
-symptoms, exactly the row the SEC loop says to file with a failing test. The
-16 that carry a reason name one mechanism: `param_count … over ceiling`
-(a box whose tightest sizing exceeds the family ceiling). By primitive:
-`geometry.attention` 11, `credit.eligibility_prop` 10, `credit.rtrl_reference`
-10, `credit.unbiased_rtrl` 10, `geometry.causal_transformer` 8, `geometry.nca`
-7, and 23 others. Each is a **capability row** (a primitive that cannot train
-on its family), never a knob. `comp defect cluster` groups them by reason; the
-unfiled group is the first cluster T1 files.
+The plan's "101 unfiled" was a **key-name** bug: a screen that raised keeps
+its traceback in `screen.error` and its class in `screen.cause`, and the
+reader read `defect`/`reason` only. With `error` read, **every** row names a
+symptom (0 unfiled) and 91 of 117 land in a declared class:
+
+| class | rows | primitives | families | lock |
+|---|---|---|---|---|
+| `time_major_credit` | 30 | eligibility_prop, rtrl_reference, unbiased_rtrl | 4 | ✓ |
+| `token_shape` | 30 | 10 credits/geometries | char_ngram, tiny_shakespeare | ✓ |
+| `ceiling_overrun` | 16 | score_function, surrogate, attention, routing, tile | 4 | ✓ |
+| `grid_from_input_shape` | 7 | nca | copy_task, mnist | ✓ |
+| `surrogate_without_gate` | 4 | surrogate | tiny_shakespeare | ✓ (filed 2026-12-04) |
+| `class_vocabulary` | 2 | causal_transformer | copy_task | ✓ |
+| `recurrent_state_detach` | 2 | ntm | cartpole | ✓ |
+| `unregistered` | 26 | 14 primitives | cartpole, tiny_shakespeare | **none** |
+
+The 26 unregistered rows name 8 mechanisms, each needing its lock (a failing
+test) before the row is filed: `"normal_kernel_cuda" not implemented for
+'Long'` 2, `0D or 1D target tensor expected` 4, `RNN input dtype` 2, `a
+Tensor with 4 elements cannot be converted to Scalar` 2 (cartpole), `graph
+node-mode forward got 32 rows for a 2-node static edge index` 6, `linalg.
+vector_norm: Expected a floating point … tensor` 2, `mat1 and mat2 must have
+the same dtype, but got Long and Float` 6, `only Tensors of floating point
+dtype can require gradients` 2. Six of the eight are one mechanism — an
+integer token tensor reaching a float-only op — but each needs its test; the
+cartpole pair is a target-shape defect, not a token-lane one. Each is a
+**capability row** (a primitive that cannot train on its family), never a knob.
 
 ## Task queue (next session, in leverage order)
 
 | # | Task | Kind | Price | Stop rule |
 |---|---|---|---|---|
-| T1 | File the **117 DEFECT screens**: the 101 unfiled first, one failing test or a reason each; then the 16 `param_count` rows by mechanism | capability | one rung-0 check each (seconds) | every row has a name, a test, or a base box |
+| T1 | File the **26 unregistered rows**: one failing test per mechanism (8 mechanisms, 2 families), then the row's class in the register | capability | one rung-0 check each (seconds) | every row has a class, a lock, or a base box |
 | T2 | Backfill the 1000 MEASURED screens into the store with their identity (task, fidelity, seeds, key) | instrument | CPU minutes | `comp repro` compares two runs; `coverage` reproduces the JSONL |
 | T3 | One pre-registered breadth campaign, priced per cell: each error-aware credit × 2 task families, L2/n>=5, Halving | capability | ~38 cells, ~5 h GPU | `comp gate breadth` exits 0 or records the gap |
 | T4 | The 9 refusals and 3 dynamics without a ceiling: a base box or a pilot each | capability | one cell per gap | a named rule or a measured cell |
 | T5 | Rung 0's **89 s** first load against 0.1 s after (the task's dataset, `:199` sweep): compose against a declared shape or pay the load once | cost | static + 2 cells | rung 0 is seconds |
 | T6 | The **0.0089** spread at L0/1 epoch (same box, same seed, `deterministic=True`) is the ruler; state it beside every 1-epoch number | record | 2 cells | the spread is stated, or its mechanism is named |
+
+**T1, first cut (2026-12-04).** The queue is named: 117 rows, 0 without a
+symptom, 91 filed by the register's 7 classes, 26 unregistered in 8
+mechanisms. `surrogate_without_gate` was filed from a lock that already
+existed (`test_a_surrogate_credit_is_refused_without_a_gate`), so the register
+gained a row and no prose. The remaining 26 need a failing test each: filing
+them by widening an existing class's symptom list would be a class named in
+prose, which `defect_lock` refuses.
 
 **T0c, done (2026-12-04).** `comp catalog list/search/export` read the corpus
 when `--store` is absent: 808 runs and 9520 records at 47 s, the same total the
@@ -336,7 +361,7 @@ and its commit is the record's provenance. `comp repro` stays store-scoped by
 construction: a log carries records, not the `RunSpec` a re-run needs.
 
 **Stop.** Do not run T3 before T1: a campaign the queue cannot name is spent
-twice. Do not chase a per-primitive micro-fix while the 101 rows are unfiled.
+twice. Do not chase a per-primitive micro-fix while 26 rows are unregistered.
 Do not move the census again this round; it moved four times in one session
 without a cell. Do not rewrite `results/sec/map.json` outside
 `sec_loop.update_map`: it is the census layer, and the reader merges it.

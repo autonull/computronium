@@ -79,6 +79,12 @@ LM_LANE_LOCK = (
     "tests/property/test_family_defect_locks.py"
     "::test_a_language_task_declares_its_token_lane"
 )
+#: The lock a surrogate credit's guard names: without a hard top-k gate the
+#: credit is not an estimator, so a task that offers no selection is refused.
+SURROGATE_LOCK = (
+    "tests/property/test_family_defect_locks.py"
+    "::test_a_surrogate_credit_is_refused_without_a_gate"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -158,6 +164,11 @@ DEFECT_LOCKS: tuple[DefectLock, ...] = (
             _is_language_task(task)
             and any(symptom in defect for symptom in TOKEN_SHAPE_SYMPTOMS)
         ),
+    ),
+    DefectLock(
+        "surrogate_without_gate",
+        SURROGATE_LOCK,
+        lambda _task, defect: "no hard top-k gate" in defect,
     ),
     DefectLock(
         "ceiling_overrun",

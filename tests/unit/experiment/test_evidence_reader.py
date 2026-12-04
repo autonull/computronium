@@ -177,6 +177,23 @@ def test_a_row_without_a_status_reads_as_measured_or_unmeasured(
     assert counts[RowStatus.UNMEASURED] == 2
 
 
+def test_a_traceback_is_the_rows_reason(reader_root: Path) -> None:
+    """A screen that raised carries its traceback: the row is not unfiled."""
+    log = reader_root / "results" / "raised" / "cells.jsonl"
+    log.parent.mkdir(parents=True)
+    screen = _screen(
+        "primitive.geometry.attention",
+        "DEFECT",
+        error="Training failed: grid requires 768 features",
+    )
+    log.write_text(f"{json.dumps(screen)}\n", encoding="utf-8")
+
+    row = read_cell_logs(reader_root, logs=(log,))[0].rows[0]
+
+    assert row.reason == "Training failed: grid requires 768 features"
+    assert not row.unfiled
+
+
 def test_a_defect_without_a_reason_is_the_unfiled_queue(reader_root: Path) -> None:
     corpus = read_corpus(reader_root, stores=False)
 
@@ -223,8 +240,9 @@ def test_the_defect_surface_reads_the_same_unfiled_rows(
     listed = json.loads(capsys.readouterr().out)
     assert listed["screens"]["unfiled"] == 1
     assert listed["screens"]["rows"][0]["primitive"] == "primitive.geometry.attention"
+    assert listed["screens"]["rows"][0]["defect_class"] is None
 
     assert cli.main(["defect", "cluster", "--format", "json"]) == 0
     clustered = json.loads(capsys.readouterr().out)
     assert clustered["screens"]["unfiled"] == 1
-    assert clustered["screens"]["clusters"][0]["reason"] == ""
+    assert clustered["screens"]["clusters"][0]["defect_class"] == "unregistered"
