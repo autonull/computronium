@@ -151,6 +151,28 @@ not a capability boundary (the same shape as TODO117's credit withdrawal).
   domains, not a capability. No cell was spent (the ladder's own counts are the
   test).
 
+## P4 — Price the claim before the ladder (done, no cell)
+
+The ladder ran rungs 1-2 before it printed the rung-3 price, so a session paid
+~8 min to decide against a claim that can cost ~64 min. `comp ladder
+--dry-run` spends **rung 0 only** (composition plus one dry step, 0.9 s) and
+prints the knob, its points and the claim's price; one path does both, so the
+plan and the run cannot drift.
+
+- `computronium/experiment/sec_ladder.py`: `_ladder_plan` (rung 0, coordinate,
+  schedule, price) and `_ladder_points` (explicit, off/on, or the factors) are
+  the one path both `run_box_ladder` and the new `plan_box_ladder` take.
+- `BoxLadderPlan` carries the box, rung 0, the knob, the points and the
+  price, and `to_dict` is the JSON record.
+- `comp ladder --dry-run` prints it; exit 1 when the box is refused or the
+  law does not read the knob, else 0.
+- `tests/unit/experiment/test_ladder_plan.py` locks the three cases (a
+  composed box with a price, `local_goodness`'s `credit.readout_error`
+  two-point ladder, a refused `surrogate` box with no knob).
+- Measured: the `gradient` box's claim is priced at **17 s** and its ladder
+  declares no knob (unimplemented), so the dry run answers before a cell.
+  TODO117's `local_goodness` price was 3815 s: that is where the dry run pays.
+
 ## Verification
 
 - Fast cell at the factory's new default (mnist, 1 batch): contraction
@@ -196,7 +218,10 @@ not a capability boundary (the same shape as TODO117's credit withdrawal).
 
 ## Fresh-session handoff
 
-**First action.** Reproduce one ladder point:
+**First action.** Price a ladder with no cell:
+`uv run comp ladder --box configs/candidate_boxes/todo118_gradient_matched.json
+--dry-run --device cpu` (rung 0, ~1 s; prints the knob and the claim's price).
+Reproduce one ladder point:
 `uv run python scripts/probes/step_ceiling.py --dynamics
 energy_minimization --values 0.1 --task mnist --device cuda` must land
 near 0.8065 at ~100 s (a collapsed cell, not a crash).
