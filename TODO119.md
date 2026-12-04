@@ -213,95 +213,137 @@ without the dataset, or whether rung 0 must pay the load once.
 - `tests/unit/experiment` + ladder lock + settle equivalence: **343
   passed** (36 s). Ontology + dynamics + census: **72 passed** (65 s).
 
-## Budget (measured)
+## Correction (2026-12-04, after reading the record path)
 
-- Each cell 95–116 s (L0, 1 epoch, 11 cells).
-- Verification: 2 cells, ~280 s.
-- Gates: 101 s CPU. Total ~24 min on one GPU, no rung-3 cell, no claim.
+The previous verdict, "0 records, the map did not move", was the **surface's**
+not the system's. `results/sec/cells.jsonl` holds **1398 screens**:
 
-## Rate (measured 2026-12-04)
-
-| Signal | Value |
+| status | cells |
 |---|---|
-| defects closed this session | 5, all instrument |
-| GPU cells | ~25 (~40 min) |
-| distinct boxes measured | **7** (MNIST + 6 family bases at L0/1 epoch) |
-| laddered knobs with a measured point | **4 of 56** (~7%) |
-| breadth-gate cells (bar-cleared, >=2 task families) | **0 of ~38** |
-| records in the experiment store | **0** (`comp coverage`: store absent) |
+| MEASURED | **579** |
+| UNAVAILABLE | 735 |
+| DEFECT | **61** |
+| (no status) | 20 |
+| UNIMPLEMENTED | 3 |
 
-The last two turns spent **0 cells**: the instrument got cheaper and more
-honest, and the capability map did not move. The limiter is the **record
-path**. Six probes write `results/*.json` and none writes the store, so
-`comp coverage`/`catalog`/`repro` see nothing and every session re-derives
-from prose. Worse, the one probe that does record erases its own store at
-start: `scripts/probes/optimizer_health.py:178-181` unlinks `optimizer.duckdb`
-and its progress file before the run, so even five stored cells cannot
-accumulate into ten.
+Measured cells by task: mnist 245, char_ngram 104, iris 86, copy_task 56,
+tiny_shakespeare 31, cartpole 23, spiking_mnist 19, cora 9, lorenz_state 6.
+My "7 boxes" was **my session's** sample; the system's map is 579 measured
+cells wide. The defect is not that nothing is recorded: it is that **five
+surfaces read the DuckDB store (0 records) while the map is JSONL**. Two
+record formats, one reader — a One-Source-of-Truth violation, and the reason
+`comp coverage` says "store absent" after 1398 screens.
 
-## Synergy map (one fix, many areas)
+## The rung plan (SEC, cheapest falsifier first)
 
-| Shared path | One fix moves | Must never be re-derived by |
+| Rung | Decision | Test (the repo's own command) | Verdict / next | Price |
+|---|---|---|---|---|
+| 0 | Is it wired? | `comp gate breadth` (exit 1 until green), `comp coverage report` + `comp capabilities verify`, `comp coverage unmeasured` | a named gap -> T1/T2; clean -> rung 1 | CPU seconds |
+| 1 | Does it train? | `comp ladder --box <b> --dry-run` (rung 0, ~1 s) then `comp ladder --box <b>` (rung 1, one L0 cell) | failure -> defect; above chance -> rung 2 | one measured pilot |
+| 2 | Viable across its knob? | the ladder's 3 points + 1 confirmation seed; `comp verify -p primitive.<axis>.<name> -s <slice> -m results/sec/map.json` | a best point above chance -> **coordinate**; all fail -> defect or capability gap | pilot × 4 |
+| 3 | Is the effect real? | a pre-registered claim at `n_max` (5 seeds), `comp parity --config-a <kernel> --config-b <reference>` | CI decision or `n_max` -> claim/coordinate | per-seed × n |
+| 4 | Is it competitive? | matched boxes at each arm's best declared point, pre-registered threshold | verdict | budgeted HPO |
+
+Rungs 0–2 are mandatory for a new rule or a new composition. Rung 3 is the
+first rung that may carry a claim; `inconclusive` at `n_max` is a coordinate,
+not a claim. No rung starts without its price (`comp ladder --dry-run`).
+
+## The one reader (the synergy)
+
+One fix — a normalized reader over the two formats — moves five surfaces at
+once, and every later rung reads it instead of prose.
+
+| Surface | Reads today | Needs |
 |---|---|---|
-| `experiment/sec_loop.screen_coordinate` | the census, rung 0, the ladder, health, wave | a second legality table |
-| `experiment/kernel/evaluate.evaluate_cell` | every probe and cell (ladder, family, optimizer, repro) | a probe-local trainer |
-| `experiment/execution/claim_box.compose_box` | rung 0, the census, the ladder | a second composition |
-| `experiment/schema/seed_registries.PRIORS` | every factory default and every space declaration | a literal default in a factory |
-| `execution/backends.LocalBackend` + `execution/streams.record_sink` | the store, coverage, catalog, repro, defect, progress | a probe-local JSON writer |
-| `surface/_cli/_ladder` | `comp ladder`, the dry run, every priced cell | a shell re-implementation |
+| `comp coverage report/tasks/unmeasured` | DuckDB store (0) | the 1398 screens + the store |
+| `comp gate breadth` | store + records | the normalized map |
+| `comp capabilities verify` | store | the normalized map |
+| `comp verify -m results/sec/map.json` | a map document nothing writes | the map the reader produces |
+| `comp defect list/cluster` | constraints (none) | the 61 unfiled DEFECT rows |
+| `comp catalog` / `comp repro` | store | the same records |
 
-Four of the six are single paths today. The record path is the one that
-does not carry a measurement to the system, and it is the one every other
-area reads.
+The shared paths that must stay single: `sec_loop.screen_coordinate` (legality),
+`kernel/evaluate.evaluate_cell` (the cell), `claim_box.compose_box`
+(composition), `schema/seed_registries.PRIORS` (the defaults),
+`execution/backends.LocalBackend` + `execution/streams.record_sink` (the store),
+`validation/*` (`cells.jsonl` writers). A second copy of any of them is the
+defect, not a fallback.
+
+## The defect queue (61 unfiled, measured)
+
+The 61 `DEFECT` rows carry **no reason** (`screen.reason` is null): they are
+unfiled symptoms, exactly the row the SEC loop says to file with a failing
+test. By primitive: `geometry.attention` 6, `credit.eligibility_prop` 5,
+`credit.rtrl_reference` 5, `credit.unbiased_rtrl` 5, `geometry.nca` 4,
+`geometry.causal_transformer` 4, and 32 others. Each is a **capability row**
+(a primitive that cannot train on its family), never a knob.
 
 ## Task queue (next session, in leverage order)
 
 | # | Task | Kind | Price | Stop rule |
 |---|---|---|---|---|
-| T1a | Add `--accumulate` to `optimizer_health.py` (default keeps the gate's fresh store at :178-181); lock two accumulated runs -> two records, the gate still reads 5 = 5 | capability (record) | CPU seconds | a second run's record is still there and the gate reads 5 = 5 |
-| T1b | Route `primitive_health --family` through `LocalBackend.submit` + `record_sink` (the path `optimizer_health.py:130-156` already takes); `comp coverage report` names 6 cells | capability (record) | 6 cells, ~7 s | a cell is stored and coverage names it |
-| T2 | `coverage` from records: one row per (family, task, fidelity, seed) with its ruler; `comp coverage report` reproduces the store | instrument | CPU seconds | report == store |
-| T3 | One pre-registered breadth campaign: ~19 error-aware credits × 2 families, L2/n>=5, every cell priced by `comp ladder --dry-run` first, Halving order | capability | ~38 cells, ~5 h GPU | `comp gate breadth` exits 0, or the gap is recorded |
-| T4 | The 9 refusals and 3 dynamics-without-ceiling: each needs a base box or a pilot, never a micro-fix | capability | one cell per gap | a named rule or a measured cell |
-| T5 | Rung 0's 89 s first load (the task's dataset) against 0.1 s after: decide whether the dry step composes against a declared shape without data | cost | static + 2 cells | rung 0 is seconds |
-| T6 | The **0.0089** spread at L0/1 epoch (same box, same seed, `deterministic=True`) is the ruler: state it beside every 1-epoch number; a fix needs its own measured cell | record | 2 cells | the spread is stated or removed |
+| T0 | **One reader** over `results/sec/cells.jsonl` + the store, feeding coverage, gate, capabilities, verify, defect, catalog | capability (record) | CPU seconds | `comp coverage report` names the 1398 screens; the gate exits 0 or names its gaps |
+| T1 | File the **61 DEFECT rows**: cluster, then one failing test per named mechanism; triage defect vs capability gap | capability | one rung-0 check each (seconds) | every row has a name, a test, or a base box |
+| T2 | Backfill the 579 MEASURED cells into the store with their identity (task, fidelity, seeds, key) | instrument | CPU minutes | `comp repro` compares two runs; `coverage` reproduces the JSONL |
+| T3 | One pre-registered breadth campaign, priced per cell: each error-aware credit × 2 task families, L2/n>=5, Halving | capability | ~38 cells, ~5 h GPU | `comp gate breadth` exits 0 or records the gap |
+| T4 | The 9 refusals and 3 dynamics without a ceiling: a base box or a pilot each | capability | one cell per gap | a named rule or a measured cell |
+| T5 | Rung 0's **89 s** first load against 0.1 s after (the task's dataset, `:199` sweep): compose against a declared shape or pay the load once | cost | static + 2 cells | rung 0 is seconds |
+| T6 | The **0.0089** spread at L0/1 epoch (same box, same seed, `deterministic=True`) is the ruler; state it beside every 1-epoch number | record | 2 cells | the spread is stated, or its mechanism is named |
 
-**Stop.** Do not run T3 before T1 rolls it: a campaign with no record is
-spent twice. Do not chase another per-primitive micro-fix while a
-coverage/ladder record does not name one. Do not move the census number
-again this round: it moved four times in one session (66/9 -> 57 -> 56
-laddered), and a number that moves without a cell is bookkeeping.
+**Stop.** Do not run T3 before T0: a campaign the surface cannot read is
+spent twice. Do not chase a per-primitive micro-fix while the 61 named rows
+and the map are unread. Do not move the census again this round; it moved
+four times in one session without a cell.
 
-### Recorded coordinates that stay (no action)
+## Session log template (commit body, never the TODO)
 
-- The space's `0.0316` stays: within the run spread of the plateau.
-- `lazy` keeps its named gap; `instantaneous` no longer ladders (P3).
-- The census is **56 laddered of 66 composed**, all with a declared domain.
-- `diffusion` 0.001 and `predictive_settling` 0.01 are the space's
-  declarations, not measured optima; each needs a legal credit first.
-- `local_goodness`'s `readout_error` (TODO117: 0.9170 off vs 0.9804 on,
-  price 3815 s) is the claim candidate; the decision is open.
+```
+## Session YYYY-MM-DD
+**Decision:** <question, actions, error costs>
+**Experiment:** <the repo's command>
+**Box:** <task, fidelity, seeds, knobs allowed>
+**Rung / stop:** <0-4; why the rung stopped>
+**Result:** <metric, ruler, cost>
+**Triage:** <defect | capability gap | coordinate; if defect, the failing test; if gap, the primitive that closes it>
+**Fixes Applied:** <files changed>
+**Next Experiment:** <planned command>
+```
+
+## Budget (measured)
+
+- Rung 0: CPU seconds (the gate, coverage, capabilities, the dry run).
+- Rung 1: one L0 cell, 95–170 s at the vision box.
+- Rung 2: 4 cells, ~320 s + one confirmation seed.
+- Rung 3: pre-registered `n_max`, per-seed × n.
+- Rung 4: budgeted HPO, pre-registered total.
+- Watchdog: 2× the measured rung cost; a cell with no pilot uses the 5-min
+  foreground cap as the bootstrap.
 
 ## Fresh-session handoff
 
-**First action (T1a/T1b).** Make a measurement survive its own run:
-run `uv run python scripts/probes/optimizer_health.py --device cuda` twice
-with `--accumulate` (the default still unlinks `results/todo118/
-optimizer.duckdb` at :180, because the gate reads 5 = 5), then
-`uv run comp coverage report` must name the records from both runs. Then
-route `primitive_health.py --family vision` through the same
-`LocalBackend.submit` + `record_sink` path. Price every cell first with
-`comp ladder --box <box> --dry-run --device cpu` (rung 0, ~1 s).
+**First action (rung 0, seconds).** Run the repo's predicates and record
+what they name:
+```bash
+uv run comp gate breadth --format text
+uv run comp coverage report
+uv run comp capabilities verify
+uv run comp coverage unmeasured
+```
+Then read `results/sec/cells.jsonl` (1398 screens, 579 measured, 61 DEFECT)
+and answer T0: one reader that feeds all five surfaces. The first cell after
+that is priced with
+`uv run comp ladder --box <box> --dry-run --device cpu` (rung 0, ~1 s).
 
-**Read.** `AGENTS.experimenting.md` (rungs, triage, the ladder),
-`TODO118.md` (the instrument), this file, `computronium/ontology/
-dynamics/_dynamics.py` (`SETTLE_STEP_DEFAULT`), `computronium/
-experiment/schema/seed_registries.py` (`PRIORS`), `scripts/probes/
-step_ceiling.py`.
+**Read.** `AGENTS.experimenting.md` (DECIDE/FALSIFY/TRIAGE/FIX/VERIFY/RECORD,
+rungs 0–4, the tuning ladder, claim hardening), `TODO118.md` (the instrument),
+`computronium/validation/*` (the `cells.jsonl` writers), `computronium/
+experiment/execution/streams.py` (`record_sink`), `computronium/experiment/
+execution/backends.py` (`LocalBackend`), `scripts/probes/optimizer_health.py`
+(the shared record path), `scripts/probes/step_ceiling.py` (the ladder).
 
-**Do not.** Do not rewrite this plan on a number that moved without a cell.
-Do not run a ladder or a family cell without pricing it (`--dry-run`). Do not
-fix a primitive that no record names. Do not read the table's price as the
-claim's (it is a floor until a cell anchors it). Do not change a space prior
-on a difference inside the run spread. Do not spend a rung-3 cell here: this
-file makes no claim.
+**Do not.** Do not read a surface's "store absent" as the system's state: the
+map is 1398 screens. Do not run a campaign the surface cannot read. Do not
+tune a knob to make a cell pass before the triage verdict. Do not call a
+low cell evidence against an algorithm before its defect probe and fix. Do not
+report a number without its ruler, rung, and cost. Do not spend a rung-3 cell
+here: this file makes no claim.
