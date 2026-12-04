@@ -62,15 +62,15 @@ not a benchmark.
   gradient sign, the weights-only bias contract, the update rule's
   global-norm clip, and the coordinate's own `step_size` (P3b).
 - Commits: `e24845dc`, `6b7d7ee8`, `f65b1f47`, `0d25221a`, `7f1ac19e`,
-  `cb3a6cbf`, `ab954582`, `727cef1e`, `4ac699db`, `8319ce92`, and the P1–P5
-  commit.
+  `cb3a6cbf`, `ab954582`, `727cef1e`, `4ac699db`, `8319ce92`, `e3c93a7d`,
+  and the P1–P5 commit.
 - Gates: 329 unit/experiment + ladder passed; 8 census tests; 40 targeted
-  family/temporal/geometry tests; ruff/pyright clean on changed files. One
-  pre-existing failure: `test_thermodynamic_contrast` (fails at HEAD);
-  `cl_runner` is GPU-contention flaky and passes standalone. The long
-  capability suite (20 min) passes 72/75; its 3 × 300 s timeouts
-  (`state_dynamics.lazy/diffusion/predictive_settling`) are 4-worker compile
-  contention and pass standalone (`lazy` 41 s).
+  family/temporal/geometry tests; ruff/pyright clean on changed files.
+  `test_thermodynamic_contrast` now passes (its stale fixture was rebuilt,
+  P3c; 38 core/ontology tests). `cl_runner` is GPU-contention flaky and
+  passes standalone. The long capability suite (20 min) passes 72/75; its
+  3 × 300 s timeouts (`state_dynamics.lazy/diffusion/predictive_settling`)
+  are 4-worker compile contention and pass standalone (`lazy` 41 s).
 
 ## P0 — Census and HPO readiness (done)
 
@@ -152,6 +152,15 @@ Residual: the vision rung's gradient magnitude is 12% above the reference
 so a claim may proceed; revisit only if a claim's kernel rung diverges in
 training.
 
+### P3c — The stale unit fixture (done)
+
+`tests/unit/core/test_ontology.py::test_thermodynamic_contrast` failed at
+HEAD: its free/nudged states carried two activations for two learnable weights,
+so the credit refused to skip the second rule by name (`no contrast rule for
+learnable weight '2.weight'`). The fixture now carries the stack's input
+activation and expects one pseudo-gradient per learnable weight; 38
+core/ontology tests pass. The refusal is the contract working, not a defect.
+
 ### P4 — Exercise the optimizer (done, 5 cells, no claim)
 
 `scripts/probes/optimizer_health.py` proposes one cell per family (one varied
@@ -182,6 +191,7 @@ Only P3b's measured defect demanded a lock; P5 itself adds none.
 - P2: 6 cells, ~25 s including dataset loads.
 - P3: static, no pilot spent (closed at rung 0).
 - P3b: 6 family cells, ~15 s (no new cell beyond P2's six).
+- P3c: 9 s CPU, static fixture.
 - P4: 5 cells, ~1 min.
 - Total < 3 min on one GPU; no rung-3 cell.
 
