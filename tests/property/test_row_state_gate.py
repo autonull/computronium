@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from computronium.experiment.sec_census import build_census
-from computronium.experiment.sec_loop import _map_row, defect_lock
+from computronium.experiment.sec_rows import CensusRow, defect_lock, map_row
 from computronium.experiment.sec_status import (
     CELL_STATUS,
     RowStatus,
@@ -37,7 +37,7 @@ def _cell(task: str, defect: str) -> dict[str, object]:
 
 def _row(task: str, defect: str) -> dict[str, object]:
     entry = build_census()[0]
-    return _map_row(entry, _cell(task, defect))
+    return map_row(CensusRow.from_entry(entry), _cell(task, defect))
 
 
 def test_the_writer_emits_the_gates_state() -> None:
@@ -114,7 +114,7 @@ def test_an_unimplemented_ceiling_row_carries_its_capability_lock() -> None:
         "box": {"task": "mnist"},
     }
 
-    row = _map_row(entry, cell)
+    row = map_row(CensusRow.from_entry(entry), cell)
 
     assert row["status"] is RowStatus.UNIMPLEMENTED
     assert row["failing_test"] == cell["failing_test"]

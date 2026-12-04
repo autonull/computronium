@@ -15,15 +15,21 @@ is a held row with no result, never a missing row (TODO95 D1).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
 from computronium.experiment.sec_census import MAP_VERSION
 from computronium.experiment.sec_pilot import BASE_BOXES, task_families
+from computronium.experiment.sec_rows import CensusRow, map_row
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterable, Mapping
 
-__all__ = ["RowVerdict", "verify_row"]
+    from computronium.experiment.evidence.reader import ScreenRow
+
+__all__ = ["RowVerdict", "merge_screens", "verify_row"]
+
+#: The fidelity order a merged row prefers: a claim reads the highest cell.
+_FIDELITY: Final[Mapping[str, int]] = {"L0": 0, "L1": 1, "L2": 2}
 
 
 @dataclass(frozen=True, slots=True)
@@ -160,3 +166,57 @@ def verify_row(
         ),
         measurement=_val_acc((row.get("measurement") or {}).get("val_acc")),
     )
+
+
+def _row_rank(row: Mapping[str, Any], family: str) -> tuple[int, int, int, int]:
+    """How strongly one row answers "does this primitive hold a row in family?".
+
+    The row's slice comes first: a row screened on another family is refused
+    for this one whatever it measured. Then a measured row, then the fidelity
+    of its box, then its seeds. Two rows of equal rank are the same cell
+    re-run, so the published row wins and the log never displaces it.
+    """
+    task = row.get("task")
+    box = row.get("box") or {}
+    return (
+        1 if task is not None and family in task_families(str(task)) else 0,
+        1 if str(row.get("status")) == "measured" else 0,
+        _FIDELITY.get(str(box.get("fidelity")), -1),
+        int(box.get("n_seeds") or 0),
+    )
+
+
+def merge_screens(
+    map_data: Mapping[str, Any], screens: Iterable[ScreenRow], *, family: str
+) -> dict[str, Any]:
+    """The published map with the rows the cell logs measured (TODO119 T0b).
+
+    ``results/sec/map.json`` is **one directory's** census; the logs hold every
+    directory's screens, so the row a slice holds is the strongest row either
+    holds: a row screened on that family first, then measured, then the higher
+    fidelity, then the seeds. The census row wins a tie, so the published map
+    is never displaced by the same cell re-run.
+
+    A primitive the census does not name is not added: the census is the
+    inventory, and a screen for a primitive it never declared is a data defect
+    the scan reports, not a row to publish.
+
+    Args:
+        map_data: The published map document, read only.
+        screens: Every screen the cell logs hold.
+        family: The task family the slice is read in.
+
+    Returns:
+        A new document with the same layers and the merged rows. The census
+        layers (inventory, base, interaction, deep dive, ladders) are the
+        run's, so they are kept as the census wrote them.
+    """
+    rows = dict(map_data.get("primitives") or {})
+    for screen in screens:
+        base = rows.get(screen.primitive)
+        if base is None:
+            continue
+        projected = map_row(CensusRow.from_row(base), screen.cell)
+        if _row_rank(projected, family) > _row_rank(base, family):
+            rows[screen.primitive] = projected
+    return {**map_data, "primitives": rows}

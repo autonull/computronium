@@ -263,7 +263,7 @@ module instead: `evidence.reader.read_corpus(root)` returns the screens of every
 | `comp gate breadth` | its own store loop | `read_corpus(root).records`; verdict unchanged (PASS, 960 legacy assessed) |
 | `comp defect list` | the constraint registry (0 rows) | + the reader's 117 `DEFECT` screens, 101 unfiled |
 | `comp defect cluster` | the store's failures (`Store not found`, exit 1) | the screens clustered by mechanism; the store's clusters when it exists |
-| `comp verify -m map.json` | the census map (75 rows, 2026-11-29) | the same: **T0b**, unchanged |
+| `comp verify -m map.json` | the census map (75 rows, 2026-11-29) | **T0b, done**: the census rows merged with the log rows, per slice family |
 | `comp capabilities verify` | the capability registry | the same (the plan's row was wrong: it never read a store) |
 | `comp catalog` / `comp repro` | the store (0 records) | the same: **T0c**, unchanged |
 
@@ -272,21 +272,36 @@ The shared paths that must stay single: `sec_loop.screen_coordinate` (legality),
 (composition), `schema/seed_registries.PRIORS` (the defaults),
 `execution/backends.LocalBackend` + `execution/streams.record_sink` (the store),
 `validation/*` (`cells.jsonl` writers), `evidence.reader.read_corpus` (the
-records) and `evidence.corpus.read_stores` (the store loop). A second copy of
-any of them is the defect, not a fallback.
+records), `evidence.corpus.read_stores` (the store loop) and
+`sec_rows.map_row` (the row projection the census writer and the reader both
+call). A second copy of any of them is the defect, not a fallback.
 
 **Rung 0, measured (CPU seconds, this session):** `coverage report` 46 s
 (585 stores + 28 logs), `gate breadth` 46 s, `defect list` 8 s, `defect
-cluster` 8 s (logs only), `capabilities verify` ~0 s, `verify` 1 s.
+cluster` 8 s (logs only), `capabilities verify` ~0 s, `verify` 14 s (the
+census import, then 0.4 s for 28 logs).
+
+**T0b, done (2026-12-04).** `comp verify` reads the map the reader produces:
+`sec_extension.merge_screens(map_data, screens, family)` — the row that holds
+a slice is the strongest of the census row and every logged screen, rated by
+the slice family first, then measured, then the box's fidelity, then the seeds;
+the published row wins a tie, so a re-run never displaces it. Measured
+2026-12-04: `-s vision` holds the census mnist row (0.903, replay
+`a1298ce6…`); `-s tabular` holds the log's iris cell (0.9667, replay
+`30814de5…`) — a row the census never wrote. The row projection is
+`sec_rows.map_row` (moved out of `sec_loop`), so the writer and the reader
+build one row shape; the writer keeps the clock (`last_screened`), and a
+projected log row names `None`.
 
 ## The record path (read 2026-12-04)
 
 The plan's "1398 screens" was **one directory's** log. The repo holds **28**
 `results/*/cells.jsonl` — 2514 screens: `measured` 1000 (+30 legacy rows
 without a status), `UNAVAILABLE` 1362, `DEFECT` 117, `UNIMPLEMENTED` 5 — and
-**585** readable `experiments/*.duckdb` stores holding **9520** records (1021 of
-them also logged in a `cells.jsonl`). The same lesson as TODO118's correction:
-the surface was one path, the system is every path.
+**585** readable `experiments/*.duckdb` stores holding **9162** records (9150
+distinct `record_id`; 1021 log lines carry a record, 370 distinct — the same
+cells re-run). The reader merges the two to **9520** records. The same lesson
+as TODO118's correction: the surface was one path, the system is every path.
 
 ## The defect queue (117 measured, 101 unfiled)
 
@@ -305,7 +320,6 @@ unfiled group is the first cluster T1 files.
 
 | # | Task | Kind | Price | Stop rule |
 |---|---|---|---|---|
-| T0b | `comp verify` reads the map the **reader** produces: one row per primitive from the 28 logs (the projection `sec_loop._map_row` already runs), merged with the census map | record | CPU seconds | `comp verify -p <primitive> -s <family>` holds a row a log measured in any directory |
 | T0c | `comp catalog` / `comp repro` read the reader's store records (T2 backfills the rest) | instrument | CPU minutes | `comp catalog list` names a run whose records the reader holds |
 | T1 | File the **117 DEFECT screens**: the 101 unfiled first, one failing test or a reason each; then the 16 `param_count` rows by mechanism | capability | one rung-0 check each (seconds) | every row has a name, a test, or a base box |
 | T2 | Backfill the 1000 MEASURED screens into the store with their identity (task, fidelity, seeds, key) | instrument | CPU minutes | `comp repro` compares two runs; `coverage` reproduces the JSONL |
@@ -314,10 +328,10 @@ unfiled group is the first cluster T1 files.
 | T5 | Rung 0's **89 s** first load against 0.1 s after (the task's dataset, `:199` sweep): compose against a declared shape or pay the load once | cost | static + 2 cells | rung 0 is seconds |
 | T6 | The **0.0089** spread at L0/1 epoch (same box, same seed, `deterministic=True`) is the ruler; state it beside every 1-epoch number | record | 2 cells | the spread is stated, or its mechanism is named |
 
-**Stop.** Do not run T3 before T0b: a campaign the surface cannot read is
-spent twice. Do not chase a per-primitive micro-fix while the 101 named rows
-are unfiled. Do not move the census again this round; it moved four times in
-one session without a cell. Do not rewrite `results/sec/map.json` outside
+**Stop.** Do not run T3 before T1: a campaign the queue cannot name is spent
+twice. Do not chase a per-primitive micro-fix while the 101 rows are unfiled.
+Do not move the census again this round; it moved four times in one session
+without a cell. Do not rewrite `results/sec/map.json` outside
 `sec_loop.update_map`: it is the census layer, and the reader merges it.
 
 ## Session log template (commit body, never the TODO)
@@ -357,12 +371,13 @@ uv run comp capabilities verify
 uv run comp coverage unmeasured
 uv run comp defect cluster
 ```
-Then answer T0b: `comp verify` reads the census map (75 rows) while the reader
-holds 2514 screens on 28 logs — the map is one directory's projection. The
-reader is `computronium/experiment/evidence/reader.py` (`read_corpus`); the one
-store loop is `evidence/corpus.read_stores`. The first cell after that is
-priced with `uv run comp ladder --box <box> --dry-run --device cpu` (rung 0,
-~1 s).
+Then answer T0c: `comp catalog` and `comp repro` still read the root store
+(0 records) while the reader holds 9150 store records and 370 log-only ones.
+The reader is `computronium/experiment/evidence/reader.py` (`read_corpus`); the
+one store loop is `evidence/corpus.read_stores`; the one row projection is
+`experiment/sec_rows.map_row` (`comp verify` merges with it through
+`sec_extension.merge_screens`). The first cell after that is priced with
+`uv run comp ladder --box <box> --dry-run --device cpu` (rung 0, ~1 s).
 
 **Read.** `AGENTS.experimenting.md` (DECIDE/FALSIFY/TRIAGE/FIX/VERIFY/RECORD,
 rungs 0–4, the tuning ladder, claim hardening), `TODO118.md` (the instrument),

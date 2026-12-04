@@ -52,7 +52,15 @@ def test_a_stranger_holds_a_map_row_end_to_end(tmp_path: Path) -> None:
     assert verdict.status == "unmeasured"
     assert verdict.measurement is None
 
-    code = main(["verify", "--primitive", _stranger().id, "--map", str(path)])
+    code = main([
+        "verify",
+        "--primitive",
+        _stranger().id,
+        "--map",
+        str(path),
+        "--root",
+        str(tmp_path),
+    ])
     assert code == 0
 
 
@@ -68,8 +76,30 @@ def test_the_scanner_names_why_a_row_is_refused(tmp_path: Path) -> None:
     assert any("no replay hash" in problem for problem in verdict.problems)
 
     path.write_text(json.dumps(data))
-    assert main(["verify", "--primitive", _stranger().id, "--map", str(path)]) == 1
-    assert main(["verify", "--primitive", "primitive.absent", "--map", str(path)]) == 1
+    assert (
+        main([
+            "verify",
+            "--primitive",
+            _stranger().id,
+            "--map",
+            str(path),
+            "--root",
+            str(tmp_path),
+        ])
+        == 1
+    )
+    assert (
+        main([
+            "verify",
+            "--primitive",
+            "primitive.absent",
+            "--map",
+            str(path),
+            "--root",
+            str(tmp_path),
+        ])
+        == 1
+    )
 
 
 def test_a_row_screened_elsewhere_is_not_this_slice(tmp_path: Path) -> None:

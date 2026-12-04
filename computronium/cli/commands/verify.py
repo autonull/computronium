@@ -30,15 +30,31 @@ def verify(
     map_path: Path = typer.Option(
         Path("results/sec/map.json"), "--map", "-m", help="Map document"
     ),
+    root: Path = typer.Option(
+        Path.cwd(), "--root", help="Directory holding results/*/cells.jsonl"
+    ),
     as_json: bool = typer.Option(False, "--json", help="Print the verdict as JSON"),
 ) -> None:
-    """Check that a primitive holds a map row in the named slice family."""
+    """Check that a primitive holds a map row in the named slice family.
+
+    The map is the census document plus the rows the cell logs measured: the
+    census writes one directory's rows, and the logs hold every directory's
+    screens (TODO119 T0b). A row a log measured outranks a census row of the
+    same primitive at a lower fidelity.
+    """
     if not map_path.exists():
         typer.echo(f"comp verify: no map at {map_path}", err=True)
         raise typer.Exit(1)
-    verdict = verify_row(
-        json.loads(map_path.read_text(encoding="utf-8")), primitive, family
+    from computronium.experiment.evidence.reader import read_corpus
+    from computronium.experiment.sec_extension import merge_screens
+
+    document = merge_screens(
+        json.loads(map_path.read_text(encoding="utf-8")),
+        read_corpus(root, stores=False).screens,
+        family=family,
     )
+    verdict = verify_row(document, primitive, family)
+
     if as_json:
         console.print_json(json.dumps(verdict.to_dict()))
     else:

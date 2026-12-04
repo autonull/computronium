@@ -90,6 +90,17 @@ class ScreenRow:
         return self.screen.get("defect") or self.screen.get("reason")
 
     @property
+    def cell(self) -> Mapping[str, Any]:
+        """The row as the run held it: the screen, with its record beside it.
+
+        The log splits the two keys; the run's cell dict carried both, and the
+        map projection reads that dict (``sec_rows.map_row``).
+        """
+        if self.record is None:
+            return self.screen
+        return {**self.screen, "record": self.record.to_dict()}
+
+    @property
     def unfiled(self) -> bool:
         """A defect row with no reason: the queue names it, no test does."""
         return self.status is RowStatus.DEFECTIVE and self.reason is None

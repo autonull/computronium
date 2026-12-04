@@ -60,7 +60,13 @@ from computronium.experiment.sec_census import (
     build_census,
 )
 from computronium.experiment.sec_pilot import base_schedule, resource_vector
-from computronium.experiment.sec_status import CELL_STATUS, RowStatus
+from computronium.experiment.sec_rows import (
+    CEILING_FLOOR_CLASS,
+    CEILING_FLOOR_LOCK,
+    CensusRow,
+    map_row,
+)
+from computronium.experiment.sec_status import RowStatus
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -445,140 +451,6 @@ def _continual_box(config: CLConfig, *, budget_id: str, task_id: str) -> Schedul
 # and a second literal is how the screen trained at a different box than the
 # map printed.
 P0_TASK = "mnist"
-#: The lock that closes a ceiling overrun: a row names its close lock, so the
-#: defect class does not need a second per-row table.
-CEILING_LOCK = (
-    "tests/property/test_pilot_calibration.py"
-    "::test_a_box_overrun_fits_its_family_ceiling"
-)
-#: The lock an unimplemented ceiling row names: the feature that would fit the
-#: cell at its family box. A cell whose tightest sizing still overruns declares
-#: no width to shrink, so the missing thing is a capability, not a defect.
-CEILING_FLOOR_LOCK = (
-    "tests/property/test_pilot_calibration.py::test_a_tile_mesh_fits_its_family_ceiling"
-)
-CEILING_FLOOR_CLASS = "ceiling_floor"
-#: The locks for the defect classes the family screens found (TODO97 S5h).
-#: A row stamps its class and the lock the audit reads, so a defect cannot be
-#: published without a failing test.
-TIME_MAJOR_LOCK = (
-    "tests/property/test_family_defect_locks.py"
-    "::test_a_time_major_credit_is_refused_on_a_flat_task"
-)
-GRID_LOCK = (
-    "tests/property/test_family_defect_locks.py::test_nca_refuses_a_flat_feature_task"
-)
-CLASS_VOCABULARY_LOCK = (
-    "tests/property/test_family_defect_locks.py"
-    "::test_a_causal_transformer_refuses_a_flat_classifier_task"
-)
-NTM_LOCK = (
-    "tests/property/test_family_defect_locks.py::test_ntm_detaches_its_recurrent_state"
-)
-#: The token lane is a geometry contract: only a geometry that declares
-#: ``reads_tokens`` consumes token ids, so only a geometry refusal is filed
-#: under it. A credit or plastic read of the raw ids is the token-shape class.
-SHAPE_LOCK = (
-    "tests/property/test_family_defect_locks.py"
-    "::test_a_token_lane_plastic_step_reads_its_settled_input"
-)
-#: The runtime symptoms a token-lane credit or plastic read raises when it
-#: consumes raw token ids: a dtype cast, a folded row count, or a width.
-TOKEN_SHAPE_SYMPTOMS: Final = (
-    "to have the same dtype",
-    "Expected input batch_size",
-    "must match the size of tensor",
-)
-LM_LANE_LOCK = (
-    "tests/property/test_family_defect_locks.py"
-    "::test_a_language_task_declares_its_token_lane"
-)
-
-
-@dataclass(frozen=True, slots=True)
-class DefectLock:
-    """One defect class, the symptom that names it, and its lock.
-
-    The symptom is the mechanism the traceback exposed, routed to the class
-    the screen files it under; the lock is the test that passes only when the
-    mechanism is fixed. Rows in this class share one lock, so the table is the
-    defect register, not a per-row restatement.
-    """
-
-    name: str
-    lock: str
-    matches: Callable[[str, str], bool]
-
-
-def _is_language_task(task: str) -> bool:
-    """Whether the task declares the language domain (one source: the registry)."""
-    from computronium.experiment.kernel.search_space import _task_domain
-
-    return _task_domain(task) == "language"
-
-
-DEFECT_LOCKS: tuple[DefectLock, ...] = (
-    # A geometry that cannot read the task's token lane (or a token geometry
-    # on a per-row task) is refused at the declared space by name.
-    DefectLock(
-        "token_lane",
-        LM_LANE_LOCK,
-        lambda task, defect: (
-            _is_language_task(task) and "token-lane disagreement" in defect
-        ),
-    ),
-    # A credit or plastic step that reads the raw token ids as features is a
-    # runtime shape fault, filed separately from the geometry contract.
-    DefectLock(
-        "token_shape",
-        SHAPE_LOCK,
-        lambda task, defect: (
-            _is_language_task(task)
-            and any(symptom in defect for symptom in TOKEN_SHAPE_SYMPTOMS)
-        ),
-    ),
-    DefectLock(
-        "ceiling_overrun",
-        CEILING_LOCK,
-        lambda _task, defect: defect.startswith("param_count"),
-    ),
-    DefectLock(
-        "time_major_credit",
-        TIME_MAJOR_LOCK,
-        lambda _task, defect: (
-            "a sequence geometry reads x (time, batch, input)" in defect
-        ),
-    ),
-    DefectLock(
-        "grid_from_input_shape",
-        GRID_LOCK,
-        lambda _task, defect: "grid requires" in defect,
-    ),
-    DefectLock(
-        "class_vocabulary",
-        CLASS_VOCABULARY_LOCK,
-        lambda _task, defect: "Class values must be smaller than num_classes" in defect,
-    ),
-    DefectLock(
-        "recurrent_state_detach",
-        NTM_LOCK,
-        lambda _task, defect: "backward through the graph a second time" in defect,
-    ),
-)
-
-
-def defect_lock(task: str | None, defect: str) -> DefectLock | None:
-    """The declared class a defect belongs to, or ``None`` when unfiled.
-
-    An unfiled defect leaves the row without a lock, and the audit reports it:
-    a defect class is filed by landing its failing test, never by naming it in
-    prose.
-    """
-    for row in DEFECT_LOCKS:
-        if row.matches(task or "", defect):
-            return row
-    return None
-
 
 P0_HIDDEN_DIM = 128
 # The parameter ceiling is the base box's own field (``Schedule.param_budget``),
@@ -2871,91 +2743,6 @@ def update_cell_log(out_dir: Path, all_results: list[dict]) -> None:
     logger.info(f"Cell log updated: {cell_log_path} (+{len(all_results)} entries)")
 
 
-def _map_row(
-    entry: PrimitiveCensusEntry, cell: dict[str, Any] | None
-) -> dict[str, Any]:
-    """One map row: the primitive, its task, ruler, box, control and resources.
-
-    The row always exists. A row with no cell is `unmeasured`; a row the
-    pipeline refused carries its reopen trigger; a row that ran carries the
-    number and the box beside it (TODO95 P2).
-    """
-    row: dict[str, Any] = {
-        "primitive": entry.id,
-        "axis": entry.axis,
-        "capability": entry.capability_card,
-        "status": RowStatus.UNMEASURED.value,
-        "binding": None,
-        "binding_reason": None,
-        "task": None,
-        "ruler": None,
-        "rule": None,
-        "box": {},
-        "control": None,
-        "measurement": None,
-        "resource": {},
-        "swapped": False,
-        "defect": None,
-        "trigger": None,
-        "replay_hash": None,
-        "last_screened": None,
-    }
-    if not entry.available:
-        row["status"] = RowStatus.REFUSED.value
-        row["trigger"] = entry.unavailable_reason
-        return row
-    if cell is None:
-        return row
-
-    status = CELL_STATUS[cell["status"]]
-    row["status"] = status
-    row["last_screened"] = datetime.now().isoformat()
-    row["trigger"] = cell.get("reason")
-    row["defect"] = cell.get("defect") or cell.get("error")
-    if "box" in cell:
-        box = cell["box"]
-        row["box"] = box
-        row["task"] = box.get("task")
-        row["binding"] = cell.get("binding")
-        row["binding_reason"] = cell.get("binding_reason")
-        row["swapped"] = cell.get("swapped", False)
-        row["rule"] = cell.get("rule") or (
-            "nearest-legal swap" if row["swapped"] else "base box, one axis varied"
-        )
-        row["ruler"] = cell.get("ruler")
-        row["control"] = {"val_acc": cell.get("control_val_acc")}
-        row["resource"] = {
-            "walltime_s": cell.get("walltime_s"),
-            "param_count": cell.get("param_count"),
-            "within_ceiling": cell.get("within_ceiling"),
-            **(cell.get("resource") or {}),
-        }
-        record = cell.get("record")
-        if record:
-            # The replay hash is the record's provenance, not a second hash:
-            # a row whose claim cannot be replayed is not reproducible.
-            row["replay_hash"] = record["provenance"]["code_sha"]
-    if row["defect"]:
-        lock = defect_lock(row["task"], str(row["defect"]))
-        if lock is not None:
-            row["defect_class"] = lock.name
-            row["failing_test"] = lock.lock
-    # The screen may already have triaged the state (an unimplemented ceiling
-    # names the feature that would fit it); its declaration wins.
-    row["defect_class"] = cell.get("defect_class") or row.get("defect_class")
-    row["failing_test"] = cell.get("failing_test") or row.get("failing_test")
-    if status is RowStatus.MEASURED:
-        row["measurement"] = {
-            "val_acc": cell.get("val_acc"),
-            "loss": cell.get("loss"),
-            "primary": {
-                "key": cell.get("metric_key"),
-                "value": cell.get("metric_value"),
-            },
-        }
-    return row
-
-
 def _carried_reading(
     prior: dict[str, Any], p0_result: dict[str, Any] | None, key: str
 ) -> Any:
@@ -3020,7 +2807,9 @@ def update_map(
     primitives: dict[str, dict] = {}
     for entry in census_entries:
         cell = cells.get(entry.id)
-        row = _map_row(entry, cell)
+        row = map_row(CensusRow.from_entry(entry), cell)
+        if cell is not None:
+            row["last_screened"] = datetime.now().isoformat()
         if cell is None and entry.id in previous:
             row = previous[entry.id]
         primitives[entry.id] = row
