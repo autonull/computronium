@@ -53,6 +53,11 @@ not a benchmark.
   sequence 0.052, graph 0.114, continual 0.125, lm 0.0076,
   neuromorphic 0.031; diagnostics, not claims).
 - P4: 5 proposed = 5 stored = 5 progress lines.
+- Matched pilot, fixed inverse vs `gradient` (4 cells at L0/L1, 259 s):
+  L0 0.7206 vs 0.9597, L1 0.8725 vs 0.9779, direction −0.1054 — a
+  **coordinate**, recorded in `TODO115.md` P6 and
+  `results/todo118/pilot_fixed_inverse_vs_gradient.json`. The claim is not
+  launched.
 - Instrument fixes landed: family geometry keys filtered by
   `allowed_geometry_keys`; a filtered key is reported in `dropped`, not
   refused; `rung_zero` dry-steps every credit; the health probe reports a
@@ -63,7 +68,7 @@ not a benchmark.
   global-norm clip, and the coordinate's own `step_size` (P3b).
 - Commits: `e24845dc`, `6b7d7ee8`, `f65b1f47`, `0d25221a`, `7f1ac19e`,
   `cb3a6cbf`, `ab954582`, `727cef1e`, `4ac699db`, `8319ce92`, `e3c93a7d`,
-  and the P1–P5 commit.
+  `d5c8d567`, and the P1–P5 commit.
 - Gates: 329 unit/experiment + ladder passed; 8 census tests; 40 targeted
   family/temporal/geometry tests; ruff/pyright clean on changed files.
   `test_thermodynamic_contrast` now passes (its stale fixture was rebuilt,
@@ -175,9 +180,11 @@ Only P3b's measured defect demanded a lock; P5 itself adds none.
 
 ## Remaining work (next session)
 
-- **No claim is required.** The instrument is defect-free and HPO-ready; the
-  next session may run one pre-registered claim or a short screen, chosen by
-  what the cells measured — not by a desired answer.
+- **No claim is required, and the next one is already decided.** The fixed
+  inverse vs `gradient` pilot is a coordinate (L1 0.8725 vs 0.9779, direction
+  −0.1054, 259 s for four cells; `TODO115.md` P6 records it). Do not launch
+  that claim: the P6 claim is against the transpose walk. A new question must
+  be chosen before any claim.
 - The backprop rung now reproduces every family base box's step (P3b); a claim
   that uses it may treat rung 1 as measured, not declared.
 - A new lock only after a measured defect demands one.
@@ -193,6 +200,7 @@ Only P3b's measured defect demanded a lock; P5 itself adds none.
 - P3b: 6 family cells, ~15 s (no new cell beyond P2's six).
 - P3c: 9 s CPU, static fixture.
 - P4: 5 cells, ~1 min.
+- P6 matched pilot: 259 s, four cells (L0/L1 × 2 arms), no claim spent.
 - Total < 3 min on one GPU; no rung-3 cell.
 
 ## Fresh-session handoff
@@ -216,6 +224,7 @@ defects). Do not chase results or kinds of results; they are byproducts. Do
 not invent a ceiling or a knob. Do not write a new lock unless a measured
 defect demands it. Do not spend a rung-3 cell.
 
-**Next.** Run one pre-registered claim or a short screen. The backprop rung
-now reproduces every family base box's step, so rung 1 is measured for those
-cells; only a claim's training divergence would reopen the 12% residual.
+**Next.** Do not run the fixed-inverse-vs-`gradient` claim: its pilot is a
+coordinate (L1 −0.1054). Choose a new question before any claim; the
+backprop rung now reproduces every family base box's step, so rung 1 is
+measured for those cells.
