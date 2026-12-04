@@ -44,7 +44,18 @@ if TYPE_CHECKING:
 __all__ = ["main"]
 
 ROOT: Final = Path(__file__).resolve().parents[2]
-OUT_PATH: Final = ROOT / "results" / "todo118" / "primitive_health.json"
+OUT_DIR: Final = ROOT / "results" / "todo118"
+
+
+def _out_path(families: tuple[str, ...]) -> Path:
+    """The artifact's path: the family cells never replace the census.
+
+    The done criteria run the census and then the six family cells. One path
+    would let the second run write six family rows over the 75 census rows and
+    delete the P1 evidence from the artifact the plan cites.
+    """
+    name = "family_health.json" if families else "primitive_health.json"
+    return OUT_DIR / name
 
 
 def _coordinate(answer: PrimitiveAnswer) -> Any:
@@ -233,10 +244,16 @@ def main(argv: list[str] | None = None) -> int:
         help="Rung 0 for every primitive; spend no cell",
     )
     parser.add_argument("--device", default="auto", help="Cell device")
-    parser.add_argument("--out", type=Path, default=OUT_PATH)
+    parser.add_argument(
+        "--out",
+        type=Path,
+        default=None,
+        help="Artifact path (default: one per mode)",
+    )
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
     families = tuple(dict.fromkeys(args.family))
+    out = args.out or _out_path(families)
     family_work: tuple[str, ...] = ()
     if families and args.primitive is not None:
         answers = tuple(
@@ -285,13 +302,13 @@ def main(argv: list[str] | None = None) -> int:
         "device": args.device,
         "walltime_s": time.monotonic() - started,
     }
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(payload, indent=1), encoding="utf-8")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(payload, indent=1), encoding="utf-8")
     print(
         f"{payload['composed']} composed, {payload['measured']} measured, "
         f"{len(crashed)} crashed, {len(defective)} defective, "
         f"{len(refused)} refused ({payload['census_refused']} census); "
-        f"wrote {args.out}",
+        f"wrote {out}",
         flush=True,
     )
     return 1 if crashed or defective or disagreements else 0
