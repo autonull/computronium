@@ -173,6 +173,36 @@ plan and the run cannot drift.
   declares no knob (unimplemented), so the dry run answers before a cell.
   TODO117's `local_goodness` price was 3815 s: that is where the dry run pays.
 
+## P5 — The price is a floor until a cell measures (done, no cell)
+
+Measured 2026-12-04: the table priced `local_goodness`'s claim at 17 s where
+its measured L1 cell (TODO117: 19.9 s) priced it at 3815 s, 224× more. A
+floor printed as the price decides the claim the wrong way.
+
+- `BoxLadder.price_is_anchored`: the price is the measured cell's only when
+  rung 2 ran and a best point exists. `BoxLadderPlan.price_is_floor`: the dry
+  run's price is the table's floor by construction.
+- The CLI prints `price>=` for a floor and `price=` for an anchor.
+- Locks: `test_the_plan_prices_a_floor_until_a_cell_measures` and
+  `test_a_refused_ladder_price_is_not_anchored`.
+
+### The frontier sweep (dry run over `configs/candidate_boxes`, ~1 s each)
+
+| box | ladder knob | points |
+|---|---|---|
+| `todo115_pc_alm_beta` | `dynamics.beta` | 0.005, 0.05, 0.5 |
+| `todo115_target_inversion_reconstruction` (`_on`) | `credit.feedback_scale` | 0.001, 0.01, 0.1 |
+| `todo117_local_goodness` | `credit.readout_error` | off, on |
+| `todo118_gradient_matched` | none (unimplemented) | — |
+| `todo118_target_inversion_fixed_inverse` | `credit.feedback_scale` | 0.001, 0.01, 0.1 |
+
+Every claim is priced at the table's 17 s floor; the measured cell anchors it
+at rung 2. **Named cost gap:** the sweep's first rung 0 was **89.3 s** (the
+task's first load; the other five were 0.1 s), so rung 0 is the task's load,
+not composition — it is not the seconds the plan claims. The next session
+should decide whether the dry step can compose against a declared shape
+without the dataset, or whether rung 0 must pay the load once.
+
 ## Verification
 
 - Fast cell at the factory's new default (mnist, 1 batch): contraction
