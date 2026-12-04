@@ -455,8 +455,12 @@ class TestCreditAssignment:
                 feedback_scale=0.01,
             )
         )
-        free_state = SystemState(activations=[torch.randn(4, 20), torch.randn(4, 3)])
-        nudged_state = SystemState(activations=[torch.randn(4, 20), torch.randn(4, 3)])
+        free_state = SystemState(
+            activations=[torch.randn(4, 10), torch.randn(4, 20), torch.randn(4, 3)]
+        )
+        nudged_state = SystemState(
+            activations=[torch.randn(4, 10), torch.randn(4, 20), torch.randn(4, 3)]
+        )
         loss = torch.tensor(1.0)
         geometry = FeedforwardGeometry(
             GeometryConfig(
@@ -472,7 +476,7 @@ class TestCreditAssignment:
         grads = credit.compute_pseudo_gradient(
             phase_states(free=free_state, nudged=nudged_state), loss, geometry
         )
-        assert len(grads) == 1  # One hidden layer
+        assert len(grads) == 2  # input→hidden and hidden→output
 
 
 class TestParameterUpdate:
