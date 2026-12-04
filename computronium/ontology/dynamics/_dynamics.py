@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from abc import abstractmethod
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal, Protocol, cast, runtime_checkable
+from typing import TYPE_CHECKING, Final, Literal, Protocol, cast, runtime_checkable
 
 import torch
 from torch import Tensor, nn
@@ -210,6 +210,16 @@ def _create_output_state(
 # StateDynamics Configuration
 # ============================================================
 
+#: The settle step's declared default: one value for the factory and for the
+#: experiment space's ``dynamics_step_size_default`` prior (TODO119). The two
+#: disagreed (factory 0.1, composed box 0.0316), and 0.1 is the collapsed
+#: cell at the vision base box: measured 2026-12-04, mnist/L0, one epoch,
+#: 0.8065 at 0.1 against 0.9171 at 0.0316. The ladder
+#: 0.003/0.01/0.03/0.05/0.07/0.08/0.09 gave
+#: 0.9008/0.9034/0.9119/0.9242/0.9246/0.9240/0.9151, so the plateau is
+#: 0.05-0.08 and 0.0316 sits 0.0071 below it at seed 0.
+SETTLE_STEP_DEFAULT: Final[float] = 0.0316227766
+
 
 @dataclass(frozen=True, slots=True)
 class StateDynamicsConfig:
@@ -307,7 +317,7 @@ class StateDynamicsConfig:
         max_steps: int = 10,
         convergence_threshold: float = 1e-3,
         convergence_start: int = 5,
-        step_size: float = 0.1,
+        step_size: float = SETTLE_STEP_DEFAULT,
         beta: float = 0.5,
         momentum: float = 0.0,
         track_free_energy_per_iter: bool = False,
@@ -3529,6 +3539,7 @@ class LazyStateDynamics(_SettleTelemetry):
 
 
 __all__ = [
+    "SETTLE_STEP_DEFAULT",
     "DiffusionDynamics",
     "EnergyMinimizationDynamics",
     "ErrorPredictiveCodingDynamics",

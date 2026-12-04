@@ -7,7 +7,7 @@ single-source config classmethods and registries — no preset tables.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, fields, replace
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
@@ -34,7 +34,7 @@ from computronium.experiment.schema.harvest import (
     harvest_schema,
 )
 from computronium.ontology.credit import Phase
-from computronium.ontology.dynamics import StateDynamicsConfig
+from computronium.ontology.dynamics import SETTLE_STEP_DEFAULT, StateDynamicsConfig
 from computronium.ontology.dynamics._state import set_state_field
 from computronium.ontology.system import SystemState
 from computronium.ontology.utils import _learnable_weight_names
@@ -879,9 +879,7 @@ def _build_dynamics_config(
 ) -> Any:
     """Build dynamics config from active space."""
     d_factory = _axis_factory(StateDynamicsConfig, dynamics_name)
-    dynamics_step_size = active.values.get(
-        "dynamics.step_size", _config_default_step_size(d_factory)
-    )
+    dynamics_step_size = active.values.get("dynamics.step_size", SETTLE_STEP_DEFAULT)
     if "dynamics.step_size" not in coordinate.params:
         dynamics_step_size = apply_dynamics_step_size(dynamics_step_size, dynamics_name)
     return d_factory(**{
@@ -1074,11 +1072,3 @@ def _effective_params(
                 config, spec.name, active.values[f"{axis.value}.{spec.name}"]
             )
     return effective
-
-
-def _config_default_step_size(factory: Any) -> float:
-    """The step size a dynamics factory would take from its dataclass default."""
-    for field in fields(StateDynamicsConfig):
-        if field.name == "step_size" and isinstance(field.default, float):
-            return field.default
-    return 0.1

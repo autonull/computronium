@@ -69,6 +69,7 @@ from computronium.experiment.schema.registries import (
     register_prior,
     register_stage,
 )
+from computronium.ontology.dynamics import SETTLE_STEP_DEFAULT
 from computronium.ontology.system import (
     ATTENTION_INCOMPATIBLE_CREDITS,
     LOCAL_STACK_CREDITS,
@@ -1848,8 +1849,8 @@ PRIORS = [
     PriorSpec(
         name="dynamics_step_size_default",
         distribution="log_uniform",
-        params={"low": 0.001, "high": 1.0, "center": 0.0316227766},
-        description="Default dynamics settling step size (geometric center of the audited 1e-3…1 range)",
+        params={"low": 0.001, "high": 1.0, "center": SETTLE_STEP_DEFAULT},
+        description="Default dynamics settling step size (the factory's declaration, TODO119)",
         confidence=0.6,
     ),
     PriorSpec(
