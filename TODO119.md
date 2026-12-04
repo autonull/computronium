@@ -129,6 +129,28 @@ prior rows.
 9 refused / 0 crashed and the six family cells are bit-identical to the
 recorded values (0.03125, 0.05208, 0.114, 0.125, 0.00757, 0.03125).
 
+## P3 — The phantom dynamics knob (done, 3 cells, no claim)
+
+`instantaneous` is a single forward pass, yet the axis schema declared it a
+numeric settle step and the census laddered it. Measured 2026-12-04 at the
+vision base box (one batch, L0): the composed cell's loss is
+**bit-identical** at `step_size` 1e-5/0.1/1.0 (2.3092026710510254) while
+only the contraction probe moves (0.99998 / 0.786/ −1.138). The ladder swept
+a knob the law does not read: three identical numbers on an unwired knob are
+not a capability boundary (the same shape as TODO117's credit withdrawal).
+
+- `computronium/ontology/dynamics/_dynamics.py`: `step_size`'s availability
+  now excludes `instantaneous` (`dynamics != "instantaneous"`); the axis schema
+  is the single declaration.
+- `tests/property/test_ladder_record_lock.py`:
+  `test_the_ladder_withdraws_a_dynamics_knob_its_law_does_not_read` pins
+  `instantaneous → None`, `energy_minimization → dynamics.step_size`, and
+  `diffusion → 0.001`.
+- Census: **66 composed, 56 laddered, 9 refused** (was 57 laddered). HPO
+  readiness loses a knob that could never have moved: 56/56 declared sweep
+  domains, not a capability. No cell was spent (the ladder's own counts are the
+  test).
+
 ## Verification
 
 - Fast cell at the factory's new default (mnist, 1 batch): contraction
@@ -151,11 +173,13 @@ recorded values (0.03125, 0.05208, 0.114, 0.125, 0.00757, 0.03125).
   plateau; a per-dynamics override at 0.05 (the plateau's low end, 2× below
   the 0.1 collapse) needs a ruler finer than 0.01 — more epochs or a bigger
   val split — and two seeds. Do not change it on this ladder.
-- **`instantaneous` and `lazy`** keep their named gap: `instantaneous` runs
-  one settle step (`max_steps=1`), so its `step_size` has no plateau to
-  find; `lazy` was not measured. A ceiling needs a non-finite cell, which
-  the clamp (`max_energy=1e6`) may make unreachable — measure before
-  declaring.
+- **`lazy` keeps its named gap**: not measured; a ceiling needs a non-finite
+  cell, which the clamp (`max_energy=1e6`) may make unreachable — measure
+  before declaring. `instantaneous` no longer ladders a knob (P3); its cell is
+  composed with no sweep.
+- **The census is 56 laddered of 66 composed**, all 56 with a declared sweep
+  domain (0 HPO gaps, 0 single-family). The number lives in the census, not
+  here; a later session must not re-derive 57 from this file.
 - **The aligned values are the space's declarations, not measured optima.**
   `diffusion` 0.001 and `predictive_settling` 0.01 have no ladder, and the
   shared 0.0316 is 0.0071 below the `energy_minimization` plateau. Each
