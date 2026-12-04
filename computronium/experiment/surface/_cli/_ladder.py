@@ -81,9 +81,10 @@ def _render_plan(plan: BoxLadderPlan) -> None:
         points = ", ".join(f"{point:g}" for point in plan.points)
         print(f"rung 1/2  knob={plan.knob} points=[{points}] (spends no cell)")
     if plan.price_s is not None:
+        floor = ">=" if plan.price_is_floor else "="
         print(
-            f"rung 3  price={plan.price_s:.0f} s "
-            f"(the claim's own fidelity x arms x seeds)"
+            f"rung 3  price{floor}{plan.price_s:.0f} s "
+            f"(a table floor; rung 2's measured cell anchors it)"
         )
 
 
@@ -122,7 +123,8 @@ def _render(ladder: BoxLadder) -> None:
         )
         print(f"  {record.reason or record.close_condition or 'a coordinate'}")
     if ladder.price_s is not None:
+        floor = "=" if ladder.price_is_anchored else ">="
         print(
-            f"rung 3  price={ladder.price_s:.1f} s "
+            f"rung 3  price{floor}{ladder.price_s:.1f} s "
             f"(the claim's own fidelity x arms x seeds)"
         )

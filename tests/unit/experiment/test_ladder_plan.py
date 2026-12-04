@@ -57,3 +57,28 @@ def test_a_refused_box_has_no_plan() -> None:
     assert plan.zero.status == "refused"
     assert plan.knob is None
     assert plan.points == ()
+
+
+def test_the_plan_prices_a_floor_until_a_cell_measures() -> None:
+    """The table's price is a floor, not the claim's (TODO119 P5).
+
+    Measured 2026-12-04: the table priced `local_goodness`'s claim at 17 s
+    where its measured L1 cell (TODO117, 19.9 s) priced it at 3815 s - 224x
+    more. A floor labelled as the price decides a claim the wrong way.
+    """
+    plan = plan_box_ladder(
+        {**_BOX, "credit": "gradient", "credit.readout_error": True}, device="cpu"
+    )
+    assert plan.price_is_floor
+    assert plan.to_dict()["rung3_price_is_floor"] is True
+
+
+def test_a_refused_ladder_price_is_not_anchored() -> None:
+    """No measured cell, no anchor: the price stays the table's floor."""
+    from computronium.experiment.sec_ladder import run_box_ladder
+
+    ladder = run_box_ladder(
+        {**_BOX, "credit": "pc_alm"}, device="cpu", evaluate=lambda *_: None
+    )
+    assert ladder.price_s is not None
+    assert not ladder.price_is_anchored

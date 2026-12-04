@@ -264,6 +264,16 @@ class BoxLadder:
     price_s: float | None
     walltime_s: float
 
+    @property
+    def price_is_anchored(self) -> bool:
+        """Whether the price is the measured cell's, not the table's floor.
+
+        Rung 3's price is a lower bound until rung 2 measures a cell: the
+        table says 17 s for `local_goodness` where its measured L1 cell
+        (TODO117: 19.9 s) prices the claim at 3815 s, 224x more (TODO119 P5).
+        """
+        return self.record is not None and self.record.best is not None
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "box": dict(self.box),
@@ -293,6 +303,7 @@ class BoxLadderPlan:
     points: tuple[float, ...]
     price_s: float | None
     walltime_s: float
+    price_is_floor: bool = True
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -301,6 +312,7 @@ class BoxLadderPlan:
             "points": list(self.points),
             "rung0": self.zero.to_dict(),
             "rung3_price_s": self.price_s,
+            "rung3_price_is_floor": self.price_is_floor,
             "walltime_s": self.walltime_s,
         }
 
