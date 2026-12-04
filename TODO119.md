@@ -100,6 +100,35 @@ so it was extended to nine points; 0.07 also ran at seed 1 (0.9268).
 - `tests/unit/experiment/test_settle_step_lock.py`: the prior row must
   reference the factory's constant (`is`), and the factory must take it.
 
+## P2 — The class-wide alignment (done, no cell)
+
+The energy_min fix exposed the same shape on every other factory: each
+declared 0.1, while every composed cell ran the space's prior. The check is
+static and a direct construction was the only path that differed, so the fix
+moves no measured cell.
+
+| dynamics | factory before | space (composed) |
+|---|---|---|
+| `energy_minimization` | 0.1 → **0.0316** | 0.0316 |
+| `predictive_settling` | 0.1 → **0.01** | 0.01 |
+| `diffusion` | 0.1 → **0.001** | 0.001 |
+| `spike_integration`, `instantaneous`, `lazy`, `pc_alm`, `error_predictive_coding` | 0.1 → **0.0316** | 0.0316 |
+
+One declaration: `SETTLE_STEP_DEFAULT` (shared), `SETTLE_STEP_CALIBRATED`
+(the two calibrated rows) and `settle_step_default()`; every factory takes
+its default from it, and every prior row's center **is** that object (`is`).
+
+**Gate.** 403 `tests/unit/core` (118 s), 361 experiment + ladder +
+integration (42 s), 49 ontology/dynamics (28 s): passed.
+`test_a_ladder_runs_at_its_rows_box` pins the row's declared step instead of
+the stale 0.1 (the row's box carries the space's declaration).
+`test_settle_step_lock.py` now covers all eight factories and the three
+prior rows.
+
+**No composed cell moved.** After the alignment the census is 66 composed /
+9 refused / 0 crashed and the six family cells are bit-identical to the
+recorded values (0.03125, 0.05208, 0.114, 0.125, 0.00757, 0.03125).
+
 ## Verification
 
 - Fast cell at the factory's new default (mnist, 1 batch): contraction
@@ -127,10 +156,13 @@ so it was extended to nine points; 0.07 also ran at seed 1 (0.9268).
   find; `lazy` was not measured. A ceiling needs a non-finite cell, which
   the clamp (`max_energy=1e6`) may make unreachable — measure before
   declaring.
-- **The other factories still disagree with their priors** (diffusion:
-  factory 0.1, prior 0.001; `predictive_settling`: factory 0.1, prior
-  0.01). Same defect shape; each needs its own measured cell before a fix.
-  `test_settle_step_lock.py` pins only the measured one.
+- **The aligned values are the space's declarations, not measured optima.**
+  `diffusion` 0.001 and `predictive_settling` 0.01 have no ladder, and the
+  shared 0.0316 is 0.0071 below the `energy_minimization` plateau. Each
+  needs its own ladder at a legal credit: both refuse `gradient` on the
+  vision base (`diffusion` produces a non-differentiable settled state,
+  `predictive_settling` takes equilibrium/forward-only/local-goodness
+  credits), so the first cell is the credit choice, not the step.
 - **Run-to-run spread at L0/1 epoch** (0.0089 at this box) is the ruler for
   every future ladder: state it beside a 1-epoch number, or the plateau's
   interior will be read as an effect.
