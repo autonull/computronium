@@ -2732,6 +2732,11 @@ class TargetInversionCredit:
     per-layer map ``B_l`` is regressed from the settled activations so that
     ``post @ B_l ≈ pre``, and the difference-target correction
     ``t_l = a_l + (t_{l+1} − a_{l+1}) @ B_l`` walks it (Lee et al. 2015).
+
+    The fixed random inverse beats the transpose walk on mnist (0.9015 vs
+    0.2699 at L2/20, TODO115 P6) but not backprop at matched boxes
+    (L0 0.7206 vs 0.9597, L1 0.8725 vs 0.9779, TODO118 pilot) — a
+    coordinate, not a claim.
     """
 
     phases: ClassVar[tuple[Phase, ...]] = (Phase.FREE, Phase.NUDGED)
