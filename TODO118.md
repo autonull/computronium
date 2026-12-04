@@ -10,7 +10,7 @@ by use. No claims; no per-primitive training cells.
 ## Definition of done (≈10 min, one GPU)
 
 ```bash
-uv run python -m pytest tests/unit/experiment/test_primitive_census.py -q   # 25 s CPU
+uv run python -m pytest tests/unit/experiment/test_primitive_census.py -q   # 23 s CPU
 uv run python scripts/probes/primitive_health.py --rung0-only --device cuda  # 75 rows, no cell
 uv run python scripts/probes/primitive_health.py \
     --family vision --family sequence --family graph \
@@ -19,10 +19,11 @@ uv run python scripts/probes/optimizer_health.py --device cuda               # 5
 uv run python -m pytest tests/unit/experiment tests/property/test_ladder_record_lock.py -q
 ```
 
-Measured 2026-12-03: census 8 passed (24 s); rung 0 **66 composed, 9
-census refusals, 0 crashed, 0 defective** (8.6 s); family cells **6/6
-measured** (~25 s with loads); optimizer **5 proposed = 5 stored = 5
-progress lines**; the unit/experiment + ladder gate 329 passed (44 s).
+Measured 2026-12-03: census 8 passed (23 s); rung 0 **66 composed, 9
+census refusals, 0 crashed, 0 defective** (9 s); family cells **6/6
+measured at rung 1** (~25 s with loads), no `keeping the reference rung`
+warning; optimizer **5 proposed = 5 stored = 5 progress lines**; the
+unit/experiment + ladder gate 329 passed (36 s).
 
 ## How this is less effort, and does more
 
@@ -33,12 +34,13 @@ progress lines**; the unit/experiment + ladder gate 329 passed (44 s).
 | 57 knobs × families in the optimizer | **5 cells**, one per family, one varied knob | ≈10× less; the optimizer's defect surface is candidate/store/heartbeat |
 | New locks per finding | None: rung 0 is the gate | No process overhead |
 
-Rung 0 caught and closed **nine** real defects (below) with zero cells, so the
+Rung 0 caught and closed **nine** real defects (below) with zero cells, and
+the family cells caught the backprop rung's step parity (P3b), so the
 expensive layer only needs family coverage. Lower dimensionality is the base
 box itself (`hidden_dim=128`, one hidden layer); that is the declared base,
 not a benchmark.
 
-## State at handoff (2026-12-03, complete)
+## State at handoff (2026-12-03, complete; backprop rung parity closed)
 
 - Census: 75 primitives; **66 composed**; **57 laddered**; 9 composed/no
   numeric knob; **9 refused by a named rule**; 3 dynamics steps with no
@@ -46,18 +48,22 @@ not a benchmark.
 - HPO readiness: **57/57** laddered knobs have a declared sweep domain;
   **66/75** primitives compose in ≥2 declared families; **0** single-family.
 - Health: rung 0 for all 75 — 66 composed, 9 refused by their census rule,
-  0 crashed, 0 defective. One L0 cell per family — 6/6 measured (vision
-  0.031, sequence 0.052, graph 0.114, continual 0.094, lm 0.0076,
-  neuromorphic 0.031).
+  0 crashed, 0 defective. One L0 cell per family — **6/6 measured at
+  rung 1**, the backprop rung attached in every cell (vision 0.031,
+  sequence 0.052, graph 0.114, continual 0.125, lm 0.0076,
+  neuromorphic 0.031; diagnostics, not claims).
 - P4: 5 proposed = 5 stored = 5 progress lines.
 - Instrument fixes landed: family geometry keys filtered by
   `allowed_geometry_keys`; a filtered key is reported in `dropped`, not
   refused; `rung_zero` dry-steps every credit; the health probe reports a
   census refusal as its own row (75 rows), and `--family` runs the family's
   declared base box (6 cells); `--rung0-only`, `--family`, `--primitive`,
-  `--dry-run`.
+  `--dry-run`. The backprop rung reproduces the composed step: the pseudo-
+  gradient sign, the weights-only bias contract, the update rule's
+  global-norm clip, and the coordinate's own `step_size` (P3b).
 - Commits: `e24845dc`, `6b7d7ee8`, `f65b1f47`, `0d25221a`, `7f1ac19e`,
-  `cb3a6cbf`, `ab954582`, `727cef1e`, and the P1–P5 commit.
+  `cb3a6cbf`, `ab954582`, `727cef1e`, `4ac699db`, `8319ce92`, and the P1–P5
+  commit.
 - Gates: 329 unit/experiment + ladder passed; 8 census tests; 40 targeted
   family/temporal/geometry tests; ruff/pyright clean on changed files. One
   pre-existing failure: `test_thermodynamic_contrast` (fails at HEAD);
@@ -102,8 +108,9 @@ keys (`hidden_dim`, `num_layers`, `num_heads`, `seq_len`, `patch_size`).
 ### P2 — One L0 cell per family (done, 6 cells)
 
 `--family` runs the family's declared base box (1 epoch, 1 seed, batch limit
-1). Measured: 6/6, no skipped family. A primitive that fails only here needs
-its own base box, not a per-primitive sweep.
+1). Measured: 6/6, no skipped family, every cell at rung 1 (the backprop rung
+attached after step parity). A primitive that fails only here needs its own
+base box, not a per-primitive sweep.
 
 ### P3 — Close the open defects (done)
 
@@ -116,10 +123,34 @@ its own base box, not a per-primitive sweep.
   gate (`kernel/evaluate.py::_check_step_parity`) catches a kernel backend
   whose step does not reproduce the reference, logs `keeping the reference
   rung`, and continues on the reference. The kernel backend is unsupported for
-  those cells until its step parity is fixed; training is unaffected. Both
-  remaining warnings (vision, continual base cells) are this declared case.
+  those cells until its step parity is fixed; training is unaffected.
 
 Gate: each row is measured or a declared capability with its test; no crash.
+
+### P3b — The backprop rung reproduces the composed step (done, 6 cells)
+
+The two declared-capability cells (vision, continual) were the backprop rung
+failing step parity, not an unsupported backend. Three instrument defects,
+closed at their source:
+
+| Defect | Close | Where |
+|---|---|---|
+| the parity probe flattened a 1-D class-index target to `[B, 1]`; the rung read it as a dense one-hot row and cross-entropy raised `0D or 1D target tensor expected, multi-target not supported` | keep a 1-D target 1-D; flatten only a spatial target | `experiment/kernel/evaluate.py::_parity_probe` |
+| `train_step` used `target - p` (ascent), and updated biases the reference never trains (the declared weights-only contract) | `p - target`; gate bias updates on `train_biases` | `acceleration/backprop_kernels.py` |
+| `kernel_config_of` divided the backprop `step_size` by 20 for a "reference uses Adam" that is false (the update is euclidean), and carried neither `train_biases` nor `grad_clip`; the continual reference clipped a 2.06-norm gradient to 1.0 | use the update's own `step_size`; carry `train_biases` and `grad_clip`, and clip the weight gradients as the update rule does | `acceleration/coordinate.py`, `acceleration/backprop_kernels.py` |
+
+Measured: vision and continual attach (cos 1.000 / 0.9999; max |Δ| 2.0e-4 /
+6.5e-5 against the gate's 1e-3), and all six family cells run at rung 1 with
+no `keeping the reference rung` warning.
+
+Lock: `tests/property/test_backprop_step_parity_lock.py` compares one rung
+step to autograd descent with and without biases, locks the default
+weights-only bias contract, and keeps the probe's class-index target 1-D.
+
+Residual: the vision rung's gradient magnitude is 12% above the reference
+(cos 1.000, within the gate's 1e-3 delta tolerance). The direction is exact,
+so a claim may proceed; revisit only if a claim's kernel rung diverges in
+training.
 
 ### P4 — Exercise the optimizer (done, 5 cells, no claim)
 
@@ -131,24 +162,26 @@ L0, writes its record through `record_sink` (creating the run) and one
 ### P5 — Record and hand off (done)
 
 Each defect is recorded in the module that owns it and in this file; commit.
-No new lock: rung 0 remained the gate.
+Only P3b's measured defect demanded a lock; P5 itself adds none.
 
 ## Remaining work (next session)
 
 - **No claim is required.** The instrument is defect-free and HPO-ready; the
   next session may run one pre-registered claim or a short screen, chosen by
   what the cells measured — not by a desired answer.
-- Optional: fix kernel step parity for the vision/continual base cells, then
-  re-run the family cells to convert the declared capability into a measured
-  kernel rung.
+- The backprop rung now reproduces every family base box's step (P3b); a claim
+  that uses it may treat rung 1 as measured, not declared.
 - A new lock only after a measured defect demands one.
+- Watch the vision rung's 12% magnitude residual (`P3b`): it is inside the
+  gate's tolerance; a claim's training divergence would promote it.
 
 ## Budget (measured)
 
-- P0: 25 s CPU.
-- P1: 8.6 s GPU, 75 primitives, no cell.
+- P0: 23 s CPU.
+- P1: 9 s GPU, 75 primitives, no cell.
 - P2: 6 cells, ~25 s including dataset loads.
 - P3: static, no pilot spent (closed at rung 0).
+- P3b: 6 family cells, ~15 s (no new cell beyond P2's six).
 - P4: 5 cells, ~1 min.
 - Total < 3 min on one GPU; no rung-3 cell.
 
@@ -165,12 +198,14 @@ experiment/execution/primitive_census.py`, `computronium/experiment/
 execution/claim_box.py` (`compose_box`, `refuse_phantom_box`),
 `computronium/experiment/kernel/compose.py` (`allowed_geometry_keys`
 filter, label channel), `scripts/probes/primitive_health.py`,
-`scripts/probes/optimizer_health.py`.
+`scripts/probes/optimizer_health.py`, `tests/property/
+test_backprop_step_parity_lock.py`.
 
 **Do not.** Do not run one L0 cell per primitive (rung 0 catches those
 defects). Do not chase results or kinds of results; they are byproducts. Do
 not invent a ceiling or a knob. Do not write a new lock unless a measured
 defect demands it. Do not spend a rung-3 cell.
 
-**Next.** Run one pre-registered claim or a short screen, or fix kernel step
-parity for the two declared-capability cells.
+**Next.** Run one pre-registered claim or a short screen. The backprop rung
+now reproduces every family base box's step, so rung 1 is measured for those
+cells; only a claim's training divergence would reopen the 12% residual.
