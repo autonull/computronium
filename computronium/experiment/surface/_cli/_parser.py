@@ -683,6 +683,11 @@ def _build_parser(  # ruff: ignore[too-many-statements, too-many-locals]
     p_ladder.add_argument(
         "--out", type=Path, default=None, help="Write the ladder record here"
     )
+    p_ladder.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print rung 0, the knob and points, and the claim's price; spend no cell",
+    )
 
     p_gate = sub.add_parser(
         "gate",

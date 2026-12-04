@@ -136,7 +136,9 @@ def test_the_ladder_command_refuses_a_phantom_box(tmp_path) -> None:
     path = tmp_path / "box.json"
     path.write_text(json.dumps(_box(credit="pc_alm")), encoding="utf-8")
     out = tmp_path / "record.json"
-    args = Namespace(box=path, knob=None, values=None, device="cpu", out=out)
+    args = Namespace(
+        box=path, knob=None, values=None, device="cpu", out=out, dry_run=False
+    )
     assert _cmd_ladder(args) == 2
     assert json.loads(out.read_text(encoding="utf-8"))["verdict"] == "refused"
 

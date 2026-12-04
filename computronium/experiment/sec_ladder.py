@@ -45,6 +45,7 @@ __all__ = [
     "PRIMARY_KNOBS",
     "VERDICTS",
     "BoxLadder",
+    "BoxLadderPlan",
     "LadderRecord",
     "LadderRung",
     "RungZero",
@@ -271,6 +272,34 @@ class BoxLadder:
             "rung0": self.zero.to_dict(),
             "rung1": None if self.level is None else self.level.to_dict(),
             "rung2": None if self.record is None else self.record.to_dict(),
+            "rung3_price_s": self.price_s,
+            "walltime_s": self.walltime_s,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class BoxLadderPlan:
+    """A box's ladder before a cell: rung 0, the knob, its points, the price.
+
+    The ladder ran rungs 1-2 (~8 min) and only then printed the rung-3 price
+    (~64 min), so a session paid the ladder before it could decide against
+    the claim. The plan spends rung 0 only: composition plus one dry step,
+    CPU seconds (TODO119 P4).
+    """
+
+    box: Mapping[str, Any]
+    zero: Any
+    knob: str | None
+    points: tuple[float, ...]
+    price_s: float | None
+    walltime_s: float
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "box": dict(self.box),
+            "knob": self.knob,
+            "points": list(self.points),
+            "rung0": self.zero.to_dict(),
             "rung3_price_s": self.price_s,
             "walltime_s": self.walltime_s,
         }
@@ -859,19 +888,9 @@ def run_box_ladder(  # ruff: ignore[too-many-locals]
     at the box's own fidelity and seed plan, so the price is the run the claim
     would buy (TODO117 P1/P5).
     """
-    from computronium.experiment.execution.claim_box import (
-        compose_box,
-        schedule_for_box,
-    )
     from computronium.experiment.kernel.evaluate import evaluate_cell
 
-    started = time.perf_counter()
-    zero = rung_zero(box, device=device)
-    coordinate = compose_box(box, device=device).coordinate
-    schedule = schedule_for_box(box, device or str(box.get("device") or "auto"))
-    price = _claim_price(
-        _pilot_cell_price(coordinate.dynamics), claim_epochs=schedule.epochs
-    )
+    started, zero, coordinate, schedule, price = _ladder_plan(box, device)
     if zero.status != "composed":
         return BoxLadder(
             box=box,
@@ -974,6 +993,95 @@ def run_box_ladder(  # ruff: ignore[too-many-locals]
         verdict=measured.verdict,
         level=level,
         record=record,
+        price_s=price,
+        walltime_s=time.perf_counter() - started,
+    )
+
+
+def _ladder_plan(
+    box: Mapping[str, Any], device: str | None
+) -> tuple[float, Any, Any, Any, float | None]:
+    """Rung 0, the composed coordinate, the schedule, and the claim's price."""
+    from computronium.experiment.execution.claim_box import (
+        compose_box,
+        schedule_for_box,
+    )
+
+    started = time.perf_counter()
+    zero = rung_zero(box, device=device)
+    coordinate = compose_box(box, device=device).coordinate
+    schedule = schedule_for_box(box, device or str(box.get("device") or "auto"))
+    price = _claim_price(
+        _pilot_cell_price(coordinate.dynamics), claim_epochs=schedule.epochs
+    )
+    return started, zero, coordinate, schedule, price
+
+
+def _ladder_points(
+    base: Any, key: str, default: float, values: tuple[float, ...] | None
+) -> tuple[float, ...]:
+    """The points the ladder would sweep: explicit, off/on, or the factors."""
+    if values is not None:
+        return values
+    members = _knob_members(base, key)
+    if members is not None:
+        return tuple(1.0 if member else 0.0 for member in members)
+    return tuple(default * factor for factor in LADDER_FACTORS)
+
+
+def plan_box_ladder(
+    box: Mapping[str, Any],
+    *,
+    device: str | None = None,
+    knob: str | None = None,
+    values: tuple[float, ...] | None = None,
+) -> BoxLadderPlan:
+    """Rung 0 and the price of rungs 1-3, spending no cell.
+
+    The knob and its points are the ones the ladder would sweep; a refused box
+    is reported with its rule and no knob.
+    """
+    started, zero, coordinate, _schedule, price = _ladder_plan(box, device)
+    if zero.status != "composed":
+        return BoxLadderPlan(
+            box=box,
+            zero=zero,
+            knob=None,
+            points=(),
+            price_s=price,
+            walltime_s=time.perf_counter() - started,
+        )
+    spec_id = f"primitive.credit_assignment.{coordinate.credit}"
+    if knob is not None:
+        if not _knob_read_by_law(coordinate, knob):
+            return BoxLadderPlan(
+                box=box,
+                zero=zero,
+                knob=knob,
+                points=(),
+                price_s=price,
+                walltime_s=time.perf_counter() - started,
+            )
+        selected = (knob, _knob_default(coordinate, knob, values))
+    else:
+        selected = ladder_knob(spec_id, coordinate, "credit")
+        if selected is None:
+            selected = _derived_source_knob(coordinate)
+    if selected is None:
+        return BoxLadderPlan(
+            box=box,
+            zero=zero,
+            knob=None,
+            points=(),
+            price_s=price,
+            walltime_s=time.perf_counter() - started,
+        )
+    key, default = selected
+    return BoxLadderPlan(
+        box=box,
+        zero=zero,
+        knob=key,
+        points=_ladder_points(coordinate, key, default, values),
         price_s=price,
         walltime_s=time.perf_counter() - started,
     )
