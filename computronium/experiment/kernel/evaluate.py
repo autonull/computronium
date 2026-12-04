@@ -203,7 +203,10 @@ def _parity_probe(
     if is_sequence_geometry(system.geometry) and batch_x.dim() == 3:
         return batch_x, batch_y
     flat_x = batch_x.reshape(batch_x.shape[0], -1)
-    flat_y = batch_y.reshape(batch_y.shape[0], -1) if batch_y is not None else None
+    if batch_y is None or batch_y.dim() == 1:
+        flat_y = batch_y
+    else:
+        flat_y = batch_y.reshape(batch_y.shape[0], -1)
     return flat_x, flat_y
 
 

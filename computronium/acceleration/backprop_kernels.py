@@ -61,6 +61,8 @@ class BackpropKernelBackend:
         self._activation_name: str = "relu"
         self._device: torch.device = torch.device("cpu")
         self._dtype: torch.dtype = torch.float32
+        self._train_biases: bool = False
+        self._grad_clip: float = 0.0
 
     def initialize(self, config: KernelConfig) -> None:
         """Initialize backend with configuration."""
@@ -69,6 +71,8 @@ class BackpropKernelBackend:
         self._device = torch.device("cuda" if is_cuda else "cpu")
         self._dtype = config.dtype
         self._activation_name = str(config.extra.get("activation", "relu"))
+        self._train_biases = bool(config.extra.get("train_biases", False))
+        self._grad_clip = float(config.extra.get("grad_clip", 0.0))  # type: ignore[arg-type]
 
     def set_model_ref(self, layers: list[LinearView]) -> None:
         """Set reference to the model's linear layer stack."""
@@ -87,10 +91,15 @@ class BackpropKernelBackend:
         """Execute one training step using backpropagation."""
         # Forward pass
         output, activations = self.forward(x)
-        # Compute error
-        error = one_hot_like(y, output) - torch.softmax(output, dim=-1)
+        # dL/dlogits for softmax cross-entropy: p - target
+        error = torch.softmax(output, dim=-1) - one_hot_like(y, output)
         # Backward pass
         gradients = self.backward(activations, error)
+        if not self._train_biases:
+            gradients = {
+                name: grad for name, grad in gradients.items() if "bias" not in name
+            }
+        gradients = self._clip(gradients)
         # Apply updates with learning rate from config
         lr: float = 1.0
         if self._config:
@@ -138,7 +147,7 @@ class BackpropKernelBackend:
 
         Args:
             activations: ``(pre_activations, post_activations)`` from :meth:`forward`.
-            error: Output error (``output - target``) ``[B, D_out]``.
+            error: Output error (``p - target``) ``[B, D_out]``.
 
         Returns:
             Dict mapping ``layers.<i>.weight`` / ``layers.<i>.bias`` to gradients.
@@ -167,6 +176,21 @@ class BackpropKernelBackend:
         result = dict(weight_grads)
         result.update(bias_grads)
         return result
+
+    def _clip(self, gradients: dict[str, Tensor]) -> dict[str, Tensor]:
+        """Global-norm clip over the weight gradients, as the update rule does."""
+        if self._grad_clip <= 0.0:
+            return gradients
+        weights = [g for name, g in gradients.items() if ".weight" in name]
+        if not weights:
+            return gradients
+        total_norm = torch.linalg.vector_norm(torch.stack([g.norm() for g in weights]))
+        if total_norm <= self._grad_clip:
+            return gradients
+        scale = self._grad_clip / (total_norm + 1e-8)
+        return {
+            name: g * scale if ".weight" in name else g for name, g in gradients.items()
+        }
 
     def update_weights(self, gradients: dict[str, Tensor], lr: float) -> None:
         """Apply weight updates in-place."""
