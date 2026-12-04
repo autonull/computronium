@@ -721,6 +721,9 @@ def _build_parser(  # ruff: ignore[too-many-statements, too-many-locals]
         "--store", default="experiment.duckdb", help="DuckDB store path"
     )
     p_defect_list.add_argument(
+        "--root", default=".", help="Directory holding results/*/cells.jsonl"
+    )
+    p_defect_list.add_argument(
         "--state-dir", default="experiments/loop", help="Loop state directory"
     )
     p_defect_list.add_argument(
@@ -740,6 +743,9 @@ def _build_parser(  # ruff: ignore[too-many-statements, too-many-locals]
     )
     p_defect_cluster.add_argument(
         "--run-id", default=None, help="Run ID to analyze (latest if omitted)"
+    )
+    p_defect_cluster.add_argument(
+        "--root", default=".", help="Directory holding results/*/cells.jsonl"
     )
     p_defect_cluster.add_argument(
         "--min-cluster-size", type=int, default=2, help="Minimum cluster size"

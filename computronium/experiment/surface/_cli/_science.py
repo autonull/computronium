@@ -37,15 +37,28 @@ def _cmd_defect(args: argparse.Namespace) -> int:  # ruff: ignore[complex-struct
     _ensure_registries_seeded()
 
     if args.defect_command == "list":
+        from computronium.experiment.evidence.reader import read_corpus
+
         engine = LegalityEngine()
         defect_registry = create_defect_registry(engine, Path(args.state_dir))
         constraints = defect_registry.list_constraints(
             include_revoked=args.include_revoked
         )
+        corpus = read_corpus(Path(args.root), stores=False)
+        defects = corpus.defective()
 
         if args.format == "json":
             output = json.dumps(
-                [c.to_dict() for c in constraints], indent=2, default=str
+                {
+                    "constraints": [c.to_dict() for c in constraints],
+                    "screens": {
+                        "total": len(defects),
+                        "unfiled": len(corpus.unfiled()),
+                        "rows": [_defect_row(row) for row in defects],
+                    },
+                },
+                indent=2,
+                default=str,
             )
             if args.output:
                 Path(args.output).write_text(output, encoding="utf-8")
@@ -77,88 +90,11 @@ def _cmd_defect(args: argparse.Namespace) -> int:  # ruff: ignore[complex-struct
                         print(
                             f"  Revoked by: {c.revoked_by} at {datetime.fromtimestamp(c.revoked_at).isoformat()}"
                         )
+            _render_defects(corpus, defects)
         return 0
 
     elif args.defect_command == "cluster":
-        store_path = Path(args.store)
-        if not store_path.exists():
-            print(f"Store not found: {store_path}")
-            return 1
-
-        with RecordStore(StoreConfig(path=store_path)) as store:
-            from computronium.experiment.evidence.failure import (
-                cluster_failures,
-                detect_failure_patterns,
-            )
-
-            # Determine run_id
-            run_id = args.run_id
-            if run_id is None:
-                run_id = store.latest_run_id()
-                if run_id is None:
-                    print("No runs found in store")
-                    return 0
-
-            all_records = list(store.query_records(run_id=run_id))
-            failed_records = [
-                r
-                for r in all_records
-                if r.status.gate_verdict.value == "FAIL"
-                or r.status.cause.value != "unknown"
-            ]
-
-            if not failed_records:
-                print(f"No failed records found for run {run_id[:12]}")
-                return 0
-
-            clusters = cluster_failures(
-                failed_records, min_cluster_size=args.min_cluster_size
-            )
-            patterns = detect_failure_patterns(failed_records)
-
-            if args.format == "json":
-                output = json.dumps(
-                    {
-                        "run_id": run_id,
-                        "total_failures": len(failed_records),
-                        "clusters": [c.__dict__ for c in clusters],
-                        "patterns": [p.__dict__ for p in patterns],
-                    },
-                    indent=2,
-                    default=str,
-                )
-                if args.output:
-                    Path(args.output).write_text(output, encoding="utf-8")
-                else:
-                    print(output)
-            else:
-                print(f"Failure Analysis for run {run_id[:12]}")
-                print("=" * 70)
-                print(f"Total failures: {len(failed_records)}")
-                print(f"Clusters: {len(clusters)}")
-                print(f"Patterns: {len(patterns)}")
-                print()
-                for cluster in clusters:
-                    print(
-                        f"Cluster {cluster.cluster_id}: {cluster.failure_cause.value}"
-                        f" ({cluster.count} occurrences, severity={cluster.severity})"
-                    )
-                    print(
-                        f"  Cells: {', '.join(c[:12] for c in cluster.cell_keys[:5])}"
-                    )
-                    if cluster.common_params:
-                        print(f"  Common params: {cluster.common_params}")
-                    print(f"  {cluster.description}")
-                    print()
-                for pattern in patterns:
-                    print(
-                        f"Pattern {pattern.pattern_id}: {pattern.name}"
-                        f" (confidence={pattern.confidence:.2f}, freq={pattern.frequency})"
-                    )
-                    if pattern.suggested_fix:
-                        print(f"  Suggested fix: {pattern.suggested_fix}")
-                    print()
-        return 0
+        return _cluster_defects(args)
 
     elif args.defect_command == "revoke":
         engine = LegalityEngine()
@@ -178,6 +114,203 @@ def _cmd_defect(args: argparse.Namespace) -> int:  # ruff: ignore[complex-struct
         return 0
 
     return 0
+
+
+def _defect_row(row) -> dict:
+    """One defect screen as a row: what it screened, and why it is defective."""
+    return {
+        "primitive": row.primitive,
+        "family": (row.box.get("task") or "—"),
+        "fidelity": (row.box.get("fidelity") or "—"),
+        "seeds": row.box.get("n_seeds"),
+        "val_acc": row.screen.get("val_acc"),
+        "control": row.screen.get("control_val_acc"),
+        "reason": row.reason,
+        "log": str(row.log),
+        "line": row.line,
+    }
+
+
+def _render_defects(corpus, defects) -> None:
+    """The defect queue: one line per row, and the reason it is unfiled."""
+    print("\nDefect Screens (the queue T1 files)")
+    print("=" * 70)
+    if not defects:
+        print("  (none)")
+        return
+    by_primitive: dict[str, int] = {}
+    for row in defects:
+        by_primitive[row.primitive] = by_primitive.get(row.primitive, 0) + 1
+    print(
+        f"  {_plural(len(defects), 'row')}, {len(corpus.unfiled())} with no reason: "
+        "a defect nobody named"
+    )
+    for primitive, count in sorted(by_primitive.items(), key=lambda kv: -kv[1]):
+        print(f"  {primitive}: {count}")
+    print()
+    for row in defects:
+        said = row.reason or "unfiled"
+        print(
+            f"  {row.primitive} on {row.task or '—'} "
+            f"val_acc={_reading(row.screen.get('val_acc'))} — {said}"
+        )
+
+
+def _reading(value) -> str:
+    """A number at the ruler's resolution, or an em dash when unmeasured."""
+    return "—" if value is None else f"{float(value):.4f}"
+
+
+def _cluster_defects(args: argparse.Namespace) -> int:
+    """The defect screens clustered by mechanism, and the store's failures.
+
+    The screen cluster is the queue's shape: which primitive fails, on which
+    family, with which reason. A store's failure clusters are the same rows the
+    store kept, so they are added when the store exists and never replace the
+    screens (TODO119 T0/T1).
+    """
+    import json
+    from pathlib import Path
+
+    from computronium.experiment.evidence.reader import read_corpus
+
+    corpus = read_corpus(Path(args.root), stores=False)
+    defects = corpus.defective()
+    clusters = _cluster_screens(defects)
+    store_path = Path(args.store)
+    store_clusters = _store_clusters(args, store_path) if store_path.exists() else None
+
+    if args.format == "json":
+        output = json.dumps(
+            {
+                "screens": {
+                    "total": len(defects),
+                    "unfiled": len(corpus.unfiled()),
+                    "clusters": clusters,
+                },
+                "store": store_clusters,
+            },
+            indent=2,
+            default=str,
+        )
+        if args.output:
+            Path(args.output).write_text(output, encoding="utf-8")
+        else:
+            print(output)
+        return 0
+
+    print("Defect Screens Clustered (the queue T1 files)")
+    print("=" * 70)
+    print(
+        f"Total: {_plural(len(defects), 'row')}, "
+        f"{len(corpus.unfiled())} with no reason, "
+        f"{_plural(len(clusters), 'mechanism')}"
+    )
+    for cluster in clusters:
+        print(
+            f"\n{cluster['reason'] or 'unfiled'} "
+            f"({_plural(cluster['count'], 'row')}, "
+            f"{_plural(len(cluster['primitives']), 'primitive')})"
+        )
+        print(f"  primitives: {_joined(cluster['primitives'])}")
+        print(f"  families: {', '.join(cluster['families']) or '—'}")
+        print(
+            f"  val_acc: {_reading(cluster['mean_val_acc'])} "
+            f"(control {_reading(cluster['control_val_acc'])})"
+        )
+    if store_clusters is not None:
+        _render_store_clusters(store_clusters)
+    return 0
+
+
+def _cluster_screens(defects) -> list[dict]:
+    """Group the defect rows by mechanism: the reason, or the unfiled name."""
+    grouped: dict[str, list] = {}
+    for row in defects:
+        grouped.setdefault(row.reason or "", []).append(row)
+    clusters = []
+    for reason, rows in grouped.items():
+        values = [
+            float(row.screen["val_acc"])
+            for row in rows
+            if row.screen.get("val_acc") is not None
+        ]
+        clusters.append({
+            "reason": reason,
+            "count": len(rows),
+            "primitives": sorted({row.primitive for row in rows}),
+            "families": sorted({str(row.task) for row in rows if row.task}),
+            "mean_val_acc": (round(sum(values) / len(values), 4) if values else None),
+            "control_val_acc": rows[0].screen.get("control_val_acc"),
+        })
+    return sorted(clusters, key=lambda cluster: -cluster["count"])
+
+
+def _plural(count: int, noun: str) -> str:
+    """``1 row``/``2 rows``: the count and its noun, singular or not."""
+    return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
+
+
+def _joined(names, limit: int = 6) -> str:
+    """Up to ``limit`` short primitive names, then the rest as a count."""
+    short = [str(name).removeprefix("primitive.") for name in names]
+    if len(short) <= limit:
+        return ", ".join(short) or "—"
+    return f"{', '.join(short[:limit])} and {len(short) - limit} more"
+
+
+def _store_clusters(args: argparse.Namespace, store_path) -> dict | None:
+    """One store run's failure clusters, or ``None`` when the store is empty."""
+    from computronium.experiment.evidence.failure import (
+        cluster_failures,
+        detect_failure_patterns,
+    )
+
+    with RecordStore(StoreConfig(path=store_path)) as store:
+        run_id = args.run_id or store.latest_run_id()
+        if run_id is None:
+            return None
+        failed_records = [
+            record
+            for record in store.query_records(run_id=run_id)
+            if record.status.gate_verdict.value == "FAIL"
+            or record.status.cause.value != "unknown"
+        ]
+    if not failed_records:
+        return None
+    clusters = cluster_failures(failed_records, min_cluster_size=args.min_cluster_size)
+    patterns = detect_failure_patterns(failed_records)
+    return {
+        "run_id": run_id,
+        "total_failures": len(failed_records),
+        "clusters": [cluster.__dict__ for cluster in clusters],
+        "patterns": [pattern.__dict__ for pattern in patterns],
+    }
+
+
+def _render_store_clusters(store_clusters: dict) -> None:
+    """The store's failure clusters: the rows the store kept, printed."""
+    print(f"\nFailure Analysis for run {store_clusters['run_id'][:12]}")
+    print("=" * 70)
+    print(f"Total failures: {store_clusters['total_failures']}")
+    print(f"Clusters: {len(store_clusters['clusters'])}")
+    print(f"Patterns: {len(store_clusters['patterns'])}")
+    print()
+    for cluster in store_clusters["clusters"]:
+        print(
+            f"Cluster {cluster['cluster_id']}: {cluster['failure_cause']}"
+            f" ({cluster['count']} occurrences, severity={cluster['severity']})"
+        )
+        print(f"  {cluster['description']}")
+        print()
+    for pattern in store_clusters["patterns"]:
+        print(
+            f"Pattern {pattern['pattern_id']}: {pattern['name']}"
+            f" (confidence={pattern['confidence']:.2f}, freq={pattern['frequency']})"
+        )
+        if pattern["suggested_fix"]:
+            print(f"  Suggested fix: {pattern['suggested_fix']}")
+        print()
 
 
 def _cmd_stability_plasticity(args: argparse.Namespace) -> int:  # ruff: ignore[complex-structure, too-many-branches, too-many-locals, too-many-statements]

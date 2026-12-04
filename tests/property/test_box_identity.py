@@ -13,7 +13,19 @@ import json
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from computronium.experiment.schema.coordinate import Coordinate, Schedule
+from computronium.experiment.schema import (
+    Coordinate,
+    DataOrigin,
+    FailureCause,
+    GateVerdict,
+    Maturity,
+    Provenance,
+    Record,
+    ReproducibilityClass,
+    Schedule,
+    Severity,
+    Status,
+)
 from computronium.experiment.sec_census import MAP_VERSION, build_census
 from computronium.experiment.sec_init import write_map
 from computronium.experiment.sec_loop import (
@@ -49,6 +61,39 @@ _SCHEDULE = Schedule(
     budget_id="p0",
     task_id="mnist",
 )
+
+
+def _record(coordinate: Coordinate, schedule: Schedule) -> dict:
+    """A cell's record as the run writes it: the params it ran at."""
+    return Record.create(
+        run_id="box-lock",
+        coordinate=coordinate,
+        schedule=schedule,
+        provenance=Provenance(
+            env={"lock": "box"},
+            dataset=schedule.task_id,
+            dataset_version="1.0",
+            code_sha="lock",
+            policy="lock",
+            links={"run_id": "box-lock"},
+            data_origin=DataOrigin.EXPLORATION,
+        ),
+        status=Status(
+            gate_verdict=GateVerdict.PASS_,
+            defect="",
+            cause=FailureCause.UNKNOWN,
+            severity=Severity.LOW,
+            quarantine=False,
+            maturity=Maturity.L0,
+            uncertainty={},
+            reproducibility=ReproducibilityClass.REPLAYABLE,
+            assessment_procedure_version="1.0",
+            ceec_link=None,
+        ),
+        payload={"val_acc": 0.5},
+    ).to_dict()
+
+
 _CONFIRM = PairedComparison(
     n=5, mean_diff=0.3, ci_lower=0.1, ci_upper=0.5, p_value=0.001, cohens_dz=1.0
 )
@@ -171,9 +216,7 @@ def test_a_box_is_repaired_from_its_cells_own_record(tmp_path: Path) -> None:
                 "track": "P0",
                 "primitive": entries[0].id,
                 "status": "MEASURED",
-                "record": {
-                    "params": {key: value for key, value in box.items() if "." in key}
-                },
+                "record": _record(coordinate, schedule),
             }
         ],
     )

@@ -666,15 +666,14 @@ def repair_boxes(out_dir: Path) -> int:
     log_path = out_dir / "cells.jsonl"
     if not (map_path.exists() and log_path.exists()):
         return 0
+    from computronium.experiment.evidence.reader import read_cell_logs
+    from computronium.experiment.sec_status import RowStatus
+
     ran: dict[str, dict[str, Any]] = {}
-    for line in log_path.read_text(encoding="utf-8").splitlines():
-        if not line.strip():
-            continue
-        cell = json.loads(line)
-        screen = cell.get("screen") or {}
-        params = (cell.get("record") or {}).get("params")
-        if screen.get("status") == "MEASURED" and isinstance(params, dict):
-            ran[str(screen.get("primitive"))] = params
+    for row in read_cell_logs(out_dir, logs=(log_path,))[0].rows:
+        params = None if row.record is None else row.record.params
+        if row.status is RowStatus.MEASURED and isinstance(params, dict):
+            ran[row.primitive] = params
     document = json.loads(map_path.read_text(encoding="utf-8"))
     repaired = 0
     for spec_id, row in (document.get("primitives") or {}).items():

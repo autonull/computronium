@@ -12,8 +12,6 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from computronium.experiment.evidence.mirror import is_lock_conflict
-
 if TYPE_CHECKING:
     from computronium.experiment.evidence.breadth import BreadthGate
 
@@ -30,24 +28,16 @@ def _cmd_gate(args) -> int:
 def _breadth_corpus(root: Path):
     """Every read record, plus the stores that were busy or unreadable.
 
-    A store a writer holds is ``busy``, not ``unreadable``: the gate exists to
-    be run beside a claim, and a locked store is the common case. A busy store
-    is never assessed, so it cannot make the gate green or red.
+    The gate and the coverage report read the same corpus: the cell logs and
+    the stores, opened once by ``evidence.reader``. A store a writer holds is
+    ``busy``, not ``unreadable``: the gate exists to be run beside a claim,
+    and a locked store is the common case. A busy store is never assessed, so
+    it cannot make the gate green or red.
     """
-    from computronium.experiment.evidence.corpus import default_store_paths
-    from computronium.experiment.evidence.store import RecordStore, StoreConfig
+    from computronium.experiment.evidence.reader import read_corpus
 
-    records = []
-    busy: list[tuple[str, str]] = []
-    unreadable: list[tuple[str, str]] = []
-    for path in default_store_paths(root):
-        try:
-            with RecordStore(StoreConfig(path=path, read_only=True)) as store:
-                records.extend(store.query_records())
-        except Exception as exc:  # ruff: ignore[blind-except] - data boundary
-            target = busy if is_lock_conflict(exc) else unreadable
-            target.append((path.name, str(exc)))
-    return records, busy, unreadable
+    corpus = read_corpus(root)
+    return corpus.records, corpus.busy, corpus.unreadable
 
 
 def _breadth_payload(gate: BreadthGate, busy, unreadable) -> dict:
@@ -95,11 +85,11 @@ def _render_breadth(gate: BreadthGate, busy, unreadable) -> None:
     )
     if busy:
         print(f"busy stores (held by a writer; not assessed): {len(busy)}")
-        for name, reason in busy:
+        for name, reason in busy.items():
             print(f"  {name}: {reason}")
     if unreadable:
         print(f"unreadable stores: {len(unreadable)}")
-        for name, reason in unreadable:
+        for name, reason in unreadable.items():
             print(f"  {name}: {reason}")
     if gate.green:
         print(f"gate: PASS ({len(gate.credits)} error-aware credits)")

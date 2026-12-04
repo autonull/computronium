@@ -216,7 +216,8 @@ without the dataset, or whether rung 0 must pay the load once.
 ## Correction (2026-12-04, after reading the record path)
 
 The previous verdict, "0 records, the map did not move", was the **surface's**
-not the system's. `results/sec/cells.jsonl` holds **1398 screens**:
+not the system's. `results/sec/cells.jsonl` — **one directory's** log, since
+the repo holds 28 (see "The record path" below) — holds **1398 screens**:
 
 | status | cells |
 |---|---|
@@ -248,52 +249,76 @@ Rungs 0–2 are mandatory for a new rule or a new composition. Rung 3 is the
 first rung that may carry a claim; `inconclusive` at `n_max` is a coordinate,
 not a claim. No rung starts without its price (`comp ladder --dry-run`).
 
-## The one reader (the synergy)
+## The one reader (T0, first cut — done 2026-12-04)
 
-One fix — a normalized reader over the two formats — moves five surfaces at
-once, and every later rung reads it instead of prose.
+One module reads the two formats, and the surfaces that read a format open the
+module instead: `evidence.reader.read_corpus(root)` returns the screens of every
+`results/*/cells.jsonl` and the records of every `experiments/*.duckdb`, and
+`corpus.read_stores` is its one store loop (the coverage instrument's too).
+`repair_boxes` reads the log through the reader; no surface parses a log line.
 
-| Surface | Reads today | Needs |
+| Surface | Read before | Reads now |
 |---|---|---|
-| `comp coverage report/tasks/unmeasured` | DuckDB store (0) | the 1398 screens + the store |
-| `comp gate breadth` | store + records | the normalized map |
-| `comp capabilities verify` | store | the normalized map |
-| `comp verify -m results/sec/map.json` | a map document nothing writes | the map the reader produces |
-| `comp defect list/cluster` | constraints (none) | the 61 unfiled DEFECT rows |
-| `comp catalog` / `comp repro` | store | the same records |
+| `comp coverage report` | the root store (`Store not found`, exit 1) | the reader: 28 logs, 2514 screens, 585 stores, 9520 records |
+| `comp gate breadth` | its own store loop | `read_corpus(root).records`; verdict unchanged (PASS, 960 legacy assessed) |
+| `comp defect list` | the constraint registry (0 rows) | + the reader's 117 `DEFECT` screens, 101 unfiled |
+| `comp defect cluster` | the store's failures (`Store not found`, exit 1) | the screens clustered by mechanism; the store's clusters when it exists |
+| `comp verify -m map.json` | the census map (75 rows, 2026-11-29) | the same: **T0b**, unchanged |
+| `comp capabilities verify` | the capability registry | the same (the plan's row was wrong: it never read a store) |
+| `comp catalog` / `comp repro` | the store (0 records) | the same: **T0c**, unchanged |
 
 The shared paths that must stay single: `sec_loop.screen_coordinate` (legality),
 `kernel/evaluate.evaluate_cell` (the cell), `claim_box.compose_box`
 (composition), `schema/seed_registries.PRIORS` (the defaults),
 `execution/backends.LocalBackend` + `execution/streams.record_sink` (the store),
-`validation/*` (`cells.jsonl` writers). A second copy of any of them is the
-defect, not a fallback.
+`validation/*` (`cells.jsonl` writers), `evidence.reader.read_corpus` (the
+records) and `evidence.corpus.read_stores` (the store loop). A second copy of
+any of them is the defect, not a fallback.
 
-## The defect queue (61 unfiled, measured)
+**Rung 0, measured (CPU seconds, this session):** `coverage report` 46 s
+(585 stores + 28 logs), `gate breadth` 46 s, `defect list` 8 s, `defect
+cluster` 8 s (logs only), `capabilities verify` ~0 s, `verify` 1 s.
 
-The 61 `DEFECT` rows carry **no reason** (`screen.reason` is null): they are
-unfiled symptoms, exactly the row the SEC loop says to file with a failing
-test. By primitive: `geometry.attention` 6, `credit.eligibility_prop` 5,
-`credit.rtrl_reference` 5, `credit.unbiased_rtrl` 5, `geometry.nca` 4,
-`geometry.causal_transformer` 4, and 32 others. Each is a **capability row**
-(a primitive that cannot train on its family), never a knob.
+## The record path (read 2026-12-04)
+
+The plan's "1398 screens" was **one directory's** log. The repo holds **28**
+`results/*/cells.jsonl` — 2514 screens: `measured` 1000 (+30 legacy rows
+without a status), `UNAVAILABLE` 1362, `DEFECT` 117, `UNIMPLEMENTED` 5 — and
+**585** readable `experiments/*.duckdb` stores holding **9520** records (1021 of
+them also logged in a `cells.jsonl`). The same lesson as TODO118's correction:
+the surface was one path, the system is every path.
+
+## The defect queue (117 measured, 101 unfiled)
+
+The 117 `DEFECT` screens carry **no test and no class**; 101 carry **no
+reason** at all (`screen.defect` and `screen.reason` are null) — unfiled
+symptoms, exactly the row the SEC loop says to file with a failing test. The
+16 that carry a reason name one mechanism: `param_count … over ceiling`
+(a box whose tightest sizing exceeds the family ceiling). By primitive:
+`geometry.attention` 11, `credit.eligibility_prop` 10, `credit.rtrl_reference`
+10, `credit.unbiased_rtrl` 10, `geometry.causal_transformer` 8, `geometry.nca`
+7, and 23 others. Each is a **capability row** (a primitive that cannot train
+on its family), never a knob. `comp defect cluster` groups them by reason; the
+unfiled group is the first cluster T1 files.
 
 ## Task queue (next session, in leverage order)
 
 | # | Task | Kind | Price | Stop rule |
 |---|---|---|---|---|
-| T0 | **One reader** over `results/sec/cells.jsonl` + the store, feeding coverage, gate, capabilities, verify, defect, catalog | capability (record) | CPU seconds | `comp coverage report` names the 1398 screens; the gate exits 0 or names its gaps |
-| T1 | File the **61 DEFECT rows**: cluster, then one failing test per named mechanism; triage defect vs capability gap | capability | one rung-0 check each (seconds) | every row has a name, a test, or a base box |
-| T2 | Backfill the 579 MEASURED cells into the store with their identity (task, fidelity, seeds, key) | instrument | CPU minutes | `comp repro` compares two runs; `coverage` reproduces the JSONL |
+| T0b | `comp verify` reads the map the **reader** produces: one row per primitive from the 28 logs (the projection `sec_loop._map_row` already runs), merged with the census map | record | CPU seconds | `comp verify -p <primitive> -s <family>` holds a row a log measured in any directory |
+| T0c | `comp catalog` / `comp repro` read the reader's store records (T2 backfills the rest) | instrument | CPU minutes | `comp catalog list` names a run whose records the reader holds |
+| T1 | File the **117 DEFECT screens**: the 101 unfiled first, one failing test or a reason each; then the 16 `param_count` rows by mechanism | capability | one rung-0 check each (seconds) | every row has a name, a test, or a base box |
+| T2 | Backfill the 1000 MEASURED screens into the store with their identity (task, fidelity, seeds, key) | instrument | CPU minutes | `comp repro` compares two runs; `coverage` reproduces the JSONL |
 | T3 | One pre-registered breadth campaign, priced per cell: each error-aware credit × 2 task families, L2/n>=5, Halving | capability | ~38 cells, ~5 h GPU | `comp gate breadth` exits 0 or records the gap |
 | T4 | The 9 refusals and 3 dynamics without a ceiling: a base box or a pilot each | capability | one cell per gap | a named rule or a measured cell |
 | T5 | Rung 0's **89 s** first load against 0.1 s after (the task's dataset, `:199` sweep): compose against a declared shape or pay the load once | cost | static + 2 cells | rung 0 is seconds |
 | T6 | The **0.0089** spread at L0/1 epoch (same box, same seed, `deterministic=True`) is the ruler; state it beside every 1-epoch number | record | 2 cells | the spread is stated, or its mechanism is named |
 
-**Stop.** Do not run T3 before T0: a campaign the surface cannot read is
-spent twice. Do not chase a per-primitive micro-fix while the 61 named rows
-and the map are unread. Do not move the census again this round; it moved
-four times in one session without a cell.
+**Stop.** Do not run T3 before T0b: a campaign the surface cannot read is
+spent twice. Do not chase a per-primitive micro-fix while the 101 named rows
+are unfiled. Do not move the census again this round; it moved four times in
+one session without a cell. Do not rewrite `results/sec/map.json` outside
+`sec_loop.update_map`: it is the census layer, and the reader merges it.
 
 ## Session log template (commit body, never the TODO)
 
@@ -311,7 +336,9 @@ four times in one session without a cell.
 
 ## Budget (measured)
 
-- Rung 0: CPU seconds (the gate, coverage, capabilities, the dry run).
+- Rung 0: CPU seconds. Measured this session: `coverage report` 46 s, `gate
+  breadth` 46 s (585 stores + 28 logs), `defect list`/`cluster` 8 s (logs
+  only), `verify` 1 s.
 - Rung 1: one L0 cell, 95–170 s at the vision box.
 - Rung 2: 4 cells, ~320 s + one confirmation seed.
 - Rung 3: pre-registered `n_max`, per-seed × n.
@@ -328,22 +355,26 @@ uv run comp gate breadth --format text
 uv run comp coverage report
 uv run comp capabilities verify
 uv run comp coverage unmeasured
+uv run comp defect cluster
 ```
-Then read `results/sec/cells.jsonl` (1398 screens, 579 measured, 61 DEFECT)
-and answer T0: one reader that feeds all five surfaces. The first cell after
-that is priced with
-`uv run comp ladder --box <box> --dry-run --device cpu` (rung 0, ~1 s).
+Then answer T0b: `comp verify` reads the census map (75 rows) while the reader
+holds 2514 screens on 28 logs — the map is one directory's projection. The
+reader is `computronium/experiment/evidence/reader.py` (`read_corpus`); the one
+store loop is `evidence/corpus.read_stores`. The first cell after that is
+priced with `uv run comp ladder --box <box> --dry-run --device cpu` (rung 0,
+~1 s).
 
 **Read.** `AGENTS.experimenting.md` (DECIDE/FALSIFY/TRIAGE/FIX/VERIFY/RECORD,
 rungs 0–4, the tuning ladder, claim hardening), `TODO118.md` (the instrument),
+`computronium/experiment/evidence/reader.py` (the one reader),
 `computronium/validation/*` (the `cells.jsonl` writers), `computronium/
 experiment/execution/streams.py` (`record_sink`), `computronium/experiment/
 execution/backends.py` (`LocalBackend`), `scripts/probes/optimizer_health.py`
 (the shared record path), `scripts/probes/step_ceiling.py` (the ladder).
 
 **Do not.** Do not read a surface's "store absent" as the system's state: the
-map is 1398 screens. Do not run a campaign the surface cannot read. Do not
-tune a knob to make a cell pass before the triage verdict. Do not call a
-low cell evidence against an algorithm before its defect probe and fix. Do not
-report a number without its ruler, rung, and cost. Do not spend a rung-3 cell
-here: this file makes no claim.
+map is 2514 screens across 28 logs. Do not run a campaign the surface cannot
+read. Do not tune a knob to make a cell pass before the triage verdict. Do not
+call a low cell evidence against an algorithm before its defect probe and fix.
+Do not report a number without its ruler, rung, and cost. Do not spend a rung-3
+cell here: this file makes no claim.

@@ -322,7 +322,6 @@ async def _run_baselines_async(args: argparse.Namespace) -> int:
 def _cmd_coverage(args: argparse.Namespace) -> int:  # ruff: ignore[complex-structure, too-many-branches, too-many-return-statements, too-many-statements]
     """Cross-domain coverage report commands."""
     import json
-    from pathlib import Path
 
     from computronium.experiment.registry.task_registry import (
         DomainType,
@@ -409,97 +408,164 @@ def _cmd_coverage(args: argparse.Namespace) -> int:  # ruff: ignore[complex-stru
         return _coverage_combinations(args)
 
     elif args.coverage_command == "report":
-        if args.corpus:
-            from computronium.experiment.evidence.corpus import (
-                default_store_paths,
-                scan_corpus,
-            )
-
-            corpus = scan_corpus(default_store_paths(Path.cwd()), root=Path.cwd())
-            if args.format == "json":
-                print(json.dumps(corpus.to_dict(), indent=2))
-            else:
-                print(corpus.render())
-            return 0
-
-        store_path = Path(args.store)
-        if not store_path.exists():
-            print(f"Store not found: {store_path}")
-            return 1
-
-        with RecordStore(StoreConfig(path=store_path, read_only=True)) as store:
-            run_id = args.run_id or store.latest_run_id()
-            if run_id is None:
-                print("No runs found in store")
-                return 0
-
-            print(f"Coverage Report for run {run_id[:12]}")
-            print("=" * 80)
-
-            records = [
-                record
-                for record in store.query_records(run_id=run_id)
-                if record.status.gate_verdict.value == "PASS"
-            ]
-            if not records:
-                print("No PASS records found")
-                return 0
-
-            # Per-axis coverage: measured vs declared
-            from computronium.experiment.schema.axis import (
-                AXES_REGISTRIES,
-                StructuralAxis,
-            )
-
-            primitives_seen: dict[str, set[str]] = {
-                "substrate": set(),
-                "geometry": set(),
-                "dynamics": set(),
-                "plasticity": set(),
-                "credit": set(),
-                "update": set(),
-            }
-            for record in records:
-                for axis in primitives_seen:
-                    primitives_seen[axis].add(getattr(record, axis))
-
-            print(f"Total PASS cells: {len(records)}")
-            print("\nPer-Axis Coverage (measured / declared):")
-            for axis_name, names in primitives_seen.items():
-                axis_enum = StructuralAxis[axis_name.upper()]
-                all_primitives = set(AXES_REGISTRIES[axis_enum].keys())
-                measured = len(names)
-                declared = len(all_primitives)
-                pct = 100.0 * measured / max(1, declared)
-                print(f"  {axis_name}: {measured} / {declared} ({pct:.1f}%)")
-                print(f"    Measured: {sorted(names)}")
-                missing = all_primitives - names
-                if missing:
-                    print(f"    Missing: {sorted(missing)}")
-
-            # Per-task coverage
-            print("\nPer-Task Coverage:")
-            registry = TaskRegistry()
-            all_tasks = registry._enrichments.keys()
-            for task_name in sorted(all_tasks):
-                task_records = [r for r in records if r.schedule.task_id == task_name]
-                if task_records:
-                    cells = {r.cell_key for r in task_records}
-                    print(
-                        f"  {task_name}: {len(cells)} cells, {len(task_records)} records"
-                    )
-                else:
-                    print(f"  {task_name}: NOT TOUCHED")
-
-            print("\nNote: Full domain×primitive matrix requires task-aware scheduling")
-            print(
-                f"Registry has {len(registry._enrichments)} tasks across "
-                f"{len(registry.all_domains())} domains"
-            )
-
-        return 0
+        return _coverage_report(args)
 
     return 0
+
+
+def _coverage_report(args: argparse.Namespace) -> int:
+    """The corpus's coverage: its screens, its records, and one run's axes.
+
+    The screen is the map: the cell logs hold every screened cell, and the
+    stores hold the records a run wrote. Both are read through
+    ``evidence.reader``, one reader for both formats, so a repo with no root
+    store answers with its screens instead of ``Store not found`` (TODO119 T0).
+    ``--store`` names the store the per-run block reads; its absence is a line
+    in the report, not an error.
+    """
+    import json
+    from pathlib import Path
+
+    from computronium.experiment.evidence.corpus import (
+        default_store_paths,
+        scan_corpus,
+    )
+    from computronium.experiment.evidence.reader import read_corpus
+
+    root = Path.cwd()
+    if args.corpus:
+        corpus_coverage = scan_corpus(default_store_paths(root), root=root)
+        if args.format == "json":
+            print(json.dumps(corpus_coverage.to_dict(), indent=2))
+        else:
+            print(corpus_coverage.render())
+        return 0
+
+    corpus = read_corpus(root)
+    store_path = Path(args.store)
+    run = _run_coverage(store_path, args.run_id) if store_path.exists() else None
+    if args.format == "json":
+        print(json.dumps(_coverage_payload(corpus, run), indent=2))
+        return 0
+    _render_coverage(corpus, store_path, run)
+    return 0
+
+
+def _coverage_payload(corpus, run: dict | None) -> dict:
+    """The report as JSON: the screens, the records, the stores, and the run."""
+    return {
+        "screens": {
+            "total": len(corpus.screens),
+            "logs": len(corpus.logs),
+            "by_status": {
+                status.value: count
+                for status, count in corpus.counts().items()
+                if count
+            },
+            "by_task": corpus.by_task(),
+            "defective": len(corpus.defective()),
+            "unfiled": len(corpus.unfiled()),
+        },
+        "records": len(corpus.records),
+        "stores": list(corpus.stores),
+        "busy": dict(corpus.busy),
+        "unreadable": dict(corpus.unreadable),
+        "run": run,
+    }
+
+
+def _render_coverage(corpus, store_path, run: dict | None) -> None:
+    """The text report: screens, records, and the per-run axes when read."""
+    counts = ", ".join(
+        f"{status.value}={count}" for status, count in corpus.counts().items() if count
+    )
+    print(f"Screens: {len(corpus.screens)} across {len(corpus.logs)} cell logs")
+    print(f"  {counts}")
+    tasks = ", ".join(f"{task}={count}" for task, count in corpus.by_task().items())
+    if tasks:
+        print(f"  by task: {tasks}")
+    print(
+        f"  defects: {len(corpus.defective())} "
+        f"({len(corpus.unfiled())} unfiled: no reason names the cause)"
+    )
+    print(f"Records: {len(corpus.records)} from {len(corpus.stores)} readable stores")
+    for name, reason in corpus.busy.items():
+        print(f"  busy store {name}: {reason}")
+    for name, reason in corpus.unreadable.items():
+        print(f"  unreadable {name}: {reason}")
+    if run is None:
+        print(f"Run: none in {store_path} (the screens above are the coverage)")
+        return
+
+    print(f"\nCoverage Report for run {run['run_id'][:12]}")
+    print("=" * 80)
+    print(f"Total PASS cells: {run['records']}")
+    print("\nPer-Axis Coverage (measured / declared):")
+    for axis_name, row in run["axes"].items():
+        print(
+            f"  {axis_name}: {len(row['measured'])} / {row['declared']} "
+            f"({row['percent']:.1f}%)"
+        )
+        print(f"    Measured: {row['measured']}")
+        if row["missing"]:
+            print(f"    Missing: {row['missing']}")
+
+    print("\nPer-Task Coverage:")
+    for task_name, row in run["tasks"].items():
+        if not row["records"]:
+            print(f"  {task_name}: NOT TOUCHED")
+        else:
+            print(f"  {task_name}: {row['cells']} cells, {row['records']} records")
+
+    print("\nNote: Full domain×primitive matrix requires task-aware scheduling")
+    print(
+        f"Registry has {run['registry_tasks']} tasks across "
+        f"{run['registry_domains']} domains"
+    )
+
+
+def _run_coverage(store_path, run_id: str | None) -> dict | None:
+    """One run's per-axis and per-task coverage, or ``None`` for an empty store."""
+    from computronium.experiment.registry.task_registry import TaskRegistry
+    from computronium.experiment.schema.axis import AXES_REGISTRIES, StructuralAxis
+
+    with RecordStore(StoreConfig(path=store_path, read_only=True)) as store:
+        run = run_id or store.latest_run_id()
+        if run is None:
+            return None
+        records = [
+            record
+            for record in store.query_records(run_id=run)
+            if record.status.gate_verdict.value == "PASS"
+        ]
+
+    axes: dict[str, dict] = {}
+    for axis in StructuralAxis:
+        declared = set(AXES_REGISTRIES[axis].keys())
+        measured = {getattr(record, axis.value) for record in records}
+        axes[axis.value] = {
+            "measured": sorted(measured),
+            "declared": len(declared),
+            "missing": sorted(declared - measured),
+            "percent": 100.0 * len(measured) / max(1, len(declared)),
+        }
+
+    registry = TaskRegistry()
+    tasks = {}
+    for task_name in sorted(registry._enrichments):
+        task_records = [r for r in records if r.schedule.task_id == task_name]
+        tasks[task_name] = {
+            "cells": len({r.cell_key for r in task_records}),
+            "records": len(task_records),
+        }
+    return {
+        "run_id": run,
+        "records": len(records),
+        "axes": axes,
+        "tasks": tasks,
+        "registry_tasks": len(registry._enrichments),
+        "registry_domains": len(registry.all_domains()),
+    }
 
 
 def _coverage_inventory(args: argparse.Namespace) -> int:

@@ -30,11 +30,14 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from computronium.experiment.legality.engine import VoidRule
+    from computronium.experiment.schema.record import Record
 
 __all__ = [
     "CorpusCoverage",
+    "StoreRecords",
     "default_store_paths",
     "error_blind_credit",
+    "read_stores",
     "scan_corpus",
 ]
 
@@ -46,6 +49,52 @@ def default_store_paths(root: Path) -> tuple[Path, ...]:
     if root_store.exists():
         paths.append(root_store)
     return tuple(paths)
+
+
+@dataclass(frozen=True, slots=True)
+class StoreRecords:
+    """Every record a set of stores holds, plus the stores that refused."""
+
+    records: tuple[Record, ...] = ()
+    stores: tuple[str, ...] = ()
+    #: Stores a writer holds right now: not assessed, and not unreadable.
+    busy: Mapping[str, str] = field(default_factory=dict)
+    unreadable: Mapping[str, str] = field(default_factory=dict)
+
+
+def read_stores(paths: Iterable[Path], *, root: Path | None = None) -> StoreRecords:
+    """Read every store once: its records, and the stores that refused.
+
+    Args:
+        paths: Store files to read.
+        root: Directory that store paths are reported relative to.
+
+    Returns:
+        The records of every readable store. A store a writer holds is
+        ``busy``, not ``unreadable``: the gate exists to be run beside a
+        claim, and a locked store is the common case. A store that fails
+        otherwise is named in ``unreadable`` with its error, never dropped.
+    """
+    records: list[Record] = []
+    readable: list[str] = []
+    busy: dict[str, str] = {}
+    unreadable: dict[str, str] = {}
+    for path in paths:
+        label = str(path.relative_to(root)) if root else str(path)
+        try:
+            with RecordStore(StoreConfig(path=path, read_only=True)) as store:
+                records.extend(store.query_records())
+        except Exception as error:  # ruff: ignore[blind-except] - a stale store is data
+            target = busy if is_lock_conflict(error) else unreadable
+            target[label] = str(error)
+            continue
+        readable.append(label)
+    return StoreRecords(
+        records=tuple(records),
+        stores=tuple(readable),
+        busy=busy,
+        unreadable=unreadable,
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -385,51 +434,35 @@ def scan_corpus(  # ruff: ignore[too-many-locals]
     pair_measurements: dict[tuple[str, str], int] = {}
     task_measurements: dict[str, int] = {}
     geometry_records: dict[str, int] = {}
-    unreadable: dict[str, str] = {}
-    busy: dict[str, str] = {}
-    readable: list[str] = []
     measurements: set[str] = set()
     records = 0
+    opened = read_stores(paths, root=root)
 
-    for path in paths:
-        label = str(path.relative_to(root)) if root else str(path)
-        try:
-            with RecordStore(StoreConfig(path=path, read_only=True)) as store:
-                stored = store.query_records()
-        except Exception as error:  # ruff: ignore[blind-except] - a stale store is data
-            if is_lock_conflict(error):
-                busy[label] = str(error)
-            else:
-                unreadable[label] = str(error)
+    for record in opened.records:
+        if record.status.gate_verdict.value != "PASS":
             continue
-        readable.append(label)
-        for record in stored:
-            if record.status.gate_verdict.value != "PASS":
-                continue
-            records += 1
-            for axis in seen_axes:
-                seen_axes[axis].add(getattr(record, axis))
-            geometry_records[record.geometry] = (
-                geometry_records.get(record.geometry, 0) + 1
+        records += 1
+        for axis in seen_axes:
+            seen_axes[axis].add(getattr(record, axis))
+        geometry_records[record.geometry] = geometry_records.get(record.geometry, 0) + 1
+        if record.measurement_key in measurements:
+            continue
+        measurements.add(record.measurement_key)
+        if record.geometry in covered:
+            covered[record.geometry][record.credit] = (
+                covered[record.geometry].get(record.credit, 0) + 1
             )
-            if record.measurement_key in measurements:
-                continue
-            measurements.add(record.measurement_key)
-            if record.geometry in covered:
-                covered[record.geometry][record.credit] = (
-                    covered[record.geometry].get(record.credit, 0) + 1
-                )
-            pair = (record.substrate, record.geometry)
-            pair_measurements[pair] = pair_measurements.get(pair, 0) + 1
-            task_measurements[record.schedule.task_id] = (
-                task_measurements.get(record.schedule.task_id, 0) + 1
-            )
+        pair = (record.substrate, record.geometry)
+        pair_measurements[pair] = pair_measurements.get(pair, 0) + 1
+        task_measurements[record.schedule.task_id] = (
+            task_measurements.get(record.schedule.task_id, 0) + 1
+        )
 
     registry_tasks = set(TaskRegistry()._enrichments.keys())
     pair_gaps, pair_holes = _pair_gaps(pair_measurements)
     return CorpusCoverage(
-        stores=tuple(readable),
-        unreadable=unreadable,
+        stores=opened.stores,
+        unreadable=dict(opened.unreadable),
         records=records,
         measurements=len(measurements),
         axes=_axis_coverage(seen_axes),
@@ -439,5 +472,5 @@ def scan_corpus(  # ruff: ignore[too-many-locals]
         pair_holes=pair_holes,
         tasks=dict(sorted(task_measurements.items())),
         untouched_tasks=tuple(sorted(registry_tasks - set(task_measurements))),
-        busy=busy,
+        busy=dict(opened.busy),
     )

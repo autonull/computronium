@@ -174,9 +174,9 @@ def test_a_store_a_writer_holds_is_busy_and_exit_two(tmp_path, capsys) -> None:
     path = experiments / "held.duckdb"
     with RecordStore(StoreConfig(path=path)):
         records, busy, unreadable = _breadth_corpus(tmp_path)
-        assert records == []
-        assert [name for name, _ in busy] == ["held.duckdb"]
-        assert unreadable == []
+        assert records == ()
+        assert list(busy) == ["experiments/held.duckdb"]
+        assert unreadable == {}
         assert _cmd_breadth(_gate_args(tmp_path)) == 2
 
 
@@ -189,6 +189,6 @@ def test_a_corrupt_store_is_unreadable_not_busy(tmp_path) -> None:
     (experiments / "broken.duckdb").write_bytes(b"not a database")
 
     records, busy, unreadable = _breadth_corpus(tmp_path)
-    assert records == []
-    assert busy == []
-    assert [name for name, _ in unreadable] == ["broken.duckdb"]
+    assert records == ()
+    assert busy == {}
+    assert list(unreadable) == ["experiments/broken.duckdb"]
