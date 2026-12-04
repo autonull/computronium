@@ -691,3 +691,30 @@ def test_a_tie_goes_to_the_point_nearest_the_default() -> None:
     best = _best(rungs)
     assert best is not None
     assert best.factor == 1.0
+
+
+def test_the_ladder_withdraws_a_dynamics_knob_its_law_does_not_read() -> None:
+    """Instantaneous dynamics declare no settle step (TODO119 P3).
+
+    Measured 2026-12-04: the composed cell's loss is bit-identical at
+    ``step_size`` 1e-5/0.1/1.0 (2.3092026710510254) while only the
+    contraction probe moves, so the dynamics ladder swept a knob the law does
+    not read. The axis schema declares the knob unavailable for that dynamics,
+    and the ladder has no point to sweep.
+    """
+    from computronium.experiment.sec_ladder import ladder_knob
+    from computronium.experiment.sec_loop import _AXIS_DEFAULTS, _coordinate
+    from computronium.ontology.dynamics import settle_step_default
+
+    def knob(dynamics: str) -> tuple[str, float] | None:
+        base = _coordinate(
+            {**_AXIS_DEFAULTS, "dynamics": dynamics}, own_knobs="dynamics"
+        )
+        return ladder_knob(f"primitive.state_dynamics.{dynamics}", base, "dynamics")
+
+    assert knob("instantaneous") is None
+    assert knob("energy_minimization") == (
+        "dynamics.step_size",
+        pytest.approx(settle_step_default("energy_minimization")),
+    )
+    assert knob("diffusion") == ("dynamics.step_size", 0.001)

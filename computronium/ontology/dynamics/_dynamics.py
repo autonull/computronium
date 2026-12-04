@@ -634,7 +634,11 @@ class StateDynamicsConfig:
             },
             "step_size": {
                 "domain": (1e-5, 1.0, "log"),
-                "availability": None,
+                # Single-pass dynamics declare no settle step: measured
+                # 2026-12-04, the composed cell's loss is bit-identical at
+                # 1e-5/0.1/1.0 while only the contraction probe moves,
+                # so the ladder was a phantom knob (TODO119 P3).
+                "availability": expr_from_string('dynamics != "instantaneous"'),
                 "prior": "dynamics_step_size_default",
                 "override_scope": "coordinate",
             },
