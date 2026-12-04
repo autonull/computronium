@@ -133,6 +133,22 @@ def test_the_faq_generates_every_entry_to_a_file(
     assert "Generated" in capsys.readouterr().out
 
 
+@pytest.fixture
+def log_root(tmp_path: Path) -> Path:
+    """Two runs in one cell log, and no store: the corpus the reader holds."""
+    path = tmp_path / "results" / "sec" / "cells.jsonl"
+    path.parent.mkdir(parents=True)
+    records = [_record("run-a", 0), _record("run-a", 1), _record("run-b", 0)]
+    path.write_text(
+        "".join(
+            f"{json.dumps({'screen': {'primitive': 'primitive.credit.gradient'}, 'record': record.to_dict()})}\n"
+            for record in records
+        ),
+        encoding="utf-8",
+    )
+    return tmp_path
+
+
 def test_the_catalog_lists_the_stores_runs(
     store_path: tuple[Path, str], capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -142,6 +158,38 @@ def test_the_catalog_lists_the_stores_runs(
     runs: list[dict[str, Any]] = json.loads(capsys.readouterr().out)
 
     assert [run["run_id"] for run in runs] == [run_id]
+
+
+def test_the_catalog_lists_every_run_the_reader_holds(
+    log_root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The corpus is 585 stores and 28 logs: the catalog reads both."""
+    assert catalog.main(["list", "--root", str(log_root), "--format", "json"]) == 0
+    runs: list[dict[str, Any]] = json.loads(capsys.readouterr().out)
+
+    assert sorted(run["run_id"] for run in runs) == ["run-a", "run-b"]
+    assert sum(run["n_records"] for run in runs) == _RECORDS
+
+
+def test_the_catalog_searches_every_record_the_reader_holds(
+    log_root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert (
+        catalog.main([
+            "search",
+            "--root",
+            str(log_root),
+            "--substrate",
+            "digital",
+            "--format",
+            "json",
+        ])
+        == 0
+    )
+    records: list[dict[str, Any]] = json.loads(capsys.readouterr().out)
+
+    assert len(records) == _RECORDS
+    assert {record["substrate"] for record in records} == {"digital"}
 
 
 def test_the_catalog_searches_the_stores_records(

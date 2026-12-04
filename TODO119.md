@@ -265,7 +265,8 @@ module instead: `evidence.reader.read_corpus(root)` returns the screens of every
 | `comp defect cluster` | the store's failures (`Store not found`, exit 1) | the screens clustered by mechanism; the store's clusters when it exists |
 | `comp verify -m map.json` | the census map (75 rows, 2026-11-29) | **T0b, done**: the census rows merged with the log rows, per slice family |
 | `comp capabilities verify` | the capability registry | the same (the plan's row was wrong: it never read a store) |
-| `comp catalog` / `comp repro` | the store (0 records) | the same: **T0c**, unchanged |
+| `comp catalog list/search/export` | one store (`--store` required) | **T0c, done**: 808 runs, 9520 records from the corpus; `--store` still reads one |
+| `comp repro` | one store's run | unchanged: a log carries records, not the RunSpec, so T2 backfills first |
 
 The shared paths that must stay single: `sec_loop.screen_coordinate` (legality),
 `kernel/evaluate.evaluate_cell` (the cell), `claim_box.compose_box`
@@ -320,13 +321,19 @@ unfiled group is the first cluster T1 files.
 
 | # | Task | Kind | Price | Stop rule |
 |---|---|---|---|---|
-| T0c | `comp catalog` / `comp repro` read the reader's store records (T2 backfills the rest) | instrument | CPU minutes | `comp catalog list` names a run whose records the reader holds |
 | T1 | File the **117 DEFECT screens**: the 101 unfiled first, one failing test or a reason each; then the 16 `param_count` rows by mechanism | capability | one rung-0 check each (seconds) | every row has a name, a test, or a base box |
 | T2 | Backfill the 1000 MEASURED screens into the store with their identity (task, fidelity, seeds, key) | instrument | CPU minutes | `comp repro` compares two runs; `coverage` reproduces the JSONL |
 | T3 | One pre-registered breadth campaign, priced per cell: each error-aware credit × 2 task families, L2/n>=5, Halving | capability | ~38 cells, ~5 h GPU | `comp gate breadth` exits 0 or records the gap |
 | T4 | The 9 refusals and 3 dynamics without a ceiling: a base box or a pilot each | capability | one cell per gap | a named rule or a measured cell |
 | T5 | Rung 0's **89 s** first load against 0.1 s after (the task's dataset, `:199` sweep): compose against a declared shape or pay the load once | cost | static + 2 cells | rung 0 is seconds |
 | T6 | The **0.0089** spread at L0/1 epoch (same box, same seed, `deterministic=True`) is the ruler; state it beside every 1-epoch number | record | 2 cells | the spread is stated, or its mechanism is named |
+
+**T0c, done (2026-12-04).** `comp catalog list/search/export` read the corpus
+when `--store` is absent: 808 runs and 9520 records at 47 s, the same total the
+reader counts. The extraction is record-based (`_catalog_entry`), so a store run
+and a logged run are counted one way; a logged run's name and time are `None`
+and its commit is the record's provenance. `comp repro` stays store-scoped by
+construction: a log carries records, not the `RunSpec` a re-run needs.
 
 **Stop.** Do not run T3 before T1: a campaign the queue cannot name is spent
 twice. Do not chase a per-primitive micro-fix while the 101 rows are unfiled.

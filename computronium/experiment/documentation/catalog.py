@@ -1,7 +1,8 @@
-"""Experiment Catalog — auto-generated from store queries.
+"""The experiment catalog: every run the evidence holds (TODO119 T0c).
 
-Provides a queryable catalog of all experiment runs and records with filtering
-by axis, metrics, date range, and linking to reports and raw data.
+The catalog answers "what has been run, where, and what did it measure". It
+reads one store with ``--store``, or the corpus the reader holds with no
+store: 585 stores and 28 cell logs are one catalog, counted one way.
 """
 
 from __future__ import annotations
@@ -12,10 +13,13 @@ import json
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable, Mapping, Sequence
+
     from computronium.experiment.evidence.store import RecordStore
+    from computronium.experiment.schema.record import Record
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,7 +28,7 @@ class CatalogEntry:
 
     run_id: str
     run_name: str | None
-    timestamp: str
+    timestamp: str | None
     git_commit: str | None
     device: str | None
     n_records: int
@@ -78,15 +82,21 @@ def _extract_run_metadata(store: RecordStore, run_id: str) -> dict[str, Any] | N
     }
 
 
-def _extract_axes_covered(store: RecordStore, run_id: str) -> dict[str, set[str]]:
-    """Extract unique axis values covered in a run."""
-    axes = ["substrate", "geometry", "dynamics", "plasticity", "credit", "update"]
-    result: dict[str, set[str]] = {axis: set() for axis in axes}
+_AXES: Final = (
+    "substrate",
+    "geometry",
+    "dynamics",
+    "plasticity",
+    "credit",
+    "update",
+)
 
-    # Use public API to query records (assumes caller has entered store context)
-    records = store.query_records(run_id=run_id)
+
+def _extract_axes_covered(records: Iterable[Record]) -> dict[str, set[str]]:
+    """Extract unique axis values covered in a run's records."""
+    result: dict[str, set[str]] = {axis: set() for axis in _AXES}
     for record in records:
-        for axis in axes:
+        for axis in _AXES:
             value = getattr(record, axis, None)
             if value:
                 result[axis].add(value)
@@ -94,20 +104,18 @@ def _extract_axes_covered(store: RecordStore, run_id: str) -> dict[str, set[str]
     return result
 
 
-def _extract_metrics_available(store: RecordStore, run_id: str) -> set[str]:
+def _extract_metrics_available(records: Iterable[Record]) -> set[str]:
     """Extract all metric names available in a run's records."""
-    metrics = set()
-    records = store.query_records(run_id=run_id)
+    metrics: set[str] = set()
     for record in records:
         metrics.update(record.payload.keys())
 
     return metrics
 
 
-def _extract_status_summary(store: RecordStore, run_id: str) -> dict[str, int]:
-    """Extract status summary for a run."""
+def _extract_status_summary(records: Iterable[Record]) -> dict[str, int]:
+    """Extract status summary for a run's records."""
     summary = {"PASS": 0, "FAIL": 0, "QUARANTINE": 0, "PENDING": 0}
-    records = store.query_records(run_id=run_id)
     for record in records:
         verdict = record.status.gate_verdict.value
         if verdict in summary:
@@ -116,6 +124,74 @@ def _extract_status_summary(store: RecordStore, run_id: str) -> dict[str, int]:
             summary["PENDING"] += 1
 
     return summary
+
+
+def _catalog_entry(
+    run_id: str, records: Sequence[Record], meta: Mapping[str, Any]
+) -> CatalogEntry:
+    """One catalog entry: what the run measured, and the metadata it kept.
+
+    The axes, the metrics and the status summary are derived from the run's
+    records here, so a store run and a logged run are counted one way; only
+    the metadata differs (the store keeps a run row, a log keeps the record's
+    provenance).
+    """
+    status = _extract_status_summary(records)
+    return CatalogEntry(
+        run_id=run_id,
+        run_name=meta.get("run_name"),
+        timestamp=meta.get("timestamp"),
+        git_commit=meta.get("git_commit"),
+        device=meta.get("device"),
+        n_records=sum(status.values()),
+        axes_covered=_extract_axes_covered(records),
+        metrics_available=_extract_metrics_available(records),
+        status_summary=status,
+    )
+
+
+def _logged_meta(records: Sequence[Record]) -> dict[str, Any]:
+    """A logged run's metadata: the record's provenance, and no run clock."""
+    first = records[0]
+    device = first.provenance.env.get("device")
+    return {
+        "run_name": None,
+        "timestamp": None,
+        "git_commit": None
+        if first.provenance.code_sha == "unknown"
+        else first.provenance.code_sha,
+        "device": None if device in {None, "auto"} else device,
+    }
+
+
+def corpus_catalog(records: Iterable[Record]) -> list[CatalogEntry]:
+    """Build the catalog from every record a reader holds (TODO119 T0c).
+
+    ``comp catalog list --store`` reads one store; the corpus holds 585 of
+    them and 28 cell logs, so the catalog a reader needs is the runs across
+    every source. A logged run carries no run row, so its name and time are
+    ``None`` and its commit is the record's provenance: a field the source
+    cannot name stays empty rather than invented.
+
+    Args:
+        records: Every record the corpus holds.
+
+    Returns:
+        One entry per ``run_id``, sorted by timestamp (newest first; a run
+        with no clock sorts last).
+    """
+    from computronium.experiment.schema import _ensure_registries_seeded
+
+    _ensure_registries_seeded()
+    grouped: dict[str, list[Record]] = {}
+    for record in records:
+        grouped.setdefault(record.run_id, []).append(record)
+    entries = [
+        _catalog_entry(run_id, rows, _logged_meta(rows))
+        for run_id, rows in grouped.items()
+    ]
+    entries.sort(key=lambda entry: entry.timestamp or "", reverse=True)
+    return entries
 
 
 def build_catalog(store_path: Path) -> list[CatalogEntry]:
@@ -136,31 +212,12 @@ def build_catalog(store_path: Path) -> list[CatalogEntry]:
     entries = []
 
     with store:
-        runs = store.query_runs()
-
-        for run in runs:
+        for run in store.query_runs():
             meta = _extract_run_metadata(store, run.run_id)
             if not meta:
                 continue
-
-            axes = _extract_axes_covered(store, run.run_id)
-            metrics = _extract_metrics_available(store, run.run_id)
-            status = _extract_status_summary(store, run.run_id)
-
-            n_records = sum(status.values())
-
             entries.append(
-                CatalogEntry(
-                    run_id=run.run_id,
-                    run_name=meta["run_name"],
-                    timestamp=meta["timestamp"],
-                    git_commit=meta["git_commit"],
-                    device=meta["device"],
-                    n_records=n_records,
-                    axes_covered=axes,
-                    metrics_available=metrics,
-                    status_summary=status,
-                )
+                _catalog_entry(run.run_id, store.query_records(run_id=run.run_id), meta)
             )
 
     # Sort by timestamp descending (newest first)
@@ -172,7 +229,7 @@ def build_catalog(store_path: Path) -> list[CatalogEntry]:
 class RecordQuery:
     """Query parameters for record search."""
 
-    store_path: Path
+    store_path: Path | None
     substrate: str | None = None
     geometry: str | None = None
     dynamics: str | None = None
@@ -242,39 +299,50 @@ def query_records(query: RecordQuery) -> list[RecordEntry]:
         query: RecordQuery object containing all filter parameters.
 
     Returns:
-        List of matching record entries.
+        List of matching record entries. A query with no ``store_path`` names
+        no source, and raises: the caller that holds records passes them to
+        ``matching_entries`` instead.
     """
     from computronium.experiment.evidence.store import RecordStore, StoreConfig
     from computronium.experiment.schema import _ensure_registries_seeded
-    from computronium.experiment.schema.record import GateVerdict, Maturity
+    from computronium.experiment.schema.record import GateVerdict
 
     _ensure_registries_seeded()
 
+    if query.store_path is None:
+        msg = "query_records needs a store_path; match records with matching_entries"
+        raise ValueError(msg)
     store = RecordStore(StoreConfig(path=query.store_path))
-    entries = []
-
-    # Use public API with available filters
     gv = GateVerdict(query.gate_verdict) if query.gate_verdict else None
-    mat = Maturity(query.maturity) if query.maturity else None
-
     with store:
         records = store.query_records(
             run_id=query.run_id, gate_verdict=gv, limit=query.limit * 2
         )
+    return matching_entries(records, query)
 
-        for record in records:
-            if not _matches_axis_filters(record, query):
-                continue
-            if mat and not _matches_maturity_filter(record, mat):
-                continue
-            if not _matches_payload_filters(record, query):
-                continue
 
-            entries.append(_record_to_entry(record))
+def matching_entries(
+    records: Iterable[Record], query: RecordQuery
+) -> list[RecordEntry]:
+    """The records that match every filter, capped at the query's limit.
 
-            if len(entries) >= query.limit:
-                break
+    One filter loop for the store and the corpus: a store query narrows with
+    the store's own predicates first, and both settle here (TODO119 T0c).
+    """
+    from computronium.experiment.schema.record import Maturity
 
+    mat = Maturity(query.maturity) if query.maturity else None
+    entries: list[RecordEntry] = []
+    for record in records:
+        if not _matches_axis_filters(record, query):
+            continue
+        if mat and not _matches_maturity_filter(record, mat):
+            continue
+        if not _matches_payload_filters(record, query):
+            continue
+        entries.append(_record_to_entry(record))
+        if len(entries) >= query.limit:
+            break
     return entries
 
 
@@ -416,8 +484,13 @@ def _build_catalog_parser() -> argparse.ArgumentParser:
     )
 
     # list command
-    list_parser = sub.add_parser("list", help="List all runs in catalog")
-    list_parser.add_argument("--store", required=True, help="Path to experiment store")
+    list_parser = sub.add_parser("list", help="List every run the corpus holds")
+    list_parser.add_argument(
+        "--store", help="One experiment store (default: every store and log)"
+    )
+    list_parser.add_argument(
+        "--root", default=".", help="Directory holding results/*/cells.jsonl"
+    )
     list_parser.add_argument(
         "--format",
         choices=["text", "json", "csv"],
@@ -429,7 +502,10 @@ def _build_catalog_parser() -> argparse.ArgumentParser:
     # search command
     search_parser = sub.add_parser("search", help="Search records with filters")
     search_parser.add_argument(
-        "--store", required=True, help="Path to experiment store"
+        "--store", help="One experiment store (default: every store and log)"
+    )
+    search_parser.add_argument(
+        "--root", default=".", help="Directory holding results/*/cells.jsonl"
     )
     search_parser.add_argument("--substrate", help="Filter by substrate")
     search_parser.add_argument("--geometry", help="Filter by geometry")
@@ -460,7 +536,10 @@ def _build_catalog_parser() -> argparse.ArgumentParser:
     # export command
     export_parser = sub.add_parser("export", help="Export full catalog")
     export_parser.add_argument(
-        "--store", required=True, help="Path to experiment store"
+        "--store", help="One experiment store (default: every store and log)"
+    )
+    export_parser.add_argument(
+        "--root", default=".", help="Directory holding results/*/cells.jsonl"
     )
     export_parser.add_argument("--output", required=True, help="Output file")
     export_parser.add_argument(
@@ -659,9 +738,9 @@ def _output_records_csv(records: list[RecordEntry], output_path: Path | None) ->
             ])
 
 
-def _handle_list(args: argparse.Namespace, store_path: Path) -> int:
-    """Handle the 'list' subcommand."""
-    catalog = build_catalog(store_path)
+def _handle_list(args: argparse.Namespace) -> int:
+    """Handle the 'list' subcommand: one store, or the whole corpus."""
+    catalog = _catalog(args)
 
     if args.format == "text":
         if args.output:
@@ -682,10 +761,10 @@ def _handle_list(args: argparse.Namespace, store_path: Path) -> int:
     return 0
 
 
-def _handle_search(args: argparse.Namespace, store_path: Path) -> int:
-    """Handle the 'search' subcommand."""
+def _handle_search(args: argparse.Namespace) -> int:
+    """Handle the 'search' subcommand: one store, or the whole corpus."""
     query = RecordQuery(
-        store_path=store_path,
+        store_path=_store_path(args),
         substrate=args.substrate,
         geometry=args.geometry,
         dynamics=args.dynamics,
@@ -699,7 +778,11 @@ def _handle_search(args: argparse.Namespace, store_path: Path) -> int:
         max_loss=args.max_loss,
         limit=args.limit,
     )
-    records = query_records(query)
+    records = (
+        query_records(query)
+        if query.store_path is not None
+        else matching_entries(_records(args), query)
+    )
 
     if args.format == "text":
         _output_records_text(records, Path(args.output) if args.output else None)
@@ -711,9 +794,9 @@ def _handle_search(args: argparse.Namespace, store_path: Path) -> int:
     return 0
 
 
-def _handle_export(args: argparse.Namespace, store_path: Path) -> int:
-    """Handle the 'export' subcommand."""
-    catalog = build_catalog(store_path)
+def _handle_export(args: argparse.Namespace) -> int:
+    """Handle the 'export' subcommand: one store, or the whole corpus."""
+    catalog = _catalog(args)
     export_catalog(catalog, Path(args.output), args.format)
     print(f"Exported {len(catalog)} runs to {args.output}")
     return 0
@@ -723,8 +806,6 @@ def main(argv: list[str] | None = None) -> int:
     """CLI entry point for catalog commands."""
     parser = _build_catalog_parser()
     args = parser.parse_args(argv)
-
-    store_path = Path(args.store)
 
     handlers = {
         "list": _handle_list,
@@ -737,7 +818,29 @@ def main(argv: list[str] | None = None) -> int:
         parser.print_help()
         return 1
 
-    return handler(args, store_path)
+    return handler(args)
+
+
+def _store_path(args: argparse.Namespace) -> Path | None:
+    """The one store the command narrows to, or ``None`` for the corpus."""
+    return None if args.store is None else Path(args.store)
+
+
+def _records(args: argparse.Namespace) -> list[Record]:
+    """Every record the corpus holds, read once (TODO119 T0c)."""
+    from computronium.experiment.evidence.reader import read_corpus
+
+    return list(read_corpus(Path(args.root)).records)
+
+
+def _catalog(args: argparse.Namespace) -> list[CatalogEntry]:
+    """The catalog of one store, or of every source the reader holds."""
+    store_path = _store_path(args)
+    return (
+        corpus_catalog(_records(args))
+        if store_path is None
+        else build_catalog(store_path)
+    )
 
 
 if __name__ == "__main__":
