@@ -322,23 +322,36 @@ symptom (0 unfiled) and 91 of 117 land in a declared class:
 | `recurrent_state_detach` | 2 | ntm | cartpole | ✓ |
 | `unregistered` | 26 | 14 primitives | cartpole, tiny_shakespeare | **none** |
 
-The 26 unregistered rows name 8 mechanisms, each needing its lock (a failing
-test) before the row is filed: `"normal_kernel_cuda" not implemented for
+The 26 unregistered rows are **not stale**: the token-lane rule landed
+2026-11-20 and the three logs holding them are 2026-11-20/21/29. They come
+from `_screen_entries` → `_iter_legal_coordinates(own_knobs=True)`: the space
+refuses each primitive's *base* box by name (`_is_legal` → "token-lane
+disagreement", checked with and without a `TaskShape`), but an own-knob box
+composes, trains, and raises. `_train_nearest`'s contract is right ("a
+compose-legal box can still fail at training time"); the defect is that the
+space accepts a cell its kernel cannot train, so each mechanism is a
+**declared-space gap**, filed by adding its refusal rule to
+`_declared_refusal` and landing the lock that asserts the refusal by name —
+the pattern the three existing rules (`_token_lane_rule`,
+`_batch_layout_rule`, `_target_lane_rule`) already set. That is T1's real
+queue; none of the 26 is a knob. The mechanisms, each needing its rule and
+test: `"normal_kernel_cuda" not implemented for
 'Long'` 2, `0D or 1D target tensor expected` 4, `RNN input dtype` 2, `a
 Tensor with 4 elements cannot be converted to Scalar` 2 (cartpole), `graph
 node-mode forward got 32 rows for a 2-node static edge index` 6, `linalg.
 vector_norm: Expected a floating point … tensor` 2, `mat1 and mat2 must have
 the same dtype, but got Long and Float` 6, `only Tensors of floating point
-dtype can require gradients` 2. Six of the eight are one mechanism — an
-integer token tensor reaching a float-only op — but each needs its test; the
-cartpole pair is a target-shape defect, not a token-lane one. Each is a
-**capability row** (a primitive that cannot train on its family), never a knob.
+dtype can require gradients` 2. Six of the eight name one mechanism — an integer token
+tensor reaching a float-only op — but each is a separate primitive, so each
+needs its own rule and test; the cartpole pair is a target-shape rule, not a
+token-lane one. Each is a **capability row** (a primitive that cannot train on
+its family), never a knob.
 
 ## Task queue (next session, in leverage order)
 
 | # | Task | Kind | Price | Stop rule |
 |---|---|---|---|---|
-| T1 | File the **26 unregistered rows**: one failing test per mechanism (8 mechanisms, 2 families), then the row's class in the register | capability | one rung-0 check each (seconds) | every row has a class, a lock, or a base box |
+| T1 | File the **26 unregistered rows**: one declared-space rule and its lock per mechanism (8 mechanisms, 2 families, `_declared_refusal`) | capability | one rung-0 check each (seconds) | the space refuses every row by name, with its test |
 | T2 | Backfill the 1000 MEASURED screens into the store with their identity (task, fidelity, seeds, key) | instrument | CPU minutes | `comp repro` compares two runs; `coverage` reproduces the JSONL |
 | T3 | One pre-registered breadth campaign, priced per cell: each error-aware credit × 2 task families, L2/n>=5, Halving | capability | ~38 cells, ~5 h GPU | `comp gate breadth` exits 0 or records the gap |
 | T4 | The 9 refusals and 3 dynamics without a ceiling: a base box or a pilot each | capability | one cell per gap | a named rule or a measured cell |
@@ -349,9 +362,10 @@ cartpole pair is a target-shape defect, not a token-lane one. Each is a
 symptom, 91 filed by the register's 7 classes, 26 unregistered in 8
 mechanisms. `surrogate_without_gate` was filed from a lock that already
 existed (`test_a_surrogate_credit_is_refused_without_a_gate`), so the register
-gained a row and no prose. The remaining 26 need a failing test each: filing
-them by widening an existing class's symptom list would be a class named in
-prose, which `defect_lock` refuses.
+gained a row and no prose. The remaining 26 need a rule and a lock each —
+filing them by widening an existing class's symptom list would be a class
+named in prose, which `defect_lock` refuses. They are not stale (the rule
+predates the logs) and not knobs: each is a declared-space gap.
 
 **T0c, done (2026-12-04).** `comp catalog list/search/export` read the corpus
 when `--store` is absent: 808 runs and 9520 records at 47 s, the same total the
