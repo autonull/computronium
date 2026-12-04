@@ -463,6 +463,7 @@ def test_a_ladder_runs_at_its_rows_box() -> None:
     from computronium.experiment.sec_ladder import _ladder_setup, ladder_knob
     from computronium.experiment.sec_loop import _params_for
     from computronium.experiment.sec_pilot import base_schedule
+    from computronium.ontology.dynamics import settle_step_default
 
     schedule = base_schedule("mnist", "cpu")
     assert schedule is not None
@@ -492,10 +493,11 @@ def test_a_ladder_runs_at_its_rows_box() -> None:
     )
 
     assert base.params == expected
-    assert base.params["dynamics.step_size"] == 0.1
+    declared = settle_step_default("pc_alm")
+    assert base.params["dynamics.step_size"] == declared
     assert ladder_knob("primitive.state_dynamics.pc_alm", base, "dynamics") == (
         "dynamics.step_size",
-        0.1,
+        declared,
     )
 
 

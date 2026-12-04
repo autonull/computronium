@@ -1,6 +1,7 @@
 """Layer 3: StateDynamics — Forward Evolution & Settling."""
 
 from computronium.ontology.dynamics._dynamics import (
+    SETTLE_STEP_CALIBRATED,
     SETTLE_STEP_DEFAULT,
     DiffusionDynamics,
     EnergyMinimizationDynamics,
@@ -12,6 +13,7 @@ from computronium.ontology.dynamics._dynamics import (
     SpikeIntegrationDynamics,
     StateDynamics,
     StateDynamicsConfig,
+    settle_step_default,
 )
 from computronium.ontology.dynamics._registry import (
     _DYNAMICS_REGISTRY,
@@ -34,6 +36,7 @@ def dynamics_from_config(config: StateDynamicsConfig) -> StateDynamics:  # ruff:
 
 __all__ = [
     "DYNAMICS_REGISTRY",
+    "SETTLE_STEP_CALIBRATED",
     "SETTLE_STEP_DEFAULT",
     "DiffusionDynamics",
     "EnergyMinimizationDynamics",
@@ -50,6 +53,7 @@ __all__ = [
     "is_composite_state",
     "is_system_state",
     "set_state_field",
+    "settle_step_default",
     "state_dual_vars",
     "state_energy",
 ]

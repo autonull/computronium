@@ -69,7 +69,7 @@ from computronium.experiment.schema.registries import (
     register_prior,
     register_stage,
 )
-from computronium.ontology.dynamics import SETTLE_STEP_DEFAULT
+from computronium.ontology.dynamics import SETTLE_STEP_DEFAULT, settle_step_default
 from computronium.ontology.system import (
     ATTENTION_INCOMPATIBLE_CREDITS,
     LOCAL_STACK_CREDITS,
@@ -1856,15 +1856,23 @@ PRIORS = [
     PriorSpec(
         name="dynamics_step_size_diffusion",
         distribution="log_uniform",
-        params={"low": 0.0001, "high": 0.01, "center": 0.001},
-        description="Dynamics settling step size for diffusion",
+        params={
+            "low": 0.0001,
+            "high": 0.01,
+            "center": settle_step_default("diffusion"),
+        },
+        description="Dynamics settling step size for diffusion (the factory's declaration)",
         confidence=0.85,
     ),
     PriorSpec(
         name="dynamics_step_size_predictive_settling",
         distribution="log_uniform",
-        params={"low": 0.001, "high": 0.1, "center": 0.01},
-        description="Dynamics settling step size for predictive_settling",
+        params={
+            "low": 0.001,
+            "high": 0.1,
+            "center": settle_step_default("predictive_settling"),
+        },
+        description="Dynamics settling step size for predictive_settling (the factory's declaration)",
         confidence=0.85,
     ),
     # Harvested geometry size priors: without a prior the unswept value

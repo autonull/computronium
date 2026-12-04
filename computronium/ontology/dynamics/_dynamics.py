@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from abc import abstractmethod
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Final, Literal, Protocol, cast, runtime_checkable
 
 import torch
@@ -220,6 +221,19 @@ def _create_output_state(
 #: 0.05-0.08 and 0.0316 sits 0.0071 below it at seed 0.
 SETTLE_STEP_DEFAULT: Final[float] = 0.0316227766
 
+#: The settle step where the experiment space has calibrated a per-dynamics
+#: prior (TODO119): the factory default and the prior row are the same value,
+#: so direct construction trains the box every composed cell runs.
+SETTLE_STEP_CALIBRATED: Final[Mapping[str, float]] = MappingProxyType({
+    "diffusion": 0.001,
+    "predictive_settling": 0.01,
+})
+
+
+def settle_step_default(dynamics: str) -> float:
+    """The settle step's declared default for a dynamics: one declaration."""
+    return SETTLE_STEP_CALIBRATED.get(dynamics, SETTLE_STEP_DEFAULT)
+
 
 @dataclass(frozen=True, slots=True)
 class StateDynamicsConfig:
@@ -350,7 +364,7 @@ class StateDynamicsConfig:
         max_steps: int = 30,
         convergence_threshold: float = 1e-4,
         convergence_start: int = 5,
-        step_size: float = 0.1,
+        step_size: float = settle_step_default("predictive_settling"),
         beta: float = 0.5,
         momentum: float = 0.0,
         track_free_energy_per_iter: bool = False,
@@ -375,7 +389,7 @@ class StateDynamicsConfig:
         max_steps: int = 30,
         convergence_threshold: float = 1e-4,
         convergence_start: int = 5,
-        step_size: float = 0.1,
+        step_size: float = settle_step_default("spike_integration"),
         beta: float = 0.5,
         momentum: float = 0.0,
         threshold: float = 1.0,
@@ -402,7 +416,7 @@ class StateDynamicsConfig:
         max_steps: int = 1,
         convergence_threshold: float = 1e-4,
         convergence_start: int = 1,
-        step_size: float = 0.1,
+        step_size: float = settle_step_default("instantaneous"),
         beta: float = 0.1,
         momentum: float = 0.0,
         track_free_energy_per_iter: bool = False,
@@ -427,7 +441,7 @@ class StateDynamicsConfig:
         max_steps: int = 30,
         convergence_threshold: float = 1e-4,
         convergence_start: int = 5,
-        step_size: float = 0.1,
+        step_size: float = settle_step_default("diffusion"),
         beta: float = 0.5,
         momentum: float = 0.0,
         track_free_energy_per_iter: bool = False,
@@ -455,7 +469,7 @@ class StateDynamicsConfig:
         max_steps: int = 30,
         convergence_threshold: float = 1e-4,
         convergence_start: int = 5,
-        step_size: float = 0.1,
+        step_size: float = settle_step_default("lazy"),
         beta: float = 0.5,
         track_free_energy_per_iter: bool = False,
     ) -> StateDynamicsConfig:
@@ -484,7 +498,7 @@ class StateDynamicsConfig:
         max_steps: int = 10,
         convergence_threshold: float = 1e-4,
         convergence_start: int = 1,
-        step_size: float = 0.1,
+        step_size: float = settle_step_default("error_predictive_coding"),
         beta: float = 0.5,
         momentum: float = 0.0,
         track_free_energy_per_iter: bool = False,
@@ -516,7 +530,7 @@ class StateDynamicsConfig:
         max_steps: int = 30,
         convergence_threshold: float = 1e-4,
         convergence_start: int = 5,
-        step_size: float = 0.1,
+        step_size: float = settle_step_default("pc_alm"),
         # The default is the measured completing value: 0.5 diverges at the
         # mnist/feedforward box and 0.05 completes (TODO115 P9). A declared
         # ceiling still refuses an explicit beta at or above it (TODO118).
@@ -3539,6 +3553,7 @@ class LazyStateDynamics(_SettleTelemetry):
 
 
 __all__ = [
+    "SETTLE_STEP_CALIBRATED",
     "SETTLE_STEP_DEFAULT",
     "DiffusionDynamics",
     "EnergyMinimizationDynamics",
@@ -3549,4 +3564,5 @@ __all__ = [
     "SpikeIntegrationDynamics",
     "StateDynamics",
     "StateDynamicsConfig",
+    "settle_step_default",
 ]
