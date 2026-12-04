@@ -1,0 +1,157 @@
+# TODO119 — The settle step's one declaration, and the ladder's ruler
+
+## Goal
+
+Keep hunting defects and suboptimal hyperparameters with the cheapest cell
+that decides. This session ran the first ladder on a dynamics knob that
+TODO118 named as a gap, and triaged two outcomes: a **defect** (one knob,
+two declarations) and a **coordinate** (the plateau, inside the run spread).
+No claim is staked, and no ceiling is invented.
+
+## Decision (before the run)
+
+- **Question.** Does `energy_minimization`'s settle step cost accuracy at
+  the declared vision base box, and is the step declared once?
+- **Actions.** (1) A ladder of `dynamics.step_size` at the base box;
+  (2) compare the factory's declared default with the experiment space's
+  `dynamics_step_size_default` prior.
+- **Error costs.** Changing a space default on noise-level evidence (the
+  wrong direction for every composed cell) against keeping a collapsed
+  default in the factory (one path).
+- **Stop rule.** Stop when a cell fails to compose, when the ladder's
+  differences fall inside the run spread, or when a cheaper rung decides.
+  Records carry `verdict` or `n_max`, never a minute.
+
+## Cell
+
+```bash
+uv run python scripts/probes/step_ceiling.py \
+    --dynamics energy_minimization --values 0.003,0.01,0.03,0.05,0.07,0.08,0.09 \
+    --task mnist --device cuda            # one cell per value, ~100 s each
+uv run python scripts/probes/step_ceiling.py \
+    --dynamics energy_minimization --values 0.07 --seed 1 --task mnist --device cuda
+```
+
+**Box.** vision/MNIST, feedforward 1×128, digital, `gradient` +
+`euclidean`, L0, 1 epoch, seed 0 (seed 1 at 0.07), `batch_limit=0`;
+`dynamics.step_size` is the only varied knob; every other axis at the
+declared base.
+
+## Measured ladder (2026-12-04, RTX 3080)
+
+| `dynamics.step_size` | val_acc (seed 0) | walltime |
+|---|---|---|
+| 0.003 | 0.9008 | 95.6 s |
+| 0.01 | 0.9034 | 102.4 s |
+| 0.03 | 0.9119 | 101.0 s |
+| 0.05 | 0.9242 | 105.2 s |
+| 0.07 | 0.9246 | 107.7 s |
+| 0.08 | 0.9240 | 105.9 s |
+| 0.09 | 0.9151 | 105.5 s |
+| 0.1 | 0.8065 | 102.4 s |
+| 0.3 | 0.4722 | 101.7 s |
+| 1.0 | 0.2103 | 115.7 s |
+
+Rung 2 (3-point ladder) did not stop the climb: the curve is not monotone,
+so it was extended to nine points; 0.07 also ran at seed 1 (0.9268).
+
+## Triage
+
+1. **Defect: the settle step has two declarations, and they disagree.** The
+   factory `StateDynamicsConfig.energy_minimization()` declared 0.1 while
+   the composed box ran the space's prior, 0.0316 — a 3× gap, and 0.1 is the
+   collapsed cell: **0.8065** against **0.9171** at the composed default
+   (same box, same seed; both full epoch). A user who builds the config
+   directly, as `core/dynamics/adapters.py` does, trains the collapsed box.
+   The gap is ~10× the run spread (below), so it is a defect, not noise.
+2. **Coordinate: the plateau.** 0.05/0.07/0.08 land in 0.9240–0.9268 (two
+   seeds at 0.07: 0.9246 / 0.9268), while the space's 0.0316 sits 0.0071
+   below the plateau's low end. That difference is inside the run spread
+   (**0.0089**: the identical box at the same seed gave 0.9171, then
+   0.9082, in two processes), so the space default is **not** changed: a
+   ladder at this ruler cannot resolve its own plateau's interior. Recorded
+   as the tuning coordinate, not a fix.
+3. **Ruler: an L0/1-epoch cell resolves only differences ≥ ~0.02.** The
+   same box and seed reproduced to 0.0089 across processes; the ladder's
+   0.001-scale ordering (0.05/0.07/0.08) is therefore not resolvable at one
+   seed. A finer ladder needs a bigger val split or more epochs, and one
+   seed is not enough for a plateau claim.
+4. **No ceiling exists here.** 0.1/0.3/1.0 stay finite (0.8065 / 0.4722 /
+   0.2103), so `STABILITY_CEILINGS` cannot name a `step_size` bound for
+   `energy_minimization`; the census keeps it as a named gap. The ladder is
+   the record, not a refusal rule.
+5. **`digits` is not a ladder ruler at L0/1 epoch.** The same ladder on
+   `digits` returned 0.0833 at every stable point (train_acc 0.1002, at
+   chance): 56 steps of SGD is under-trained, so the cell cannot separate
+   ladder points. The ladder ran on `mnist`.
+
+## Fix (the defect only)
+
+- `computronium/ontology/dynamics/_dynamics.py`: `SETTLE_STEP_DEFAULT`
+  (0.0316227766), the factory's `step_size` default, with the ladder
+  measured in the comment.
+- `computronium/experiment/schema/seed_registries.py`: the
+  `dynamics_step_size_default` prior's center **is** that constant, so the
+  two declarations are one object.
+- `computronium/experiment/kernel/compose.py`: the dead
+  `_config_default_step_size` (it always returned a literal 0.1, because the
+  dataclass field carries no default) is deleted; the fallback is the
+  constant.
+- `tests/unit/experiment/test_settle_step_lock.py`: the prior row must
+  reference the factory's constant (`is`), and the factory must take it.
+
+## Verification
+
+- Fast cell at the factory's new default (mnist, 1 batch): contraction
+  0.9324, `train_loss` 1.864 — the 0.0316 signature (the 0.1 box: 0.7855 /
+  1.851), identical across processes.
+- Full epoch at the same box: **0.9082** (the 0.1 box: 0.8065; the +0.10
+  move is 11× the run spread).
+- `tests/unit/experiment` + ladder lock + settle equivalence: **343
+  passed** (36 s). Ontology + dynamics + census: **72 passed** (65 s).
+
+## Budget (measured)
+
+- Each cell 95–116 s (L0, 1 epoch, 11 cells).
+- Verification: 2 cells, ~280 s.
+- Gates: 101 s CPU. Total ~24 min on one GPU, no rung-3 cell, no claim.
+
+## Remaining work (next session)
+
+- **The space's 0.0316 stays** and is within the run spread of the
+  plateau; a per-dynamics override at 0.05 (the plateau's low end, 2× below
+  the 0.1 collapse) needs a ruler finer than 0.01 — more epochs or a bigger
+  val split — and two seeds. Do not change it on this ladder.
+- **`instantaneous` and `lazy`** keep their named gap: `instantaneous` runs
+  one settle step (`max_steps=1`), so its `step_size` has no plateau to
+  find; `lazy` was not measured. A ceiling needs a non-finite cell, which
+  the clamp (`max_energy=1e6`) may make unreachable — measure before
+  declaring.
+- **The other factories still disagree with their priors** (diffusion:
+  factory 0.1, prior 0.001; `predictive_settling`: factory 0.1, prior
+  0.01). Same defect shape; each needs its own measured cell before a fix.
+  `test_settle_step_lock.py` pins only the measured one.
+- **Run-to-run spread at L0/1 epoch** (0.0089 at this box) is the ruler for
+  every future ladder: state it beside a 1-epoch number, or the plateau's
+  interior will be read as an effect.
+- No claim: `local_goodness`'s `readout_error` ladder (TODO117: 0.9170 off
+  vs 0.9804 on, rung-3 price 3815 s) is the next claim candidate, and the
+  decision is still open.
+
+## Fresh-session handoff
+
+**First action.** Reproduce one ladder point:
+`uv run python scripts/probes/step_ceiling.py --dynamics
+energy_minimization --values 0.1 --task mnist --device cuda` must land
+near 0.8065 at ~100 s (a collapsed cell, not a crash).
+
+**Read.** `AGENTS.experimenting.md` (rungs, triage, the ladder),
+`TODO118.md` (the instrument), this file, `computronium/ontology/
+dynamics/_dynamics.py` (`SETTLE_STEP_DEFAULT`), `computronium/
+experiment/schema/seed_registries.py` (`PRIORS`), `scripts/probes/
+step_ceiling.py`.
+
+**Do not.** Do not change a space prior on a difference inside the run
+spread. Do not declare a ceiling from a finite cell. Do not run the ladder
+on `digits` at one epoch. Do not spend a rung-3 cell here: this file makes
+no claim.
