@@ -219,42 +219,79 @@ without the dataset, or whether rung 0 must pay the load once.
 - Verification: 2 cells, ~280 s.
 - Gates: 101 s CPU. Total ~24 min on one GPU, no rung-3 cell, no claim.
 
-## Remaining work (next session)
+## Rate (measured 2026-12-04)
 
-- **The space's 0.0316 stays** and is within the run spread of the
-  plateau; a per-dynamics override at 0.05 (the plateau's low end, 2× below
-  the 0.1 collapse) needs a ruler finer than 0.01 — more epochs or a bigger
-  val split — and two seeds. Do not change it on this ladder.
-- **`lazy` keeps its named gap**: not measured; a ceiling needs a non-finite
-  cell, which the clamp (`max_energy=1e6`) may make unreachable — measure
-  before declaring. `instantaneous` no longer ladders a knob (P3); its cell is
-  composed with no sweep.
-- **The census is 56 laddered of 66 composed**, all 56 with a declared sweep
-  domain (0 HPO gaps, 0 single-family). The number lives in the census, not
-  here; a later session must not re-derive 57 from this file.
-- **The aligned values are the space's declarations, not measured optima.**
-  `diffusion` 0.001 and `predictive_settling` 0.01 have no ladder, and the
-  shared 0.0316 is 0.0071 below the `energy_minimization` plateau. Each
-  needs its own ladder at a legal credit: both refuse `gradient` on the
-  vision base (`diffusion` produces a non-differentiable settled state,
-  `predictive_settling` takes equilibrium/forward-only/local-goodness
-  credits), so the first cell is the credit choice, not the step.
-- **Run-to-run spread at L0/1 epoch** (0.0089 at this box) is the ruler for
-  every future ladder: state it beside a 1-epoch number, or the plateau's
-  interior will be read as an effect.
-- No claim: `local_goodness`'s `readout_error` ladder (TODO117: 0.9170 off
-  vs 0.9804 on, rung-3 price 3815 s) is the next claim candidate, and the
-  decision is still open.
+| Signal | Value |
+|---|---|
+| defects closed this session | 5, all instrument |
+| GPU cells | ~25 (~40 min) |
+| distinct boxes measured | **7** (MNIST + 6 family bases at L0/1 epoch) |
+| laddered knobs with a measured point | **4 of 56** (~7%) |
+| breadth-gate cells (bar-cleared, >=2 task families) | **0 of ~38** |
+| records in the experiment store | **0** (`comp coverage`: store absent) |
+
+The last two turns spent **0 cells**: the instrument got cheaper and more
+honest, and the capability map did not move. The limiter is the **record
+path**. Six probes write `results/*.json` and none writes the store, so
+`comp coverage`/`catalog`/`repro` see nothing and every session re-derives
+from prose. Worse, the one probe that does record erases its own store at
+start: `scripts/probes/optimizer_health.py:178-181` unlinks `optimizer.duckdb`
+and its progress file before the run, so even five stored cells cannot
+accumulate into ten.
+
+## Synergy map (one fix, many areas)
+
+| Shared path | One fix moves | Must never be re-derived by |
+|---|---|---|
+| `experiment/sec_loop.screen_coordinate` | the census, rung 0, the ladder, health, wave | a second legality table |
+| `experiment/kernel/evaluate.evaluate_cell` | every probe and cell (ladder, family, optimizer, repro) | a probe-local trainer |
+| `experiment/execution/claim_box.compose_box` | rung 0, the census, the ladder | a second composition |
+| `experiment/schema/seed_registries.PRIORS` | every factory default and every space declaration | a literal default in a factory |
+| `execution/backends.LocalBackend` + `execution/streams.record_sink` | the store, coverage, catalog, repro, defect, progress | a probe-local JSON writer |
+| `surface/_cli/_ladder` | `comp ladder`, the dry run, every priced cell | a shell re-implementation |
+
+Four of the six are single paths today. The record path is the one that
+does not carry a measurement to the system, and it is the one every other
+area reads.
+
+## Task queue (next session, in leverage order)
+
+| # | Task | Kind | Price | Stop rule |
+|---|---|---|---|---|
+| T1a | Add `--accumulate` to `optimizer_health.py` (default keeps the gate's fresh store at :178-181); lock two accumulated runs -> two records, the gate still reads 5 = 5 | capability (record) | CPU seconds | a second run's record is still there and the gate reads 5 = 5 |
+| T1b | Route `primitive_health --family` through `LocalBackend.submit` + `record_sink` (the path `optimizer_health.py:130-156` already takes); `comp coverage report` names 6 cells | capability (record) | 6 cells, ~7 s | a cell is stored and coverage names it |
+| T2 | `coverage` from records: one row per (family, task, fidelity, seed) with its ruler; `comp coverage report` reproduces the store | instrument | CPU seconds | report == store |
+| T3 | One pre-registered breadth campaign: ~19 error-aware credits × 2 families, L2/n>=5, every cell priced by `comp ladder --dry-run` first, Halving order | capability | ~38 cells, ~5 h GPU | `comp gate breadth` exits 0, or the gap is recorded |
+| T4 | The 9 refusals and 3 dynamics-without-ceiling: each needs a base box or a pilot, never a micro-fix | capability | one cell per gap | a named rule or a measured cell |
+| T5 | Rung 0's 89 s first load (the task's dataset) against 0.1 s after: decide whether the dry step composes against a declared shape without data | cost | static + 2 cells | rung 0 is seconds |
+| T6 | The **0.0089** spread at L0/1 epoch (same box, same seed, `deterministic=True`) is the ruler: state it beside every 1-epoch number; a fix needs its own measured cell | record | 2 cells | the spread is stated or removed |
+
+**Stop.** Do not run T3 before T1 rolls it: a campaign with no record is
+spent twice. Do not chase another per-primitive micro-fix while a
+coverage/ladder record does not name one. Do not move the census number
+again this round: it moved four times in one session (66/9 -> 57 -> 56
+laddered), and a number that moves without a cell is bookkeeping.
+
+### Recorded coordinates that stay (no action)
+
+- The space's `0.0316` stays: within the run spread of the plateau.
+- `lazy` keeps its named gap; `instantaneous` no longer ladders (P3).
+- The census is **56 laddered of 66 composed**, all with a declared domain.
+- `diffusion` 0.001 and `predictive_settling` 0.01 are the space's
+  declarations, not measured optima; each needs a legal credit first.
+- `local_goodness`'s `readout_error` (TODO117: 0.9170 off vs 0.9804 on,
+  price 3815 s) is the claim candidate; the decision is open.
 
 ## Fresh-session handoff
 
-**First action.** Price a ladder with no cell:
-`uv run comp ladder --box configs/candidate_boxes/todo118_gradient_matched.json
---dry-run --device cpu` (rung 0, ~1 s; prints the knob and the claim's price).
-Reproduce one ladder point:
-`uv run python scripts/probes/step_ceiling.py --dynamics
-energy_minimization --values 0.1 --task mnist --device cuda` must land
-near 0.8065 at ~100 s (a collapsed cell, not a crash).
+**First action (T1a/T1b).** Make a measurement survive its own run:
+run `uv run python scripts/probes/optimizer_health.py --device cuda` twice
+with `--accumulate` (the default still unlinks `results/todo118/
+optimizer.duckdb` at :180, because the gate reads 5 = 5), then
+`uv run comp coverage report` must name the records from both runs. Then
+route `primitive_health.py --family vision` through the same
+`LocalBackend.submit` + `record_sink` path. Price every cell first with
+`comp ladder --box <box> --dry-run --device cpu` (rung 0, ~1 s).
 
 **Read.** `AGENTS.experimenting.md` (rungs, triage, the ladder),
 `TODO118.md` (the instrument), this file, `computronium/ontology/
@@ -262,7 +299,9 @@ dynamics/_dynamics.py` (`SETTLE_STEP_DEFAULT`), `computronium/
 experiment/schema/seed_registries.py` (`PRIORS`), `scripts/probes/
 step_ceiling.py`.
 
-**Do not.** Do not change a space prior on a difference inside the run
-spread. Do not declare a ceiling from a finite cell. Do not run the ladder
-on `digits` at one epoch. Do not spend a rung-3 cell here: this file makes
-no claim.
+**Do not.** Do not rewrite this plan on a number that moved without a cell.
+Do not run a ladder or a family cell without pricing it (`--dry-run`). Do not
+fix a primitive that no record names. Do not read the table's price as the
+claim's (it is a floor until a cell anchors it). Do not change a space prior
+on a difference inside the run spread. Do not spend a rung-3 cell here: this
+file makes no claim.
