@@ -25,6 +25,28 @@ measured at rung 1** (~25 s with loads), no `keeping the reference rung`
 warning; optimizer **5 proposed = 5 stored = 5 progress lines**; the
 unit/experiment + ladder gate 329 passed (36 s).
 
+### Re-run 2026-12-04 (RTX 3080, fresh session) — reproduces, one defect closed
+
+| Command | Measured today | Plan's value |
+|---|---|---|
+| census tests | 8 passed, 23.3 s | 8 passed, 23 s |
+| rung 0 for all 75 | 66 composed, 9 census refusals, 0 crashed, 0 defective, exit 0, 9.4 s | same, 9 s |
+| six family cells | 6/6 measured at rung 1, no `keeping the reference rung`, 7 s | same, ~25 s |
+| optimizer health | 5 proposed = 5 stored = 5 progress lines, 13 s | same |
+| unit/experiment + ladder lock | 329 passed, 36.2 s | 329 passed, 36 s |
+| `test_backprop_step_parity_lock` + core/ontology | 42 passed, 11.5 s | P3b/P3c locks |
+
+The census knobs re-derive at zero cost: **57 laddered, 0 without a sweep
+domain, 0 single-family, 66/66 versatile**; **3 stability gaps** stay named
+(`step_size` on `energy_minimization`, `instantaneous`, `lazy`).
+
+**P5 defect (closed): the family run replaced the census artifact.** Both
+commands defaulted to `results/todo118/primitive_health.json`, so the done
+criteria left six family rows over the 75 census rows the plan cites; a
+re-run was the only way back. The family cells now default to
+`family_health.json` (`scripts/probes/primitive_health.py::_out_path`), and
+`tests/unit/experiment/test_primitive_health.py` locks the split.
+
 ## How this is less effort, and does more
 
 | Old route | New route | Saving / gain |
@@ -173,23 +195,40 @@ axis, two primitives) from `iter_candidates`, composes and trains it once at
 L0, writes its record through `record_sink` (creating the run) and one
 `progress_writer` line. Measured: 5 proposed = 5 stored = 5 progress lines.
 
-### P5 — Record and hand off (done)
+### P5 — Record and hand off (done; one artifact defect closed in the re-run)
 
 Each defect is recorded in the module that owns it and in this file; commit.
-Only P3b's measured defect demanded a lock; P5 itself adds none.
+P3b's measured defect demanded a lock. The 2026-12-04 re-run found a second:
+the family cells overwrote the census artifact (`primitive_health.json`); the
+modes now write `primitive_health.json` and `family_health.json`, with one
+test locking the split.
 
 ## Remaining work (next session)
 
-- **No claim is required, and the next one is already decided.** The fixed
+P0–P5 are closed and reproduce (2026-12-04). What is left is one decision
+and three named gaps; none is an instrument defect.
+
+- **Choose the next question — the plan's only open decision.** The fixed
   inverse vs `gradient` pilot is a coordinate (L1 0.8725 vs 0.9779, direction
   −0.1054, 259 s for four cells; `TODO115.md` P6 records it). Do not launch
-  that claim: the P6 claim is against the transpose walk. A new question must
-  be chosen before any claim.
-- The backprop rung now reproduces every family base box's step (P3b); a claim
+  that claim: the P6 claim is against the transpose walk. `TODO115.md` names
+  the candidate: `local_goodness` `readout_error`, a declared boolean whose
+  law carries the target (L1 best 0.8417). Its ladder is a coordinate
+  (TODO117), so a claim needs a new declared axis, one **positive** pilot
+  cell and its own pre-registration. Nothing is launched here.
+- **Named gaps — measured work only.** 9 primitives have no legal family
+  base box (each row carries the space's rule), and 3 dynamics steps have a
+  numeric `step_size` with no measured ceiling (`energy_minimization`,
+  `instantaneous`, `lazy`). Closing one needs its own measured pilot that
+  names the box or the bound; do not invent either and do not add a
+  `STABILITY_CEILINGS` row from a guess.
+- The backprop rung reproduces every family base box's step (P3b); a claim
   that uses it may treat rung 1 as measured, not declared.
-- A new lock only after a measured defect demands one.
-- Watch the vision rung's 12% magnitude residual (`P3b`): it is inside the
-  gate's tolerance; a claim's training divergence would promote it.
+- Watch the vision rung's 12% magnitude residual (P3b): it is inside the
+  gate's 1e-3 delta tolerance; a claim's training divergence would promote
+  it.
+- Locks: one exists because a measured defect demanded it
+  (`tests/unit/experiment/test_primitive_health.py`); add no others.
 
 ## Budget (measured)
 
@@ -201,13 +240,17 @@ Only P3b's measured defect demanded a lock; P5 itself adds none.
 - P3c: 9 s CPU, static fixture.
 - P4: 5 cells, ~1 min.
 - P6 matched pilot: 259 s, four cells (L0/L1 × 2 arms), no claim spent.
+- Re-run 2026-12-04: 23 s census CPU, 9 s rung 0, 7 s six families,
+  13 s optimizer, 62 s unit/property gates.
 - Total < 3 min on one GPU; no rung-3 cell.
 
 ## Fresh-session handoff
 
 **First action.** Run the five commands above. All pass as of
-2026-12-03. To reproduce a single finding, run
-`primitive_health.py --primitive <name> --rung0-only` or
+2026-12-04 (re-run; the 2026-12-03 values reproduce). The census writes
+`results/todo118/primitive_health.json` (75 rows) and the family cells write
+`family_health.json` (6); neither replaces the other. To reproduce one
+finding, run `primitive_health.py --primitive <name> --rung0-only` or
 `--family <family>`.
 
 **Read.** `TODO117.md` (rungs 0–2, `comp ladder`), this file,
@@ -225,6 +268,7 @@ not invent a ceiling or a knob. Do not write a new lock unless a measured
 defect demands it. Do not spend a rung-3 cell.
 
 **Next.** Do not run the fixed-inverse-vs-`gradient` claim: its pilot is a
-coordinate (L1 −0.1054). Choose a new question before any claim; the
-backprop rung now reproduces every family base box's step, so rung 1 is
-measured for those cells.
+coordinate (L1 −0.1054). The one open decision is the question; the plan's
+candidate is `local_goodness` `readout_error` (see Remaining work), and it
+needs a positive pilot and a pre-registration before any claim. The backprop
+rung reproduces every family base box's step, so rung 1 is measured there.
