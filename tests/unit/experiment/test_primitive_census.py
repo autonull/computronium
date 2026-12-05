@@ -75,7 +75,7 @@ def test_a_stability_knob_has_a_ceiling_or_a_named_gap(sweep) -> None:
         for answer in answers
         if answer.composed and answer.axis == "dynamics" and answer.knob
     }
-    ceilinged = {("pc_alm", "beta")}
+    ceilinged = {("pc_alm", "beta"), ("lazy", "step_size")}
     assert laddered - ceilinged
 
 
@@ -114,6 +114,58 @@ def test_the_pc_alm_ceiling_is_the_measured_one() -> None:
             geometry={},
             input_shape=(784,),
             output_dim=10,
+        )
+
+
+def test_the_lazy_settle_ceiling_is_the_measured_one() -> None:
+    """``lazy`` diverged at 10 where 3 completed, so composition refuses 10."""
+    from dataclasses import replace
+
+    from computronium.experiment.sec_loop import _is_legal, screen_coordinate
+    from computronium.experiment.sec_pilot import BASE_BOXES
+    from computronium.ontology.system import stability_ceiling
+
+    base = BASE_BOXES["vision"]
+    params = {
+        **dict(base.base_coordinate or {}),
+        "dynamics": "lazy",
+        "dynamics.step_size": 3.0,
+    }
+    measured = screen_coordinate(params, "dynamics", "lazy", task_id=base.task_id)
+    assert _is_legal(measured, base.task_id)[0]
+    ceiling = stability_ceiling("lazy", "step_size")
+    assert ceiling == pytest.approx(10.0)
+    at_ceiling = replace(
+        measured, params={**measured.params, "dynamics.step_size": ceiling}
+    )
+    legal, reason = _is_legal(at_ceiling, base.task_id)
+    assert not legal
+    assert reason is not None and "stability ceiling" in reason
+    assert stability_ceiling("energy_minimization", "step_size") is None
+
+
+def test_a_dropped_metric_is_the_cells_record() -> None:
+    """A diverged settle still trains: the dropped keys are its only record."""
+    import math
+
+    from computronium.experiment.kernel.evaluate import (
+        EvaluationError,
+        _validate_metrics_finite,
+    )
+    from computronium.experiment.sec_loop import screen_coordinate
+    from computronium.experiment.sec_pilot import BASE_BOXES
+
+    base = BASE_BOXES["vision"]
+    coordinate = screen_coordinate(
+        dict(base.base_coordinate or {}), "credit", "gradient", task_id=base.task_id
+    )
+    metrics = {"val_acc": 0.5, "val_loss": 2.0, "val_ppl": math.nan}
+    dropped = _validate_metrics_finite(metrics, coordinate, base.task_id)
+    assert dropped == ("val_ppl",)
+    assert "val_ppl" not in metrics
+    with pytest.raises(EvaluationError, match="non-finite training metrics"):
+        _validate_metrics_finite(
+            {"val_acc": 0.5, "loss": math.nan}, coordinate, base.task_id
         )
 
 

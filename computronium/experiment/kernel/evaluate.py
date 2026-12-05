@@ -509,6 +509,10 @@ class CellEvaluation:
     task_id: str
     checkpoint_path: str | None = None
     convergence_curve: list[dict[str, float]] | None = None
+    #: Auxiliary metrics dropped as non-finite. A settle that diverged still
+    #: trains, so the dropped keys are the only record of the divergence: a
+    #: ceiling probe reads them instead of the cell's status.
+    nonfinite_metrics: tuple[str, ...] = ()
 
 
 def _task(task_id: str, device: str, num_workers: int = 0) -> Any:
@@ -705,7 +709,7 @@ def _evaluate_cell(
         metrics, cell, task, schedule, coordinate, walltime_s, params
     )
     metrics.update(derived_metrics(history, walltime_s, metrics))
-    _validate_metrics_finite(metrics, coordinate, schedule.task_id)
+    nonfinite = _validate_metrics_finite(metrics, coordinate, schedule.task_id)
 
     convergence_curve = _extract_convergence_curve(schedule, history)
 
@@ -718,6 +722,7 @@ def _evaluate_cell(
         task_id=schedule.task_id,
         checkpoint_path=checkpoint_path_ref[0],
         convergence_curve=convergence_curve,
+        nonfinite_metrics=nonfinite,
     )
 
 
@@ -963,18 +968,19 @@ def _add_energy_efficiency(metrics: dict[str, float], task_id: str) -> None:
 
 def _validate_metrics_finite(
     metrics: dict[str, float], coordinate: Coordinate, task_id: str
-) -> None:
+) -> tuple[str, ...]:
     """Fail the cell only when a training metric is non-finite.
 
     Auxiliary diagnostics (energy proxies, spectral probes) divide by quantities
     a degenerate-but-trained cell can legitimately zero. A NaN there is dropped
-    and reported, not used to discard an otherwise valid measurement.
+    and returned, not used to discard an otherwise valid measurement: the
+    returned keys are the cell's only record of a diverged settle.
     """
     import math
 
     nonfinite = sorted(k for k, v in metrics.items() if not math.isfinite(v))
     if not nonfinite:
-        return
+        return ()
     core = _core_metric_keys(task_id)
     fatal = [k for k in nonfinite if k in core]
     if fatal:
@@ -987,6 +993,7 @@ def _validate_metrics_finite(
         nonfinite,
         coordinate.cell_key()[:12],
     )
+    return tuple(nonfinite)
 
 
 def _compute_substrate_objectives(

@@ -6,7 +6,9 @@ TODO118 left three gaps: ``energy_minimization``, ``instantaneous`` and
 This probe climbs the knob at the vision base box (L0, one epoch, full epoch
 by default) and records the smallest value whose cell fails, so the ceiling
 is measured, not invented. The largest value below the failure is the flat
-point; a default at or above the ceiling is a defect.
+point; a default at or above the ceiling is a defect. A dropped non-finite
+auxiliary metric is recorded per point (``nonfinite``): a diverged settle
+still trains, so its dropped keys are the only record of the divergence.
 
     uv run python scripts/probes/step_ceiling.py --device cuda
     uv run python scripts/probes/step_ceiling.py --dynamics lazy --values 0.1,1,10
@@ -86,18 +88,25 @@ def main(argv: list[str] | None = None) -> int:
     schedule = _schedule(args.task, args.device, args.batch_limit)
     started = time.monotonic()
     rows: list[dict[str, Any]] = []
+    captured: list[tuple[str, ...]] = [()]
+
+    def _measure(coordinate: Any, schedule_: Any) -> Any:
+        evaluation = evaluate_cell(coordinate, schedule_)
+        captured[0] = evaluation.nonfinite_metrics
+        return evaluation
+
     for dynamics in dynamics_list:
         print(f"dynamics {dynamics}", flush=True)
         for value in values:
+            captured[0] = ()
             rung = _run_point(
-                evaluate_cell,
+                _measure,
                 _coordinate(dynamics, value),
                 schedule,
                 1.0,
                 value,
                 args.seed,
             )
-            survived = rung.status == "measured"
             rows.append({
                 "dynamics": dynamics,
                 "step_size": value,
@@ -105,11 +114,12 @@ def main(argv: list[str] | None = None) -> int:
                 "val_acc": rung.val_acc,
                 "walltime_s": rung.walltime_s,
                 "reason": rung.reason,
+                "nonfinite": list(captured[0]),
             })
             print(
                 f"  step_size={value:<6g} {rung.status:9} "
                 f"val_acc={rung.val_acc} ({rung.walltime_s:.1f} s) "
-                f"{rung.reason or ''}",
+                f"nonfinite={list(captured[0])} {rung.reason or ''}",
                 flush=True,
             )
     payload = {

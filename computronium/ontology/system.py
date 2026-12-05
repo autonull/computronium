@@ -431,10 +431,16 @@ PC_ALM_GAIN_CEILING: Final[float] = 2.0
 #: The measured stability ceilings per dynamics primitive, one table for every
 #: axis (TODO118 P2). A row exists only after its measurement: the pc_alm
 #: dual step is the first (0.5 and 0.2 non-finite at step 29, 0.05 completes,
-#: bracket (0.05, 0.2) untested). A dynamics with a numeric step/beta knob and
-#: no row is a **gap**, not a silent default; the census names it.
+#: bracket (0.05, 0.2) untested). The lazy settle step is the second (measured
+#: 2026-12-05 at the vision base box, L0/1 epoch/full batch/seed 0, CPU: 3.0
+#: completes at val_acc 0.0892, 10.0 and 100.0 fail with a non-finite loss;
+#: bracket (3, 10) untested). A dynamics with a numeric step/beta knob and no
+#: row is a **gap**, not a silent default; the census names it:
+#: ``energy_minimization.step_size`` stays a gap because 10.0 still trains
+#: (val_acc 0.1842) and only its derived ``val_ppl`` overflows.
 STABILITY_CEILINGS: Final = MappingProxyType({
     "pc_alm": MappingProxyType({"beta": 0.2}),
+    "lazy": MappingProxyType({"step_size": 10.0}),
 })
 
 
@@ -748,14 +754,21 @@ class SystemConfig:
                 f"at or above the settle's stability bound "
                 f"{PC_ALM_GAIN_CEILING:g}"
             )
-        ceiling = stability_ceiling(self.dynamics.dynamics_type, "beta")
-        beta = getattr(self.dynamics, "beta", None)
-        if ceiling is not None and isinstance(beta, float) and beta >= ceiling:
+        self._validate_settle_ceiling()
+
+    def _validate_settle_ceiling(self) -> None:
+        """Refuse a settle knob at or above its measured stability ceiling."""
+        for knob in ("beta", "step_size"):
+            ceiling = stability_ceiling(self.dynamics.dynamics_type, knob)
+            value = getattr(self.dynamics, knob, None)
+            if ceiling is None or not isinstance(value, int | float):
+                continue
+            if value < ceiling:
+                continue
             raise ValueError(
-                f"{self.dynamics.dynamics_type} dynamics with beta={beta:g} is "
-                f"at or above the measured stability ceiling {ceiling:g}: beta "
-                "0.5 and 0.2 diverge at step 29 at this box and 0.05 "
-                "completes; name a beta below the ceiling"
+                f"{self.dynamics.dynamics_type} dynamics with {knob}={value:g} is "
+                f"at or above the measured stability ceiling {ceiling:g}: the "
+                f"settle diverges above it, so name a {knob} below the ceiling"
             )
 
     def _validate_residual_connections(self) -> None:

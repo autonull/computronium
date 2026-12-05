@@ -347,16 +347,17 @@ needs its own rule and test; the cartpole pair is a target-shape rule, not a
 token-lane one. Each is a **capability row** (a primitive that cannot train on
 its family), never a knob.
 
-## Task queue (in leverage order; T1 done, T2 next)
+## Task queue (in leverage order; T1-T4 done, T5 next)
 
 | # | Task | Kind | Price | Stop rule |
 |---|---|---|---|---|
 | T1 | **Done 2026-12-04.** Filed the **26 unregistered rows**: `token_capable` (one declaration), `_token_capability_rule` (one rule), 8 register rows + 3 locks | capability | 8 register rows, 14 lock cases, no new cell | met: `comp defect cluster` 117 rows, 0 unfiled, 0 unregistered |
 | T2 | **Done 2026-12-05.** Wrote the 1030 MEASURED records and their 10 runs into `experiment.duckdb`, each with a declaration rebuilt from its identity | instrument | 10 runs + 1030 records, ~5 CPU minutes | met: `coverage` 2514 screens / 9530 records; `comp repro` compares 9 metrics |
-| T3 | One pre-registered breadth campaign, priced per cell: each error-aware credit × 2 task families, L2/n>=5, Halving | capability | ~38 cells, ~5 h GPU | `comp gate breadth` exits 0 or records the gap |
-| T4 | The 9 refusals and 3 dynamics without a ceiling: a base box or a pilot each | capability | one cell per gap | a named rule or a measured cell |
+| T3 | **Done 2026-12-05.** The breadth campaign is met by the record: 17 error-aware credits, each on >=2 families with a legal, bar-cleared L2/n>=5 cell | capability | 0 cells (the plan's ~38 cells / ~5 h GPU unspent) | met: `comp gate breadth` exits 0 (59 s) |
+| T4 | **Done 2026-12-05.** The 9 refusals name their void rule (no cell); 2 settle knobs had no ceiling, 1 measured, 1 stays a gap | capability | 16 small cells, ~20 CPU minutes | met: a named rule or a measured cell |
 | T5 | Rung 0's **89 s** first load against 0.1 s after (the task's dataset, `:199` sweep): compose against a declared shape or pay the load once | cost | static + 2 cells | rung 0 is seconds |
 | T6 | The **0.0089** spread at L0/1 epoch (same box, same seed, `deterministic=True`) is the ruler; state it beside every 1-epoch number | record | 2 cells | the spread is stated, or its mechanism is named |
+| T7 | The lint gate cannot parse its own config: `ruff check` exits 2 (`Unknown rule selector: line-too-long`) | defect | one config row per invalid selector | met: `ruff check <file>` exits 0 |
 
 **T2, done (2026-12-05).** `comp coverage backfill` writes the declarations
 `comp repro` needs:
@@ -390,10 +391,73 @@ its family), never a knob.
   candidate without the family base box's params; it merges the screen's one
   source. `comp repro` gives a declaration with no clock
   `REPRO_BUDGET_SECONDS` (3600).
-- **Remaining:** T3 (the pre-registered breadth campaign) is next; T4-T6 are
-  unchanged. The logged-cell identity gap is a T4 candidate: either the
-  compose's version is recorded in the identity, or the old cells are
-  retired.
+- **Remaining:** T5 (the first-load cost) is next; T6 is unchanged. The
+  logged-cell identity gap moved to T5's queue: either the compose's version
+  is recorded in the identity, or the old cells are retired.
+
+**T3, done (2026-12-05).** The breadth campaign is met at rung 0:
+
+- `comp gate breadth` exits **0** in 59 s: 17 error-aware credits, each
+  holding **>=2** declared task families and a legal, bar-cleared L2/n>=5
+  cell. 960 legacy records are re-assessed against their task bar; 43
+  unbarred and 63 refused cells are excluded. The thinnest credit holds 10
+  measurement keys across its two families.
+- The campaign the queue priced at ~38 cells / ~5 h GPU spends **0 cells**:
+  every family a red row would fill is already filled, so a cell here would
+  re-measure a row that clears its ruler. Ruler: L2, n>=5, the task's
+  declared pass bar. A row that turns red names the credit and its families,
+  and the next session spends one cell on it, never a re-run of a green row.
+
+**T4, done (2026-12-05).** The refusals are rules; two settle knobs had no
+ceiling:
+
+- Rung 0, 18 s CPU: `primitive_answers()` answers all **75** declared
+  primitives — **66 composed, 9 refused** — and every one of the 9 names a
+  declared void rule: `complex_substrate_real_compute`,
+  `nonlayered_geometry_dynamics`, `diffusion_dynamics_credit`,
+  `predictive_settling_credit` (2 rows), `pc_alm_dynamics`,
+  `pc_alm_credit_dynamics`, `spike_integration_credit`,
+  `surrogate_credit_requires_routing_geometry`. A refusal that names its
+  rule is a capability gap, not a missing base box, so no cell is spent on
+  it.
+- `stability_gaps()` names **2** numeric settle knobs, not 3:
+  `energy_minimization.step_size` and `lazy.step_size`. The plan's third,
+  `instantaneous`, is withdrawn by P3 (its law reads no knob), so "3 dynamics"
+  is stale.
+- The pilots (16 small cells, ~20 CPU minutes, no GPU): full epoch, L0, seed
+  0, the vision base box.
+
+| dynamics | 0.3 | 1.0 | 3.0 | 10.0 |
+|---|---|---|---|---|
+| `energy_minimization` | 0.5179 | 0.1986 | - | 0.1842, `val_ppl` non-finite |
+| `lazy` | - | 0.1504 | 0.0892 | **crashed** (non-finite loss) |
+
+A screen at `batch_limit=8` (10 points, 57 s) fires earlier — `lazy` drops
+its energies at 3.0, `energy_minimization` at 1.0 — but the declared box
+decides: at L0/1 epoch/full batch, 3.0 and 1.0 complete.
+- **Measured: `lazy.step_size` = 10.0** (`ontology/system.py`), the smallest
+  observed failure (10.0 and 100.0 fail, 3.0 completes; bracket (3, 10)
+  untested). One declaration: `_validate_settle_ceiling` reads the table by
+  the knob it holds — it hardcoded `beta`, so a `step_size` row was dead
+  data.
+- **Kept a gap: `energy_minimization.step_size`.** 10.0 still trains
+  (0.1842) and only its derived `val_ppl` overflows: that is the metric's
+  scale, not the settle diverging, so no ceiling is invented (bracket (10,
+  next) untested).
+- **Fixed: a dropped metric is the cell's record.** `_validate_metrics_finite`
+  returned `None`, so the dropped keys lived in a log line only and a diverged
+  settle that still trained looked like a clean cell — the ceiling's own ruler
+  was unreadable. `CellEvaluation.nonfinite_metrics` carries them, and the
+  probe records them per point.
+- **Locks:** `test_the_lazy_settle_ceiling_is_the_measured_one` (3.0
+  composes, 10.0 refused by name, `energy_minimization` still a gap) and
+  `test_a_dropped_metric_is_the_cells_record` (a non-finite auxiliary is
+  dropped and returned; a non-finite training metric still fails). 44 passed
+  in 23 s; pyright 0 errors on the four changed files.
+- **Filed (T7):** `ruff check` exits 2 (`Unknown rule selector:
+  line-too-long`), so the per-commit lint gate never runs. Not fixed here:
+  one invalid selector per config row is the cell, and enabling lint is a
+  repo-wide pass, not this session's.
 
 **T1, done (2026-12-04).** The 26 rows are filed by three declarations and
 one rule:
@@ -440,11 +504,11 @@ and a logged run are counted one way; a logged run's name and time are `None`
 and its commit is the record's provenance. `comp repro` stays store-scoped by
 construction: a log carries records, not the `RunSpec` a re-run needs.
 
-**Stop.** T1 is done, so T3 is unblocked by the queue; T2 is next in leverage
-order. Do not chase a per-primitive micro-fix while a defect has no register
-row. Do not move the census again this round; it moved four times in one
-session without a cell. Do not rewrite `results/sec/map.json` outside
-`sec_loop.update_map`: it is the census layer, and the reader merges it.
+**Stop.** T1-T4 are done, so T5 is next in leverage order; T7 is a filed
+defect, not a session. Do not chase a per-primitive micro-fix while a defect
+has no register row. Do not move the census again this round; it moved four
+times in one session without a cell. Do not rewrite `results/sec/map.json`
+outside `sec_loop.update_map`: it is the census layer, and the reader merges it.
 
 ## Session log template (commit body, never the TODO)
 
@@ -463,11 +527,15 @@ session without a cell. Do not rewrite `results/sec/map.json` outside
 ## Budget (measured)
 
 - Rung 0: CPU seconds. Measured this session: `coverage report` 46 s, `gate
-  breadth` 46 s (585 stores + 28 logs), `defect list`/`cluster` 8 s (logs
-  only), `verify` 1 s. T1's filing: `cluster` 8 s, the 14 lock cases < 0.2 s,
-  the affected capability rows 147 s (13 rows, two workers). T2's backfill:
-  dry run 110 s, write 105 s, `repro` of one cell ~55 s.
-- Rung 1: one L0 cell, 95–170 s at the vision box.
+  breadth` 46 s (585 stores + 28 logs; 59 s on 2026-12-05), `defect
+  list`/`cluster` 8 s (logs only), `verify` 1 s. T1's filing: `cluster` 8 s,
+  the 14 lock cases < 0.2 s, the affected capability rows 147 s (13 rows,
+  two workers). T2's backfill: dry run 110 s, write 105 s, `repro` of one
+  cell ~55 s. T3: the gate exit 59 s, 0 cells. T4: the census 18 s, the
+  screen 57 s (10 points at `batch_limit=8`), 6 full-epoch points 1064 s
+  CPU, the new locks 23 s.
+- Rung 1: one L0 cell, 95–170 s at the vision box (CPU: 99–364 s at the
+  same box).
 - Rung 2: 4 cells, ~320 s + one confirmation seed.
 - Rung 3: pre-registered `n_max`, per-seed × n.
 - Rung 4: budgeted HPO, pre-registered total.
@@ -486,12 +554,13 @@ uv run comp coverage unmeasured
 uv run comp defect cluster
 uv run comp coverage backfill --dry-run
 ```
-**T1 and T2 are done; T3 is next.** The queue is named (117 rows, 15
+**T1-T4 are done; T5 is next.** The queue is named (117 rows, 15
 classes, 0 unregistered) and `experiment.duckdb` holds the 10 runs and 1030
-records `comp repro` compares. T3 is one pre-registered breadth campaign,
-priced per cell (each error-aware credit x 2 task families, L2/n>=5,
-Halving). The one row projection is
-`experiment/sec_rows.map_row`; the one reader is
+records `comp repro` compares. The breadth exit is green (17 credits, 0
+cells), and `STABILITY_CEILINGS` holds 2 measured rows (`pc_alm.beta`,
+`lazy.step_size`) with `energy_minimization.step_size` a named gap. T5 is
+the first-load cost: rung 0's 89 s against 0.1 s after. The one row projection
+is `experiment/sec_rows.map_row`; the one reader is
 `computronium/experiment/evidence/reader.py` (`read_corpus`); the one store
 loop is `evidence/corpus.read_stores`. The first cell after that is priced with
 `uv run comp ladder --box <box> --dry-run --device cpu` (rung 0, ~1 s).
