@@ -355,8 +355,8 @@ its family), never a knob.
 | T2 | **Done 2026-12-05.** Wrote the 1030 MEASURED records and their 10 runs into `experiment.duckdb`, each with a declaration rebuilt from its identity | instrument | 10 runs + 1030 records, ~5 CPU minutes | met: `coverage` 2514 screens / 9530 records; `comp repro` compares 9 metrics |
 | T3 | **Done 2026-12-05.** The breadth campaign is met by the record: 17 error-aware credits, each on >=2 families with a legal, bar-cleared L2/n>=5 cell | capability | 0 cells (the plan's ~38 cells / ~5 h GPU unspent) | met: `comp gate breadth` exits 0 (59 s) |
 | T4 | **Done 2026-12-05.** The 9 refusals name their void rule (no cell); 2 settle knobs had no ceiling, 1 measured, 1 stays a gap | capability | 16 small cells, ~20 CPU minutes | met: a named rule or a measured cell |
-| T5 | Rung 0's **89 s** first load against 0.1 s after (the task's dataset, `:199` sweep): compose against a declared shape or pay the load once | cost | static + 2 cells | rung 0 is seconds |
-| T6 | The **0.0089** spread at L0/1 epoch (same box, same seed, `deterministic=True`) is the ruler; state it beside every 1-epoch number | record | 2 cells | the spread is stated, or its mechanism is named |
+| T5 | **Done 2026-12-05.** Rung 0 composes the task's declaration, not its data: the 89.3 s first rung 0 was `setup`, and composition no longer reaches it | cost | static + a lock, no cell | met: rung 0 is seconds without the dataset |
+| T6 | **Done 2026-12-05.** The 1-epoch spread is the box's: 0.0000 at `batch_limit=375` (two processes, bitwise), 0.0089 at the full-epoch box | record | 2 cells, 17 s | met: the spread is stated with its box |
 | T7 | The lint gate cannot parse its own config: `ruff check` exits 2 (`Unknown rule selector: line-too-long`) | defect | one config row per invalid selector | met: `ruff check <file>` exits 0 |
 
 **T2, done (2026-12-05).** `comp coverage backfill` writes the declarations
@@ -391,9 +391,49 @@ its family), never a knob.
   candidate without the family base box's params; it merges the screen's one
   source. `comp repro` gives a declaration with no clock
   `REPRO_BUDGET_SECONDS` (3600).
-- **Remaining:** T5 (the first-load cost) is next; T6 is unchanged. The
-  logged-cell identity gap moved to T5's queue: either the compose's version
-  is recorded in the identity, or the old cells are retired.
+- **Remaining:** T1-T6 are done; T7 (the lint gate's config) is filed. The
+  logged-cell identity gap keeps its queue: either the compose's version is
+  recorded in the identity, or the old cells are retired.
+
+**T6, done (2026-12-05).** The 1-epoch spread is the box's, not a constant
+of L0/1 epoch:
+
+- Measured with `scripts/probes/same_box_spread.py` (2 cells, 17 s, CPU):
+  the vision base box (`batch_limit=375`: 375 batches,
+  `num_workers=0`, `deterministic=True`, seed 0) gave **0.5230 and 0.5230**
+  in two processes — bitwise identical, spread **0.0000**.
+- The **0.0089** pair (0.9171 / 0.9082) was the *full-epoch* box: 375
+  batches against 1875, at the same seed and `deterministic=True`.
+- So the ruler is the box's batch budget, not a number beside every 1-epoch
+  cell: a 1-epoch number states its box, and 0.0089 applies to the
+  full-epoch box alone. A 0.001-scale ordering at 375 batches is readable;
+  the same ordering at a full epoch is not.
+- **No claim moved:** T4's comparisons are 0.06–0.33 wide (7–37x the wider
+  spread), so the ceiling verdicts hold under either ruler. A *constant*
+  spread in the instrument would assert one ruler for every box, which is
+  the defect this row found, so the box stays the declaration.
+
+**T5, done (2026-12-05).** Rung 0 composes the task's declaration, not its
+data:
+
+- The sweep's 89.3 s first rung 0 was `setup`, not composition:
+  `coordinate_for_box` → `task_shape` → `_task` called it for every box, and
+  only the first paid. `create_task` reads the class's declared input shape,
+  layout and loss in ~0 s; `setup` reads the dataset.
+- `_declared_task` (the declaration, cached) and `_task` (the declaration
+  set up once, tracked by `_TASK_SETUP`) split the two paths, and
+  `task_shape` takes the declaration: composition never reaches the load.
+  `task_instance` still sets up, because a geometry that reads task data
+  needs the data.
+- **Measured:** a fresh-process `comp ladder --dry-run` for the mnist box
+  still spends 0.2 s at rung 0 (the data is prepared on this machine, so
+  the 89 s is not reproducible here); `_declared_task("mnist")` is < 0.01 s
+  and `setup` is 0.03 s warm. The 89 s is the dataset's first prepare, and
+  the lock is what proves rung 0 cannot pay it again.
+- **Lock:** `test_the_shape_is_the_declaration_not_the_set_up_task` patches
+  `_task` to raise and still answers the mnist shape; and
+  `test_the_data_is_set_up_once_per_process` counts one `setup` for two
+  calls.
 
 **T3, done (2026-12-05).** The breadth campaign is met at rung 0:
 
@@ -504,8 +544,8 @@ and a logged run are counted one way; a logged run's name and time are `None`
 and its commit is the record's provenance. `comp repro` stays store-scoped by
 construction: a log carries records, not the `RunSpec` a re-run needs.
 
-**Stop.** T1-T4 are done, so T5 is next in leverage order; T7 is a filed
-defect, not a session. Do not chase a per-primitive micro-fix while a defect
+**Stop.** T1-T6 are done; T7 is a filed defect at the lint gate, and the
+logged-cell identity gap keeps its named queue. Do not chase a per-primitive micro-fix while a defect
 has no register row. Do not move the census again this round; it moved four
 times in one session without a cell. Do not rewrite `results/sec/map.json`
 outside `sec_loop.update_map`: it is the census layer, and the reader merges it.
@@ -533,9 +573,11 @@ outside `sec_loop.update_map`: it is the census layer, and the reader merges it.
   two workers). T2's backfill: dry run 110 s, write 105 s, `repro` of one
   cell ~55 s. T3: the gate exit 59 s, 0 cells. T4: the census 18 s, the
   screen 57 s (10 points at `batch_limit=8`), 6 full-epoch points 1064 s
-  CPU, the new locks 23 s.
+  CPU, the new locks 23 s. T5: a dry run 9 s (the process floor), the
+  declaration < 0.01 s, `setup` 0.03 s warm; no cell. T6: 2 full-L0 cells
+  17 s (`batch_limit=375`), no cell at a full epoch.
 - Rung 1: one L0 cell, 95–170 s at the vision box (CPU: 99–364 s at the
-  same box).
+  same box; the task's first `setup` adds its data prepare, 89 s once).
 - Rung 2: 4 cells, ~320 s + one confirmation seed.
 - Rung 3: pre-registered `n_max`, per-seed × n.
 - Rung 4: budgeted HPO, pre-registered total.
@@ -554,16 +596,18 @@ uv run comp coverage unmeasured
 uv run comp defect cluster
 uv run comp coverage backfill --dry-run
 ```
-**T1-T4 are done; T5 is next.** The queue is named (117 rows, 15
+**T1-T6 are done; T7 is filed.** The queue is named (117 rows, 15
 classes, 0 unregistered) and `experiment.duckdb` holds the 10 runs and 1030
 records `comp repro` compares. The breadth exit is green (17 credits, 0
-cells), and `STABILITY_CEILINGS` holds 2 measured rows (`pc_alm.beta`,
-`lazy.step_size`) with `energy_minimization.step_size` a named gap. T5 is
-the first-load cost: rung 0's 89 s against 0.1 s after. The one row projection
-is `experiment/sec_rows.map_row`; the one reader is
+cells), `STABILITY_CEILINGS` holds 2 measured rows (`pc_alm.beta`,
+`lazy.step_size`) with `energy_minimization.step_size` a named gap, rung 0
+composes the task's declaration without its data, and a 1-epoch number
+carries its box (0.0000 at 375 batches, 0.0089 at a full epoch). T7 is the
+lint gate: `ruff check` exits 2 on its own config, so no lint runs. The one
+row projection is `experiment/sec_rows.map_row`; the one reader is
 `computronium/experiment/evidence/reader.py` (`read_corpus`); the one store
-loop is `evidence/corpus.read_stores`. The first cell after that is priced with
-`uv run comp ladder --box <box> --dry-run --device cpu` (rung 0, ~1 s).
+loop is `evidence/corpus.read_stores`. The first cell after that is priced
+with `uv run comp ladder --box <box> --dry-run --device cpu` (rung 0, ~1 s).
 
 **Read.** `AGENTS.experimenting.md` (DECIDE/FALSIFY/TRIAGE/FIX/VERIFY/RECORD,
 rungs 0–4, the tuning ladder, claim hardening), `TODO118.md` (the instrument),

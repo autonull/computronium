@@ -418,6 +418,7 @@ _RNG_LOCK = threading.Lock()
 # hundreds of cells against a handful of tasks. The lock is required under
 # free-threaded CPython — several workers ask for the same task at once.
 _TASK_CACHE: dict[tuple[str, str, int], Any] = {}
+_TASK_SETUP: set[tuple[str, str, int]] = set()
 _TASK_LOCK: Final[threading.Lock] = threading.Lock()
 
 # The attach guard answers a per-cell question, but it used to pay one forward
@@ -515,8 +516,14 @@ class CellEvaluation:
     nonfinite_metrics: tuple[str, ...] = ()
 
 
-def _task(task_id: str, device: str, num_workers: int = 0) -> Any:
-    """The set-up task, cached per (task, device, num_workers)."""
+def _declared_task(task_id: str, device: str, num_workers: int = 0) -> Any:
+    """The task's own declaration, cached per (task, device, num_workers).
+
+    ``create_task`` reads the class's declared shape, layout and loss; only
+    ``setup`` reads the data. Composition needs the declaration alone, so it
+    must not pay the dataset's first load (TODO119 T5: rung 0's 89.3 s against
+    0.1 s after was ``setup``).
+    """
     from computronium.domains.factory import create_task
 
     resolved_device = _resolve_device(device)
@@ -528,10 +535,22 @@ def _task(task_id: str, device: str, num_workers: int = 0) -> Any:
     task = create_task(
         task_id, device=resolved_device, quick_mode=True, num_workers=num_workers
     )
-    task.setup()
     with _TASK_LOCK:
         _TASK_CACHE.setdefault(key, task)
         return _TASK_CACHE[key]
+
+
+def _task(task_id: str, device: str, num_workers: int = 0) -> Any:
+    """The set-up task, cached per (task, device, num_workers)."""
+    task = _declared_task(task_id, device, num_workers)
+    key = (task_id, _resolve_device(device), num_workers)
+    with _TASK_LOCK:
+        if key in _TASK_SETUP:
+            return task
+    task.setup()
+    with _TASK_LOCK:
+        _TASK_SETUP.add(key)
+        return task
 
 
 @dataclass(frozen=True, slots=True)
@@ -585,13 +604,15 @@ def _task_shape(task: Any) -> TaskShape:
 
 
 def task_shape(task_id: str, device: str = "auto") -> TaskShape:
-    """The shape a task will be trained at.
+    """The shape a task will be trained at, from its own declaration.
 
     The search space asks the evaluator for this rather than composing against
     a guessed shape: shape is a property of the task, and the space must
-    filter cells with the same shape the evaluator will use.
+    filter cells with the same shape the evaluator will use. The declaration
+    is the class's, so composition spends no data load: ``setup`` reads the
+    dataset and a cell pays it once (TODO119 T5).
     """
-    return _task_shape(_task(task_id, device))
+    return _task_shape(_declared_task(task_id, device))
 
 
 def task_instance(task_id: str, device: str = "auto") -> Any:
