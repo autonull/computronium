@@ -185,8 +185,53 @@ untracked cost is not reproducible.
 2. Four policies: `Policy.propose` against one `RunSpec`, static + one
    composition each. A policy proposes a legal box.
 
+## The command surface that batches the tracks
+
+Every track's first action is two to five commands, and that sequence is the
+interaction cost. A command is added only when it saves at least two steps of a
+named track and its logic already lives in a module: the command is a thin
+renderer, never a second implementation. `comp campaign` is already the matrix
+runner (parallel, store, `--dry-run`, JSON); a second runner is the defect.
+
+| command | track | today | one step | price |
+|---|---|---|---|---|
+| `comp plan status` | all | 5 sources: defect cluster, ratchet file, preregistrations, installed packages, corpus | one table | 5.7 s (measured) |
+| `comp lane list` | R1 | pyproject + `pip list` | package, extra, installed | <1 s |
+| `comp lane base` | R1 | `uv sync --dev` + fast suite + import lock | one command | one sync + suite |
+| `comp claim pilot` | R5 | two box JSONs + the probe + read the direction | one command | 108 s |
+| `comp claim register` | R5 | hand-write the registration | one command | 0 s |
+| `comp claim run` | R5 | the probe + registration + pilot gate | one command | 80 s |
+| `comp claim report` | R5 | the JSON + the CI | one command | 0 s |
+| `comp defect next` | R3 | cluster + the class table + the lock's test | one command | 8 s |
+| `comp defect close <class>` | R3 | the failing test, the rule, the lock | one command | one class |
+| `comp test slow` | R4 | the end-of-run conftest report | one command | a run |
+| `comp test ratchet` | R4 | `COVERAGE=1` + compare + update | one command | a run |
+| `comp coverage atlas` | R6 | the report + the map row | one command | 42 s |
+
+**Batch rules.**
+
+1. **One manifest, one store, one progress file, one summary.** A matrix is a
+   `comp campaign` YAML; the claim pair is `comp claim run`, which registers
+   before the first seed. A probe is a one-off: when its matrix must run twice,
+   it becomes a campaign file, not a new probe.
+2. **One command per row per session.** The session's first command is
+   `comp plan status`; the row's command is second; the plan's cell is the
+   last edit. A session that types the scoreboard's five sources by hand has
+   paid the cost the command removes.
+3. **A command never parses the plan.** `comp plan status` measures the
+   scoreboard's sources; the plan's prose is for a reader, not a parser. A
+   number in the plan without a command that produces it is a number nobody
+   can re-measure.
+4. **`comp plan status` landed 2026-12-05** (5.7 s; README regenerated):
+   it batches every track's first step, so the plan's next instrument row is
+   already paid and each track lands its own row next.
+
 ## Do not
 
+- Do not add a command that duplicates `comp campaign` or a probe's campaign
+  logic; the command renders an existing module.
+- Do not parse the plan in a command: the plan's numbers come from a
+  measurement.
 - Do not re-enable GitHub Actions (TODO107 D1; the lock asserts the active
   path is empty).
 - Do not remove an optional package from `dev` without moving it to an extra
@@ -205,6 +250,7 @@ untracked cost is not reproducible.
 ## First actions (rung 0, seconds)
 
 ```bash
+uv run comp plan status                       # the scoreboard, 5.7 s
 uv run pytest tests/unit/test_github_workflows_disabled.py \
     tests/test_timeout_marker_policy.py -q     # the gate's own locks
 uv run python scripts/check_pyright_ratchet.py # the type ratchet

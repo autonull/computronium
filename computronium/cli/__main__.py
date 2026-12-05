@@ -106,6 +106,7 @@ _SUBCOMMANDS: dict[str, tuple[str, str, tuple[str, ...]]] = {
     "ladder": (_SURFACE, "main", ("ladder",)),
     "gate": (_SURFACE, "main", ("gate",)),
     "defect": (_SURFACE, "main", ("defect",)),
+    "plan": ("computronium.cli.commands.plan", "main", ()),
     "schema": (_SURFACE, "main", ("schema",)),
     "power-analysis": (_SURFACE, "main", ("power-analysis",)),
     "stability-analysis": (_SURFACE, "main", ("stability-analysis",)),
@@ -162,6 +163,7 @@ _SUMMARIES: dict[str, str] = {
     "ladder": "Take one claim box through rungs 0-2 (composition, cell, knob)",
     "gate": "Gates the repo evaluates as predicates: breadth exit (exit 1 on failure)",
     "defect": "Defect constraint registry: list, cluster, and revoke constraints",
+    "plan": "The plan's scoreboard: every row a session must read, one command",
     "schema": "Dump JSON schemas for RunSpec/Coordinate/Objectives",
     "power-analysis": "Compute statistical power for experiment design (machine-readable)",
     "stability-analysis": "Run dynamical stability analysis "

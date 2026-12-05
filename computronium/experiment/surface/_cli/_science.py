@@ -14,6 +14,7 @@ from computronium.experiment.schema.run_spec import (
     RunSpec,
 )
 
+from ..defects import cluster_screens
 from ._execution import _open_store, execute_spec
 
 if TYPE_CHECKING:
@@ -191,7 +192,7 @@ def _cluster_defects(args: argparse.Namespace) -> int:
 
     corpus = read_corpus(Path(args.root), stores=False)
     defects = corpus.defective()
-    clusters = _cluster_screens(defects)
+    clusters = cluster_screens(defects)
     store_path = Path(args.store)
     store_clusters = _store_clusters(args, store_path) if store_path.exists() else None
 
@@ -239,43 +240,6 @@ def _cluster_defects(args: argparse.Namespace) -> int:
     if store_clusters is not None:
         _render_store_clusters(store_clusters)
     return 0
-
-
-def _cluster_screens(defects) -> list[dict]:
-    """Group the defect rows by the class the register names, or by mechanism.
-
-    The class is the queue's key: a row the register names has a failing test,
-    and a row it does not is a mechanism T1 files by landing one. Within a
-    class, the mechanism (the traceback's first line) says which symptom.
-    """
-    from computronium.experiment.sec_rows import defect_lock
-
-    grouped: dict[str, list] = {}
-    for row in defects:
-        lock = defect_lock(str(row.task) if row.task else None, str(row.reason or ""))
-        grouped.setdefault("unregistered" if lock is None else lock.name, []).append(
-            row
-        )
-    clusters = []
-    for name, rows in grouped.items():
-        values = [
-            float(row.screen["val_acc"])
-            for row in rows
-            if row.screen.get("val_acc") is not None
-        ]
-        lock = defect_lock(
-            str(rows[0].task) if rows[0].task else None, str(rows[0].reason or "")
-        )
-        clusters.append({
-            "defect_class": name,
-            "failing_test": None if lock is None else lock.lock,
-            "count": len(rows),
-            "primitives": sorted({row.primitive for row in rows}),
-            "families": sorted({str(row.task) for row in rows if row.task}),
-            "mechanisms": sorted({str(row.reason)[:80] for row in rows if row.reason}),
-            "measured": len(values),
-        })
-    return sorted(clusters, key=lambda cluster: -cluster["count"])
 
 
 def _plural(count: int, noun: str) -> str:
