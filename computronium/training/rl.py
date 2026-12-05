@@ -1,12 +1,11 @@
 import time
 from typing import Any
 
-import gymnasium as gym
 import numpy as np
 import torch
-from gymnasium.spaces import Box
 from torch import nn, optim
 
+from computronium._dependencies import require
 from computronium.utils import seed_everything
 
 ExperimentTracker = Any  # Forward reference for type hint
@@ -48,6 +47,8 @@ class RLTrainer:
         self.tracker = tracker
 
         # Initialize Environment
+        gym = require("gymnasium")
+        Box = require("gymnasium.spaces").Box
         self.env = gym.make(env_name)
 
         # Detect Action Space
@@ -64,6 +65,7 @@ class RLTrainer:
     def _setup_action_space(self, device: str, lr: float) -> None:
         """Initialize action space specific parameters."""
         if self.is_continuous:
+            Box = require("gymnasium.spaces").Box
             assert isinstance(self.env.action_space, Box)  # ruff: ignore[assert]
             high = self.env.action_space.high
             low = self.env.action_space.low

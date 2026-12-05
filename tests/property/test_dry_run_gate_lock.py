@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import pytest
 
+pytest.importorskip("torchvision")
+
 from computronium.experiment.kernel.compose import compose_cell_system
 from computronium.experiment.kernel.evaluate import task_shape
 from computronium.experiment.kernel.search_space import _composable

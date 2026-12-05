@@ -1,6 +1,8 @@
 """Tests for the evaluation package."""
 
 import pytest
+
+pytest.importorskip("torchvision")
 import torch
 from torch import nn
 

@@ -9,6 +9,10 @@ dropping the loss it had just computed.
 
 from __future__ import annotations
 
+import pytest
+
+pytest.importorskip("torchvision")
+
 import math
 
 import torch

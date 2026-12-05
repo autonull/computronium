@@ -7,8 +7,8 @@ Optical/photonic simulation tasks (optical MNIST simulation, etc.)
 import torch
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
-from torchvision import datasets
 
+from computronium._dependencies import require
 from computronium.domains.base import (
     DomainSpec,
     DomainTask,
@@ -70,6 +70,8 @@ class OpticalMNISTSimTask(DomainTask):
         )
 
     def setup(self) -> None:
+        datasets = require("torchvision.datasets")
+
         def apply_optical_effects(images: torch.Tensor) -> torch.Tensor:
             """Apply simulated optical effects: diffraction blur + noise."""
             # Simple diffraction blur via average pooling

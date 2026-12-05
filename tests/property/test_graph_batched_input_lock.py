@@ -31,6 +31,8 @@ from __future__ import annotations
 
 import pytest
 import torch
+
+pytest.importorskip("torch_geometric")
 from torch_geometric.data import Batch, Data
 
 from computronium.experiment.kernel._trainer_utils import _sample_inputs

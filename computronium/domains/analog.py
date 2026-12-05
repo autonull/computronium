@@ -7,8 +7,8 @@ Analog/memristive simulation tasks (memristor crossbar simulation, etc.)
 import torch
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
-from torchvision import datasets
 
+from computronium._dependencies import require
 from computronium.domains.base import (
     DomainSpec,
     DomainTask,
@@ -72,6 +72,8 @@ class MemristorSimulationTask(DomainTask):
         )
 
     def setup(self) -> None:
+        datasets = require("torchvision.datasets")
+
         def apply_memristor_effects(images: torch.Tensor) -> torch.Tensor:
             """Apply simulated memristor crossbar effects."""
             # images: [B, 1, 28, 28] normalized to [0, 1]

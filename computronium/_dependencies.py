@@ -21,6 +21,7 @@ __all__ = ["FAMILY_DEPENDENCIES", "require"]
 FAMILY_DEPENDENCIES: Final[MappingProxyType[str, str]] = MappingProxyType({
     "gymnasium": "rl",
     "torch_geometric": "graphs",
+    "torchvision": "vision",
     "transformers": "lm",
     "datasets": "lm",
     "snntorch": "spiking",

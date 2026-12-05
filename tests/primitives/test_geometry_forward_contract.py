@@ -16,6 +16,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import pytest
+
+pytest.importorskip("torch_geometric")
 import torch
 
 from computronium.experiment.schema.axis import AXES_REGISTRIES, StructuralAxis

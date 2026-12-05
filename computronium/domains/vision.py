@@ -9,6 +9,7 @@ import torch
 from torch import nn
 from torch.utils.data import DataLoader
 
+from computronium._dependencies import require
 from computronium.data.transforms import build_transform, normalization
 from computronium.data.vision import get_vision_dataset
 from computronium.domains.base import (
@@ -73,7 +74,7 @@ class VisionTask(DomainTask):
 
     def setup(self) -> None:  # ruff: ignore[complex-structure, too-many-branches, too-many-statements]
         """Load vision datasets."""
-        from torchvision import datasets
+        datasets = require("torchvision.datasets")
 
         key = self.dataset_name.lower()
         default_transform = build_transform(key) if key in normalization else None
@@ -277,7 +278,8 @@ class SpikingMNISTTask(VisionTask):
 
     def setup(self) -> None:
         from torch.utils.data import DataLoader, TensorDataset
-        from torchvision import datasets
+
+        datasets = require("torchvision.datasets")
 
         def frames(dataset) -> TensorDataset:
             spikes = (dataset.data.float() / 255.0 > self.rate).float()
@@ -381,7 +383,7 @@ class SplitMNIST(DomainTask):
 
     def setup(self) -> None:
         """Load full MNIST and create task-specific splits."""
-        from torchvision import datasets
+        datasets = require("torchvision.datasets")
 
         # Load full MNIST datasets
         self._full_train_ds = datasets.MNIST(
@@ -538,7 +540,7 @@ class PermutedMNIST(DomainTask):
 
     def setup(self) -> None:
         """Load full MNIST and generate permutations."""
-        from torchvision import datasets
+        datasets = require("torchvision.datasets")
 
         self._full_train_ds = datasets.MNIST(
             self.data_dir,

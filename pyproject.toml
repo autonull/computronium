@@ -192,20 +192,36 @@ dev = [
     "matplotlib>=3.11.1",
     "pip-audit>=2.10.1",
     "plotly>=7.0.0",
+    "psutil",
     "pytest-asyncio>=1.4.0",
     "pytest-cov>=7.1.0",
+    "pytest-mock",
     "pytest-timeout>=2.4.0",
+    "pytest-xdist",
+    "ruff>=0.17",
+    "pyright>=1.1.414",
+    "pre-commit",
+    # FastAPI form parsing: the dashboard's fast tests post forms.
+    "python-multipart>=0.0.32",
+    # The CLI dispatcher's command surface is a fast test's import.
+    "typer",
     "selenium>=4.0",
     "websockets>=17.3",
-    # Optional runtime deps exercised by the test suite. They are not part of
-    # the minimal `core` install, so CI's `uv sync --dev` names them here.
+]
+# Optional runtime deps exercised by the full test suite. They stay out of
+# `dev` so the base lane (`uv sync --dev`) runs the fast suite with no family
+# package; `uv sync --dev --group test-full` is the working env.
+test-full = [
     "torchvision>=0.29.0",
     "pytorch-lightning>=2.6.6",
     "torch-geometric>=2.8.0.post1",
     "kademlia>=2.2.3",
     "fvcore>=0.1.5.post20221221",
     "nvidia-ml-py>=13.615.71",
-    "python-multipart>=0.0.32",
+    "gymnasium",
+    "transformers",
+    "datasets",
+    "snntorch>=0.8",
 ]
 
 [tool.pytest.ini_options]

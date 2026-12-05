@@ -18,6 +18,10 @@ post-aggregation features must equal its own transformed features.
 
 from __future__ import annotations
 
+import pytest
+
+pytest.importorskip("torch_geometric")
+
 import torch
 
 from computronium.domains.factory import _stratified_split

@@ -9,6 +9,8 @@ void constraints or layout awareness must make the fixture fail (TODO46 D25).
 from __future__ import annotations
 
 import pytest
+
+pytest.importorskip("torchvision")
 import torch
 
 from computronium.core.plasticity.fast_weights import FastWeightPlasticity

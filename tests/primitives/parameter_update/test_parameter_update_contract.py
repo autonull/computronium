@@ -23,7 +23,13 @@ IDS = [spec.id for spec in SPECS]
 def test_step_returns_one_tensor_per_parameter(spec) -> None:
     """The step keys and shapes match the geometry's parameters."""
     case = make_case(spec, seed=0)
-    params = update_geometry(case).params
+    # The reference step runs on the case's own geometry; a minimal
+    # ``update_geometry`` fallback sizes a different depth and would compare
+    # two different parameter sets (measured: 2 layers vs 3).
+    geometry = (case.extra or {}).get("geometry", case.geometry) or update_geometry(
+        case
+    )
+    params = geometry.params
     updated = reference(spec, case).state["updated"]
 
     assert isinstance(updated, dict), spec.id

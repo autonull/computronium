@@ -7,8 +7,8 @@ Spiking neuromorphic datasets (spiking MNIST, DVS Gestures, etc.)
 import torch
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
-from torchvision import datasets
 
+from computronium._dependencies import require
 from computronium.domains.base import (
     DomainSpec,
     DomainTask,
@@ -74,6 +74,8 @@ class SpikingMNISTTask(DomainTask):
         )
 
     def setup(self) -> None:
+        datasets = require("torchvision.datasets")
+
         def frames(dataset) -> TensorDataset:
             spikes = (dataset.data.float() / 255.0 > self.rate).float()
             return TensorDataset(spikes.view(len(dataset), -1), dataset.targets)

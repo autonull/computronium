@@ -19,15 +19,18 @@ ratchet that only moves up — and prices the first claim that replicates.
 
 ## Measured (2026-12-05)
 
-1. **`uv sync --dev` is the full env.** `dev` names `torchvision`,
-   `pytorch-lightning`, `torch-geometric`, `kademlia`, `fvcore`,
-   `nvidia-ml-py` (`pyproject.toml:180-208`), so `.venv` is **6.9 GB** and
-   every family package is present in every cell process. AGENTS.md's binding is
-   `uv sync --dev --all-extras`, so the full env is the working env by design;
-   the base lane is a **second** env, not a replacement.
-2. **The cell path imports no family dependency** (the lock: 8 tests, 8.6 s;
+1. **The env is split.** `dev` keeps the toolchain, harness and the optional
+   runtime deps that are not a family's; `test-full` names the six family
+   packages and `pytorch-lightning`/`kademlia`/`fvcore`/`nvidia-ml-py`
+   (`pyproject.toml`). `uv sync --dev` builds `.venv-base`: **5.9 GB**, 0 of 6
+   family packages. `uv sync --dev --group test-full` is the binding's full
+   env: **6.3 GB**, 6 of 6. The older `.venv` with `--all-extras` is 6.9 GB.
+   AGENTS.md's binding is the group command; the base lane is
+   `UV_PROJECT_ENVIRONMENT=.venv-base uv sync --dev`.
+2. **The cell path imports no family dependency** (the lock: 8 tests, 9.1 s;
    `gymnasium` was the last leak, 54 modules). With the package installed the
-   lock cannot fail, so it guards nothing until a base lane runs it.
+   lock cannot fail; it is now run in `.venv-base` with 0 family packages and
+   passes, so it guards the base lane.
 3. **GitHub is off.** `.github/workflows.disabled/` holds six workflows;
    `tests/unit/test_github_workflows_disabled.py` locks the active path empty.
    The release is `scripts/run_local_gates.sh` (`set -e`, one sequence).
@@ -40,8 +43,10 @@ ratchet that only moves up — and prices the first claim that replicates.
    and 5 are `UNIMPLEMENTED`. Seven classes hold 2 rows each, the smallest
    closure; two hold 30.
 6. **The ratchets are measured.** Coverage 67.89% (59,612 statements, 40,468
-   covered, +150 slack, 2026-11-28); the fast suite is 181 files; one new test
-   needed a 300 s budget (6.5 s), and the 5 s discovery is the queue.
+   covered, +150 slack, 2026-11-28); the fast suite is 181 files, green in both
+   lanes (base: 2007 passed, 99 skipped, 54.8 s; full binding: 2196 passed, 80
+   skipped, 107.3 s); one new test needed a 300 s budget (6.5 s), and the 5 s
+   discovery is the queue.
 7. **The claim box is priced.** L0, 1 epoch, 375 batches: 2 arms × 5 seeds ≈
    **80 s**. L2, 20 epochs: ≈ **4,189 s** (~70 min). The L0/L1 pilot is 108 s.
    The treatment must beat `gradient` at L1, and no measured credit does.
@@ -53,8 +58,8 @@ ratchet that only moves up — and prices the first claim that replicates.
 
 | column | 2026-12-05 | source |
 |---|---|---|
-| base lane: family packages installed | 5 of 5 | `du -sh .venv`, import probe |
-| base lane green (fast suite, 0 family packages) | no | `uv sync --dev` + pytest |
+| base lane: family packages installed | 0 of 6 in `.venv-base`; 6 of 6 in `.venv` (5.9 / 6.9 GB); binding env 6.3 GB | `du -sh .venv .venv-base`, `comp plan status` |
+| base lane green (fast suite, 0 family packages) | yes — 2007 passed, 99 skipped, 54.8 s; import lock 8 passed, 9.1 s | `UV_PROJECT_ENVIRONMENT=.venv-base bash scripts/run_fast_gates.sh` |
 | release command | one sequence, full env | `scripts/run_local_gates.sh` |
 | DEFECT screens open | 117 in 15 classes | `comp defect cluster` |
 | coverage ratchet | 67.89% | `configs/coverage_ratchet.json` |
@@ -84,33 +89,49 @@ other lane's env; R2 next because it keeps R1-R4 true; R3 before R5 because a
 claim on a broken class is not evidence; R4 before R5 because a claim at an
 untracked cost is not reproducible.
 
-## R1 — the base lane (first)
+## R1 — the base lane (landed 2026-12-05)
 
-1. **Split the env.** `dev` keeps the toolchain and harness; a `test-full`
-   dependency-group keeps the optional runtime deps the release's full run
-   needs. AGENTS.md's binding moves to `uv sync --dev --group test-full` in the
-   same commit; the base lane is `uv sync --dev`.
-2. **Two lanes, two envs.** `UV_PROJECT_ENVIRONMENT=.venv-base uv sync --dev`
-   builds the base lane; `.venv` stays the full working env, so a release run
-   is never disturbed. `uv sync` prunes an unselected extra, so one venv
-   switches family lanes: `--extra rl`, `--extra graphs`.
-3. **A family test declares its package.** `pytest.importorskip("torchvision")`
-   at module scope, so the base lane skips by name and the full lane runs. A
-   collection failure in the base lane is the queue, not a skip.
-4. **Locks.** The extras ↔ lane lock (`test_every_family_dependency_names_a_declared_extra`
-   is the seed); the existing base-lane import lock, now run with 0 family
-   packages; `computronium/stubs/` keeps pyright strict where a package is
-   absent.
-5. **Stop.** The base lane is green with 0 family packages and its venv size
+1. **Split the env.** `dev` keeps the toolchain, harness and non-family
+   runtime deps; `test-full` keeps the six family packages plus
+   `pytorch-lightning`, `kademlia`, `fvcore`, `nvidia-ml-py`.
+   AGENTS.md's binding is `uv sync --dev --group test-full`; the base lane is
+   `UV_PROJECT_ENVIRONMENT=.venv-base uv sync --dev`.
+2. **Two lanes, two envs.** `.venv-base` is **5.9 GB** with 0 of 6 family
+   packages; the binding env is **6.3 GB** with 6 of 6. `uv sync` prunes an
+   unselected extra, so one venv switches family lanes: `--extra rl`,
+   `--extra graphs`.
+3. **A family test declares its package.** 16 fast-suite modules declare
+   `pytest.importorskip("torchvision" | "gymnasium" | "torch_geometric")` at
+   module scope. The base lane skips by name (99 skips); a new family test that
+   fails collection is the queue, not a skip.
+4. **Locks.** `test_every_family_dependency_names_a_declared_extra` now covers
+   `torchvision -> vision`; `test_the_cell_path_pulls_no_family_dependency`
+   passes in the base lane with 0 packages (8 tests, 9.1 s);
+   `computronium/stubs/` keeps pyright strict where a package is absent.
+5. **The fast suite is green in both lanes** (base: 2007 passed, 99 skipped,
+   54.8 s; full binding env: 2196 passed, 80 skipped, 107.3 s). The base lane
+   exposed three pre-existing fast-suite failures, fixed at their source: the
+   instantaneous dynamics assertion (inactive `step_size`, `max_steps` is
+   recorded), the stale token-lane defect expectations
+   (`token_capable_substrate`, `token_capable_dtype`), and the update contract
+   (the reference step and the assertion now read the case's own geometry).
+6. **Stop met.** The base lane is green with 0 family packages and its size
    recorded. The size is a measurement, not a target.
+7. **Remaining (R2).** `scripts/run_local_gates.sh` still runs the full env
+   first and does not run `.venv-base`. R2 lands: the base sync + fast suite +
+   import lock at the head of the release, then the full env.
+
+## R2 — one release (second)
 
 ## R2 — one release (second)
 
 1. `scripts/run_local_gates.sh` is the release (TODO107 D1/D11): one command,
    fail fast, one log.
 2. The base lane runs first: `UV_PROJECT_ENVIRONMENT=.venv-base uv sync --dev`,
-   then the fast suite and the import lock. A red base stops the release before
-   the full env pays the property shard.
+   then `UV_PROJECT_ENVIRONMENT=.venv-base bash scripts/run_fast_gates.sh` and
+   the import lock (`tests/property/test_layering_lock.py`). A red base stops
+   the release before the full env pays the property shard. **Not wired yet:**
+   the release script still starts the full env.
 3. The per-commit hook runs the static locks only (TODO107 D12): ratchet,
    marker census, workflows-disabled lock, the changed-file smoke.
 4. **Stop.** The release runs from the base lane, and a deliberately broken
@@ -251,6 +272,8 @@ runner (parallel, store, `--dry-run`, JSON); a second runner is the defect.
 
 ```bash
 uv run comp plan status                       # the scoreboard, 5.7 s
+UV_PROJECT_ENVIRONMENT=.venv-base bash scripts/run_fast_gates.sh  # R1's row, 55 s
+UV_PROJECT_ENVIRONMENT=.venv-base uv run pytest tests/property/test_layering_lock.py -q  # the lane's import lock, 9 s
 uv run pytest tests/unit/test_github_workflows_disabled.py \
     tests/test_timeout_marker_policy.py -q     # the gate's own locks
 uv run python scripts/check_pyright_ratchet.py # the type ratchet

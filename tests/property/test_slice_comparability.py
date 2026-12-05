@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from computronium.experiment.schema.coordinate import Coordinate
 from computronium.experiment.sec_census import PrimitiveCensusEntry
-from computronium.experiment.sec_loop import _map_row
+from computronium.experiment.sec_rows import CensusRow, map_row
 
 
 def _entry(
@@ -51,20 +51,20 @@ def _cell(**overrides: object) -> dict:
 
 
 def test_a_swapped_row_is_labelled_not_compared() -> None:
-    row = _map_row(_entry(), _cell(swapped=True))
+    row = map_row(CensusRow.from_entry(_entry()), _cell(swapped=True))
     assert row["status"] == "measured"
     assert row["swapped"] is True
     assert row["rule"] == "nearest-legal swap"
 
 
 def test_a_base_row_names_its_rule() -> None:
-    row = _map_row(_entry(), _cell())
+    row = map_row(CensusRow.from_entry(_entry()), _cell())
     assert row["swapped"] is False
     assert row["rule"] == "base box, one axis varied"
 
 
 def test_an_inert_row_is_not_a_result_about_its_axis() -> None:
-    row = _map_row(_entry(), _cell())
+    row = map_row(CensusRow.from_entry(_entry()), _cell())
     assert row["status"] == "measured"
     assert row["binding"] == "inert"
     assert row["binding_reason"]

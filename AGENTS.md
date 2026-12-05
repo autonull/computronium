@@ -59,8 +59,9 @@
 *   **Resources**: Use context managers (`with` / `async with`) for all resource lifecycles.
 
 ## Environment (binding)
-*   **Env restore**: `uv sync --dev --all-extras` — bare `uv sync` strips dev
-    extras and produces `ModuleNotFoundError` mid-landing.
+*   **Env restore**: `uv sync --dev --group test-full` — bare `uv sync` strips
+    the dev and test-full groups and produces `ModuleNotFoundError` mid-landing.
+    The base lane is `UV_PROJECT_ENVIRONMENT=.venv-base uv sync --dev`.
 *   **Dev-env smoke** (run before any gate): `uv run python -c "import optuna, scipy, torchvision, pytest"` —
     a stripped env fails here in seconds instead of mid-gate.
 *   **`UV_LINK_MODE=copy`**: set in the shell env (or `.env`) on this

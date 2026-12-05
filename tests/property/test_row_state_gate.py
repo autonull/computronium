@@ -46,8 +46,8 @@ def test_a_runtime_error_symptom_files_the_class_the_register_names() -> None:
         defect_lock(
             "tiny_shakespeare",
             "Training failed: \"normal_kernel_cuda\" not implemented for 'Long'",
-        )
-        is None
+        ).name
+        == "token_capable_substrate"
     )
     assert (
         defect_lock(
@@ -65,13 +65,13 @@ def test_a_runtime_error_symptom_files_the_class_the_register_names() -> None:
         ).name
         == "token_shape"
     )
-    # A mechanism no class names yet stays unregistered: T1 lands its lock.
+    # The dtype symptom is the token-lane dtype row: T1 landed its lock.
     assert (
         defect_lock(
             "tiny_shakespeare",
             "Training failed: mat1 and mat2 must have the same dtype, but got Long",
-        )
-        is None
+        ).name
+        == "token_capable_dtype"
     )
     assert (
         defect_lock("mnist", "param_count 234898 over ceiling").name

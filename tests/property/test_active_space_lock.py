@@ -228,7 +228,11 @@ def test_active_values_reach_the_composed_configs() -> None:
     assert cell.params["geometry.hidden_dim"] == 48
     assert cell.params["update.step_size"] == pytest.approx(0.03125)
     # Effective values are recorded, so a prior or an override that wins is visible.
-    assert "dynamics.step_size" in cell.params
+    # ``step_size`` is inactive for instantaneous dynamics by declaration
+    # (``HarvestedSchema.by_name()['dynamics.step_size']``), so the recorded
+    # active dynamics value is one the primitive actually accepts.
+    assert cell.params["dynamics.max_steps"] == 1
+    assert "dynamics.max_steps" in cell.params
 
 
 def test_coupling_needs_no_axis_name_branch() -> None:

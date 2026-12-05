@@ -15,6 +15,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+pytest.importorskip("torchvision")
+
 if TYPE_CHECKING:
     from pathlib import Path
 

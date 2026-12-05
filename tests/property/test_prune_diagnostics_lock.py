@@ -13,6 +13,10 @@ below fails on an empty summary.
 
 from __future__ import annotations
 
+import pytest
+
+pytest.importorskip("torchvision")
+
 from collections import Counter
 
 from computronium.experiment.kernel.evaluate import task_shape

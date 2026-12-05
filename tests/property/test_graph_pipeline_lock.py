@@ -18,6 +18,8 @@ from typing import Any, Literal
 
 import pytest
 import torch
+
+pytest.importorskip("torch_geometric")
 from torch import Tensor
 
 from computronium.core.pipeline import run_train_step
