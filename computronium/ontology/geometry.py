@@ -2932,14 +2932,15 @@ class GraphGeometry(nn.Module):
         """Reduce the node stack onto its graphs with the configured readout.
 
         The import is local: torch_geometric's package import reaches a
-        deprecated ``torch.jit.script`` path (unsupported on Python 3.14) and its
-        LLM datasets, which a vision cell must not pay at import time.
+        deprecated ``torch.jit.script`` path (unsupported on Python 3.14) and
+        its LLM datasets, which a non-graph cell must not pay.
         """
-        from torch_geometric.nn import global_add_pool, global_mean_pool
+        from computronium._dependencies import require
 
+        pools = require("torch_geometric.nn")
         if self.config.pooling == "sum":
-            return global_add_pool(h, batch)
-        return global_mean_pool(h, batch)
+            return pools.global_add_pool(h, batch)
+        return pools.global_mean_pool(h, batch)
 
     @contextmanager
     def _batched(self, x: Tensor, edge_index: Tensor, batch: Tensor):

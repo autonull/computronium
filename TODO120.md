@@ -48,6 +48,9 @@ work and needs a named, blocked capability row.
 named capability row, and at most one per session. Every session lands at
 least one capability row (a measured cell, a claim, or a defect closed).
 
+Measured 2026-12-05 (`comp gate breadth`, 43 s): green, all 17 error-aware
+credits on at least two task families.
+
 ## Tracks
 
 | # | Track (PURPOSE) | Cheapest falsifier | Capability row | Price (measured) | Stop |
@@ -68,11 +71,13 @@ widens what C4 may use.
 
 ## C6 — the performance track (first)
 
-The cell path also paid an import it did not need: `torch_geometric`'s package
+The cell path also paid imports it did not need: `torch_geometric`'s package
 import reaches `torch.jit.script` (unsupported on Python 3.14 — a `FutureWarning`
-on every cell process) and its LLM datasets. Only the graph geometry's pooled
-readout needs the package, so the import is local there (`ontology/geometry.py`),
-and `test_layering_lock.py` now locks the experiment kernel against reaching it.
+on every cell process) and its LLM datasets, and `gymnasium`'s 54 modules were
+imported by every cell for the RL family. The family dependency is now a table
+(`_dependencies.FAMILY_DEPENDENCIES`, package → extra) with one accessor
+(`require`), the call sites load it where their family runs, and
+`test_layering_lock.py` locks the experiment kernel against every row.
 
 The profile names the order: the loader (7.3 s), the train step (2.8 s), the
 validation pass (2.8 s). Optimize the top of that list, not a kernel:
@@ -168,6 +173,10 @@ The census is an atlas only when every axis pair has a count: measured,
 refused-by-rule, defective. The reader already yields the cells; the map needs
 the pair. Price: one CPU pass (~60 s), no cell, recorded under
 `results/atlas/`.
+
+Measured 2026-12-05 (`comp coverage report --corpus`, 42 s): 3,790
+measurements over 99 axis pairs, with 28 pair gaps, 12 pair holes and 6
+untouched tasks — the pair is the count the atlas still owes.
 
 ## C5 — discovery policies (seventh)
 

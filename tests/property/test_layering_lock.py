@@ -217,21 +217,25 @@ def test_import_computronium_pulls_no_renderer() -> None:
 
 
 @pytest.mark.timeout(300)
-def test_the_cell_path_pulls_no_graph_dependency() -> None:
-    """A vision cell must not import torch_geometric for its JIT path.
+def test_the_cell_path_pulls_no_family_dependency() -> None:
+    """A cell must not import an optional task family's package to compose.
 
-    torch_geometric's package import reaches ``torch.jit.script``, which is
-    unsupported on Python 3.14 and warns on every import, and its LLM datasets.
-    Only the graph geometry's pooled readout needs the package, so the import is
-    local there; this lock proves the experiment kernel does not reach it.
+    Every domain module is imported to compose a task, so a module-level family
+    dependency is paid by every cell: an RL package in a vision cell's process
+    reaches gymnasium's 54 modules, and a graph package reaches a deprecated
+    ``torch.jit.script`` path. ``_dependencies.FAMILY_DEPENDENCIES`` is the one
+    declaration; this lock checks it against the experiment kernel's import.
     """
     import subprocess
     import sys
 
+    from computronium._dependencies import FAMILY_DEPENDENCIES
+
+    packages = tuple(FAMILY_DEPENDENCIES)
     probe = (
         "import sys;"
         "from computronium.experiment.kernel.evaluate import evaluate_cell;"
-        "print('torch_geometric' in sys.modules)"
+        f"print(','.join(m for m in {packages!r} if m in sys.modules))"
     )
     result = subprocess.run(
         [sys.executable, "-W", "error::FutureWarning", "-c", probe],
@@ -241,6 +245,20 @@ def test_the_cell_path_pulls_no_graph_dependency() -> None:
         check=False,
     )
     assert result.returncode == 0, result.stderr
-    assert result.stdout.strip() == "False", (
-        "the cell path imports torch_geometric at import time"
+    assert result.stdout.strip() == "", (
+        f"the cell path imports family dependencies: {result.stdout.strip().split(',')}"
     )
+
+
+def test_every_family_dependency_names_a_declared_extra() -> None:
+    """The table's extra must exist in pyproject: one source, not two."""
+    import tomllib
+
+    from computronium._dependencies import FAMILY_DEPENDENCIES
+
+    project = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))[
+        "project"
+    ]
+    extras = project.get("optional-dependencies", {})
+    missing = sorted({e for e in FAMILY_DEPENDENCIES.values() if e not in extras})
+    assert not missing, f"extras not declared in pyproject: {missing}"

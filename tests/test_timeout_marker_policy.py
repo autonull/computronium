@@ -45,7 +45,7 @@ KNOWN_LONG: tuple[tuple[str, int], ...] = (
     ),
     ("tests/primitives/test_surface_lock.py", 300),
     (
-        "tests/property/test_layering_lock.py::test_the_cell_path_pulls_no_graph_dependency",
+        "tests/property/test_layering_lock.py::test_the_cell_path_pulls_no_family_dependency",
         300,
     ),
     (

@@ -11,12 +11,11 @@ from dataclasses import field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Self
 
-import gymnasium as gym
 import numpy as np
 import torch
-from gymnasium.spaces import Box
 from torch import nn, optim
 
+from computronium._dependencies import require
 from computronium.core.logging import get_logger
 from computronium.core.system_trainer._early_stopping import (
     EarlyStoppingConfig,
@@ -124,6 +123,9 @@ class RLSystemTrainer:
             self.system.geometry.to(self.device)
 
         # Setup environment from train_data (RLTask)
+        gym = require("gymnasium")
+        from gymnasium.spaces import Box
+
         self._env = gym.make(self.train_data.env_id)
         self.max_steps = self.train_data.max_steps
         self.gamma = self.train_data.gamma
@@ -203,6 +205,8 @@ class RLSystemTrainer:
 
     def _setup_action_space(self) -> None:
         """Initialize action space specific parameters."""
+        from gymnasium.spaces import Box
+
         if self.is_continuous:
             if not isinstance(self._env.action_space, Box):
                 raise TypeError(
@@ -401,6 +405,8 @@ class RLSystemTrainer:
 
     def _train_episode_ddpg(self) -> dict[str, float]:  # ruff: ignore[too-many-locals]
         """Continuous actions: per-step DDPG with replay and target networks."""
+        from gymnasium.spaces import Box
+
         self.system.geometry.train()
         self.critic.train()
         action_space = self._env.action_space

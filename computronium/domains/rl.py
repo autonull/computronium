@@ -4,12 +4,15 @@ Reinforcement Learning Domain Tasks
 Standard RL environments (CartPole, Pendulum, etc.)
 """
 
+from __future__ import annotations
+
 from typing import TYPE_CHECKING
 
 import numpy as np
 import torch
 from torch import nn
 
+from computronium._dependencies import require
 from computronium.domains.base import (
     DomainSpec,
     DomainTask,
@@ -20,16 +23,7 @@ from computronium.domains.base import (
 
 if TYPE_CHECKING:
     import gymnasium as gym
-    from gymnasium.spaces import Box, Discrete, Space
-else:
-    try:
-        import gymnasium as gym
-        from gymnasium.spaces import Box, Discrete, Space
-    except ImportError:
-        gym = None  # type: ignore[assignment]
-        Box = None  # type: ignore[assignment,misc]
-        Discrete = None  # type: ignore[assignment,misc]
-        Space = None  # type: ignore[assignment,misc]
+    from gymnasium.spaces import Box
 
 __all__ = [
     "RLTask",
@@ -73,10 +67,8 @@ class RLTask(DomainTask):
         )
 
     def setup(self) -> None:
-        if gym is None:
-            raise ImportError(
-                "gymnasium required for RL tasks. Install with: pip install gymnasium"
-            )
+        gym = require("gymnasium")
+        from gymnasium.spaces import Discrete
 
         self._env = gym.make(self.env_id)
         if self._env is None:
@@ -86,12 +78,12 @@ class RLTask(DomainTask):
 
         if hasattr(obs_space, "shape") and obs_space.shape is not None:
             self._input_dim = obs_space.shape[0]
-        elif Discrete is not None and isinstance(obs_space, Discrete):
+        elif isinstance(obs_space, Discrete):
             self._input_dim = obs_space.n
         else:
             self._input_dim = 1  # fallback
 
-        if Discrete is not None and isinstance(act_space, Discrete):
+        if isinstance(act_space, Discrete):
             self._output_dim = act_space.n
         elif hasattr(act_space, "shape") and act_space.shape is not None:
             self._output_dim = act_space.shape[0]
@@ -120,13 +112,9 @@ class RLTask(DomainTask):
             raise RuntimeError("Environment not initialized")
         # Generate random observations from the environment's observation space
         obs_space = self._env.observation_space
-        from gymnasium.spaces import Box
+        from gymnasium.spaces import Box, Discrete
 
-        if (
-            Box is not None
-            and isinstance(obs_space, Box)
-            and obs_space.shape is not None
-        ):
+        if isinstance(obs_space, Box) and obs_space.shape is not None:
             low = obs_space.low if hasattr(obs_space, "low") else -1.0
             high = obs_space.high if hasattr(obs_space, "high") else 1.0
             # Handle unbounded spaces (e.g., CartPole has inf bounds)
@@ -137,7 +125,7 @@ class RLTask(DomainTask):
                 high=high,
                 size=(batch_size, *obs_space.shape),
             ).astype(np.float32)
-        elif Discrete is not None and isinstance(obs_space, Discrete):
+        elif isinstance(obs_space, Discrete):
             # Discrete observation space
             obs = np.random.randint(0, obs_space.n, size=(batch_size,)).astype(
                 np.float32
@@ -190,7 +178,7 @@ class RLTask(DomainTask):
         from gymnasium.spaces import Box
 
         act_space = self._env.action_space
-        is_continuous = Box is not None and isinstance(act_space, Box)
+        is_continuous = isinstance(act_space, Box)
         if is_continuous:
             # act_space is Box after isinstance check
             box_space: Box = act_space  # type: ignore[assignment]
