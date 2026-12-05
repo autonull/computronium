@@ -401,6 +401,9 @@ def _cmd_coverage(args: argparse.Namespace) -> int:  # ruff: ignore[complex-stru
             )
         return 0
 
+    elif args.coverage_command == "backfill":
+        return _coverage_backfill(args)
+
     elif args.coverage_command == "inventory":
         return _coverage_inventory(args)
 
@@ -410,6 +413,33 @@ def _cmd_coverage(args: argparse.Namespace) -> int:  # ruff: ignore[complex-stru
     elif args.coverage_command == "report":
         return _coverage_report(args)
 
+    return 0
+
+
+def _coverage_backfill(args: argparse.Namespace) -> int:
+    """Write the logs' measured records and the stores' missing RunSpecs."""
+    import json
+    from pathlib import Path
+
+    from computronium.experiment.evidence.backfill import backfill_store
+
+    report = backfill_store(
+        Path(args.root) if args.root else Path.cwd(),
+        Path(args.store),
+        dry_run=args.dry_run,
+        all_stores=args.all_stores,
+    )
+    payload = report.to_dict() | {"dry_run": args.dry_run}
+    if args.format == "json":
+        print(json.dumps(payload, indent=2))
+        return 0
+    scope = "dry run" if args.dry_run else "wrote"
+    print(
+        f"Backfill ({scope}): {report.runs} runs, {report.specs} specs, "
+        f"{report.records} records, {report.skipped} already in the store"
+    )
+    for run_id, reason in report.refused:
+        print(f"  refused {run_id}: {reason}")
     return 0
 
 

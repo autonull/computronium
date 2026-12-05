@@ -1244,8 +1244,37 @@ def _walk(
         }
         task = tasks[digits[axis_count]]
         step = digits[axis_count + 1]
-        params = _cell_params(Coordinate(**selection, params={}), schema, ladders, step)
+        params = _candidate_params(selection, task, schema, ladders, step, shape)
         yield Coordinate(**selection, params=params), task
+
+
+def _candidate_params(
+    selection: dict[str, str],
+    task: str,
+    schema: HarvestedSchema,
+    ladders: dict[str, tuple[Any, ...]],
+    step: int,
+    shape: ShapeResolver | None,
+) -> dict[str, Any]:
+    """The params a candidate cell runs at: the base box overlaid by its sweep.
+
+    The family base box is the one source of a cell's unswept params; the
+    screen composes through it, so the walk must too, or a candidate is a cell
+    the screen never wrote (TODO119 T2: a run's record omitted ``update.lr``
+    and ``geometry.depth``, so its cell key differed from the cell's).
+    """
+    swept = _cell_params(Coordinate(**selection, params={}), schema, ladders, step)
+    from computronium.experiment.sec_loop import _params_for
+
+    try:
+        base = _params_for(
+            dict(selection),
+            task_id=task,
+            shape=shape(task) if shape is not None else None,
+        )
+    except Exception:  # ruff: ignore[blind-except] - an uncomposable base is refused at the gate
+        base = {}
+    return {**base, **swept}
 
 
 def iter_candidates(  # ruff: ignore[complex-structure]

@@ -352,11 +352,48 @@ its family), never a knob.
 | # | Task | Kind | Price | Stop rule |
 |---|---|---|---|---|
 | T1 | **Done 2026-12-04.** Filed the **26 unregistered rows**: `token_capable` (one declaration), `_token_capability_rule` (one rule), 8 register rows + 3 locks | capability | 8 register rows, 14 lock cases, no new cell | met: `comp defect cluster` 117 rows, 0 unfiled, 0 unregistered |
-| T2 | Backfill the **1030** MEASURED screens (1000 + 30 legacy) into the store with their identity (task, fidelity, seeds, key) | instrument | CPU minutes | `comp repro` compares two runs; `coverage` reproduces the JSONL |
+| T2 | **Done 2026-12-05.** Wrote the 1030 MEASURED records and their 10 runs into `experiment.duckdb`, each with a declaration rebuilt from its identity | instrument | 10 runs + 1030 records, ~5 CPU minutes | met: `coverage` 2514 screens / 9530 records; `comp repro` compares 9 metrics |
 | T3 | One pre-registered breadth campaign, priced per cell: each error-aware credit × 2 task families, L2/n>=5, Halving | capability | ~38 cells, ~5 h GPU | `comp gate breadth` exits 0 or records the gap |
 | T4 | The 9 refusals and 3 dynamics without a ceiling: a base box or a pilot each | capability | one cell per gap | a named rule or a measured cell |
 | T5 | Rung 0's **89 s** first load against 0.1 s after (the task's dataset, `:199` sweep): compose against a declared shape or pay the load once | cost | static + 2 cells | rung 0 is seconds |
 | T6 | The **0.0089** spread at L0/1 epoch (same box, same seed, `deterministic=True`) is the ruler; state it beside every 1-epoch number | record | 2 cells | the spread is stated, or its mechanism is named |
+
+**T2, done (2026-12-05).** `comp coverage backfill` writes the declarations
+`comp repro` needs:
+
+- `RunSpec.from_record` (`schema/run_spec.py`) rebuilds a run's declaration
+  from its record's identity: the schedule's task/fidelity/seeds/epochs and
+  the six pinned axes, with the record's params pinned as one swept domain.
+  A bare record's spec is the record's cell, not a fresh sweep (the
+  auto-narrowed `hidden_dim` 8..188 composed a cell the screen never wrote).
+- `evidence/backfill.py` groups the logs' measured records by run, rebuilds
+  the 30 legacy screens (an R1 box with no record) through the screen's own
+  path, and skips a record a store already holds. `--all-stores` sets the
+  missing declaration of every `experiments/*.duckdb` run instead.
+- **Measured:** `comp coverage backfill --dry-run` 10 runs, 1030 records, 0
+  already in the store, 0 refused. Written: 10 runs + 1030 records into
+  `experiment.duckdb`. `comp coverage report` 2514 screens (measured 1030,
+  refused 1362, defective 117, unimplemented 5), 9530 records from 586
+  stores; the 10 new record identities are the cells no other store held.
+- `comp repro --store a.duckdb --run-id <run>` now finds the declaration
+  and the cell, compares 9 metrics, and reports the numeric spread
+  (train_loss 1.9e-3, val_acc 1.6%): the replay is not bitwise, which is
+  T6's ruler. A *logged* cell's params (`update.lr`, `geometry.depth`)
+  predate the current compose (`update.step_size`, `geometry.num_layers`), so
+  its cell key is not reproducible by the space: a named identity gap, not
+  a knob.
+- **Defects fixed:** `RecordStore.update_run_spec` used `RETURNING` on a row
+  a foreign key references, which DuckDB refuses; it reads the cursor's row
+  count. The pipeline's stage context required a deadline the context
+  declares optional; a bounded replay has none. The dry-run formatted a
+  categorical param with `:g`; it formats by type. `_walk` composed a
+  candidate without the family base box's params; it merges the screen's one
+  source. `comp repro` gives a declaration with no clock
+  `REPRO_BUDGET_SECONDS` (3600).
+- **Remaining:** T3 (the pre-registered breadth campaign) is next; T4-T6 are
+  unchanged. The logged-cell identity gap is a T4 candidate: either the
+  compose's version is recorded in the identity, or the old cells are
+  retired.
 
 **T1, done (2026-12-04).** The 26 rows are filed by three declarations and
 one rule:
@@ -428,7 +465,8 @@ session without a cell. Do not rewrite `results/sec/map.json` outside
 - Rung 0: CPU seconds. Measured this session: `coverage report` 46 s, `gate
   breadth` 46 s (585 stores + 28 logs), `defect list`/`cluster` 8 s (logs
   only), `verify` 1 s. T1's filing: `cluster` 8 s, the 14 lock cases < 0.2 s,
-  the affected capability rows 147 s (13 rows, two workers).
+  the affected capability rows 147 s (13 rows, two workers). T2's backfill:
+  dry run 110 s, write 105 s, `repro` of one cell ~55 s.
 - Rung 1: one L0 cell, 95–170 s at the vision box.
 - Rung 2: 4 cells, ~320 s + one confirmation seed.
 - Rung 3: pre-registered `n_max`, per-seed × n.
@@ -446,11 +484,13 @@ uv run comp coverage report
 uv run comp capabilities verify
 uv run comp coverage unmeasured
 uv run comp defect cluster
+uv run comp coverage backfill --dry-run
 ```
-**T1 is done; T2 is next.** The queue is named: 117 rows, 15 classes, 0
-unregistered. T2 backfills the 1030 measured screens into the store with their
-identity (task, fidelity, seeds, key), so `comp repro` compares two runs and
-`coverage` reproduces the JSONL. The one row projection is
+**T1 and T2 are done; T3 is next.** The queue is named (117 rows, 15
+classes, 0 unregistered) and `experiment.duckdb` holds the 10 runs and 1030
+records `comp repro` compares. T3 is one pre-registered breadth campaign,
+priced per cell (each error-aware credit x 2 task families, L2/n>=5,
+Halving). The one row projection is
 `experiment/sec_rows.map_row`; the one reader is
 `computronium/experiment/evidence/reader.py` (`read_corpus`); the one store
 loop is `evidence/corpus.read_stores`. The first cell after that is priced with

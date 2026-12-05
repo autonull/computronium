@@ -127,7 +127,12 @@ def _dry_run_report(spec: RunSpec, *, policy_name: str, limit: int = 5) -> str:
     cells: list[str] = []
     for coordinate, schedule in iter_candidates(spec, space, shape=task_shape):
         swept = (
-            ", ".join(f"{k}={v:.4g}" for k, v in sorted(coordinate.params.items()))
+            ", ".join(
+                f"{k}={v:.4g}"
+                if isinstance(v, int | float) and not isinstance(v, bool)
+                else f"{k}={v}"
+                for k, v in sorted(coordinate.params.items())
+            )
             or "no swept params"
         )
         selection = ", ".join(

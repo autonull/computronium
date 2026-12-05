@@ -6,7 +6,7 @@ import json
 import subprocess  # ruff: ignore[suspicious-subprocess-import] -- controlled docker call
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from computronium.core.logging import get_logger
 from computronium.experiment.evidence.store import RecordStore, StoreConfig
@@ -27,6 +27,10 @@ if TYPE_CHECKING:
     )
 
 logger = get_logger()
+
+#: The budget a replay declares when the record's spec carries none: the
+#: proposal stream is deadline-driven, so a replay needs a clock of its own.
+REPRO_BUDGET_SECONDS: Final = 3600
 
 # Host and device measurements are outcomes, not identities (TODO107 D8): a
 # replay on another host, or on CPU for a CUDA run, cannot reproduce RSS,
@@ -80,6 +84,13 @@ def _replay_spec(spec: RunSpec, *, seeds: int | None, device: str) -> RunSpec:
             "deterministic": True,
             **({"n_seeds": seeds} if seeds is not None else {}),
             **({"device": device} if device != "auto" else {}),
+            # A replay's budget is its own: a declaration rebuilt from a
+            # record carries no clock, and the proposal stream needs one.
+            **(
+                {"budget_seconds": REPRO_BUDGET_SECONDS}
+                if spec.budget_seconds is None
+                else {}
+            ),
         }
     )
 

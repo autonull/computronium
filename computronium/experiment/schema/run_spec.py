@@ -16,9 +16,14 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
-from typing import Annotated, Any, Final, Literal, Self
+from typing import TYPE_CHECKING, Annotated, Any, Final, Literal, Self, cast
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    from computronium.experiment.schema.record import Record
 
 from computronium.experiment.schema.axis import (
     AXES_REGISTRIES,
@@ -140,6 +145,30 @@ def _check_declared_rates(hyperparameters: dict[str, Domain]) -> None:
         for bound in (domain.lo, domain.hi):
             if bound is not None:
                 validate_rate_value(name, bound)
+
+
+def _pinned_domains(params: Mapping[str, Any]) -> dict[str, Domain]:
+    """The record's values as the domains a replay sweeps once.
+
+    The schema names a continuous hyperparameter as a range and a categorical
+    one as members, so an exact value is a narrow band around it and a category
+    is one member. A structural param is derived by the task and is not swept;
+    a name the schema does not harvest is not a hyperparameter (TODO119 T2).
+    """
+    from computronium.experiment.schema.harvest import get_hyperparameter_spec
+
+    domains: dict[str, Domain] = {}
+    for key, value in params.items():
+        spec = get_hyperparameter_spec(key)
+        if spec is None or spec.axis_kind.value == "structural":
+            continue
+        if isinstance(value, str):
+            domains[key] = Domain(members=(value,))
+        elif isinstance(value, int | float) and not isinstance(value, bool):
+            number = float(value)
+            band = abs(number) * 1e-3 or 1e-3
+            domains[key] = Domain(lo=number - band, hi=number + band)
+    return domains
 
 
 class RunSpec(BaseModel):
@@ -399,6 +428,45 @@ class RunSpec(BaseModel):
     def from_dict(cls, data: dict[str, Any]) -> Self:
         """Validate a mapping into a spec."""
         return cls.model_validate(data)
+
+    @classmethod
+    def from_record(cls, record: Record) -> Self:
+        """The declaration a record's identity rebuilds (TODO119 T2).
+
+        A log carries records and not the ``RunSpec`` a re-run needs. The
+        record's schedule is the run's environment, and its six values are
+        pinned selections, so the rebuilt spec composes the record's cell and
+        the same budget derives its params. The record is the one source: no
+        field is invented.
+        """
+        schedule = record.schedule
+        return cls(
+            task=schedule.task_id,
+            fidelity=cast("Fidelity", schedule.fidelity),
+            n_seeds=schedule.n_seeds,
+            epochs=schedule.epochs,
+            batch_limit=schedule.batch_limit,
+            seed=schedule.seed,
+            # The replay's budget is its own; 0 is unconstrained. The record's
+            # params are pinned as domains, so the budget cannot re-derive them.
+            param_budget=0,
+            axes=tuple(
+                AxisSelection(axis=axis, primitives=(getattr(record, axis.value),))
+                for axis in StructuralAxis
+            ),
+            hyperparameters=_pinned_domains(record.params),
+            # One sweep step: the record's cell, not a fresh sweep.
+            sweep_steps=1,
+            dataset=record.provenance.dataset,
+            dataset_version=record.provenance.dataset_version,
+            code_sha=record.provenance.code_sha,
+            device=schedule.device,
+            deterministic=schedule.deterministic,
+            num_workers=schedule.num_workers,
+            precision=schedule.precision,
+            checkpoint_every_n=schedule.checkpoint_every_n,
+            early_stopping_patience=schedule.early_stopping_patience,
+        )
 
     @classmethod
     def load(cls, path: str | Path) -> Self:

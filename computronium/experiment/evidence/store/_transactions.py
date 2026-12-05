@@ -94,12 +94,14 @@ class _TransactionMixin(_StoreBase):
         if self._conn is None:
             raise StoreError("Connection not initialized")
         with self._write_lock:
-            updated = self._conn.execute(
-                "UPDATE runs SET spec = ?, spec_version = ? WHERE run_id = ? "
-                "RETURNING run_id",
+            # DuckDB refuses ``RETURNING`` on a row a foreign key references
+            # (it re-checks the key as a reinsertion), so the cursor's row
+            # count names the outcome instead (TODO119 T2).
+            cursor = self._conn.execute(
+                "UPDATE runs SET spec = ?, spec_version = ? WHERE run_id = ?",
                 [json.dumps(spec.to_dict()), spec.version, run_id],
-            ).fetchall()
-            if not updated:
+            )
+            if cursor.rowcount == 0:
                 msg = f"run {run_id} is not in the store"
                 raise StoreError(msg)
 

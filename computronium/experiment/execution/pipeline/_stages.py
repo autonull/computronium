@@ -113,12 +113,9 @@ class _StageMixin(_PipelineBase):
         backend = self._config.backend
         search_space = self._state.search_space
 
-        if (
-            deadline is None
-            or policy is None
-            or backend is None
-            or search_space is None
-        ):
+        # The context declares the deadline optional: a bounded run proposes
+        # from its space and a deadline only bounds the unbounded stream.
+        if policy is None or backend is None or search_space is None:
             raise ValueError("Missing required pipeline components for stage context")
 
         # Use environment snapshot from system context (WP19)

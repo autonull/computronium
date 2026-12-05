@@ -592,6 +592,29 @@ def _build_parser(  # ruff: ignore[too-many-statements, too-many-locals]
         "--format", choices=["json", "text"], default="text", help="Output format"
     )
 
+    p_coverage_backfill = p_coverage_sub.add_parser(
+        "backfill",
+        help="Write the logs' measured records and the stores' RunSpecs so a "
+        "logged cell can be replayed (TODO119 T2)",
+    )
+    p_coverage_backfill.add_argument(
+        "--root", default=None, help="Repo root holding results/*/cells.jsonl"
+    )
+    p_coverage_backfill.add_argument(
+        "--store", default="experiment.duckdb", help="Target DuckDB store path"
+    )
+    p_coverage_backfill.add_argument(
+        "--all-stores",
+        action="store_true",
+        help="Set the missing declaration of every experiments/*.duckdb run",
+    )
+    p_coverage_backfill.add_argument(
+        "--dry-run", action="store_true", help="Count without writing"
+    )
+    p_coverage_backfill.add_argument(
+        "--format", choices=["json", "text"], default="text", help="Output format"
+    )
+
     p_coverage_tasks = p_coverage_sub.add_parser(
         "tasks",
         help="List all tasks with their domains, cost classes, and objectives",
