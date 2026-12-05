@@ -53,15 +53,18 @@ least one capability row (a measured cell, a claim, or a defect closed).
 | # | Track (PURPOSE) | Cheapest falsifier | Capability row | Price (measured) | Stop |
 |---|---|---|---|---|---|
 | C1 | **Claim series** (#2, #10, #23) | one direction pilot, 1 seed/arm at the claim box; then a pre-registered 5-seed paired claim vs a matched reference | a claim with CI, or a named coordinate | pilot ~10 s; claim ~30–60 s CPU | verdict or `n_max` |
+| C7 | **HPO worthiness** (#5, #10, #15) | the fidelity's ordering: rank arms at a cheap rung and at a dear one; a top-band flip is the promotion margin | a bracket whose promotion is safe | ~10 cells, ~4 min CPU | the cheap rung orders every band it cuts |
 | C2 | **Atlas** (#9, #19, #23) | axis-pair counts from the corpus: measured / refused / defect per pair, no cell | a recorded map row | `coverage report` ~60 s | every axis pair has a count |
 | C3 | **Defect closure** (#6, #20) | close one of T1's 15 classes: the fix plus its lock | a defect closed with its lock green | one class per session | 117 → 0 open, 0 unregistered |
 | C4 | **Substrate → algorithm** (#3, #4) | one rung-1 cell per substrate model (memristive, neuromorphic, photonic, sparse, ternary) | a substrate that composes *and* trains | ~6 s/cell after fix 1 | a cell trains, or its rule is named |
 | C5 | **Discovery policies** (#14) | one `Policy.propose` smoke per policy (`StratifiedRandom`, `UniformRandom`, `ModelBased`, evolutionary) against one `RunSpec` | a policy that proposes a legal box | static + 1 cell each | 4 policies propose a legal box |
 | C6 | **Productivity** (#15) | the profile's split per box; `num_workers` and a tensor-backed loader | a 2× cell cost at an identical number | static + 2 cells | the cell's second is the train step, not the loader |
 
-Order: **C6 → C1 → C3 → C4 → C2 → C5.** C6 first because it reprices every
-other track; C1 next because a claim is the only row that converts a
-coordinate into a result; C3 because a closed class widens what C4 may use.
+Order: **C6 → C7 → C1 → C3 → C4 → C2 → C5.** C6 first because it reprices
+every other track; C7 next because HPO is the tuning ladder a claim reads,
+and a claim at an untuned box is not evidence; C1 next because a claim is the
+only row that converts a coordinate into a result; C3 because a closed class
+widens what C4 may use.
 
 ## C6 — the performance track (first)
 
@@ -78,7 +81,45 @@ validation pass (2.8 s). Optimize the top of that list, not a kernel:
 4. Only then a compiled settle kernel (`_settle_compiled`): it moves 2.8 s of
    8.5 s, so it is the *fourth* item, not the first.
 
-## C1 — the claim series (second)
+## C7 — HPO worthiness (measured 2026-12-05)
+
+Four conditions decide whether HPO is worth spending. Three are met and the
+fourth is met only **below the top band**:
+
+| condition | measured |
+|---|---|
+| every laddered knob declares a sweep domain | `hpo_gaps` **0**, `single_family` **0** (75 primitives, 18 s) |
+| a cell's number is its seed's | fixed (`_warm_composition`); spread **0.0000** at the small box |
+| a cheap rung's cost is a fraction of a dear one | L0/1 ep **5.7-17 s**; L1/5 ep **28-86 s** (5x) |
+| a cheap rung *orders* what it cuts | Kendall tau **0.83** (p=0.03, 6 arms) — but the **top two flip** |
+
+| arm | L0/1 ep (375 batches) | L1/5 ep (375 batches) |
+|---|---|---|
+| `gradient` | 0.3152 | **0.9305** |
+| `pepita` | **0.6267** | 0.9208 |
+| `local_contrastive` | 0.2797 | 0.2968 |
+| `local_goodness` | 0.1032 | 0.1135 |
+| `forward_tangent` | 0.1032 | 0.1135 |
+| `zeroth_order` | 0.1032 | 0.1135 |
+
+Successive halving at L0/1 epoch would promote `pepita` and drop `gradient`,
+the L1 winner: the cheap rung's **bottom** is safe (four arms 0.10-0.28 are
+unambiguously below) and its **top** is not (0.31 flip). So the bracket is:
+
+1. **Screen** at L0/1 ep/375 batches/`workers=2` (~3-6 s/cell); cut only
+   below the **band**: every arm within 0.35 of the L0 best is promoted.
+2. **Promote** the band at L1/5 ep (~28-86 s/cell).
+3. **Claim** only the winner, at the claim box (L2, n=5 seeds).
+4. **Budget** in cell-seconds, never hours; dedup by `measurement_key`; take
+   the prior from the corpus's 245 `gradient` keys; refuse illegal boxes at
+   proposal (0 readiness gaps, void rules, token lane, batch layout).
+
+A 30-config halving campaign at these prices is ~5-10 CPU minutes, not the
+~5 GPU-hours a campaign used to cost, which is what makes HPO worth running
+at all. The measured numbers live in this table: a promotion margin is a
+property of the box, and the box is part of the result.
+
+## C1 — the claim series (third)
 
 A claim is pre-registered (`configs/preregistrations/<slug>.json`), runs
 `n_max=5` paired seeds at one box, and reports a CI — `AGENTS.experimenting`
@@ -93,7 +134,7 @@ holds the rules; this track holds the price:
   the space default.
 - **Price:** 2 arms × 5 seeds × ~3–6 s ≈ 30–60 s per claim, one CPU process.
 
-## C3 — defect closure (third)
+## C3 — defect closure (fourth)
 
 The 117 `DEFECT` screens are filed in 15 classes (T1); a class closes when
 its fix lands and its lock is green. The queue is the class table in TODO119,
@@ -102,7 +143,7 @@ fix. A closed class is the capability row. The 30 status-less screens and the
 5 `UNIMPLEMENTED` go first: an unnamed status is not a defect, it is a record
 gap.
 
-## C4 — substrate → algorithm (fourth)
+## C4 — substrate → algorithm (fifth)
 
 The refused substrate primitives (`analog`, `complex`, `memristive`,
 `neuromorphic`, `optical`, `quantum`) are the outcome PURPOSE #3 asks for:
@@ -110,14 +151,14 @@ a substrate whose native physics trains. Each is one rung-1 cell at its legal
 box; a refusal names its void rule, and a cell that trains is the row. Price
 ~6 s/cell at the C6 box, 6 primitives.
 
-## C2 — the atlas (fifth)
+## C2 — the atlas (sixth)
 
 The census is an atlas only when every axis pair has a count: measured,
 refused-by-rule, defective. The reader already yields the cells; the map needs
 the pair. Price: one CPU pass (~60 s), no cell, recorded under
 `results/atlas/`.
 
-## C5 — discovery policies (sixth)
+## C5 — discovery policies (seventh)
 
 `Policy.propose` exists with four policies; the outcome is that a *different*
 system can propose candidates against the same instrument (PURPOSE #14). A
