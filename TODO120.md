@@ -40,7 +40,7 @@ work and needs a named, blocked capability row.
 | column | 2026-12-05 | source |
 |---|---|---|
 | claims staked (rung 3, CI) | 0 | `configs/preregistrations`, `comp parity` |
-| capability rows added (a primitive/substrate/family that trains, or a defect closed) | 0 | `comp gate breadth`, `comp defect cluster` |
+| capability rows added (a primitive/substrate/family that trains, or a defect closed) | 1 | `C1 pilot`, `test_layering_lock` |
 | DEFECT screens open | 117 in 15 classes, 0 unfiled | `comp defect cluster` |
 | UNAVAILABLE screens without a named rule | 9 named, 1353 family-refused | `comp coverage report` |
 
@@ -67,6 +67,12 @@ only row that converts a coordinate into a result; C3 because a closed class
 widens what C4 may use.
 
 ## C6 — the performance track (first)
+
+The cell path also paid an import it did not need: `torch_geometric`'s package
+import reaches `torch.jit.script` (unsupported on Python 3.14 — a `FutureWarning`
+on every cell process) and its LLM datasets. Only the graph geometry's pooled
+readout needs the package, so the import is local there (`ontology/geometry.py`),
+and `test_layering_lock.py` now locks the experiment kernel against reaching it.
 
 The profile names the order: the loader (7.3 s), the train step (2.8 s), the
 validation pass (2.8 s). Optimize the top of that list, not a kernel:
@@ -126,13 +132,18 @@ A claim is pre-registered (`configs/preregistrations/<slug>.json`), runs
 holds the rules; this track holds the price:
 
 - **Box:** vision/MNIST, feedforward 1×128, digital, `gradient` + `euclidean`,
-  L0, 1 epoch, 375 batches, CPU, `workers=2`, seed per arm.
-- **Pilot first:** the direction pilot measured `gradient 0.523` vs
-  `local_contrastive 0.2797` at seed 0 (2026-12-05, before fix 1 — re-measure
-  at the fixed ruler). A direction ≤0 is a coordinate, not a claim.
+  L0, 1 epoch, 375 batches, CPU, `workers=0` (C6 item 1 declares 2), seed per
+  arm.
+- **Pilot first (measured 2026-12-05 at the fixed ruler):** `local_contrastive`
+  0.2797 vs `gradient` 0.3152 at L0/1 ep (−0.0355), and 0.2968 vs 0.9305 at
+  L1/5 ep (−0.6337) — a named coordinate, not a claim. C7's top-band flip is
+  the cause: no measured credit beats `gradient` at L1, so the credit axis is
+  closed at this box. The next candidate is a knob of the `gradient` reference
+  (`update`, `geometry.hidden_dim`, `update.step_size`), pilot-gated the same way.
 - **Reference arm:** the matched box's `gradient` (the map's 245 keys), never
   the space default.
-- **Price:** 2 arms × 5 seeds × ~3–6 s ≈ 30–60 s per claim, one CPU process.
+- **Price:** 2 arms × 5 seeds × ~8 s ≈ 80 s per claim at this box
+  (`workers=0`); the L0/L1 pilot cost 16 s + 80 s.
 
 ## C3 — defect closure (fourth)
 

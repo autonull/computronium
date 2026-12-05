@@ -214,3 +214,33 @@ def test_import_computronium_pulls_no_renderer() -> None:
     assert result.stdout.strip() == "", (
         f"import computronium loaded renderer(s): {result.stdout.strip().split(',')}"
     )
+
+
+@pytest.mark.timeout(300)
+def test_the_cell_path_pulls_no_graph_dependency() -> None:
+    """A vision cell must not import torch_geometric for its JIT path.
+
+    torch_geometric's package import reaches ``torch.jit.script``, which is
+    unsupported on Python 3.14 and warns on every import, and its LLM datasets.
+    Only the graph geometry's pooled readout needs the package, so the import is
+    local there; this lock proves the experiment kernel does not reach it.
+    """
+    import subprocess
+    import sys
+
+    probe = (
+        "import sys;"
+        "from computronium.experiment.kernel.evaluate import evaluate_cell;"
+        "print('torch_geometric' in sys.modules)"
+    )
+    result = subprocess.run(
+        [sys.executable, "-W", "error::FutureWarning", "-c", probe],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "False", (
+        "the cell path imports torch_geometric at import time"
+    )

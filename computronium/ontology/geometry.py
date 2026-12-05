@@ -19,7 +19,6 @@ from typing import (
 import torch
 from torch import Tensor, nn
 from torch.utils.checkpoint import checkpoint
-from torch_geometric.nn import global_add_pool, global_mean_pool
 
 from computronium.core.tile.topology import TileGraph
 from computronium.ontology._registry import ImplementationRegistry
@@ -2930,7 +2929,14 @@ class GraphGeometry(nn.Module):
         return self._pool_context
 
     def _pool(self, h: Tensor, batch: Tensor) -> Tensor:
-        """Reduce the node stack onto its graphs with the configured readout."""
+        """Reduce the node stack onto its graphs with the configured readout.
+
+        The import is local: torch_geometric's package import reaches a
+        deprecated ``torch.jit.script`` path (unsupported on Python 3.14) and its
+        LLM datasets, which a vision cell must not pay at import time.
+        """
+        from torch_geometric.nn import global_add_pool, global_mean_pool
+
         if self.config.pooling == "sum":
             return global_add_pool(h, batch)
         return global_mean_pool(h, batch)
