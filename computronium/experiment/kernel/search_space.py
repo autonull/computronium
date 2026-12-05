@@ -327,6 +327,7 @@ BATCH_LAYOUT_RULE: Final = "credit × task batch-layout disagreement"
 TOKEN_LANE_RULE: Final = (  # ruff: ignore[hardcoded-password-string] - a rule name, not a credential
     "geometry × task token-lane disagreement"
 )
+TOKEN_CAPABILITY_RULE: Final = "primitive × task token-lane incapability"
 
 
 def _reads_tokens(geometry: str) -> bool:
@@ -356,6 +357,26 @@ def _token_lane_rule(coordinate: Coordinate, task_shape: TaskShape) -> str | Non
     if _is_token_lane_compatible(coordinate.geometry, task_shape):
         return None
     return f"{TOKEN_LANE_RULE}: geometry={coordinate.geometry}"
+
+
+def _token_capability_rule(coordinate: Coordinate, task_shape: TaskShape) -> str | None:
+    """The token-lane incapability a row declares on this task, else ``None``.
+
+    A token-lane task's ``x`` is discrete ids; a row that declares
+    ``token_capable=False`` reads that input and casts it at its first
+    float-only op (measured: seven primitives on tiny_shakespeare). The
+    geometry's contract is ``reads_tokens`` and is checked first; this rule
+    names the other five axes.
+    """
+    if not task_shape.token_lane:
+        return None
+    from computronium.experiment.schema.axis import AXES_REGISTRIES, StructuralAxis
+
+    for axis in StructuralAxis:
+        name = getattr(coordinate, axis.value)
+        if not AXES_REGISTRIES[axis][name].token_capable:
+            return f"{TOKEN_CAPABILITY_RULE}: {axis.value}={name}"
+    return None
 
 
 def _is_batch_layout_compatible(axis: str, name: str, batch_layout: str) -> bool:

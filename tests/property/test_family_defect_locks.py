@@ -20,6 +20,8 @@ from computronium.experiment.kernel.evaluate import (
     evaluate_cell,
 )
 from computronium.experiment.kernel.search_space import (
+    TOKEN_CAPABILITY_RULE,
+    TOKEN_LANE_RULE,
     _is_batch_layout_compatible,
     _is_geometry_task_compatible,
 )
@@ -193,3 +195,66 @@ def test_a_language_task_declares_its_token_lane() -> None:
         assert legal is lane_matches, (task_id, geometry, reason)
         if not legal:
             assert "token-lane disagreement" in (reason or "")
+
+
+def _task_shape(*, token_lane: bool) -> TaskShape:
+    """The declared shape a lock reads; it never loads the task's dataset."""
+    return TaskShape(
+        input_shape=(128,) if token_lane else (4,),
+        output_dim=65 if token_lane else 2,
+        token_lane=token_lane,
+    )
+
+
+@pytest.mark.parametrize(
+    ("axis", "primitive"),
+    [
+        ("substrate", "neuromorphic"),
+        ("credit", "local_supervision"),
+        ("credit", "temporal_trace"),
+        ("dynamics", "diffusion"),
+        ("dynamics", "energy_minimization"),
+        ("dynamics", "lazy"),
+        ("dynamics", "spike_integration"),
+    ],
+)
+def test_a_token_incapable_primitive_is_refused(axis: str, primitive: str) -> None:
+    """The declared row cannot cast a token task's integer ids."""
+    coordinate = _coordinate("tiny_shakespeare", axis, primitive)
+
+    refusal = sec_loop._declared_refusal(
+        coordinate, _task_shape(token_lane=True), "tiny_shakespeare"
+    )
+
+    assert refusal is not None
+    assert TOKEN_CAPABILITY_RULE in refusal
+    assert f"{axis}={primitive}" in refusal
+
+
+@pytest.mark.parametrize(
+    "primitive",
+    ["ntm", "recurrent", "routing", "tile", "tile_mesh"],
+)
+def test_a_token_incapable_geometry_is_refused(primitive: str) -> None:
+    """A geometry without ``reads_tokens`` reads no token lane."""
+    coordinate = _coordinate("tiny_shakespeare", "geometry", primitive)
+
+    refusal = sec_loop._declared_refusal(
+        coordinate, _task_shape(token_lane=True), "tiny_shakespeare"
+    )
+
+    assert refusal is not None
+    assert TOKEN_LANE_RULE in refusal
+    assert f"geometry={primitive}" in refusal
+
+
+def test_a_token_geometry_refuses_a_scalar_target() -> None:
+    """A per-token readout cannot fold a flat task's scalar target."""
+    coordinate = _coordinate("cartpole", "geometry", "causal_transformer")
+
+    refusal = sec_loop._declared_refusal(
+        coordinate, _task_shape(token_lane=False), "cartpole"
+    )
+
+    assert refusal is not None
+    assert TOKEN_LANE_RULE in refusal

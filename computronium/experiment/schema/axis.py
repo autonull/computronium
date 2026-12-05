@@ -146,6 +146,11 @@ class AxisSpec:
     # refuses the other direction by name. Vision patch mode is a rank >= 3
     # task, not a token lane, so the flag states the token contract only.
     reads_tokens: bool = False
+    # Whether the primitive's kernel consumes a token-lane task's integer ids.
+    # A row that cannot is refused on such a task by name, so the space never
+    # proposes a cell whose kernel casts the ids at its first float-only op
+    # (TODO119 T1: seven primitives measured on tiny_shakespeare).
+    token_capable: bool = True
     # Where a credit rule sits in the gradient-estimator taxonomy (TODO93 §2),
     # and what its bias is measured against. Declared on the primitive's
     # identity card and stamped here by the registry; every other axis carries

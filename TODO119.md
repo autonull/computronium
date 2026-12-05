@@ -304,7 +304,7 @@ distinct `record_id`; 1021 log lines carry a record, 370 distinct — the same
 cells re-run). The reader merges the two to **9520** records. The same lesson
 as TODO118's correction: the surface was one path, the system is every path.
 
-## The defect queue (117 rows, 8 classes, 26 unregistered)
+## The defect queue (117 rows, 15 classes, 0 unregistered — T1 done)
 
 The plan's "101 unfiled" was a **key-name** bug: a screen that raised keeps
 its traceback in `screen.error` and its class in `screen.cause`, and the
@@ -320,7 +320,7 @@ symptom (0 unfiled) and 91 of 117 land in a declared class:
 | `surrogate_without_gate` | 4 | surrogate | tiny_shakespeare | ✓ (filed 2026-12-04) |
 | `class_vocabulary` | 2 | causal_transformer | copy_task | ✓ |
 | `recurrent_state_detach` | 2 | ntm | cartpole | ✓ |
-| `unregistered` | 26 | 14 primitives | cartpole, tiny_shakespeare | **none** |
+| `token_capable_*` (8 classes) | 26 | 13 primitives | cartpole, tiny_shakespeare | ✓ (T1) |
 
 The 26 unregistered rows are **not stale**: the token-lane rule landed
 2026-11-20 and the three logs holding them are 2026-11-20/21/29. They come
@@ -347,25 +347,54 @@ needs its own rule and test; the cartpole pair is a target-shape rule, not a
 token-lane one. Each is a **capability row** (a primitive that cannot train on
 its family), never a knob.
 
-## Task queue (next session, in leverage order)
+## Task queue (in leverage order; T1 done, T2 next)
 
 | # | Task | Kind | Price | Stop rule |
 |---|---|---|---|---|
-| T1 | File the **26 unregistered rows**: one declared-space rule and its lock per mechanism (8 mechanisms, 2 families, `_declared_refusal`) | capability | one rung-0 check each (seconds) | the space refuses every row by name, with its test |
-| T2 | Backfill the 1000 MEASURED screens into the store with their identity (task, fidelity, seeds, key) | instrument | CPU minutes | `comp repro` compares two runs; `coverage` reproduces the JSONL |
+| T1 | **Done 2026-12-04.** Filed the **26 unregistered rows**: `token_capable` (one declaration), `_token_capability_rule` (one rule), 8 register rows + 3 locks | capability | 8 register rows, 14 lock cases, no new cell | met: `comp defect cluster` 117 rows, 0 unfiled, 0 unregistered |
+| T2 | Backfill the **1030** MEASURED screens (1000 + 30 legacy) into the store with their identity (task, fidelity, seeds, key) | instrument | CPU minutes | `comp repro` compares two runs; `coverage` reproduces the JSONL |
 | T3 | One pre-registered breadth campaign, priced per cell: each error-aware credit × 2 task families, L2/n>=5, Halving | capability | ~38 cells, ~5 h GPU | `comp gate breadth` exits 0 or records the gap |
 | T4 | The 9 refusals and 3 dynamics without a ceiling: a base box or a pilot each | capability | one cell per gap | a named rule or a measured cell |
 | T5 | Rung 0's **89 s** first load against 0.1 s after (the task's dataset, `:199` sweep): compose against a declared shape or pay the load once | cost | static + 2 cells | rung 0 is seconds |
 | T6 | The **0.0089** spread at L0/1 epoch (same box, same seed, `deterministic=True`) is the ruler; state it beside every 1-epoch number | record | 2 cells | the spread is stated, or its mechanism is named |
 
-**T1, first cut (2026-12-04).** The queue is named: 117 rows, 0 without a
-symptom, 91 filed by the register's 7 classes, 26 unregistered in 8
+**T1, done (2026-12-04).** The 26 rows are filed by three declarations and
+one rule:
+
+- `AxisSpec.token_capable` (`schema/axis.py`) is the one declaration. The
+  seven primitives whose kernel casts a token task's ids
+  (`local_supervision`, `temporal_trace`, `diffusion`,
+  `energy_minimization`, `lazy`, `spike_integration`, `neuromorphic`) are
+  `TOKEN_INCAPABLE` in `schema/seed_registries.py`. The five token
+  geometries (`ntm`, `recurrent`, `routing`, `tile`, `tile_mesh`) need no
+  second flag: `reads_tokens=False` already refuses them, and
+  `causal_transformer` on `cartpole` is the same token-lane rule from the
+  flat direction. No per-primitive function and no second table.
+- `_token_capability_rule` (`kernel/search_space.py`) is the refusal.
+  `sec_loop._declared_refusal` reads it after the geometry rule and before
+  the void rules, so a refusal names the measured token-lane mechanism
+  instead of a void constraint that happened to subsume it (measured: the
+  seven previously returned void reasons, not their token lane).
+- Eight `sec_rows.DEFECT_LOCKS` rows match the eight runtime symptoms. The
+  locks are `test_a_token_incapable_primitive_is_refused` (7 cases),
+  `test_a_token_incapable_geometry_is_refused` (5 cases) and
+  `test_a_token_geometry_refuses_a_scalar_target`. Each reads a hand-built
+  `TaskShape`, so a lock never loads a dataset.
+- **Measured:** `comp defect cluster` 117 rows, 0 without a symptom,
+  **0 unregistered**, 15 classes. `comp gate breadth` PASS (960 assessed,
+  43 excluded, 63 refused). `test_family_defect_locks.py` 22 passed in 69 s
+  (45.5 s is the NTM fix lock; the new 14 cases are < 0.2 s). The 13
+  affected capability rows passed in 147 s. `coverage report` unchanged:
+  2514 screens, 117 defective.
+
+**T1, first cut (2026-12-04).** The first cut named the queue: 117 rows, 0
+without a symptom, 91 filed by the register's 7 classes, 26 unregistered in 8
 mechanisms. `surrogate_without_gate` was filed from a lock that already
 existed (`test_a_surrogate_credit_is_refused_without_a_gate`), so the register
-gained a row and no prose. The remaining 26 need a rule and a lock each —
-filing them by widening an existing class's symptom list would be a class
-named in prose, which `defect_lock` refuses. They are not stale (the rule
-predates the logs) and not knobs: each is a declared-space gap.
+gained a row and no prose. The remaining 26 were not stale (the rule predates
+the logs) and not knobs: each was a declared-space gap. They are filed above;
+widening an existing class's symptom list would have been a class named in
+prose, which `defect_lock` refuses.
 
 **T0c, done (2026-12-04).** `comp catalog list/search/export` read the corpus
 when `--store` is absent: 808 runs and 9520 records at 47 s, the same total the
@@ -374,10 +403,10 @@ and a logged run are counted one way; a logged run's name and time are `None`
 and its commit is the record's provenance. `comp repro` stays store-scoped by
 construction: a log carries records, not the `RunSpec` a re-run needs.
 
-**Stop.** Do not run T3 before T1: a campaign the queue cannot name is spent
-twice. Do not chase a per-primitive micro-fix while 26 rows are unregistered.
-Do not move the census again this round; it moved four times in one session
-without a cell. Do not rewrite `results/sec/map.json` outside
+**Stop.** T1 is done, so T3 is unblocked by the queue; T2 is next in leverage
+order. Do not chase a per-primitive micro-fix while a defect has no register
+row. Do not move the census again this round; it moved four times in one
+session without a cell. Do not rewrite `results/sec/map.json` outside
 `sec_loop.update_map`: it is the census layer, and the reader merges it.
 
 ## Session log template (commit body, never the TODO)
@@ -398,7 +427,8 @@ without a cell. Do not rewrite `results/sec/map.json` outside
 
 - Rung 0: CPU seconds. Measured this session: `coverage report` 46 s, `gate
   breadth` 46 s (585 stores + 28 logs), `defect list`/`cluster` 8 s (logs
-  only), `verify` 1 s.
+  only), `verify` 1 s. T1's filing: `cluster` 8 s, the 14 lock cases < 0.2 s,
+  the affected capability rows 147 s (13 rows, two workers).
 - Rung 1: one L0 cell, 95–170 s at the vision box.
 - Rung 2: 4 cells, ~320 s + one confirmation seed.
 - Rung 3: pre-registered `n_max`, per-seed × n.
@@ -417,12 +447,13 @@ uv run comp capabilities verify
 uv run comp coverage unmeasured
 uv run comp defect cluster
 ```
-Then answer T0c: `comp catalog` and `comp repro` still read the root store
-(0 records) while the reader holds 9150 store records and 370 log-only ones.
-The reader is `computronium/experiment/evidence/reader.py` (`read_corpus`); the
-one store loop is `evidence/corpus.read_stores`; the one row projection is
-`experiment/sec_rows.map_row` (`comp verify` merges with it through
-`sec_extension.merge_screens`). The first cell after that is priced with
+**T1 is done; T2 is next.** The queue is named: 117 rows, 15 classes, 0
+unregistered. T2 backfills the 1030 measured screens into the store with their
+identity (task, fidelity, seeds, key), so `comp repro` compares two runs and
+`coverage` reproduces the JSONL. The one row projection is
+`experiment/sec_rows.map_row`; the one reader is
+`computronium/experiment/evidence/reader.py` (`read_corpus`); the one store
+loop is `evidence/corpus.read_stores`. The first cell after that is priced with
 `uv run comp ladder --box <box> --dry-run --device cpu` (rung 0, ~1 s).
 
 **Read.** `AGENTS.experimenting.md` (DECIDE/FALSIFY/TRIAGE/FIX/VERIFY/RECORD,

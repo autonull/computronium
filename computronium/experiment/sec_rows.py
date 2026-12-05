@@ -85,6 +85,24 @@ SURROGATE_LOCK = (
     "tests/property/test_family_defect_locks.py"
     "::test_a_surrogate_credit_is_refused_without_a_gate"
 )
+#: The locks for the absent token lane (TODO119 T1). Thirteen primitives read a
+#: token task's raw ids and cast them at a float-only op; the space refuses
+#: each by name, and the locks are the refusal tests: one for the seven
+#: primitives that declare ``token_capable=False``, one for the five
+#: geometries whose ``reads_tokens`` contract refuses the lane, and one for a
+#: token geometry on a scalar-target task.
+LANE_CAPABILITY_LOCK = (
+    "tests/property/test_family_defect_locks.py"
+    "::test_a_token_incapable_primitive_is_refused"
+)
+LANE_GEOMETRY_LOCK = (
+    "tests/property/test_family_defect_locks.py"
+    "::test_a_token_incapable_geometry_is_refused"
+)
+LANE_SCALAR_LOCK = (
+    "tests/property/test_family_defect_locks.py"
+    "::test_a_token_geometry_refuses_a_scalar_target"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -196,6 +214,49 @@ DEFECT_LOCKS: tuple[DefectLock, ...] = (
         "recurrent_state_detach",
         NTM_LOCK,
         lambda _task, defect: "backward through the graph a second time" in defect,
+    ),
+    # The token-lane rows: each primitive reads a token task's ids and dies at
+    # a float-only op. The space refuses the primitive by name, and the tests
+    # assert that refusal, so the class is not a runtime symptom list.
+    DefectLock(
+        "token_capable_substrate",
+        LANE_CAPABILITY_LOCK,
+        lambda _task, defect: '"normal_kernel_cuda" not implemented' in defect,
+    ),
+    DefectLock(
+        "token_capable_credit",
+        LANE_CAPABILITY_LOCK,
+        lambda _task, defect: "0D or 1D target tensor expected" in defect,
+    ),
+    DefectLock(
+        "token_capable_geometry",
+        LANE_GEOMETRY_LOCK,
+        lambda _task, defect: "RNN input dtype" in defect,
+    ),
+    DefectLock(
+        "token_capable_norm",
+        LANE_GEOMETRY_LOCK,
+        lambda _task, defect: "linalg.vector_norm" in defect,
+    ),
+    DefectLock(
+        "token_capable_dtype",
+        LANE_GEOMETRY_LOCK,
+        lambda _task, defect: "mat1 and mat2 must have the same dtype" in defect,
+    ),
+    DefectLock(
+        "token_capable_diffusion",
+        LANE_CAPABILITY_LOCK,
+        lambda _task, defect: "only Tensors of floating point dtype" in defect,
+    ),
+    DefectLock(
+        "token_capable_graph",
+        LANE_CAPABILITY_LOCK,
+        lambda _task, defect: "graph node-mode forward" in defect,
+    ),
+    DefectLock(
+        "token_capable_scalar",
+        LANE_SCALAR_LOCK,
+        lambda _task, defect: "cannot be converted to Scalar" in defect,
     ),
 )
 

@@ -363,6 +363,22 @@ READS_TOKENS: frozenset[tuple[StructuralAxis, str]] = frozenset({
     (StructuralAxis.GEOMETRY, "causal_transformer"),
 })
 
+# Primitives whose kernel reads the task's raw ``x`` and cannot consume a
+# token-lane task's integer ids: a credit that expects a scalar target, a
+# dynamics that treats the batch as a graph, or a substrate that casts the ids
+# to float. The declared space refuses each on a token task by name; the lock
+# asserts the refusal, so a primitive that cannot train on the family is a
+# declared-space gap, never a knob (TODO119 T1, measured 2026-11-29).
+TOKEN_INCAPABLE: frozenset[tuple[StructuralAxis, str]] = frozenset({
+    (StructuralAxis.CREDIT, "local_supervision"),
+    (StructuralAxis.CREDIT, "temporal_trace"),
+    (StructuralAxis.DYNAMICS, "diffusion"),
+    (StructuralAxis.DYNAMICS, "energy_minimization"),
+    (StructuralAxis.DYNAMICS, "lazy"),
+    (StructuralAxis.DYNAMICS, "spike_integration"),
+    (StructuralAxis.SUBSTRATE, "neuromorphic"),
+})
+
 
 # Credits whose contract reads no target or loss (``error_blind=True``). The
 # RL lane never calls a credit at all, so an error-aware row there would claim a
@@ -571,6 +587,7 @@ def _seed_axis_primitives() -> None:
                         "class_index" if (axis, name) in CLASS_TARGET_ONLY else "any"
                     ),
                     reads_tokens=(axis, name) in READS_TOKENS,
+                    token_capable=(axis, name) not in TOKEN_INCAPABLE,
                     estimator_kind=estimator_kind,
                     bias_reference=bias_reference,
                     accepted_params=_accepted_params(axis, name),

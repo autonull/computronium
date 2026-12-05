@@ -1014,16 +1014,18 @@ def screen_coordinate(
 def _declared_refusal(coord: Coordinate, shape: TaskShape, task_id: str) -> str | None:
     """The declared-space rule this cell violates, else ``None``.
 
-    The planner (:func:`search_space.iter_candidates`) applies these three
-    rules before it proposes a cell; the screen must read the same source, or
-    a cell the space refuses composes here and dies at train time (measured:
-    three time-major credits on ``cartpole``, nca on a 21-feature task, a
-    causal transformer on a flat classifier).
+    The planner (:func:`search_space.iter_candidates`) applies the same
+    declared rules before it proposes a cell; the screen must read the same
+    source, or a cell the space refuses composes here and dies at train time
+    (measured: three time-major credits on ``cartpole``, nca on a 21-feature
+    task, a causal transformer on a flat classifier, seven primitives whose
+    kernel cannot cast a token task's ids).
     """
     from computronium.experiment.kernel.search_space import (
         _batch_layout_rule,
         _is_geometry_task_compatible,
         _target_lane_rule,
+        _token_capability_rule,
         _token_lane_rule,
         compiled_void_rules,
         void_refusal,
@@ -1032,6 +1034,9 @@ def _declared_refusal(coord: Coordinate, shape: TaskShape, task_id: str) -> str 
     token = _token_lane_rule(coord, shape)
     if token is not None:
         return token
+    incapable = _token_capability_rule(coord, shape)
+    if incapable is not None:
+        return incapable
     void = void_refusal(compiled_void_rules(), coord, task_id)
     if void is not None:
         return void
