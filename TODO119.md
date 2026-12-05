@@ -1,5 +1,10 @@
 # TODO119 — The settle step's one declaration, and the ladder's ruler
 
+**Closed 2026-12-05.** T1-T7 are done: the instrument's queue is empty.
+The capability program (claims, defects closed, substrate rows, the atlas,
+the performance track) is `TODO120.md`; this file stays as the record of
+the instrument's last cut.
+
 ## Goal
 
 Keep hunting defects and suboptimal hyperparameters with the cheapest cell

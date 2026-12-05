@@ -413,6 +413,12 @@ logger = get_logger(__name__)
 # Seed and compose one cell at a time: torch's RNG is process-global, so
 # concurrent cells would otherwise draw each other's initialization.
 _RNG_LOCK = threading.Lock()
+#: The paths warmed in this process. The first compose draws from the RNG (a
+#: lazily imported initializer), so a seeded first cell is not its seed's cell
+#: (measured 2026-12-05: the same seed composed to 2.972665 then 11.941849).
+#: Warm once, then seed: the warm-up is the guard until the initializer takes
+#: an explicit generator.
+_WARMED: set[str] = set()
 
 # Tasks are reused within a process: setup costs ~1s, and a campaign evaluates
 # hundreds of cells against a handful of tasks. The lock is required under
@@ -671,6 +677,25 @@ def evaluate_cell(
         )
 
 
+def _warm_composition(
+    coordinate: Coordinate,
+    geometry: Mapping[str, Any] | None,
+    shape: TaskShape,
+    param_budget: int,
+    task: Any,
+) -> None:
+    """Compose once, outside the cell's own seeding: the first draw is lazy.
+
+    The compose path's first call in a process consumes RNG that no cell
+    declared, so the first cell's weights are not its seed's. Warming it
+    once makes ``seed -> compose`` the only path to a cell's weights.
+    """
+    if "compose" in _WARMED:
+        return
+    _WARMED.add("compose")
+    _compose_cell(coordinate, geometry, shape, param_budget, task)
+
+
 def _evaluate_cell(
     coordinate: Coordinate,
     schedule: Schedule,
@@ -680,11 +705,16 @@ def _evaluate_cell(
     params: Mapping[str, Any] | None = None,
 ) -> CellEvaluation:
     resolved_device = _resolve_device(schedule.device)
+    # The task's first setup draws from the process RNG (a split, a loader's
+    # order), so seeding before it gives the first cell's weights a different
+    # stream than its own seed names (measured 2026-12-05: cell 1 = 0.523,
+    # cell 2 = 0.3152, and a 1-batch warm-up moved the first to 0.3152).
+    # Set up first, then seed: every cell's weights are its seed's.
+    task = _task(schedule.task_id, schedule.device, schedule.num_workers)
     with _RNG_LOCK:
-        _set_seeds(schedule.seed, schedule.deterministic)
-
-        task = _task(schedule.task_id, schedule.device, schedule.num_workers)
         shape = _task_shape(task)
+        _warm_composition(coordinate, geometry, shape, schedule.param_budget, task)
+        _set_seeds(schedule.seed, schedule.deterministic)
         cell = _compose_cell(coordinate, geometry, shape, schedule.param_budget, task)
 
         # GPU Kernel Cache for SEC (TODO99 #8): Attach algorithm kernel backend when on CUDA
