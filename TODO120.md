@@ -1,5 +1,11 @@
 # TODO120 — From a legible instrument to a capability-bearing system
 
+**Closed 2026-12-05.** The instrument was repriced (the seed fix, the profile,
+the ordering) and the scoreboard moved one row: C1's pilot is a named
+coordinate, not a claim. The open rows — claims, defects, the atlas, the
+substrates, the policies — carry into `TODO121.md`, which adds the base lane
+they were waiting on. This file stays as the record of the prices.
+
 ## Goal
 
 TODO119 closed its queue (T1–T7) by turning six unknowns into rulers: the
