@@ -5,7 +5,7 @@ under ``preview``, which is RUF201's preferred form. Ruff 0.15 rejects the
 whole ``pyproject.toml`` for it: ``Unknown rule selector``, exit 2, and no rule
 runs. A session that reached for the PATH binary (0.15.9) read that rejection
 as a broken config, so the gate must read the *toolchain's* binary and the
-dev extra's floor must be a release that parses the file.
+dev group's floor must be a release that parses the file.
 """
 
 from __future__ import annotations
@@ -43,9 +43,9 @@ def test_the_lint_gate_parses_and_passes_on_the_checkout() -> None:
 
 
 def test_the_declared_floor_parses_the_config() -> None:
-    """The dev extra's floor is a release that understands the selectors."""
+    """The dev group's floor is a release that understands the selectors."""
     declared = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    specs = declared["project"]["optional-dependencies"]["dev"]
+    specs = declared["dependency-groups"]["dev"]
     floor = next(spec for spec in specs if spec.startswith("ruff"))
     version = tuple(int(part) for part in floor.split(">=")[1].split(".")[:2])
     assert version >= RULES_UNDERSTOOD_FROM, floor

@@ -19,7 +19,7 @@ warn_foreign_gpu_allocations
 
 PYTHON="${PYTHON:-.venv/bin/python}"
 if [ ! -x "$PYTHON" ]; then
-    printf 'smoke: %s is not executable; run `uv sync --dev --all-extras`\n' "$PYTHON" >&2
+    printf 'smoke: %s is not executable; run `uv sync --dev --group test-full`\n' "$PYTHON" >&2
     exit 1
 fi
 

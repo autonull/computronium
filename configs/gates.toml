@@ -1,0 +1,19 @@
+# The release's one stage list. A stage runs in order; a red step stops the
+# release and names its stage. `scripts/run_gates.py` is the runner and holds
+# each step's commands; this file holds the order and the grouping.
+
+[[stage]]
+name = "static"
+steps = ["format", "lint", "pyright-ratchet", "identity-locks"]
+
+[[stage]]
+name = "base"
+steps = ["sync-dev", "fast-suite", "import-lock"]
+
+[[stage]]
+name = "full"
+steps = ["sync-test-full", "property", "rest", "serial"]
+
+[[stage]]
+name = "measure"
+steps = ["coverage", "coverage-ratchet", "audit", "build", "docs"]

@@ -13,7 +13,7 @@
 # Clone and install
 git clone https://github.com/your-org/computronium.git
 cd computronium
-uv sync --dev --all-extras
+uv sync --dev --group test-full
 
 # Verify environment
 uv run python -c "import optuna, scipy, torchvision, pytest"

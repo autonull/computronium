@@ -25,7 +25,7 @@ git clone <repository-url>
 cd computronium
 
 # Install dependencies (includes dev extras, CUDA if available)
-uv sync --dev --all-extras
+uv sync --dev --group test-full
 
 # Verify environment
 uv run python -c "import optuna, scipy, torchvision, pytest"
@@ -171,7 +171,7 @@ SKIP_DOCTOR=1 ./experiment_shallow.sh 0.5 --policy random
 
 ### `uv run` fails / ModuleNotFoundError
 ```bash
-uv sync --dev --all-extras  # restores dev extras
+uv sync --dev --group test-full  # restores dev extras
 ```
 
 ### Experiment hangs / deadlock

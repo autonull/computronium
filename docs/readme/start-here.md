@@ -3,7 +3,7 @@
 Six commands, no second document.
 
 ```bash
-uv sync --dev --all-extras
+uv sync --dev --group test-full
 uv run comp run demo --dry-run          # the declared space, priced
 uv run comp demo --store demo.duckdb    # seven beats: space, run, ledger, report, coverage, results
 uv run comp report --store demo.duckdb --format text

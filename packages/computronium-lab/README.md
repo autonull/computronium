@@ -8,7 +8,7 @@ mechanism packages) only; no new ontology semantics.
 ## Install
 
 ```bash
-uv sync --dev --all-extras   # from the Computronium repo (workspace member)
+uv sync --dev --group test-full   # from the Computronium repo (workspace member)
 ```
 
 ## Usage

@@ -123,7 +123,7 @@ SKIP_DOCTOR=1 ./experiment_shallow.sh 0.1 --policy tpe --dry-run
 
 ```bash
 # Install
-uv sync --dev --all-extras
+uv sync --dev --group test-full
 
 # Dev-env smoke
 uv run python -c "import optuna, scipy, torchvision, pytest"

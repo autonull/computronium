@@ -96,7 +96,7 @@ dispatcher. On an older torch/driver this is both slow and a failure point.
 | Fact | Value | Consequence |
 |---|---|---|
 | Resolved torch | `2.14.1+cu130` from PyPI | Requires a CUDA 13 driver; CUDA 13 drops older GPU architectures |
-| CuPy extra | `cupy-cuda13x>=14.1.1` in `spiking`, and `full` includes `spiking` | `uv sync --dev --all-extras` installs a CUDA-13-only CuPy on every machine |
+| CuPy extra | `cupy-cuda13x>=14.1.1` in `spiking`, and `full` includes `spiking` | `uv sync --extra full` (or `--all-extras`) installs a CUDA-13-only CuPy on every machine |
 | NumPy CPU baseline | 2.5.3 = `X86_V2` (`SSE4.2`/`POPCNT`); 2.3.2 and 2.3.5 measured at SSE/SSE2/SSE3; the baseline rose in **2.4.0** | NumPy `SIGILL` on a pre-Nehalem CPU is fixed by pinning to 2.3.5; `AVX2` remains runtime-dispatched, so modern CPUs lose little |
 | NumPy cp314 wheel window | Oldest cp314 wheel = `2.3.2`; last pre-v2 release = `2.3.5` | The pin must land in `>=2.3.3,<2.4` (pandas 3.0.6 on py3.14 already requires `>=2.3.3`) |
 | CPU-only demo | `CUDA_VISIBLE_DEVICES="" uv run comp demo` → **exit 0** | The training and evidence path already works without a GPU |
@@ -395,7 +395,7 @@ older than CUDA 13, install the CPU wheel explicitly:
 
 ```bash
 # Preferred: a uv release that supports the torch backend selector
-UV_TORCH_BACKEND=cpu uv sync --dev --all-extras
+UV_TORCH_BACKEND=cpu uv sync --dev --group test-full
 
 # Current uv 0.5.13 fallback (no --torch-backend flag)
 uv sync --dev --no-install-package torch

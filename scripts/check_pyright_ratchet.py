@@ -20,11 +20,12 @@ BASELINE = Path("configs/pyright_ratchet.json")
 
 
 def _measured() -> dict[str, int | str]:
+    # No path argument: a path overrides ``include`` and measures every file
+    # under it (packages/, tests/, scripts/), not the configured population.
     result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - the command is fixed
         [  # ruff: ignore[start-process-with-partial-path] - pyright is on the venv PATH
             "pyright",
             "--outputjson",
-            ".",
         ],
         capture_output=True,
         text=True,

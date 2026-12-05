@@ -267,7 +267,7 @@ def _hint(error: str) -> str | None:
         case _ if "search space" in lowered or "no cells" in lowered:
             return "Try --fidelity L0 --device cpu, or check --axes constraints"
         case _ if "import" in lowered or "module" in lowered:
-            return "Run: uv sync --dev --all-extras"
+            return "Run: uv sync --dev --group test-full"
         case _ if "permission" in lowered:
             return "Check file permissions for the store path"
         case _ if "no space" in lowered or "disk" in lowered:

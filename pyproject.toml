@@ -68,49 +68,6 @@ computronium-lab = { workspace = true }
 computronium = { workspace = true }
 
 [project.optional-dependencies]
-# --- Development tools ---
-dev = [
-    # Test framework
-    "pytest>=8.0",
-    "pytest-cov>=4.0",
-    "pytest-xdist",
-    "pytest-mock",
-    "hypothesis>=6.0",
-    # Code quality
-    # ruff >=0.17: [tool.ruff.lint] selects by rule *name* under preview
-    # (RUF201's preferred form); 0.15 rejects the config with an unknown
-    # selector, so the lint gate exits 2 before it lints a line (TODO119 T7).
-    "ruff>=0.17",
-    "pyright>=1.1.414",
-    "pre-commit",
-    "build",
-    "twine",
-    "pip-audit",
-    # Browser automation for dashboard screenshots
-    "playwright>=1.40.0",
-    "websockets>=13.0",
-    "aiohttp>=3.9",
-    # Test dependencies
-    "torchvision",
-    "scikit-learn",
-    "scipy",
-    "matplotlib",
-    "seaborn",
-    "pandas",
-    "optuna",
-    "tabulate>=0.9",
-    "rich",
-    "psutil",
-    "gymnasium",
-    "fastapi",
-    "uvicorn",
-    "onnxruntime",
-    "datasets",
-    "plotly>=6.9.0",
-    "umap-learn>=0.5.9",
-    "cryptography==50.0.0",
-]
-
 # --- Install profiles ---
 # `core` is the base install (training + experiment kernel); the extras below
 # add one capability each. `full` is the union for development.
@@ -178,33 +135,48 @@ comp = "computronium.cli.__main__:main"
 
 [dependency-groups]
 dev = [
+    "aiohttp>=3.9",
+    "build",
+    "cryptography==50.0.0",
     "duckdb>=1.5.6",
     "fastapi>=0.141.1",
     # The acceptance campaign fixture is shared across xdist workers, so exactly
     # one process may build the store (TODO48b R8). It was already installed
     # transitively; a test that imports a package must declare it.
-    "filelock>=3.16",
+    "filelock>=4.3.0",
     "grpcio-tools>=1.83.0",
     "httpx2>=2.12.0",
     "hypothesis>=6.161.2",
     "libcst>=1.9.0",
     "markdown-it-py>=4.0.0",
     "matplotlib>=3.11.1",
+    "onnxruntime",
+    "pandas",
     "pip-audit>=2.10.1",
+    "playwright>=1.40.0",
     "plotly>=7.0.0",
     "psutil",
+    "pytest>=8.0",
     "pytest-asyncio>=1.4.0",
     "pytest-cov>=7.1.0",
     "pytest-mock",
     "pytest-timeout>=2.4.0",
     "pytest-xdist",
+    "rich",
     "ruff>=0.17",
     "pyright>=1.1.414",
     "pre-commit",
+    "scikit-learn",
+    "scipy",
+    "seaborn",
+    "tabulate>=0.9",
     # FastAPI form parsing: the dashboard's fast tests post forms.
     "python-multipart>=0.0.32",
     # The CLI dispatcher's command surface is a fast test's import.
     "typer",
+    "twine",
+    "umap-learn>=0.5.9",
+    "uvicorn",
     "selenium>=4.0",
     "websockets>=17.3",
 ]

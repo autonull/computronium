@@ -181,11 +181,10 @@ def test_render_deps_are_optional_extras(dep: str) -> None:
     extras = project.get("optional-dependencies", {})
     declared = {
         spec.partition(">=")[0].partition("==")[0].strip()
-        for name, specs in extras.items()
-        if name != "dev"
+        for specs in extras.values()
         for spec in specs
     }
-    assert dep in declared, f"{dep} is not declared under any non-dev extra"
+    assert dep in declared, f"{dep} is not declared under any extra"
 
 
 def test_import_computronium_pulls_no_renderer() -> None:
@@ -262,3 +261,19 @@ def test_every_family_dependency_names_a_declared_extra() -> None:
     extras = project.get("optional-dependencies", {})
     missing = sorted({e for e in FAMILY_DEPENDENCIES.values() if e not in extras})
     assert not missing, f"extras not declared in pyproject: {missing}"
+
+
+def test_dev_is_a_group() -> None:
+    """The harness has one declaration: the dev group, never a dev extra.
+
+    The dev extra duplicated the group and let `--all-extras` install every
+    family package, so a base lane could not be built from `uv sync --dev`.
+    """
+    import tomllib
+
+    declared = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert "dev" in declared.get("dependency-groups", {}), (
+        "the harness is not a dependency group"
+    )
+    extras = declared.get("project", {}).get("optional-dependencies", {})
+    assert "dev" not in extras, "the dev extra is a second harness declaration"

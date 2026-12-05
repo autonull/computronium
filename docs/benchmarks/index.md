@@ -191,7 +191,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v3
-      - run: uv sync --dev --all-extras
+      - run: uv sync --dev --group test-full
       - run: uv run comp benchmark --suite standard --store bench.db --check-regression
 ```
 

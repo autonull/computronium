@@ -2,7 +2,7 @@
 
 ```bash
 git clone https://github.com/autonull/computronium && cd computronium
-uv sync --dev --all-extras
+uv sync --dev --group test-full
 ```
 
 Requirements: Python **3.14+** (PEP 695 generics, `TypeIs`, free-threaded-CPython
@@ -21,8 +21,8 @@ install pulls only what it uses.
 Optional heavy dependencies are imported lazily: `torchvision` is only touched
 when a vision dataset or transform is requested, the dashboard stack when the
 dashboard is launched. Combining profiles works as expected, e.g.
-`uv sync --extra vision --extra dashboard`; `--all-extras` is the development
-union.
+`uv sync --extra vision --extra dashboard`; `--group test-full` is the full
+test environment.
 
 GPU (CUDA/Triton) is optional — the CPU path is fully functional.
 

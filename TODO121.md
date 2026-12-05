@@ -15,11 +15,11 @@ source.
 
 | column | 2026-12-05 | source |
 |---|---|---|
-| base lane: family packages | 0 of 6 in `.venv-base`; 6 of 6 in `.venv`; sizes 5.9 / 6.3 / 6.9 GB | `comp plan status`; `du -sh` |
-| base lane green | 2007 passed, 99 skipped, 54.8 s; import lock 8 passed, 9.1 s | base gate; `test_layering_lock.py` |
-| full lane fast suite | 181 files; 2196 passed, 80 skipped, 107.3 s | full gate |
-| harness declarations | 2 (`dev` group + `dev` extra) | `rg -n '^dev = ' pyproject.toml` |
-| release | one command; full env first; base not first | `scripts/run_local_gates.sh` |
+| base lane: family packages | 0 of 6 in `.venv-base`; 6 of 6 in `.venv`; sizes 6.4 / 6.7 GB | `comp plan status`; `du -sh` |
+| base lane green | 2007 passed, 99 skipped, 114 s (1 worker; GPU 0 held a foreign 8.1 GiB allocation); import lock 9 passed, 11.1 s | base gate; `test_layering_lock.py` |
+| full lane fast suite | CPU-only: 181 files, 2117 passed, 141 skipped, 79.5 s; 13 failed (require CUDA); GPU run blocked by a foreign 8.1 GiB allocation | full gate |
+| harness declarations | 1 (`dev` group) | `rg -n '^dev = ' pyproject.toml` |
+| release | one command; one stage list; static → base → full → measure | `scripts/run_local_gates.sh`; `configs/gates.toml` |
 | base-corpus family modules | 94; 16 declared | one-off base collection, 2026-12-05 |
 | DEFECT screens | 117 rows in 15 classes; 30 status-less; 5 `UNIMPLEMENTED`; 0 unregistered | `comp defect cluster` |
 | coverage ratchet | 67.89% (40,468 / 59,612; +150 slack; 2026-11-28) | `configs/coverage_ratchet.json` |
@@ -111,7 +111,7 @@ sequence. A red stage stops the release and the log names it.
    the assertion now read the case's own geometry).
 6. **Stop met.** The scoreboard's base-lane rows moved; R2 is next.
 
-## R2 — one release (the actions)
+## R2 — one release (landed 2026-12-05)
 
 1. **Delete the second env declaration.** Apply the env row of the target
    table, run the new env lock, and sweep the live docs (`docs/index.md`,
@@ -129,6 +129,17 @@ sequence. A red stage stops the release and the log names it.
    repo-wide check.
 5. **Proof.** A deliberately broken file fails at the base stage, and the
    release log names the stage that failed.
+6. **Stop met.** The `dev` extra is deleted; `test_dev_is_a_group`,
+   `test_every_family_dependency_names_a_declared_extra`, and
+   `test_ruff_config_lock` pass. `configs/gates.toml` is the stage list;
+   `test_gate_order_lock.py` passes. A broken fast-suite file failed at
+   `local gates: FAIL (base: fast-suite)`; static and measure pass. Base:
+   2007 passed, 99 skipped, 114 s, import lock 9 passed; `.venv-base` has 0
+   family packages. The full stage failed 592 tests on GPU 0, all CUDA OOM
+   from a foreign 8.1 GiB allocation; the CPU-only rerun passed 2980 and
+   failed 8, which are R4's queue. `pip-audit` forced `filelock>=4.3.0`; the
+   pyright ratchet now honours `include` (no path argument) and reads 0
+   errors. R4 is next.
 
 ## R3 — the defect queue
 

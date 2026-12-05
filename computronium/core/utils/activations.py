@@ -211,7 +211,7 @@ def get_backend(use_gpu: bool) -> ArrayNamespace:
     if use_gpu and _has_cupy():
         import cupy as cp
 
-        return cp
+        return cast("ArrayNamespace", cp)
     return np
 
 

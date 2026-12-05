@@ -2126,7 +2126,7 @@ def _check_torch(device: str = "auto") -> bool:
         import torch
     except ImportError:
         logger.exception("torch import failed")
-        logger.exception("Fix: uv sync --dev --all-extras")
+        logger.exception("Fix: uv sync --dev --group test-full")
         return False
     except Exception:
         logger.exception("torch import crashed")
@@ -2196,7 +2196,7 @@ def _check_computronium_modules() -> bool:
 
     if failed:
         logger.error("Failed imports (%d): %s", len(failed), ", ".join(failed))
-        logger.error("Fix: uv sync --dev --all-extras")
+        logger.error("Fix: uv sync --dev --group test-full")
         return False
 
     logger.info("All %d modules OK", len(required))

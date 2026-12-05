@@ -40,7 +40,7 @@ repos:
         files: ^(README\.md|docs/readme/|computronium/experiment/execution/policy\.py|computronium/cli/__main__\.py|scripts/demos/)
       - id: gates-fast
         name: gates (static locks only; the property suite is the release script)
-        entry: uv run python -m pytest tests/test_timeout_marker_policy.py tests/unit/test_github_workflows_disabled.py tests/property/test_lint_count_ratchet.py -q
+        entry: uv run python -m pytest tests/test_timeout_marker_policy.py tests/unit/test_github_workflows_disabled.py tests/property/test_lint_count_ratchet.py tests/property/test_gate_order_lock.py -q
         language: system
         pass_filenames: false
         always_run: true

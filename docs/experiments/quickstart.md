@@ -12,7 +12,7 @@ This guide walks you through running a complete experiment with computronium, fr
 # Install computronium
 git clone https://github.com/your-org/computronium
 cd computronium
-uv sync --dev --all-extras
+uv sync --dev --group test-full
 ```
 
 ## 1. Run a Quick Verification

@@ -61,7 +61,7 @@ simulation only.
 ## How to try it
 
 ```bash
-uv sync --dev --all-extras          # installs all packages as workspace editables
+uv sync --dev --group test-full          # installs all packages as workspace editables
 uv run python packages/psi-peft/examples/task_switching_demo.py
 uv run python packages/computronium-lab/examples/lab_quickstart.py
 ```

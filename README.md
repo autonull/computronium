@@ -36,7 +36,7 @@ The library provides the composable primitives; the experiment kernel provides t
 Six commands, no second document.
 
 ```bash
-uv sync --dev --all-extras
+uv sync --dev --group test-full
 uv run comp run demo --dry-run          # the declared space, priced
 uv run comp demo --store demo.duckdb    # seven beats: space, run, ledger, report, coverage, results
 uv run comp report --store demo.duckdb --format text
@@ -114,7 +114,7 @@ built lives in [Status and scope](#status-and-scope).
 
 ```bash
 git clone https://github.com/autonull/computronium && cd computronium
-uv sync --dev --all-extras
+uv sync --dev --group test-full
 ```
 
 Requirements: Python **3.14+** (PEP 695 generics, `TypeIs`, free-threaded-CPython
@@ -133,8 +133,8 @@ install pulls only what it uses.
 Optional heavy dependencies are imported lazily: `torchvision` is only touched
 when a vision dataset or transform is requested, the dashboard stack when the
 dashboard is launched. Combining profiles works as expected, e.g.
-`uv sync --extra vision --extra dashboard`; `--all-extras` is the development
-union.
+`uv sync --extra vision --extra dashboard`; `--group test-full` is the full
+test environment.
 
 GPU (CUDA/Triton) is optional — the CPU path is fully functional.
 
@@ -1700,7 +1700,7 @@ invitation that follows from them is [`docs/CONSORTIUM.md`](docs/CONSORTIUM.md).
 
 **FAQ**
 
-- *`ModuleNotFoundError` after a sync* — run `uv sync --dev --all-extras` (bare `uv sync` strips dev extras) and the dev-env smoke command.
+- *`ModuleNotFoundError` after a sync* — run `uv sync --dev --group test-full` (bare `uv sync` strips the dev and test-full groups) and the dev-env smoke command.
 - *DuckDB store is locked* — the evidence store is **single-writer**: all writes flow through `RecordStore.append()` under a threading lock, enforced by `tests/property/test_single_writer_enforcement.py`. Do not open a second writer process against the same file; readers are fine, cross-process writers are not supported.
 - *`UnsupportedSchemaVersionError`* — a record was written by a newer kernel than the reader. Upgrade the reader; unknown-field tolerance is fail-closed by design.
 - *GPU* — optional. `uv run comp benchmark` runs on CPU.

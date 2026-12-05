@@ -275,7 +275,7 @@ COPY scripts/ ./scripts/
 COPY docs/ ./docs/
 
 # Install dependencies
-RUN uv sync --dev --all-extras --no-install-project
+RUN uv sync --dev --group test-full --no-install-project
 
 # Install the project in development mode
 RUN uv pip install -e .

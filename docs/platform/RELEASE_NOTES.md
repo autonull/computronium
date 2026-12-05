@@ -1,7 +1,7 @@
 # Release Notes — Computronium Platform Launch (TODO20)
 
 Date: 2026-09-11. All packages are uv workspace members installed by
-`uv sync --dev --all-extras`.
+`uv sync --dev --group test-full`.
 
 ## Packages
 
