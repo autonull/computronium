@@ -40,16 +40,14 @@ def main(argv: list[str] | None = None) -> int:
     started = time.monotonic()
     evaluation = evaluate_cell(coordinate, schedule)
     print(
-        json.dumps(
-            {
-                "task": args.task,
-                "fidelity": schedule.fidelity,
-                "epochs": schedule.epochs,
-                "seed": args.seed,
-                "val_acc": evaluation.metrics.get("val_acc"),
-                "walltime_s": time.monotonic() - started,
-            }
-        )
+        json.dumps({
+            "task": args.task,
+            "fidelity": schedule.fidelity,
+            "epochs": schedule.epochs,
+            "seed": args.seed,
+            "val_acc": evaluation.metrics.get("val_acc"),
+            "walltime_s": time.monotonic() - started,
+        })
     )
     return 0
 

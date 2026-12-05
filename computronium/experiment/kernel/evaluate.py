@@ -732,8 +732,6 @@ def _evaluate_cell(
     metrics.update(derived_metrics(history, walltime_s, metrics))
     nonfinite = _validate_metrics_finite(metrics, coordinate, schedule.task_id)
 
-    convergence_curve = _extract_convergence_curve(schedule, history)
-
     return CellEvaluation(
         metrics=metrics,
         params=dict(cell.params),
@@ -742,7 +740,7 @@ def _evaluate_cell(
         epochs_completed=len(history),
         task_id=schedule.task_id,
         checkpoint_path=checkpoint_path_ref[0],
-        convergence_curve=convergence_curve,
+        convergence_curve=_extract_convergence_curve(schedule, history),
         nonfinite_metrics=nonfinite,
     )
 

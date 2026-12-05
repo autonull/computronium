@@ -77,7 +77,10 @@ dev = [
     "pytest-mock",
     "hypothesis>=6.0",
     # Code quality
-    "ruff>=0.6",
+    # ruff >=0.17: [tool.ruff.lint] selects by rule *name* under preview
+    # (RUF201's preferred form); 0.15 rejects the config with an unknown
+    # selector, so the lint gate exits 2 before it lints a line (TODO119 T7).
+    "ruff>=0.17",
     "pyright>=1.1.414",
     "pre-commit",
     "build",

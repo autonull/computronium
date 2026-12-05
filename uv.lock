@@ -740,7 +740,7 @@ requires-dist = [
     { name = "rich", marker = "extra == 'console'" },
     { name = "rich", marker = "extra == 'dashboard'" },
     { name = "rich", marker = "extra == 'dev'" },
-    { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.6" },
+    { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.17" },
     { name = "scikit-learn", marker = "extra == 'dev'" },
     { name = "scikit-learn", marker = "extra == 'ml'" },
     { name = "scipy", marker = "extra == 'dev'" },

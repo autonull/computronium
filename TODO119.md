@@ -357,7 +357,7 @@ its family), never a knob.
 | T4 | **Done 2026-12-05.** The 9 refusals name their void rule (no cell); 2 settle knobs had no ceiling, 1 measured, 1 stays a gap | capability | 16 small cells, ~20 CPU minutes | met: a named rule or a measured cell |
 | T5 | **Done 2026-12-05.** Rung 0 composes the task's declaration, not its data: the 89.3 s first rung 0 was `setup`, and composition no longer reaches it | cost | static + a lock, no cell | met: rung 0 is seconds without the dataset |
 | T6 | **Done 2026-12-05.** The 1-epoch spread is the box's: 0.0000 at `batch_limit=375` (two processes, bitwise), 0.0089 at the full-epoch box | record | 2 cells, 17 s | met: the spread is stated with its box |
-| T7 | The lint gate cannot parse its own config: `ruff check` exits 2 (`Unknown rule selector: line-too-long`) | defect | one config row per invalid selector | met: `ruff check <file>` exits 0 |
+| T7 | **Done 2026-12-05.** The lint gate ran the PATH's stale ruff (0.15.9), which rejects the config the toolchain's ruff (0.17.5) accepts: the config was never broken | cost | static + 1 lock file | met: `uv run ruff check` exits 0 on the checkout |
 
 **T2, done (2026-12-05).** `comp coverage backfill` writes the declarations
 `comp repro` needs:
@@ -394,46 +394,6 @@ its family), never a knob.
 - **Remaining:** T1-T6 are done; T7 (the lint gate's config) is filed. The
   logged-cell identity gap keeps its queue: either the compose's version is
   recorded in the identity, or the old cells are retired.
-
-**T6, done (2026-12-05).** The 1-epoch spread is the box's, not a constant
-of L0/1 epoch:
-
-- Measured with `scripts/probes/same_box_spread.py` (2 cells, 17 s, CPU):
-  the vision base box (`batch_limit=375`: 375 batches,
-  `num_workers=0`, `deterministic=True`, seed 0) gave **0.5230 and 0.5230**
-  in two processes — bitwise identical, spread **0.0000**.
-- The **0.0089** pair (0.9171 / 0.9082) was the *full-epoch* box: 375
-  batches against 1875, at the same seed and `deterministic=True`.
-- So the ruler is the box's batch budget, not a number beside every 1-epoch
-  cell: a 1-epoch number states its box, and 0.0089 applies to the
-  full-epoch box alone. A 0.001-scale ordering at 375 batches is readable;
-  the same ordering at a full epoch is not.
-- **No claim moved:** T4's comparisons are 0.06–0.33 wide (7–37x the wider
-  spread), so the ceiling verdicts hold under either ruler. A *constant*
-  spread in the instrument would assert one ruler for every box, which is
-  the defect this row found, so the box stays the declaration.
-
-**T5, done (2026-12-05).** Rung 0 composes the task's declaration, not its
-data:
-
-- The sweep's 89.3 s first rung 0 was `setup`, not composition:
-  `coordinate_for_box` → `task_shape` → `_task` called it for every box, and
-  only the first paid. `create_task` reads the class's declared input shape,
-  layout and loss in ~0 s; `setup` reads the dataset.
-- `_declared_task` (the declaration, cached) and `_task` (the declaration
-  set up once, tracked by `_TASK_SETUP`) split the two paths, and
-  `task_shape` takes the declaration: composition never reaches the load.
-  `task_instance` still sets up, because a geometry that reads task data
-  needs the data.
-- **Measured:** a fresh-process `comp ladder --dry-run` for the mnist box
-  still spends 0.2 s at rung 0 (the data is prepared on this machine, so
-  the 89 s is not reproducible here); `_declared_task("mnist")` is < 0.01 s
-  and `setup` is 0.03 s warm. The 89 s is the dataset's first prepare, and
-  the lock is what proves rung 0 cannot pay it again.
-- **Lock:** `test_the_shape_is_the_declaration_not_the_set_up_task` patches
-  `_task` to raise and still answers the mnist shape; and
-  `test_the_data_is_set_up_once_per_process` counts one `setup` for two
-  calls.
 
 **T3, done (2026-12-05).** The breadth campaign is met at rung 0:
 
@@ -494,10 +454,71 @@ decides: at L0/1 epoch/full batch, 3.0 and 1.0 complete.
   `test_a_dropped_metric_is_the_cells_record` (a non-finite auxiliary is
   dropped and returned; a non-finite training metric still fails). 44 passed
   in 23 s; pyright 0 errors on the four changed files.
-- **Filed (T7):** `ruff check` exits 2 (`Unknown rule selector:
-  line-too-long`), so the per-commit lint gate never runs. Not fixed here:
-  one invalid selector per config row is the cell, and enabling lint is a
-  repo-wide pass, not this session's.
+- **Filed (T7):** this session's first `ruff check` ran the PATH binary
+  (0.15.9), which rejected the config (`Unknown rule selector:
+  line-too-long`) that the toolchain's 0.17.5 accepts. The config was
+  never broken; the caller was stale (see T7).
+
+**T5, done (2026-12-05).** Rung 0 composes the task's declaration, not its
+data:
+
+- The sweep's 89.3 s first rung 0 was `setup`, not composition:
+  `coordinate_for_box` → `task_shape` → `_task` called it for every box, and
+  only the first paid. `create_task` reads the class's declared input shape,
+  layout and loss in ~0 s; `setup` reads the dataset.
+- `_declared_task` (the declaration, cached) and `_task` (the declaration
+  set up once, tracked by `_TASK_SETUP`) split the two paths, and
+  `task_shape` takes the declaration: composition never reaches the load.
+  `task_instance` still sets up, because a geometry that reads task data
+  needs the data.
+- **Measured:** a fresh-process `comp ladder --dry-run` for the mnist box
+  still spends 0.2 s at rung 0 (the data is prepared on this machine, so
+  the 89 s is not reproducible here); `_declared_task("mnist")` is < 0.01 s
+  and `setup` is 0.03 s warm. The 89 s is the dataset's first prepare, and
+  the lock is what proves rung 0 cannot pay it again.
+- **Lock:** `test_the_shape_is_the_declaration_not_the_set_up_task` patches
+  `_task` to raise and still answers the mnist shape; and
+  `test_the_data_is_set_up_once_per_process` counts one `setup` for two
+  calls.
+
+**T6, done (2026-12-05).** The 1-epoch spread is the box's, not a constant
+of L0/1 epoch:
+
+- Measured with `scripts/probes/same_box_spread.py` (2 cells, 17 s, CPU):
+  the vision base box (`batch_limit=375`: 375 batches,
+  `num_workers=0`, `deterministic=True`, seed 0) gave **0.5230 and 0.5230**
+  in two processes — bitwise identical, spread **0.0000**.
+- The **0.0089** pair (0.9171 / 0.9082) was the *full-epoch* box: 375
+  batches against 1875, at the same seed and `deterministic=True`.
+- So the ruler is the box's batch budget, not a number beside every 1-epoch
+  cell: a 1-epoch number states its box, and 0.0089 applies to the
+  full-epoch box alone. A 0.001-scale ordering at 375 batches is readable;
+  the same ordering at a full epoch is not.
+- **No claim moved:** T4's comparisons are 0.06–0.33 wide (7–37x the wider
+  spread), so the ceiling verdicts hold under either ruler. A *constant*
+  spread in the instrument would assert one ruler for every box, which is
+  the defect this row found, so the box stays the declaration.
+
+**T7, done (2026-12-05).** The lint gate's ruff is the toolchain's, not the
+PATH's:
+
+- `[tool.ruff.lint]` selects by rule *name* (`line-too-long`,
+  `no-self-use`) under `preview`, which is RUF201's preferred form. Ruff
+  0.15 rejects the whole file (`Unknown rule selector: line-too-long`, exit
+  2) and lints nothing; 0.17.5 accepts it.
+- The session's first `ruff check` used `~/.local/bin/ruff` (0.15.9), so a
+  *stale caller* read as a broken config: no rule had run in the repo and
+  the checkout's own lint state was unknown, while `pre-commit` already
+  called the toolchain's binary.
+- **Measured:** `uv run ruff check` — **0 findings in 0.4 s** over the whole
+  checkout; `uv run ruff format --check` — 1787 files formatted. The code
+  was clean; the gate was failing on its caller.
+- **Fixed:** `ruff>=0.17` in the dev extra (`>=0.6` allowed a release that
+  cannot parse the file), carried into `uv.lock` (one line, `uv lock
+  --check` green). Locks:
+  `test_the_lint_gate_parses_and_passes_on_the_checkout` runs the venv's
+  ruff (never the PATH's) over the checkout, and
+  `test_the_declared_floor_parses_the_config` pins the floor at 0.17.
 
 **T1, done (2026-12-04).** The 26 rows are filed by three declarations and
 one rule:
@@ -544,8 +565,8 @@ and a logged run are counted one way; a logged run's name and time are `None`
 and its commit is the record's provenance. `comp repro` stays store-scoped by
 construction: a log carries records, not the `RunSpec` a re-run needs.
 
-**Stop.** T1-T6 are done; T7 is a filed defect at the lint gate, and the
-logged-cell identity gap keeps its named queue. Do not chase a per-primitive micro-fix while a defect
+**Stop.** T1-T7 are done; the logged-cell identity gap is the only named
+queue left in this file. Do not chase a per-primitive micro-fix while a defect
 has no register row. Do not move the census again this round; it moved four
 times in one session without a cell. Do not rewrite `results/sec/map.json`
 outside `sec_loop.update_map`: it is the census layer, and the reader merges it.
@@ -575,7 +596,8 @@ outside `sec_loop.update_map`: it is the census layer, and the reader merges it.
   screen 57 s (10 points at `batch_limit=8`), 6 full-epoch points 1064 s
   CPU, the new locks 23 s. T5: a dry run 9 s (the process floor), the
   declaration < 0.01 s, `setup` 0.03 s warm; no cell. T6: 2 full-L0 cells
-  17 s (`batch_limit=375`), no cell at a full epoch.
+  17 s (`batch_limit=375`), no cell at a full epoch. T7: `uv run ruff
+  check` 0.4 s (0 findings, 1787 files formatted).
 - Rung 1: one L0 cell, 95–170 s at the vision box (CPU: 99–364 s at the
   same box; the task's first `setup` adds its data prepare, 89 s once).
 - Rung 2: 4 cells, ~320 s + one confirmation seed.
@@ -596,14 +618,15 @@ uv run comp coverage unmeasured
 uv run comp defect cluster
 uv run comp coverage backfill --dry-run
 ```
-**T1-T6 are done; T7 is filed.** The queue is named (117 rows, 15
-classes, 0 unregistered) and `experiment.duckdb` holds the 10 runs and 1030
-records `comp repro` compares. The breadth exit is green (17 credits, 0
+**T1-T7 are done; the logged-cell identity gap is the remaining queue.**
+The queue is named (117 rows, 15 classes, 0 unregistered) and
+`experiment.duckdb` holds the 10 runs and 1030 records `comp repro`
+compares. The breadth exit is green (17 credits, 0
 cells), `STABILITY_CEILINGS` holds 2 measured rows (`pc_alm.beta`,
 `lazy.step_size`) with `energy_minimization.step_size` a named gap, rung 0
 composes the task's declaration without its data, and a 1-epoch number
-carries its box (0.0000 at 375 batches, 0.0089 at a full epoch). T7 is the
-lint gate: `ruff check` exits 2 on its own config, so no lint runs. The one
+carries its box (0.0000 at 375 batches, 0.0089 at a full epoch), and the
+lint gate runs the toolchain's ruff, not the PATH's. The one
 row projection is `experiment/sec_rows.map_row`; the one reader is
 `computronium/experiment/evidence/reader.py` (`read_corpus`); the one store
 loop is `evidence/corpus.read_stores`. The first cell after that is priced
