@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from computronium.experiment.evidence.backfill import backfill_store
+from computronium.experiment.evidence.backfill import backfill_status, backfill_store
 from computronium.experiment.evidence.store import RecordStore, StoreConfig
 from computronium.experiment.schema import (
     Coordinate,
@@ -244,3 +244,41 @@ def test_a_legacy_screen_is_rebuilt_from_its_box(tmp_path: Path) -> None:
     assert [info.run_id for info in runs] == ["sec-r1"]
     assert runs[0].spec is not None
     assert runs[0].spec.task == "split_mnist"
+
+
+def test_a_status_less_screen_backfills_the_state_its_reading_implies(
+    tmp_path: Path,
+) -> None:
+    """The legacy line gets the word its ``val_acc`` implies, once."""
+    log = tmp_path / "results" / "legacy" / "cells.jsonl"
+    log.parent.mkdir(parents=True)
+    log.write_text(
+        "".join(
+            f"{json.dumps(line)}\n"
+            for line in (
+                {"screen": {"primitive": "a", "val_acc": 0.5, "box": {}}},
+                {"screen": {"primitive": "b", "box": {}}},
+                {
+                    "screen": {
+                        "primitive": "c",
+                        "status": "DEFECT",
+                        "defect": "x",
+                        "box": {},
+                    }
+                },
+            )
+        ),
+        encoding="utf-8",
+    )
+
+    report = backfill_status(tmp_path)
+
+    assert (report.logs, report.written, report.already) == (1, 2, 1)
+    assert report.unreadable == ()
+    screens = [json.loads(line)["screen"] for line in log.read_text().splitlines()]
+    assert [screen["status"] for screen in screens] == [
+        "MEASURED",
+        "UNMEASURED",
+        "DEFECT",
+    ]
+    assert backfill_status(tmp_path).written == 0

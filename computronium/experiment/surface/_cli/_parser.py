@@ -732,7 +732,7 @@ def _build_parser(  # ruff: ignore[too-many-statements, too-many-locals]
     # Defect command — failure constraint registry (TODO63 Phase 3)
     p_defect = sub.add_parser(
         "defect",
-        help="Defect constraint registry: list, cluster, and revoke defect-derived constraints",
+        help="Defect queue: list, cluster, backfill status, and revoke constraints",
     )
     p_defect_sub = p_defect.add_subparsers(dest="defect_command", required=True)
 
@@ -777,6 +777,18 @@ def _build_parser(  # ruff: ignore[too-many-statements, too-many-locals]
         "--format", choices=["json", "text"], default="text", help="Output format"
     )
     p_defect_cluster.add_argument("--output", default=None, help="Output file path")
+
+    p_defect_backfill = p_defect_sub.add_parser(
+        "backfill",
+        help="Write the state a status-less screen's reading implies",
+    )
+    p_defect_backfill.add_argument(
+        "--root", default=".", help="Directory holding results/*/cells.jsonl"
+    )
+    p_defect_backfill.add_argument(
+        "--format", choices=["json", "text"], default="text", help="Output format"
+    )
+    p_defect_backfill.add_argument("--output", default=None, help="Output file path")
 
     p_defect_revoke = p_defect_sub.add_parser(
         "revoke",

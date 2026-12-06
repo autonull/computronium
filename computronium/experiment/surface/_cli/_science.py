@@ -97,6 +97,9 @@ def _cmd_defect(args: argparse.Namespace) -> int:  # ruff: ignore[complex-struct
     elif args.defect_command == "cluster":
         return _cluster_defects(args)
 
+    elif args.defect_command == "backfill":
+        return _backfill_status(args)
+
     elif args.defect_command == "revoke":
         engine = LegalityEngine()
         defect_registry = create_defect_registry(engine, Path(args.state_dir))
@@ -239,6 +242,36 @@ def _cluster_defects(args: argparse.Namespace) -> int:
         print(f"  mechanisms: {'; '.join(cluster['mechanisms'][:3]) or '—'}")
     if store_clusters is not None:
         _render_store_clusters(store_clusters)
+    return 0
+
+
+def _backfill_status(args: argparse.Namespace) -> int:
+    """Write the state a status-less screen's reading implies.
+
+    The backfill is the writer's half of the reader's inference: every line
+    it rewrites carries the word the reader would have inferred, so a status-
+    less legacy row stops being an implicit state. The report names how many
+    it wrote, how many already said one, and the logs it left untouched.
+    """
+    from computronium.experiment.evidence.backfill import backfill_status
+
+    report = backfill_status(Path(args.root))
+    if args.format == "json":
+        output = json.dumps(report.to_dict(), indent=2)
+        if args.output:
+            Path(args.output).write_text(output, encoding="utf-8")
+        else:
+            print(output)
+        return 0
+    print("Defect Status Backfill")
+    print("=" * 70)
+    print(
+        f"  {_plural(report.written, 'line')} written, "
+        f"{report.already} already declared, "
+        f"{_plural(report.logs, 'log')}"
+    )
+    for log, reason in report.unreadable:
+        print(f"  unreadable: {log} ({reason})")
     return 0
 
 

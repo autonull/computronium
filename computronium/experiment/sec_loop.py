@@ -66,7 +66,7 @@ from computronium.experiment.sec_rows import (
     CensusRow,
     map_row,
 )
-from computronium.experiment.sec_status import RowStatus
+from computronium.experiment.sec_status import SCREEN_WORDS, RowStatus, screen_state
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -539,7 +539,6 @@ def repair_boxes(out_dir: Path) -> int:
     if not (map_path.exists() and log_path.exists()):
         return 0
     from computronium.experiment.evidence.reader import read_cell_logs
-    from computronium.experiment.sec_status import RowStatus
 
     ran: dict[str, dict[str, Any]] = {}
     for row in read_cell_logs(out_dir, logs=(log_path,))[0].rows:
@@ -2744,6 +2743,8 @@ def update_cell_log(out_dir: Path, all_results: list[dict]) -> None:
     with cell_log_path.open("a") as f:
         for result in all_results:
             screen = {k: v for k, v in result.items() if k != "record"}
+            if "status" not in screen:
+                screen["status"] = SCREEN_WORDS[screen_state(screen)]
             f.write(
                 json.dumps(
                     {"screen": screen, "record": result.get("record")},

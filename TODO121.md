@@ -13,13 +13,15 @@ defects, the atlas, the substrates, and the policies.
 | 2026-12-06 | R4 | the 8 red cells of the full-lane fast suite are green; the matrix's timeout cells declare their budget | 2210 passed, 80 skipped, 82.4 s (GPU idle); `test_gate_order_lock.py` |
 | 2026-12-06 | R3 | the `UNIMPLEMENTED` rows name a real capability lock | `test_row_state_gate.py` |
 | 2026-12-06 | R4 | the measure stage: coverage 68.29%, ratchet re-baselined | `local gates: PASS` (`COVERAGE=1`) |
-| next | R3 | the record gaps: 30 status-less legacy screens; the 5 `UNIMPLEMENTED` rows re-screened | `comp defect cluster` |
+| 2026-12-06 | R3 | the 30 status-less legacy screens carry the word the reader infers; the writer declares one | `comp defect backfill`: 30 written, 2,484 declared; `comp plan status` 0 status-less; `test_cell_log_status_lock.py` |
+| next | R3 | the 5 `UNIMPLEMENTED` rows re-screened at their box | `comp defect re-screen <primitive>` (to build) |
 | next | R5-R7 | rungs 0-2, the pilot, the claim; the atlas; the substrates | `comp ladder`, `comp coverage atlas` |
 
 **What a session does next.** R1, R2 and R4 have landed: the base lane, one
-release, and the measure stage all pass. The order is R3's record gaps, then
-R5, then R6/R7. The commands each row needs are named in "Remaining work";
-a row without its command is prose.
+release, and the measure stage all pass. R3's status-less half is closed; the
+five `UNIMPLEMENTED` re-screens are the queue's head. The order is that
+re-screen, then R5, then R6/R7. The commands each row needs are named in
+"Remaining work"; a row without its command is prose.
 
 
 ## Goal
@@ -42,7 +44,7 @@ source.
 | release | one command; one stage list; static → base → full → measure; `local gates: PASS` (2026-12-06) | `scripts/run_local_gates.sh`; `configs/gates.toml` |
 | base-corpus family modules | 94; 20 declared (`configs/family_tests.toml`) | one-off base collection / `test_lane_table_lock.py` |
 | task shape | 35 of 35 declared == loaded; `task_shape("mnist")` 0.026 s with no setup | `test_task_shape_lock.py` |
-| DEFECT screens | 117 rows in 15 classes; 30 status-less (legacy logs); 5 `UNIMPLEMENTED` rows carry a real capability lock; 0 unregistered | `comp defect cluster`, `comp plan status` |
+| DEFECT screens | 117 rows in 15 classes; 0 status-less (the writer declares one); 5 `UNIMPLEMENTED` rows carry a real capability lock; 0 unregistered | `comp defect cluster`, `comp plan status` |
 | coverage ratchet | 68.29% (42,214 / 61,819; +150 slack; measured 2026-12-06) | `configs/coverage_ratchet.json` |
 | CI | 0 of 6 workflows active | `tests/unit/test_github_workflows_disabled.py` |
 | claims staked | 0 | `configs/preregistrations` |
@@ -183,15 +185,23 @@ sequence. A red stage stops the release and the log names it.
    historical rows is the remaining measurement (`comp defect re-screen`), not
    a verdict in prose.
 
-   **The status-less half is open.** The 30 rows are the continual track's
-   first two logs (`results/sec/cells.jsonl`, `results/sec_r1_test/cells.jsonl`),
-   written before the status taxonomy; each carries `val_acc` and the reader
-   infers `MEASURED`, but the record has no status of its own. The closure
-   is a backfill of the status the reader infers, then the writer's lock:
-   every line of every `cells.jsonl` carries a status. The 117 defect rows
-   are historical: their classes' locks are green (`test_family_defect_locks.py`,
-   22 passed, 27.1 s), so the queue's *open* count is 0 and the remaining
-   rows are closed classes awaiting a re-screen.
+   **The status-less half is closed (2026-12-06).** The 30 rows are the
+   continual track's first two logs (`results/sec/cells.jsonl`,
+   `results/sec_r1_test/cells.jsonl`), written before the status taxonomy;
+   each carries `val_acc` and the reader infers `MEASURED`, but the record
+   had no status of its own. `comp defect backfill` wrote the word the
+   reader infers into every status-less line (30 written, 2,484 already
+   declared, 0 unreadable), so `comp plan status` now reads **0
+   status-less**. The writer is the reader: `sec_status.screen_state` is the
+   one inference, `CELL_STATUS` is the one vocabulary and `SCREEN_WORDS`
+   its reverse, and `sec_loop.update_cell_log` now declares the word on
+   every line it appends. `test_cell_log_status_lock.py` is the lock: the
+   writer's word and the reader's state are the same, a declared state is
+   kept, and the backfill rewrites a line once and never twice. The 117
+   defect rows are historical: their classes' locks are green
+   (`test_family_defect_locks.py`, 22 passed, 27.1 s), so the queue's
+   *open* count is 0 and the remaining rows are closed classes awaiting a
+   re-screen.
 2. **Then one class per session**, smallest first. The candidate's classes
    are the exception: close them before R5; the rest of the queue is not
    R5's gate.
@@ -309,17 +319,16 @@ source. The claim is rung 3, never the first run.
 
 | track | the next row | the command | price |
 |---|---|---|---|
-| R3 | the 30 status-less screens get the status the reader infers, then a writer lock | `comp defect backfill` (to build: a thin renderer over `evidence/backfill.py`'s screen path) | ~1 min |
-| R3 | the 5 `UNIMPLEMENTED` rows re-screened | `comp defect re-screen <primitive>` (to build: `sec_loop._screen_entries` at the row's box, appended to its log) | ~6 s/cell |
+| R3 | the 5 `UNIMPLEMENTED` rows re-screened at their box | `comp defect re-screen <primitive>` (to build: `sec_loop._screen_entries` at the row's box, appended to its log) | ~6 s/cell |
 | R5 | rungs 0-2 at the claim box | `comp ladder --claim <slug> --dry-run` | 80 s/claim |
 | R5 | the claim (2 arms × 5 seeds, L0, 1 epoch) | `comp claim run` (to build: `scripts/run_rung3_claims.py` is the probe) | 108 s + 80 s |
 | R6 | the atlas row: one count per axis pair | `comp coverage atlas` (to build: `comp coverage report --corpus` is the reader) | 42 s |
 | R7 | 6 rung-1 substrate cells at the legal box | `comp substrate cell <name>` (to build: one cell per refused substrate) | ~6 s/cell |
 
-Three of these commands are in "The command surface" and not built yet. Each is
-a thin renderer over a module that already exists (`evidence/backfill.py`,
-`sec_loop._screen_entries`, `run_rung3_claims.py`, `estimator_atlas.py`); a
-second implementation is the defect.
+The remaining R3/R5/R6 commands are not built yet. Each is a thin renderer
+over a module that already exists (`sec_loop._screen_entries`,
+`run_rung3_claims.py`, `estimator_atlas.py`); a second implementation is the
+defect.
 
 ## The command surface that batches the tracks
 
@@ -340,6 +349,7 @@ runner (parallel, store, `--dry-run`, JSON); a second runner is the defect.
 | `comp claim report` | R5 | the JSON + the CI | one command |
 | `comp defect next` | R3 | cluster + the class table + the lock's test | one command |
 | `comp defect close <class>` | R3 | the failing test, the rule, the lock | one command |
+| `comp defect backfill` | R3 | the reader's inference + every log line | one command (landed 2026-12-06: 30 written, 2,484 declared) |
 | `comp test slow` | R4 | the end-of-run conftest report | one command |
 | `comp test ratchet` | R4 | `COVERAGE=1` + compare + update | one command |
 | `comp coverage atlas` | R6 | the report + the map row | one command |

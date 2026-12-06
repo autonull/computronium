@@ -40,10 +40,11 @@ class BaseLane(TypedDict):
 
 
 class Defects(TypedDict):
-    """The defect queue's shape: rows, classes, and the two record gaps."""
+    """The defect queue's shape: rows, classes, and the record gaps."""
 
     total: int
     unfiled: int
+    statusless: int
     unregistered: int
     classes: int
 
@@ -95,7 +96,7 @@ def _environment() -> Environment:
 
 
 def _defects(root: Path) -> Defects:
-    """The defect queue: rows, classes, and the two record gaps."""
+    """The defect queue: rows, classes, and the record gaps."""
     from computronium.experiment.evidence.reader import read_corpus
     from computronium.experiment.surface.defects import cluster_screens
 
@@ -105,6 +106,7 @@ def _defects(root: Path) -> Defects:
     return {
         "total": len(rows),
         "unfiled": len(corpus.unfiled()),
+        "statusless": sum(1 for row in corpus.screens if "status" not in row.screen),
         "unregistered": sum(
             1 for cluster in clusters if cluster["defect_class"] == "unregistered"
         ),
@@ -162,7 +164,8 @@ def _render(status: Status) -> None:
         ),
         "defects": (
             f"{defects['total']} rows, {defects['classes']} classes, "
-            f"{defects['unfiled']} unfiled, {defects['unregistered']} unregistered"
+            f"{defects['unfiled']} unfiled, {defects['statusless']} status-less, "
+            f"{defects['unregistered']} unregistered"
         ),
         "coverage ratchet": (
             f"{coverage['percent'] or 0.0:.2f}% "

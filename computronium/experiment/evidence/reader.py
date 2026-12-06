@@ -24,11 +24,11 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Any
 
 from computronium.experiment.evidence.corpus import default_store_paths, read_stores
 from computronium.experiment.schema.record import Record
-from computronium.experiment.sec_status import RowStatus
+from computronium.experiment.sec_status import RowStatus, screen_state
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -42,15 +42,8 @@ __all__ = [
     "read_corpus",
 ]
 
-#: The screen vocabulary, spelled once. ``UNAVAILABLE`` is the screen's word
-#: for a cell the slice refused before it was priced; the map's word is
-#: ``refused`` (``sec_status.RowStatus``).
-_SCREEN_STATUS: Final[Mapping[str, RowStatus]] = {
-    "MEASURED": RowStatus.MEASURED,
-    "DEFECT": RowStatus.DEFECTIVE,
-    "UNIMPLEMENTED": RowStatus.UNIMPLEMENTED,
-    "UNAVAILABLE": RowStatus.REFUSED,
-}
+#: The screen's one vocabulary lives in ``sec_status.CELL_STATUS``; a
+#: status-less line is the state ``screen_state`` infers from its reading.
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,11 +62,7 @@ class ScreenRow:
     @property
     def status(self) -> RowStatus:
         """The row's status, in the map's vocabulary (``RowStatus``)."""
-        declared = self.screen.get("status")
-        if declared is None:
-            measured = self.screen.get("val_acc") is not None
-            return RowStatus.MEASURED if measured else RowStatus.UNMEASURED
-        return _SCREEN_STATUS.get(str(declared)) or RowStatus(str(declared).lower())
+        return screen_state(self.screen)
 
     @property
     def box(self) -> Mapping[str, Any]:

@@ -18,6 +18,7 @@ schedule and the provenance.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -29,7 +30,7 @@ if TYPE_CHECKING:
 
     from computronium.experiment.schema.record import Record
 
-__all__ = ["BackfillReport", "backfill_store"]
+__all__ = ["BackfillReport", "StatusBackfill", "backfill_status", "backfill_store"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -281,4 +282,80 @@ def _merge(left: BackfillReport, right: BackfillReport) -> BackfillReport:
         specs=left.specs + right.specs,
         skipped=left.skipped + right.skipped,
         refused=left.refused + right.refused,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class StatusBackfill:
+    """What a status backfill rewrote, and the logs it could not read."""
+
+    logs: int = 0
+    written: int = 0
+    already: int = 0
+    unreadable: tuple[tuple[str, str], ...] = ()
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "logs": self.logs,
+            "written": self.written,
+            "already": self.already,
+            "unreadable": [
+                {"log": log, "reason": reason} for log, reason in self.unreadable
+            ],
+        }
+
+
+def backfill_status(root: Path) -> StatusBackfill:
+    """Write the state a status-less screen's reading implies (TODO121 R3).
+
+    The reader infers a legacy line's state from its ``val_acc``; a line that
+    names none is the same row with the inference left implicit. This writes
+    the inferred word once, in the screen's own vocabulary, so every line
+    says the state its reader reads. A line that already names one is kept
+    byte for byte; a log with a cut line is left untouched.
+    """
+    from computronium.experiment.evidence.reader import default_cell_logs
+    from computronium.experiment.sec_status import SCREEN_WORDS, screen_state
+
+    logs = written = already = 0
+    unreadable: list[tuple[str, str]] = []
+    for path in default_cell_logs(root):
+        logs += 1
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except OSError as error:
+            unreadable.append((str(path), f"{type(error).__name__}: {error}"))
+            continue
+        cells: list[dict[str, Any]] = []
+        failed: str | None = None
+        for number, line in enumerate(lines, 1):
+            if not line.strip():
+                continue
+            try:
+                cells.append(json.loads(line))
+            except (json.JSONDecodeError, TypeError) as error:
+                failed = f"line {number}: {error}"
+                break
+        if failed is not None:
+            unreadable.append((str(path), failed))
+            continue
+        changed = False
+        rewritten: list[str] = []
+        for cell in cells:
+            declared = cell.get("screen")
+            screen = declared if isinstance(declared, dict) else cell
+            if "status" in screen:
+                already += 1
+            else:
+                screen["status"] = SCREEN_WORDS[screen_state(screen)]
+                written += 1
+                changed = True
+            rewritten.append(json.dumps(cell, default=str))
+        if changed:
+            path.write_text("\n".join(rewritten) + "\n", encoding="utf-8")
+    return StatusBackfill(
+        logs=logs,
+        written=written,
+        already=already,
+        unreadable=tuple(unreadable),
     )

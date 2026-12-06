@@ -52,6 +52,27 @@ CELL_STATUS: Mapping[str, RowStatus] = MappingProxyType({
     "UNIMPLEMENTED": RowStatus.UNIMPLEMENTED,
 })
 
+#: The screen's word for a row state, derived from the one mapping. A state
+#: the cell vocabulary does not name (``UNMEASURED``) is its own word.
+SCREEN_WORDS: Mapping[RowStatus, str] = MappingProxyType({
+    **{status: word for word, status in CELL_STATUS.items()},
+    RowStatus.UNMEASURED: "UNMEASURED",
+})
+
+
+def screen_state(screen: Mapping[str, object]) -> RowStatus:
+    """The screen's state: the word it declares, or the one its reading implies.
+
+    A legacy line wrote no ``status``. Its ``val_acc`` is the reading, so a
+    measured value names ``MEASURED`` and a missing one ``UNMEASURED``; the
+    writer backfills that inference and the reader is the same function.
+    """
+    declared = screen.get("status")
+    if declared is None:
+        measured = screen.get("val_acc") is not None
+        return RowStatus.MEASURED if measured else RowStatus.UNMEASURED
+    return CELL_STATUS.get(str(declared)) or RowStatus(str(declared).lower())
+
 
 def row_state(row: Mapping[str, object]) -> RowStatus | None:
     """The row's state, or ``None`` when its status is not a declared one."""
