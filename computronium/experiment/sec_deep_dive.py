@@ -52,7 +52,6 @@ __all__ = [
     "LadderRung",
     "PairedCell",
     "best_rung",
-    "candidate_box",
     "claim_verdict",
     "ladder_points",
     "load_registration",
@@ -359,21 +358,6 @@ def best_rung(rungs: tuple[LadderRung, ...]) -> LadderRung | None:
     )
 
 
-def candidate_box(
-    candidate: DeepDiveCandidate, factor: float, schedule: Schedule
-) -> dict[str, Any]:
-    """The box one arm trains at: the row's coordinate, its params too.
-
-    One builder: the screen's own ``_box_summary`` reads the coordinate's six
-    axes, its structural params and the schedule, so a registration and a pair
-    compare the same fields (TODO97 S9c). The factor is the arm's ladder point,
-    so the control arm's box is the row's own box.
-    """
-    from computronium.experiment.sec_loop import _box_summary, _deep_dive_coordinate
-
-    return _box_summary(_deep_dive_coordinate(candidate, factor), schedule)
-
-
 def claim_registration(
     candidate: DeepDiveCandidate, schedule: Schedule
 ) -> EffectSizeRegistration:
@@ -383,8 +367,10 @@ def claim_registration(
     The box is the row's own coordinate, not the base schedule alone: a
     registration that declares a box decides only a run at that box, and a
     claim re-boxed between the ladder and the pair is refused by name
-    (TODO95 D2, TODO97 S9c).
+    (TODO95 D2, TODO97 S9c). One builder writes it for both paths (TODO122 X1).
     """
+    from computronium.experiment.sec_loop import claim_box
+
     return EffectSizeRegistration.for_task_family(
         claim=(
             f"tuning {candidate.knob} on {candidate.primitive} improves val_acc "
@@ -395,7 +381,7 @@ def claim_registration(
         alpha=DEFAULT_ALPHA,
         min_seeds=CLAIM_SEEDS,
         created=date.today().isoformat(),
-        box=candidate_box(candidate, 1.0, schedule),
+        box=claim_box(candidate, schedule),
     )
 
 
@@ -705,7 +691,6 @@ async def run_rung2_comparison(  # ruff: ignore[too-many-locals]
         CREDIT_PRIMARY_KNOB,
         RUNG1_BEST_KNOBS,
         DeepDiveCandidate,
-        candidate_box,
         claim_verdict,
         load_registration,
     )
@@ -821,28 +806,9 @@ async def run_rung2_comparison(  # ruff: ignore[too-many-locals]
         [float(cell.val_acc or 0.0) for cell in controls],
         seed=schedule.seed,
     )
-
-    # Use the treatment box for box mismatch check (registration box)
-    base_box = dict(registration.box) if registration.box else {}
-    verdict = claim_verdict(
-        paired,
-        registration,
-        candidate_box(
-            DeepDiveCandidate(
-                primitive=f"primitive.credit_assignment.{credit}",
-                axis="credit",
-                level=credit,
-                val_acc=0.0,
-                margin=0.0,
-                knob=knob_key,
-                default=base_box.get(knob_key, 0.01),
-                box=base_box or {},  # type: ignore[arg-type]
-                walltime_s=None,
-            ),
-            1.0,
-            schedule,
-        ),
-    )
+    # The verdict's box is the treatment cell's own: the run's box, measured,
+    # never a second builder (TODO122 X1).
+    verdict = claim_verdict(paired, registration, treatments[0].box)
 
     print(
         f"Paired comparison: mean_diff={paired.mean_diff:.4f}, CI=[{paired.ci_lower:.4f}, {paired.ci_upper:.4f}], d={paired.cohens_dz:.4f}, p={paired.p_value:.4f}"
@@ -897,7 +863,6 @@ async def run_credit_deep_dive(  # ruff: ignore[too-many-locals]
     from computronium.experiment.sec_deep_dive import (
         DeepDiveCandidate,
         best_rung,
-        candidate_box,
         claim_verdict,
         load_registration,
     )
@@ -1019,9 +984,7 @@ async def run_credit_deep_dive(  # ruff: ignore[too-many-locals]
         [float(cell.val_acc or 0.0) for cell in controls],
         seed=schedule.seed,
     )
-    verdict = claim_verdict(
-        paired, registration, candidate_box(candidate, 1.0, schedule)
-    )
+    verdict = claim_verdict(paired, registration, treatments[0].box)
 
     print(
         f"Paired comparison: mean_diff={paired.mean_diff:.4f}, CI=[{paired.ci_lower:.4f}, {paired.ci_upper:.4f}], d={paired.cohens_dz:.4f}, p={paired.p_value:.4f}"

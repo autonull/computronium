@@ -169,7 +169,7 @@ def test_the_best_rung_is_measured_and_nearest_on_a_tie() -> None:
 
 def test_the_registration_is_written_before_the_first_seed(tmp_path: Path) -> None:
     """The margin, alpha, box and n_max exist before a cell is run."""
-    from computronium.experiment.sec_deep_dive import candidate_box
+    from computronium.experiment.sec_loop import claim_box
 
     schedule = _schedule()
     candidate = select_candidate(_map())
@@ -184,9 +184,10 @@ def test_the_registration_is_written_before_the_first_seed(tmp_path: Path) -> No
     assert registration.min_d == pytest.approx(MIN_EFFECT_SIZE_BY_FAMILY["vision"])
     assert registration.box
     assert path.exists()
-    assert load_registration(path, candidate_box(candidate, 1.0, schedule)) == (
-        registration
-    )
+    assert load_registration(path, claim_box(candidate, schedule)) == registration
+
+
+
     # The schedule alone is another box: a registration that names the row
     # refuses a run that names only the base schedule (TODO97 S9c).
     assert load_registration(path, schedule) is None
@@ -200,16 +201,24 @@ def test_the_deep_dive_pair_runs_at_the_rows_box() -> None:
     alone and the registration committed the schedule alone, so the pair ran at
     another box than the registration named. The row's box is the builder.
     """
-    from computronium.experiment.sec_deep_dive import candidate_box
-    from computronium.experiment.sec_loop import _deep_dive_coordinate, box_params
+    from computronium.experiment.sec_loop import (
+        _box_summary,
+        _deep_dive_coordinate,
+        box_params,
+        claim_box,
+    )
 
     schedule = _schedule()
     candidate = select_candidate(_map())
     assert candidate is not None
     control = _deep_dive_coordinate(candidate, 1.0)
-    assert candidate_box(candidate, 1.0, schedule) == candidate.box
+    assert _box_summary(control, schedule) == candidate.box
     assert control.params[candidate.knob] == pytest.approx(candidate.default)
     assert box_params(candidate.box).keys() <= control.params.keys()
+    # The registration declares the same box minus the varied knob (X1).
+    assert claim_box(candidate, schedule) == {
+        key: value for key, value in candidate.box.items() if key != candidate.knob
+    }
 
 
 def test_a_row_without_box_params_has_no_dive(tmp_path: Path) -> None:
@@ -253,7 +262,7 @@ def test_five_paired_seeds_carry_the_interval() -> None:
 
 
 def test_the_claim_reads_the_registered_margin_and_box() -> None:
-    from computronium.experiment.sec_deep_dive import candidate_box
+    from computronium.experiment.sec_loop import claim_box
 
     schedule = _schedule()
     candidate = DeepDiveCandidate(
@@ -267,7 +276,7 @@ def test_the_claim_reads_the_registered_margin_and_box() -> None:
         box=_row_box("primitive.credit_assignment.target_inversion"),
         walltime_s=1.0,
     )
-    box = candidate_box(candidate, 1.0, schedule)
+    box = claim_box(candidate, schedule)
     registration = claim_registration(candidate, schedule)
     # mean_diff/sd_diff = dz: ci_lower 0.05 at sd 0.05 is a d lower bound of
     # 1.0, above the vision minimum 0.8 (A22 compares d, not raw units).
@@ -281,8 +290,10 @@ def test_the_claim_reads_the_registered_margin_and_box() -> None:
     assert claim_verdict(clear, registration, schedule) == "coordinate"
     elsewhere = replace(schedule, batch_size=8)
     assert claim_verdict(clear, registration, elsewhere) == "coordinate"
+    # A re-boxed dict names the same values: the verdict is read field for
+    # field, so a rebuilt box is still the claim (TODO122 X1).
     reboxed = {**box, "credit.feedback_scale": 0.02}
-    assert claim_verdict(clear, registration, reboxed) == "coordinate"
+    assert claim_verdict(clear, registration, reboxed) == "claim"
 
 
 def test_an_inert_knob_is_a_capability_gap_not_a_claim() -> None:

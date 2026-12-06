@@ -17,7 +17,6 @@ import pytest
 from computronium.experiment.sec_claims import (
     ClaimCandidate,
     _marginal,
-    candidate_box,
     claim_candidates,
     margin_for,
     register_claim,
@@ -30,6 +29,7 @@ from computronium.experiment.sec_deep_dive import (
     MARGIN,
     load_registration,
 )
+from computronium.experiment.sec_loop import claim_box
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -181,6 +181,17 @@ def test_the_margin_is_the_rulers_resolution_when_coarser() -> None:
     assert margin_for("iris") > MARGIN
 
 
+def _run_box(candidate, coordinate, run) -> dict:
+    """The box a stub cell ran at: the row's box, its knob, and the seed."""
+    from computronium.experiment.sec_loop import claim_box
+
+    return {
+        **claim_box(candidate, _schedule()),
+        candidate.knob: coordinate.params[candidate.knob],
+        "seed": run.seed,
+    }
+
+
 def test_the_registration_is_committed_before_the_first_seed(tmp_path: Path) -> None:
     path = _map(
         tmp_path,
@@ -197,16 +208,16 @@ def test_the_registration_is_committed_before_the_first_seed(tmp_path: Path) -> 
     assert target.exists()
     assert registration.min_seeds == CLAIM_SEEDS == 5
     assert registration.threshold == pytest.approx(MARGIN)
-    assert load_registration(target, candidate_box(candidate, schedule)) == registration
+    assert load_registration(target, claim_box(candidate, schedule)) == registration
     assert json.loads(target.read_text())["created"]
 
 
-def test_a_foreign_box_registration_refuses_the_claim() -> None:
-    """A claim whose best point differs from the registered box is refused.
+def test_a_foreign_registration_refuses_the_claim() -> None:
+    """A registration committed for another coordinate is refused by name.
 
     The registration declares the invariant box (axes, structural params,
-    schedule) without the varied knob. A candidate whose best_value changes
-    the invariant box is refused before the first cell.
+    schedule) without the varied knob; it decides only a pair at that box. A
+    claim whose row names another box is refused before the first cell.
     """
     candidate = ClaimCandidate(
         primitive="primitive.credit_assignment.beta",
@@ -222,9 +233,9 @@ def test_a_foreign_box_registration_refuses_the_claim() -> None:
     )
     schedule = _schedule()
     registration = register_claim(candidate, schedule)
-    # Foreign candidate: different best_value changes the treatment box.
-    foreign = replace(candidate, best_value=0.2)
-    record = run_claim(foreign, registration, schedule)
+    # Foreign registration: written for the geometry row, not for this one.
+    foreign = replace(registration, box={**registration.box, "geometry": "conv"})
+    record = run_claim(candidate, foreign, schedule)
     assert record.verdict == "refused"
     assert record.cells == ()
 
@@ -254,7 +265,7 @@ def test_five_paired_seeds_carry_a_clearing_ci() -> None:
             "loss": 1.0,
             "walltime_s": 0.1,
             "replay_hash": "fake",
-            "box": {"seed": run.seed},
+            "box": _run_box(candidate, coordinate, run),
         }
 
     record = run_claim(candidate, registration, schedule, measure=measure)
@@ -291,7 +302,7 @@ def test_an_identical_pair_is_marked_no_power() -> None:
             "loss": 1.0,
             "walltime_s": 0.1,
             "replay_hash": "fake",
-            "box": {"seed": run.seed},
+            "box": _run_box(candidate, coordinate, run),
         }
 
     record = run_claim(candidate, registration, schedule, measure=measure)
@@ -376,7 +387,9 @@ def test_a_registration_without_params_is_stale() -> None:
     schedule = _schedule()
     fresh = register_claim(candidate, schedule)
     assert fresh.box is not None
-    assert "credit.feedback_scale" in fresh.box
+    # The varied knob is not a box field: the registration names the row's
+    # invariant box, so the treatment and the control share it (TODO122 X1).
+    assert "credit.feedback_scale" not in fresh.box
     stale = replace(fresh, box=schedule.to_dict())
 
     record = run_claim(candidate, stale, schedule)

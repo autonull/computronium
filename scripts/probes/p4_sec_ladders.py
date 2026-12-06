@@ -26,7 +26,6 @@ from computronium.experiment.sec_deep_dive import (
     LadderRung,
     PairedCell,
     best_rung,
-    candidate_box,
     claim_verdict,
     ladder_points,
 )
@@ -36,6 +35,7 @@ from computronium.experiment.sec_loop import (
     _is_legal,
     _measure,
     _task_bar,
+    claim_box,
     screen_coordinate,
 )
 from computronium.experiment.sec_pilot import BASE_BOXES, base_schedule, refusal_for
@@ -314,7 +314,7 @@ def run_credit_ladder(  # ruff: ignore[complex-structure] - probe script, comple
         alpha=DEFAULT_ALPHA,
         min_seeds=CLAIM_SEEDS,
         created=date.today().isoformat(),
-        box=candidate_box(candidate, 1.0, schedule),
+        box=claim_box(candidate, schedule),
     )
 
     reg_path = out_dir / f"prereg_{credit}_{family}.json"
@@ -388,7 +388,7 @@ def run_credit_ladder(  # ruff: ignore[complex-structure] - probe script, comple
         seed=schedule.seed,
     )
 
-    box_for_verdict = candidate_box(candidate, 1.0, schedule)
+    box_for_verdict = claim_box(candidate, schedule)
     verdict = claim_verdict(paired, registration, box_for_verdict)
 
     logger.info(

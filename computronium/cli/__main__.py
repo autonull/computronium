@@ -107,6 +107,7 @@ _SUBCOMMANDS: dict[str, tuple[str, str, tuple[str, ...]]] = {
     "gate": (_SURFACE, "main", ("gate",)),
     "defect": (_SURFACE, "main", ("defect",)),
     "plan": ("computronium.cli.commands.plan", "main", ()),
+    "audit": ("computronium.cli.commands.audit", "main", ()),
     "schema": (_SURFACE, "main", ("schema",)),
     "power-analysis": (_SURFACE, "main", ("power-analysis",)),
     "stability-analysis": (_SURFACE, "main", ("stability-analysis",)),
@@ -164,6 +165,7 @@ _SUMMARIES: dict[str, str] = {
     "gate": "Gates the repo evaluates as predicates: breadth exit (exit 1 on failure)",
     "defect": "Defect queue: list, cluster, backfill, re-screen, and revoke constraints",
     "plan": "The plan's scoreboard: every row a session must read, one command",
+    "audit": "The loop's FALSIFY step: replay, fault injection, and the census",
     "schema": "Dump JSON schemas for RunSpec/Coordinate/Objectives",
     "power-analysis": "Compute statistical power for experiment design (machine-readable)",
     "stability-analysis": "Run dynamical stability analysis "

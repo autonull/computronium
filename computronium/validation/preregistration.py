@@ -20,7 +20,7 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final, Literal
 
 import numpy as np
 
@@ -37,11 +37,13 @@ if TYPE_CHECKING:
 __all__ = [
     "DEFAULT_ALPHA",
     "MIN_SEEDS",
+    "REGISTRATION_KEYS",
     "EffectSizeRegistration",
     "EquivalenceRegistration",
     "PairedComparison",
     "ThresholdRegistration",
     "paired_comparison",
+    "registration_kind",
     "require_min_seeds",
 ]
 
@@ -50,6 +52,29 @@ if TYPE_CHECKING:
 
 MIN_SEEDS = DEFAULT_MIN_SEEDS
 DEFAULT_ALPHA = 0.05
+
+#: The declared keys that class a registration file, most specific first.
+#: A plan is a campaign, not a registration: it declares none of them.
+REGISTRATION_KEYS: Final[tuple[tuple[str, str], ...]] = (
+    ("min_d", "effect_size"),
+    ("threshold", "threshold"),
+    ("margin", "equivalence"),
+)
+
+
+def registration_kind(data: Mapping[str, object]) -> Literal[
+    "effect_size", "threshold", "equivalence", "plan"
+]:
+    """The kind one file declares: its keys are the class, not its path.
+
+    ``configs/preregistrations`` held four campaigns beside 54
+    registrations, so a reader counted a plan as a fifth claim kind
+    (TODO122 X3/I5).
+    """
+    for key, kind in REGISTRATION_KEYS:
+        if key in data:
+            return kind
+    return "plan"
 
 
 def require_min_seeds(n_seeds: int, min_seeds: int = MIN_SEEDS) -> None:

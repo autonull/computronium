@@ -32,6 +32,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
+from computronium.experiment.schema.axis import StructuralAxis
 from computronium.experiment.schema.coordinate import Coordinate, Schedule
 from computronium.experiment.sec_deep_dive import (
     CLAIM_SEEDS,
@@ -40,7 +41,7 @@ from computronium.experiment.sec_deep_dive import (
     claim_verdict,
     load_registration,
 )
-from computronium.experiment.sec_loop import _box_summary, _measure, box_params
+from computronium.experiment.sec_loop import _measure, box_params, claim_box
 from computronium.validation.preregistration import (
     DEFAULT_ALPHA,
     EffectSizeRegistration,
@@ -57,13 +58,16 @@ __all__ = [
     "DEFAULT_REGISTRATIONS",
     "ClaimCandidate",
     "ClaimRecord",
-    "candidate_box",
     "claim_candidates",
+    "claim_records",
     "default_maps",
     "map_rows",
     "margin_for",
+    "recorded_registration",
     "register_claim",
     "registration_path",
+    "replay_box",
+    "replay_claim",
     "run_claim",
 ]
 
@@ -252,16 +256,6 @@ def claim_schedule(
     return replace(fallback, **overrides)
 
 
-def candidate_box(candidate: ClaimCandidate, schedule: Schedule) -> dict[str, Any]:
-    """The box both arms train at: the candidate's coordinate, its params too.
-
-    One builder: the screen's own ``_box_summary`` reads the coordinate's six
-    axes, its structural params and the schedule, so a registration and a claim
-    compare the same fields (TODO97 S9c).
-    """
-    return _box_summary(candidate.coordinate(candidate.best_value), schedule)
-
-
 def register_claim(
     candidate: ClaimCandidate, schedule: Schedule
 ) -> ThresholdRegistration:
@@ -282,7 +276,7 @@ def register_claim(
         alpha=DEFAULT_ALPHA,
         min_seeds=CLAIM_SEEDS,
         created=date.today().isoformat(),
-        box=candidate_box(candidate, schedule),
+        box=claim_box(candidate, schedule),
     )
 
 
@@ -408,7 +402,7 @@ def _decide(
         float(treatment.val_acc or 0.0) - float(control.val_acc or 0.0)
         for treatment, control in zip(treatments, controls, strict=True)
     ]
-    verdict = claim_verdict(paired, registration, candidate_box(candidate, schedule))
+    verdict = claim_verdict(paired, registration, treatments[0].box)
     # Get threshold value based on registration type
     if isinstance(registration, ThresholdRegistration):
         threshold_val = registration.threshold
@@ -451,7 +445,7 @@ def run_claim(
     """
     started = time.perf_counter()
     schedule = claim_schedule(registration, schedule)
-    box = candidate_box(candidate, schedule)
+    box = claim_box(candidate, schedule)
     stale = _stale_box(candidate, registration)
     if stale is not None:
         return ClaimRecord(
@@ -520,12 +514,80 @@ def _stale_box(
             "the row's box carries no structural params: re-screen the row "
             "and re-register the claim before its first seed"
         )
-    if registration.box is not None and not box_params(registration.box):
+    if registration.box is not None and not _named_axes(registration.box):
         return (
-            "the registration's box carries no structural params: re-register "
-            "the claim at the candidate's box before its first seed"
+            "the registration's box names no axis: re-register the claim at "
+            "the candidate's box before its first seed"
         )
     return None
+
+
+def _named_axes(box: Mapping[str, Any]) -> set[str]:
+    """The box's six axis names, or none when it names no axis at all.
+
+    The axes are the box's identity: a registration written before S9c holds
+    the schedule alone, so it describes no coordinate. A box whose only
+    structural param is the varied knob still names its axis, and stays valid
+    (TODO122 X1).
+    """
+    return {axis.value for axis in StructuralAxis if axis.value in box}
+
+
+def recorded_registration(
+    record: Mapping[str, Any],
+) -> ThresholdRegistration | EffectSizeRegistration:
+    """The registration a claim record committed: the class its keys name.
+
+    ``min_d`` is an effect-size registration, ``threshold`` an absolute one, so
+    the key is the class and a replay never guesses (TODO122 X8).
+    """
+    declared = record.get("claim") or record
+    return (
+        EffectSizeRegistration.from_dict(declared)
+        if "min_d" in declared
+        else ThresholdRegistration.from_dict(declared)
+    )
+
+
+def replay_box(record: Mapping[str, Any]) -> dict[str, Any]:
+    """The box a recorded claim replays at: its registration's, not its row's.
+
+    The record's ``candidate.box`` is the box the row was screened at (the
+    knob at its default); the registration's box is the box the claim was
+    priced at. A replay that reads the candidate's box prices the claim on
+    another instrument and reports a coordinate (TODO122 X8).
+    """
+    return dict((record.get("claim") or {}).get("box") or {})
+
+
+def replay_claim(record: Mapping[str, Any]) -> str:
+    """The verdict a recorded claim replays at its registration's box.
+
+    A record without a pair is a coordinate: a claim that cannot replay is a
+    coordinate, not a claim (TODO122 M1).
+    """
+    effect = record.get("effect")
+    paired = (
+        None
+        if effect is None
+        else PairedComparison(
+            n=int(effect["n"]),
+            mean_diff=float(effect["mean_diff"]),
+            ci_lower=float(effect["ci_lower"]),
+            ci_upper=float(effect["ci_upper"]),
+            p_value=float(effect["p_value"]),
+            cohens_dz=float(effect["cohens_dz"]),
+        )
+    )
+    return claim_verdict(paired, recorded_registration(record), replay_box(record))
+
+
+def claim_records(path: Path) -> tuple[Mapping[str, Any], ...]:
+    """The committed claim records, or none when no claim was ever run."""
+    if not path.exists():
+        return ()
+    document = json.loads(path.read_text(encoding="utf-8"))
+    return tuple(document.get("claims") or ())
 
 
 def _report(records: Iterable[ClaimRecord]) -> dict[str, Any]:
@@ -617,7 +679,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"refused {candidate.primitive}: no base box for {candidate.task}")
             continue
         path = registration_path(candidate)
-        registration = load_registration(path, candidate_box(candidate, schedule))
+        registration = load_registration(path, claim_box(candidate, schedule))
         if registration is None:
             record = ClaimRecord(
                 candidate,

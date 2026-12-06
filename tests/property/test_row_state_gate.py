@@ -167,21 +167,12 @@ def test_every_declared_lock_names_a_real_test() -> None:
     the one source, so every lock it stamps must resolve to a test function
     in a file git tracks.
     """
-    import re
     from pathlib import Path
 
-    from computronium.experiment.sec_rows import CEILING_FLOOR_LOCK, DEFECT_LOCKS
+    from computronium.experiment.locks import unresolved_locks
 
-    for lock in (*(item.lock for item in DEFECT_LOCKS), CEILING_FLOOR_LOCK):
-        path, _, test = lock.partition("::")
-        source = Path(path)
-        assert source.is_file(), f"{lock}: no such file"
-        defined = re.search(
-            rf"^(?:async )?def {re.escape(test)}\(",
-            source.read_text(encoding="utf-8"),
-            re.M,
-        )
-        assert defined is not None, f"{lock}: no such test"
+    root = Path(__file__).resolve().parents[2]
+    assert unresolved_locks(root) == ()
 
 
 def test_a_delta_screen_reruns_a_defective_row() -> None:

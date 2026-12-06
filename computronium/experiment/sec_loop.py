@@ -70,6 +70,7 @@ from computronium.experiment.sec_status import SCREEN_WORDS, RowStatus, screen_s
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
+    from typing import Protocol
 
     from computronium.experiment.schema.record import Record
     from computronium.experiment.sec_interaction import (
@@ -78,6 +79,24 @@ if TYPE_CHECKING:
         SlicePlan,
     )
     from computronium.experiment.sec_pilot import Calibration
+
+    class ClaimRow(Protocol):
+        """The attributes a claim box reads from a row or a ladder candidate."""
+
+        @property
+        def axis(self) -> str: ...
+
+        @property
+        def level(self) -> str: ...
+
+        @property
+        def knob(self) -> str: ...
+
+        @property
+        def default(self) -> float: ...
+
+        @property
+        def box(self) -> dict[str, Any]: ...
 
 logger = get_logger(__name__)
 
@@ -2269,6 +2288,20 @@ def _deep_dive_coordinate(
     )
 
 
+def claim_box(candidate: ClaimRow, schedule: Schedule) -> dict[str, Any]:
+    """The box a claim's registration declares: the row's box, minus the knob.
+
+    One builder for the deep dive and the claim list. The varied knob is the
+    intervention, not a box field: a registration written before the ladder
+    cannot name the value the ladder is about to find, and one that pins it
+    refuses every treatment (TODO104 A26). Two builders that pinned different
+    knob values gave two verdicts on one claim (TODO122 X1).
+    """
+    box = _box_summary(_deep_dive_coordinate(candidate, 1.0), schedule)
+    box.pop(candidate.knob, None)
+    return box
+
+
 def _dive_candidate(
     map_data: Mapping[str, Any],
 ) -> tuple[Any | None, str | None]:
@@ -2301,10 +2334,7 @@ def _deep_dive_setup(
     out_dir: Path, device: str, registration_path: Path
 ) -> tuple[Any, Any, Schedule] | None:
     """The map's candidate, the committed claim and the base box, or ``None``."""
-    from computronium.experiment.sec_deep_dive import (
-        candidate_box,
-        load_registration,
-    )
+    from computronium.experiment.sec_deep_dive import load_registration
 
     map_path = out_dir / "map.json"
     if not map_path.exists():
@@ -2321,7 +2351,7 @@ def _deep_dive_setup(
         logger.warning(f"P4: {task_id} declares no base box; dive refused")
         return None
     registration = load_registration(
-        registration_path, candidate_box(candidate, 1.0, schedule)
+        registration_path, claim_box(candidate, schedule)
     )
     if registration is None:
         logger.warning(
@@ -2565,7 +2595,7 @@ def _pair_verdict(  # ruff: ignore[too-many-arguments]
     """
     from dataclasses import asdict
 
-    from computronium.experiment.sec_deep_dive import candidate_box, claim_verdict
+    from computronium.experiment.sec_deep_dive import claim_verdict
     from computronium.validation.preregistration import paired_comparison
 
     treatments = [cell for cell in cells if cell.arm == "treatment"]
@@ -2596,9 +2626,7 @@ def _pair_verdict(  # ruff: ignore[too-many-arguments]
         [float(cell.val_acc or 0.0) for cell in controls],
         seed=schedule.seed,
     )
-    verdict = claim_verdict(
-        paired, registration, candidate_box(candidate, 1.0, schedule)
-    )
+    verdict = claim_verdict(paired, registration, claim_box(candidate, schedule))
     logger.info(
         f"P4 complete: {candidate.primitive} best={best.factor} "
         f"effect={paired.mean_diff:.4f} verdict={verdict}"

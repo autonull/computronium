@@ -33,6 +33,29 @@ That last row is the loop working: FALSIFY found a defect in the audit itself.
 The 2 claims replay as `claim` from `claim.box` and as `coordinate` from
 `candidate.box`; the box is the registration's, never the control's.
 
+## Progress (2026-12-06, the second turn: D1 → D6)
+
+| # | row | what landed | the measurement |
+|---|---|---|---|
+| X8 | **the replay reads the registration's box** | `recorded_registration`, `replay_box` and `replay_claim` in `sec_claims`; `tests/unit/experiment/test_claims_lock.py` | the 2 recorded claims replay `claim` at `claim.box` and `coordinate` at `candidate.box`; the third pair replays `coordinate` |
+| X1 | **one claim box builder** | `sec_loop.claim_box`; `sec_deep_dive.candidate_box` and `sec_claims.candidate_box` deleted; the verdict's box is the treatment cell's measured box | the deep dive and the claim path write the same registration; the varied knob is not a box field |
+| X2/X4 | **the scoreboard is a measurement** | `comp plan status` reads the claims artifact and the atlas artifact; `--atlas` writes it | 2 claims, 1 coordinate, 54+4, 3,790 / 99 / 28 / 12 / 6, 7,888; <2 s; `tests/unit/experiment/test_plan_status.py` |
+| X3/I5 | **the census is one source** | `configs/plans/` holds the 4 campaigns; `registration_kind` classes every file | 54 registrations + 4 plans; `test_the_registration_row_separates_plans_from_claims` |
+| X6 | **0 dead locks** | `experiment/locks.py` resolves every declared lock; the row-state test reads it | 17 locks, 0 dead |
+| I2 | **`comp audit`** | T1 replay + T2 fault injection + T5 census, one command; `tests/unit/experiment/test_audit_lock.py` | verdict GREEN in 8 s; a control-box replay turns it RED |
+
+The first audit's other rows also re-measured: breadth gate **PASS** (17
+credits, 960 assessed); the fast suite **2,198 passed, 80 skipped (76 s)**;
+the defect queue **117 rows, 15 classes, 0 unfiled, 0 status-less**; the
+coverage ratchet **68.29%**. The capability gaps read **2**, not the 4 the plan
+asserted: the gap table (`schema/gaps.py`) is the one source, so the audit
+counts it rather than a stale census row.
+
+Remaining: **D3 (X5)** — a claim's cells carry their `replay_hash`, but not
+their record: no artifact holds a cell's record because no claim was run with a
+sink. Its price is one measured claim (82–159 s), and its lock is a fresh
+claim whose cells replay their record. D1–D6 are otherwise closed.
+
 ## The repair queue (every defect with a test and one fix)
 
 | # | defect | evidence | fix | the lock |
@@ -115,6 +138,7 @@ willing to close.
 | S5 | **RECORD** | `comp plan status`: 2 claims, 1 coordinate, 54+4, 3,790/99/28/12/6 | the scoreboard | <2 s |
 
 The first turn is X8 + X1: the audit replays, and the claim path is one.
+Both landed 2026-12-06, and `comp audit` is the loop's FALSIFY step.
 
 ## The target (the only target source)
 
@@ -125,7 +149,8 @@ The first turn is X8 + X1: the audit replays, and the claim path is one.
 - the breadth gate PASS; the fast suite green;
 - the 2 recorded claims replay at their registration's box;
 - one fresh claim's cells carry records and replay their hash;
-- X6/X7 named: 0 dead locks, 4 capability gaps.
+- X6/X7 named: 0 dead locks, 4 capability gaps (measured 2026-12-06: 2 —
+  the gap table is the one source).
 
 The target is a **green audit and a closed loop**, not a new science claim.
 A science claim is the first row *after* the audit.
@@ -172,23 +197,23 @@ loop, and it lands only after D1–D5 prove themselves.
 
 | # | the handoff | the detail |
 |---|---|---|
-| H1 | **Repo state** | `main` at `78775f47` (TODO121 R3 re-screen); this plan is the first uncommitted file; `experiments/loop/defect_constraints.json` is a pre-existing untracked file, not the plan's |
+| H1 | **Repo state** | `main` at `42ef2dda` (this plan's commit; D1–D6 landed 2026-12-06); `experiments/loop/defect_constraints.json` is a pre-existing untracked file, not the plan's |
 | H2 | **Read first** | `TODO122.md` (this plan), `TODO121.md` (the scoreboard and what landed), `AGENTS.experimenting.md` (the SEC loop), `AGENTS.md` (the coding rules) |
-| H3 | **Run first** | `comp plan status`; `comp gate breadth`; `comp coverage report --corpus`; `scripts/run_fast_gates.sh` |
-| H4 | **The first turn** | D1/X8: a replay test over the 2 recorded claims, red on the current code, then the fix. The files: `computronium/experiment/sec_claims.py`, `sec_deep_dive.py`, `tests/property/test_paired_ci.py`, and a new `tests/unit/experiment/test_claims_lock.py` |
-| H5 | **Acceptance** | the 2 recorded claims replay at their registration's box; the deep-dive and `sec_claims` return the same verdict; the fast suite green; the commit's `Next Experiment` names X1 |
-| H6 | **Do not start with** | a science claim, a new command, a new lock, a re-baseline, or the TODO121 R5/R6/R7 tracks. D1 is the first turn. |
+| H3 | **Run first** | `comp plan status`; `comp audit`; `comp gate breadth`; `scripts/run_fast_gates.sh` |
+| H4 | **The first turn** | D3/X5: a fresh measured claim whose cells carry their record, run with the store sink. The files: `computronium/experiment/sec_claims.py` (`_paired_cells` → `run_claim` sink), `tests/unit/experiment/test_claims_lock.py` |
+| H5 | **Acceptance** | one fresh claim's cells replay their record; the fast suite green; the commit's `Next Experiment` names the scoreboard row the claim moves |
+| H6 | **Do not start with** | a science claim, a new command, a re-baseline, or the TODO121 R5/R6/R7 tracks. D3 is the first turn. |
 
 ## Remaining work (the queue this plan leaves)
 
 | track | the next row | the command | price |
 |---|---|---|---|
-| D1 | X8: the replay reads the registration's box | the replay test + the audit renderer | seconds |
-| D2 | X1: one claim path | the deep-dive's `candidate_box` deleted; the test updated | seconds |
-| D3 | X5: one claim with records | the claim runner, record-first | 82–159 s |
-| D4 | X2–X4: scoreboard and atlas | `comp plan status`, `comp coverage report --corpus` | <2 s + 42 s |
-| D5 | X3/X6/X7: census, dead locks, gaps | `comp audit` T5 | seconds |
-| D6 | I2: `comp audit` | a thin renderer over T1/T2/T5 | seconds |
+| D1 | X8: the replay reads the registration's box | **LANDED** `replay_claim` + `test_claims_lock.py` | seconds |
+| D2 | X1: one claim path | **LANDED** `claim_box` is the one builder | seconds |
+| D3 | X5: one claim with records | remaining: the cell's record needs a measured claim | 82–159 s |
+| D4 | X2–X4: scoreboard and atlas | **LANDED** `comp plan status` (+ `--atlas`) | <2 s + 42 s |
+| D5 | X3/X6/X7: census, dead locks, gaps | **LANDED** `configs/plans/`, `locks.py` | seconds |
+| D6 | I2: `comp audit` | **LANDED** T1/T2/T5, verdict GREEN | 8 s |
 
 A row without its command is prose.
 

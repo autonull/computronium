@@ -8,7 +8,7 @@ run checks the schedule only; the real bracket is the cell.
 Run::
 
     uv run python scripts/probes/batch_hyperband.py \
-        --prereg configs/preregistrations/h4_fixed_inverse_feedback_scale.json \
+        --prereg configs/plans/h4_fixed_inverse_feedback_scale.json \
         --device cuda
 
 Exit codes: 0 completed, 2 budget-exhausted, 1 defect.

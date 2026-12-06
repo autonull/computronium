@@ -3,9 +3,9 @@
 The scoreboard is measured from five sources, and a session that reads them by
 hand pays the cost the command removes. Every row is read from the command or
 file that owns it — the family table for the environment, the reader for the
-defect queue, the ratchet file for coverage, the registration directory for
-the claim count — and the command never parses the plan. The atlas is named
-with its own command: it reads the stores and is not a first-second row.
+defect queue, the ratchet file for coverage, the claims artifact for the claim
+count and the atlas artifact for the map. A row with no artifact names the
+command that writes it; the command never parses the plan (TODO122 X2/X4).
 """
 
 from __future__ import annotations
@@ -19,8 +19,11 @@ from typing import Final, TypedDict
 __all__ = ["main"]
 
 ROOT: Final = Path(__file__).resolve().parents[3]
-ATLAS_COMMAND: Final = "comp coverage report --corpus"
-FAMILIES: Final = "configs/preregistrations"
+ATLAS_COMMAND: Final = "comp plan status --atlas"
+ATLAS_ARTIFACT: Final = "results/coverage/atlas.json"
+CLAIMS_ARTIFACT: Final = "results/sec_claims/claims.json"
+REGISTRATIONS: Final = "configs/preregistrations"
+PLANS: Final = "configs/plans"
 RATCHET: Final = "configs/coverage_ratchet.json"
 
 
@@ -58,11 +61,42 @@ class Coverage(TypedDict):
     measured: str | None
 
 
+class Claims(TypedDict):
+    """The committed claim records: the verdicts they replay to.
+
+    ``unpriced`` is a record whose pair carries no numbers: it is a capability
+    gap, not a verdict, and the row counts it instead of dropping it.
+    """
+
+    claims: int
+    coordinates: int
+    refusals: int
+    defects: int
+    unpriced: int
+    total: int
+    artifact: str | None
+
+
+class Registrations(TypedDict):
+    """The committed registrations, classed apart from the campaign plans."""
+
+    registrations: int
+    plans: int
+
+
 class Atlas(TypedDict):
-    """The atlas row: its command, and whether this read paid for it."""
+    """The atlas artifact: its measurements, or why this read has none."""
 
     command: str
+    artifact: str
     read: bool
+    measurements: int | None
+    pairs: int | None
+    gaps: int | None
+    holes: int | None
+    tasks: int | None
+    records: int | None
+    reason: str | None
 
 
 class Status(TypedDict):
@@ -72,7 +106,8 @@ class Status(TypedDict):
     base_lane: BaseLane
     defects: Defects
     coverage: Coverage
-    registrations: int
+    claims: Claims
+    registrations: Registrations
     atlas: Atlas
 
 
@@ -125,13 +160,87 @@ def _coverage(root: Path) -> Coverage:
     }
 
 
-def _registrations(root: Path) -> int:
-    """How many claims are committed under ``configs/preregistrations``."""
-    return sum(1 for _ in (root / FAMILIES).glob("*.json"))
+def _claims(root: Path) -> Claims:
+    """The committed claim records, counted by the verdict they replay to."""
+    from computronium.experiment.sec_claims import claim_records, replay_claim
+
+    records = claim_records(root / CLAIMS_ARTIFACT)
+    priced = [record for record in records if record.get("effect") is not None]
+    verdicts = [replay_claim(record) for record in priced]
+    return {
+        "claims": verdicts.count("claim"),
+        "coordinates": verdicts.count("coordinate"),
+        "refusals": verdicts.count("refused"),
+        "defects": verdicts.count("defect"),
+        "unpriced": len(records) - len(priced),
+        "total": len(records),
+        "artifact": CLAIMS_ARTIFACT if records else None,
+    }
+
+
+def _registrations(root: Path) -> Registrations:
+    """The registrations and campaign plans, classed by their declared keys."""
+    from computronium.validation.preregistration import registration_kind
+
+    kinds = [
+        registration_kind(json.loads(path.read_text(encoding="utf-8")))
+        for directory in (REGISTRATIONS, PLANS)
+        for path in sorted((root / directory).glob("*.json"))
+    ]
+    return {
+        "registrations": sum(1 for kind in kinds if kind != "plan"),
+        "plans": kinds.count("plan"),
+    }
+
+
+def _atlas(root: Path) -> Atlas:
+    """The atlas artifact, or the reason this read has none."""
+    report: Atlas = {
+        "command": ATLAS_COMMAND,
+        "artifact": ATLAS_ARTIFACT,
+        "read": False,
+        "measurements": None,
+        "pairs": None,
+        "gaps": None,
+        "holes": None,
+        "tasks": None,
+        "records": None,
+        "reason": f"no atlas artifact; {ATLAS_COMMAND} writes it",
+    }
+    path = root / ATLAS_ARTIFACT
+    if not path.exists():
+        return report
+    data = json.loads(path.read_text(encoding="utf-8"))
+    report.update({
+        "read": True,
+        "reason": None,
+        "measurements": data.get("measurements"),
+        "pairs": len(data.get("pairs") or {}),
+        "gaps": len(data.get("pair_gaps") or {}),
+        "holes": len(data.get("pair_holes") or ()),
+        "tasks": len(data.get("untouched_tasks") or ()),
+        "records": data.get("records"),
+    })
+    return report
+
+
+def _write_atlas(root: Path) -> Atlas:
+    """Measure the corpus once and commit the atlas artifact."""
+    from computronium.experiment.evidence.corpus import (
+        default_store_paths,
+        scan_corpus,
+    )
+
+    coverage = scan_corpus(default_store_paths(root), root=root)
+    payload = coverage.to_dict()
+    path = root / ATLAS_ARTIFACT
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    return _atlas(root)
 
 
 def _status(root: Path) -> Status:
-    """Every scoreboard row a fast read can produce, and the atlas's command."""
+    """Every scoreboard row a read can produce, measured from its source."""
     return {
         "environment": _environment(),
         "base_lane": {
@@ -140,8 +249,9 @@ def _status(root: Path) -> Status:
         },
         "defects": _defects(root),
         "coverage": _coverage(root),
+        "claims": _claims(root),
         "registrations": _registrations(root),
-        "atlas": {"command": ATLAS_COMMAND, "read": False},
+        "atlas": _atlas(root),
     }
 
 
@@ -152,6 +262,21 @@ def _render(status: Status) -> None:
     missing = environment["missing"]
     coverage = status["coverage"]
     defects = status["defects"]
+    claims = status["claims"]
+    registrations = status["registrations"]
+    atlas = status["atlas"]
+    claims_row = (
+        f"{claims['claims']} claims, {claims['coordinates']} coordinates, "
+        f"{claims['refusals']} refused, {claims['defects']} defects, "
+        f"{claims['unpriced']} unpriced ({claims['artifact'] or 'no artifact'})"
+    )
+    atlas_row = (
+        f"{atlas['measurements']} measurements / {atlas['pairs']} pairs; "
+        f"{atlas['gaps']} named gaps, {atlas['holes']} holes, "
+        f"{atlas['tasks']} untouched tasks; {atlas['records']} records"
+        if atlas["read"]
+        else atlas["reason"] or f"not read; {atlas['command']}"
+    )
     rows = {
         "family packages": (
             f"{len(installed)} of {environment['declared']} installed"
@@ -172,8 +297,12 @@ def _render(status: Status) -> None:
             f"({coverage['covered']} / {coverage['statements']}, "
             f"measured {coverage['measured']})"
         ),
-        "registrations": f"{status['registrations']} in {FAMILIES}",
-        "atlas": f"not read; {ATLAS_COMMAND}",
+        "claims": claims_row,
+        "registrations": (
+            f"{registrations['registrations']} registrations + "
+            f"{registrations['plans']} plans"
+        ),
+        "atlas": atlas_row,
     }
     print("Computronium plan status")
     print("=" * 25)
@@ -199,6 +328,11 @@ def _parser() -> argparse.ArgumentParser:
         default=ROOT,
         help="Repository root holding results/ and configs/ (default: the repo)",
     )
+    parser.add_argument(
+        "--atlas",
+        action="store_true",
+        help="measure the corpus and commit the atlas artifact first (42 s)",
+    )
     parser.add_argument("--format", choices=("text", "json"), default="text")
     return parser
 
@@ -206,6 +340,8 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     """Print the scoreboard that TODO121's first action reads."""
     args = _parser().parse_args(argv)
+    if args.atlas:
+        _write_atlas(args.root)
     status = _status(args.root)
     if args.format == "json":
         print(json.dumps(status, indent=2))
