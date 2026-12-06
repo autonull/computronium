@@ -917,6 +917,7 @@ class TestTargetInversionFixedInverse:
 
     def test_fixed_inverse_is_frozen_and_not_transpose(self, device) -> None:
         """The draw is deterministic, orthogonal-ish, and never updated."""
+        torch.manual_seed(0)
         geometry = self._geometry(device)
         substrate = DigitalSubstrate(SubstrateConfig.digital(device=device))
         credit = TargetInversionCredit(
@@ -941,6 +942,7 @@ class TestTargetInversionFixedInverse:
 
     def test_fixed_inverse_changes_the_walk(self, device) -> None:
         """The transpose box and the fixed-random box are different cells."""
+        torch.manual_seed(0)
         geometry = self._geometry(device)
         substrate = DigitalSubstrate(SubstrateConfig.digital(device=device))
         fixed = TargetInversionCredit(
@@ -988,6 +990,7 @@ class TestTargetInversionReconstructionInverse:
         subspace, so a difference mapped back cannot grow: the walk stays the
         size of the delta it carries, the way the random draw does.
         """
+        torch.manual_seed(0)
         geometry = self._geometry(device)
         substrate = DigitalSubstrate(SubstrateConfig.digital(device=device))
         credit = TargetInversionCredit(
@@ -1024,6 +1027,7 @@ class TestTargetInversionReconstructionInverse:
 
     def test_reconstruction_inverse_changes_the_walk(self, device) -> None:
         """The reconstruction box, the random box and the transpose are three cells."""
+        torch.manual_seed(0)
         geometry = self._geometry(device)
         substrate = DigitalSubstrate(SubstrateConfig.digital(device=device))
         cells = {
@@ -1049,6 +1053,7 @@ class TestTargetInversionReconstructionInverse:
 
     def test_reconstruction_rank_truncates_the_spectrum(self, device) -> None:
         """A rank below the spectrum keeps fewer triplets and moves the walk."""
+        torch.manual_seed(0)
         geometry = self._geometry(device)
         substrate = DigitalSubstrate(SubstrateConfig.digital(device=device))
         full = TargetInversionCredit(

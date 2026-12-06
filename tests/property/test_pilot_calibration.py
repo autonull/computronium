@@ -350,6 +350,32 @@ def test_a_tile_cell_compresses_its_input_to_fit_the_box() -> None:
     assert 0 < geometry.input_compression < geometry.input_dim
 
 
+def test_a_cell_whose_tightest_sizing_overruns_is_a_capability_gap() -> None:
+    """A box that no width fits is a capability gap, not a defect.
+
+    TODO121 R3: the row's class names the feature that would fit it, and its
+    lock is the test above that would pass once the feature lands. The screen
+    composes the floor at a one-parameter ceiling, so the declaration is
+    reached by a measurement, not by a failing run.
+    """
+    from dataclasses import replace
+
+    base = base_schedule("mnist")
+    assert base is not None
+    schedule = replace(base, param_budget=1)
+    coordinate = sec_loop._coordinate({
+        **sec_loop._base_axes("mnist"),
+        "geometry": "tile_mesh",
+    })
+    triage = sec_loop._ceiling_triage(
+        "param_count 1 over ceiling", coordinate, schedule
+    )
+
+    assert triage.status == "UNIMPLEMENTED"
+    assert triage.defect_class == sec_loop.CEILING_FLOOR_CLASS
+    assert triage.failing_test == sec_loop.CEILING_FLOOR_LOCK
+
+
 def test_the_graph_base_fits_its_declared_ceiling() -> None:
     from computronium.experiment.kernel.evaluate import (
         _compose_cell,

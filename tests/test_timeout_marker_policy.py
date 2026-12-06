@@ -86,6 +86,14 @@ KNOWN_LONG: tuple[tuple[str, int], ...] = (
     ("tests/acceptance/test_repro_real_lock.py", 120),
     ("tests/acceptance/test_tile_compression_lock.py", 120),
     (
+        "tests/acceleration/test_defect_class_audit.py::test_the_twin_census_is_a_fixed_list",
+        300,
+    ),
+    (
+        "tests/acceleration/test_defect_class_audit.py::test_the_reference_twin_census_is_a_fixed_list",
+        300,
+    ),
+    (
         "tests/acceptance/test_unified_kernel.py::test_legality_same_for_all_policies",
         120,
     ),

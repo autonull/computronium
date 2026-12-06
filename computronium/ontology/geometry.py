@@ -1357,7 +1357,9 @@ def routing_weights(
         case "soft":
             return soft
         case _:
-            return hard + soft - soft.detach()
+            # Grouped so the forward's value is exactly ``hard``: the residual
+            # is a gradient path, not a rounding error on the selection.
+            return hard + (soft - soft.detach())
 
 
 @geometry_backend("routing")

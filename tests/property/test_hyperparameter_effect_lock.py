@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from dataclasses import asdict
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -33,6 +34,9 @@ from computronium.experiment.schema.harvest import (
     harvest_schema,
     qualified_name,
 )
+
+if TYPE_CHECKING:
+    from computronium.experiment.schema import Coordinate
 
 # Axes that exercise all 6 structural dimensions
 _FULL_AXES = (
@@ -122,9 +126,39 @@ def _minimal_axes_for_hyperparameter(
             available_prims.append(p)
     if not available_prims:
         available_prims = prims
+    # The hyperparameter's own availability predicate decides which of those
+    # primitives read it — the same authority composition reads (TODO119 P3),
+    # so a primitive whose law withdraws the knob is not asked to carry it.
+    from computronium.experiment.schema import harvest_schema
+
+    schema = harvest_schema()
+    reading = [
+        p
+        for p in available_prims
+        if hp.name
+        in schema.active(_probe_coordinate(axis, p)).for_axis(StructuralAxis(axis), p)
+    ]
     return (
-        AxisSelection(axis=StructuralAxis(axis), primitives=tuple(available_prims)),
+        AxisSelection(
+            axis=StructuralAxis(axis), primitives=tuple(reading or available_prims)
+        ),
     )
+
+
+def _probe_coordinate(axis: str, primitive: str) -> Coordinate:
+    """A neutral coordinate selecting one primitive on one axis."""
+    from computronium.experiment.schema import Coordinate
+
+    selection = {
+        "substrate": "digital",
+        "geometry": "feedforward",
+        "dynamics": "energy_minimization",
+        "plasticity": "null",
+        "credit": "gradient",
+        "update": "euclidean",
+    }
+    selection[axis] = primitive
+    return Coordinate(**selection, params={})
 
 
 class TestHyperparameterEffectLock:

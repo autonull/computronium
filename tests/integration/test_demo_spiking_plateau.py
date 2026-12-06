@@ -65,6 +65,8 @@ from computronium.visualization import bars_panel, figure_spec, lines_panel
 WIDTH = 32
 DEPTH = 4
 SETTLE_STEPS = 10
+#: The settle step the record was measured at (before TODO119's class default).
+SETTLE_STEP = 0.1
 BATCH_CAP = 60
 LR = 0.2
 CHANCE = 0.1
@@ -89,7 +91,13 @@ def _build(depth: int, init_scale: float, homeostatic_target: float | None = Non
             )
         ),
         dynamics=SpikeIntegrationDynamics(
-            StateDynamicsConfig.spike_integration(max_steps=SETTLE_STEPS)
+            StateDynamicsConfig.spike_integration(
+                max_steps=SETTLE_STEPS,
+                # The record's own settle step: the class default moved with
+                # the TODO119 alignment, and a demo does not inherit a knob
+                # its claim was measured at.
+                step_size=SETTLE_STEP,
+            )
         ),
         credit=TemporalTraceCredit(
             CreditAssignmentConfig.temporal_trace(
@@ -182,7 +190,11 @@ def test_demo_spiking_plateau(emit_run_record) -> None:
 
     record: dict = {"chance": CHANCE, "width": WIDTH, "depth": DEPTH}
 
+    torch.manual_seed(0)  # the loader draw is part of the record
     silent = _build(DEPTH, 0.1)
+    # Each system's weights are its own seed's: the loader's draw must not
+    # reach them, or a loader change silently re-prices the plateau (TODO34).
+    torch.manual_seed(0)
     healthy = _build(DEPTH, 1.0)
 
     fractions = {

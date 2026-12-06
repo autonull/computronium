@@ -97,15 +97,24 @@ def test_unspecified_axis_keeps_every_available_primitive() -> None:
 
 
 def test_a_swept_hyperparameter_yields_more_than_one_value() -> None:
-    """TODO43 R2: a searched coordinate is expressible and actually varies."""
+    """TODO43 R2: a swept coordinate is expressible and actually varies."""
+    # The knob is swept only where the law reads it (TODO119 P3): ``instantaneous``
+    # declares no settle step, so its cells carry no step size.
     spec = _narrowed_spec(
+        dynamics=("energy_minimization", "lazy"),
         hyperparameters={
             "dynamics.step_size": Domain(lo=1e-4, hi=1e-1, scale=Scale.LOG)
-        }
+        },
     )
     space = search_space_from_spec(spec)
     cells = generate_candidates(spec, space, limit=20)
-    values = {c.params["dynamics.step_size"] for c, _ in cells}
+    settling = [
+        coordinate
+        for coordinate, _ in cells
+        if "dynamics.step_size" in coordinate.params
+    ]
+    assert settling, "the sweep reached no cell whose law reads it"
+    values = {coordinate.params["dynamics.step_size"] for coordinate in settling}
     assert len(values) > 1, f"dynamics.step_size never varied: {values}"
     assert min(values) == pytest.approx(1e-4)
     assert max(values) == pytest.approx(1e-1)
@@ -114,22 +123,36 @@ def test_a_swept_hyperparameter_yields_more_than_one_value() -> None:
 def test_a_one_point_sweep_is_the_low_bound() -> None:
     """A one-step ladder names one cell; it does not divide by ``steps - 1``."""
     spec = _narrowed_spec(
+        dynamics=("energy_minimization", "lazy"),
         hyperparameters={
             "dynamics.step_size": Domain(lo=1e-4, hi=1e-1, scale=Scale.LOG)
         },
         sweep_steps=1,
     )
     cells = generate_candidates(spec, search_space_from_spec(spec), limit=20)
-    values = {c.params["dynamics.step_size"] for c, _ in cells}
+    values = {
+        coordinate.params["dynamics.step_size"]
+        for coordinate, _ in cells
+        if "dynamics.step_size" in coordinate.params
+    }
     assert len(values) == 1
     assert values.pop() == pytest.approx(1e-4)
 
 
 def test_unswept_hyperparameters_carry_no_dead_config() -> None:
-    """The coordinate carries only what it sweeps; the harvest fills the rest."""
+    """The cell carries its family base box, and none of it is dead config.
+
+    TODO119 T2: the walk overlays the screen's base box, so an unswept cell is
+    not empty. The lock's rule is that every carried value is one the cell's own
+    selection reads (TODO119 P3): a name the harvest marks inactive is dead.
+    """
     spec = _narrowed_spec()
     cells = generate_candidates(spec, search_space_from_spec(spec), limit=5)
-    assert [c.params for c, _ in cells] == [{}] * len(cells)
+    assert cells
+    for coordinate, _ in cells:
+        active = harvest_schema().active(coordinate)
+        assert coordinate.params, "an unswept cell reached the walk without its box"
+        assert not set(coordinate.params) & active.inactive
 
 
 def test_a_swept_value_reaches_only_cells_that_can_use_it() -> None:

@@ -74,14 +74,17 @@ def test_demo_pc_alm(emit_run_record) -> None:
                 step_size=0.2,
                 rho=1.0,
                 prospective_leak=0.0,
-                beta=0.5,
+                # The declared ceiling is 0.2 (TODO118): the box that was
+                # measured above it diverges, and the demo pins the
+                # declared default rather than an unmeasured margin.
+                beta=0.05,
                 convergence_threshold=1e-4,
                 convergence_start=5,
                 compiled=True,
             )
         ),
         plasticity=NullPlasticity(),
-        credit=PCALMCredit(CreditAssignmentConfig.pc_alm(beta=0.5)),
+        credit=PCALMCredit(CreditAssignmentConfig.pc_alm(beta=0.05)),
         update=EuclideanUpdate(ParameterUpdateConfig.euclidean(step_size=0.02)),
     )
     metrics = SystemTrainer(

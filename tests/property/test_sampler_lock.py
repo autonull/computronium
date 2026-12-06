@@ -36,6 +36,7 @@ from computronium.experiment.execution import (
 from computronium.experiment.schema import (
     MEASURED_METRICS,
     OBJECTIVES_REGISTRY,
+    AxisSelection,
     Coordinate,
     FailureCause,
     GateVerdict,
@@ -47,6 +48,7 @@ from computronium.experiment.schema import (
     Schedule,
     Severity,
     Status,
+    StructuralAxis,
     UnknownObjectiveError,
     UnmeasuredObjectiveError,
     harvest_schema,
@@ -175,8 +177,11 @@ class _History:
         return self._records[:limit] if limit else list(self._records)
 
 
-def _proposal_cell(policy: ModelBasedPolicy) -> tuple[Coordinate, Schedule]:
-    proposals = list(policy.propose(_context()))
+def _proposal_cell(
+    policy: ModelBasedPolicy,
+    context: ProposalContext | None = None,
+) -> tuple[Coordinate, Schedule]:
+    proposals = list(policy.propose(context or _context()))
     assert proposals, "a model-based policy must generate a cell from its own space"
     return proposals[0].coordinate, proposals[0].schedule
 
@@ -378,8 +383,11 @@ class TestTheStudyLearns:
         policy = ModelBasedPolicy(seed=0, objectives=("validation_accuracy",))
         coordinate, _ = _proposal_cell(policy)
 
-        assert "dynamics.step_size" in coordinate.params
-        assert coordinate.params["dynamics.step_size"] > 0.0
+        asked = OptunaDistributionAdapter.distributions(coordinate)
+        assert asked, "a proposed cell declares no samplable dimension"
+        assert set(asked) <= set(coordinate.params), (
+            "the proposal dropped a value the study asked for"
+        )
 
     def test_asked_values_stay_inside_the_declared_domains(self) -> None:
         policy = ModelBasedPolicy(seed=3, objectives=("validation_accuracy",))
@@ -442,14 +450,24 @@ class TestTheStudyLearns:
 
         ``settle_step`` has a known optimum at 0.03 and a log-parabolic score
         around it. This proves the sampler responds to the value it is told; it
-        is not evidence about any cell (TODO46 §D8).
+        is not evidence about any cell (TODO46 §D8). The space is narrowed to
+        the dynamics that read a settle step (TODO119 P3), so every proposal
+        carries the knob the landscape reads.
         """
         policy = ModelBasedPolicy(
             seed=0, objectives=("validation_accuracy",), n_startup_trials=4
         )
+        context = _context(
+            axes=(
+                AxisSelection(
+                    axis=StructuralAxis.DYNAMICS,
+                    primitives=("energy_minimization", "lazy"),
+                ),
+            )
+        )
         values: list[float] = []
         for _ in range(8):
-            coordinate, schedule = _proposal_cell(policy)
+            coordinate, schedule = _proposal_cell(policy, context)
             score = _log_parabola(coordinate.params["dynamics.step_size"])
             values.append(score)
             policy.observe(_record(coordinate, schedule, {"val_acc": score}))

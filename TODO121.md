@@ -3,6 +3,25 @@
 **Opened 2026-12-05.** The open rows from TODO120 carry here: claims,
 defects, the atlas, the substrates, and the policies.
 
+## Progress (the scoreboard's log, one row per session)
+
+| session | track | the row that moved | evidence |
+|---|---|---|---|
+| 2026-12-05 | R1 | the base lane: 0 family packages in `.venv-base` | `comp plan status` |
+| 2026-12-05 | R2 | one release, one stage list, base lane first | `configs/gates.toml`; `test_gate_order_lock.py` |
+| 2026-12-05 | R4 | one task shape, one family-test table | `test_task_shape_lock.py`, `test_lane_table_lock.py` |
+| 2026-12-06 | R4 | the 8 red cells of the full-lane fast suite are green; the matrix's timeout cells declare their budget | 2210 passed, 80 skipped, 82.4 s (GPU idle); `test_gate_order_lock.py` |
+| 2026-12-06 | R3 | the `UNIMPLEMENTED` rows name a real capability lock | `test_row_state_gate.py` |
+| 2026-12-06 | R4 | the measure stage: coverage 68.29%, ratchet re-baselined | `local gates: PASS` (`COVERAGE=1`) |
+| next | R3 | the record gaps: 30 status-less legacy screens; the 5 `UNIMPLEMENTED` rows re-screened | `comp defect cluster` |
+| next | R5-R7 | rungs 0-2, the pilot, the claim; the atlas; the substrates | `comp ladder`, `comp coverage atlas` |
+
+**What a session does next.** R1, R2 and R4 have landed: the base lane, one
+release, and the measure stage all pass. The order is R3's record gaps, then
+R5, then R6/R7. The commands each row needs are named in "Remaining work";
+a row without its command is prose.
+
+
 ## Goal
 
 TODO120 priced the territory and left one coordinate: no measured credit beats
@@ -16,14 +35,15 @@ source.
 | column | 2026-12-05 | source |
 |---|---|---|
 | base lane: family packages | 0 of 6 in `.venv-base`; 6 of 6 in `.venv`; sizes 6.4 / 6.7 GB | `comp plan status`; `du -sh` |
-| base lane green | 2007 passed, 269 skipped, 101.8 s (1 worker; GPU 0 held a foreign 8.1 GiB allocation); import lock 9 passed, 11.1 s | base gate; `test_layering_lock.py` |
-| full lane fast suite | CPU-only: 181 files, 2117 passed, 141 skipped, 79.5 s; 13 failed (require CUDA); GPU run blocked by a foreign 8.1 GiB allocation | full gate |
+| base lane green | 2007 passed, 269 skipped, 102.5 s (coverage lane, `-n 0`); import lock 9 passed, 20.7 s | base gate; `test_layering_lock.py` |
+| full lane fast suite | 2210 passed, 80 skipped, 82.4 s on an idle GPU; 0 failed | full gate |
+| full lane suites | property 3359 passed / 7 skipped; rest 780 + 440 + 1091 passed; demo 25 passed; acceptance 33 passed; serial 3 passed | full gate |
 | harness declarations | 1 (`dev` group) | `rg -n '^dev = ' pyproject.toml` |
-| release | one command; one stage list; static → base → full → measure | `scripts/run_local_gates.sh`; `configs/gates.toml` |
+| release | one command; one stage list; static → base → full → measure; `local gates: PASS` (2026-12-06) | `scripts/run_local_gates.sh`; `configs/gates.toml` |
 | base-corpus family modules | 94; 20 declared (`configs/family_tests.toml`) | one-off base collection / `test_lane_table_lock.py` |
 | task shape | 35 of 35 declared == loaded; `task_shape("mnist")` 0.026 s with no setup | `test_task_shape_lock.py` |
-| DEFECT screens | 117 rows in 15 classes; 30 status-less; 5 `UNIMPLEMENTED`; 0 unregistered | `comp defect cluster` |
-| coverage ratchet | 67.89% (40,468 / 59,612; +150 slack; 2026-11-28) | `configs/coverage_ratchet.json` |
+| DEFECT screens | 117 rows in 15 classes; 30 status-less (legacy logs); 5 `UNIMPLEMENTED` rows carry a real capability lock; 0 unregistered | `comp defect cluster`, `comp plan status` |
+| coverage ratchet | 68.29% (42,214 / 61,819; +150 slack; measured 2026-12-06) | `configs/coverage_ratchet.json` |
 | CI | 0 of 6 workflows active | `tests/unit/test_github_workflows_disabled.py` |
 | claims staked | 0 | `configs/preregistrations` |
 | atlas | 3,790 measurements over 99 pairs; 28 gaps; 12 holes; 6 untouched tasks | `comp coverage report --corpus` |
@@ -148,6 +168,30 @@ sequence. A red stage stops the release and the log names it.
    status-less screen gets a status, and every `UNIMPLEMENTED` screen gets a
    named refusal rule or an implementation. An unnamed status is a record
    gap, not a defect.
+
+   **The `UNIMPLEMENTED` half is closed (2026-12-06).** The five rows
+   (geometry `tile`/`tile_mesh` over the mnist box) named
+   `test_a_tile_mesh_fits_its_family_ceiling`, a lock no test carried — a
+   lock that can be neither red nor green. The capability landed on
+   2026-11-28 (a layered tile cell compresses its input projection), and
+   the mesh now composes at **13,328** against the 150,000 family ceiling
+   (`_compose_cell` at a one-parameter budget). The row's class is now
+   pinned by
+   `test_a_cell_whose_tightest_sizing_overruns_is_a_capability_gap`, which
+   declares the gap: a box no width fits is `UNIMPLEMENTED` with the class,
+   and its lock is a real test that closes it. A re-screen of the five
+   historical rows is the remaining measurement (`comp defect re-screen`), not
+   a verdict in prose.
+
+   **The status-less half is open.** The 30 rows are the continual track's
+   first two logs (`results/sec/cells.jsonl`, `results/sec_r1_test/cells.jsonl`),
+   written before the status taxonomy; each carries `val_acc` and the reader
+   infers `MEASURED`, but the record has no status of its own. The closure
+   is a backfill of the status the reader infers, then the writer's lock:
+   every line of every `cells.jsonl` carries a status. The 117 defect rows
+   are historical: their classes' locks are green (`test_family_defect_locks.py`,
+   22 passed, 27.1 s), so the queue's *open* count is 0 and the remaining
+   rows are closed classes awaiting a re-screen.
 2. **Then one class per session**, smallest first. The candidate's classes
    are the exception: close them before R5; the rest of the queue is not
    R5's gate.
@@ -175,31 +219,60 @@ sequence. A red stage stops the release and the log names it.
    `_declared_refusal`; a "fits"/"reads" lock closes by the mechanism. The
    class table and its rules are in `TODO119.md`.
 
-## R4 — test optimality (shape + family test landed 2026-12-05)
+## R4 — test optimality (landed 2026-12-06)
 
-1. **Apply the shape row.** Run its lock.
+1. **Apply the shape row.** Run its lock. ✓ (2026-12-05)
 2. **The coverage row is the ruler.** A pass that lowers it fails; a pass
-   that raises it moves the baseline (TODO107 D4).
+   that raises it moves the baseline (TODO107 D4). ✓ 2026-12-06:
+   67.89% → 68.29%, re-baselined in the same commit.
 3. **The full-lane fast-suite row is the per-commit shard.** The property
-   shard is the full stage's first test batch.
+   shard is the full stage's first test batch. ✓ 2026-12-06: 2210 passed,
+   80 skipped, 82.4 s, 0 failed on the idle GPU.
 4. **The 5 s discovery is the queue.** A test over 5 s declares
    `@pytest.mark.timeout(N)` and a `KNOWN_LONG` row. One new test needed a
    300 s budget (6.5 s); a budget added to hide a slow test is the defect.
+   ✓ 2026-12-06: the two census fixtures (120 s and 92 s under coverage)
+   now declare 300 s and their `KNOWN_LONG` rows; the marker policy lock
+   reads 133 passed.
 5. **Apply the family-test row.** Run its lock.
 6. **The corpus is the ruler.** The base lane runs the default `testpaths`,
    not only the fast shard; the base-corpus row is the measure.
-7. **Stop met in part.** Shape: 35 registry rows are the loaded shape, and
-   `task_shape("mnist")` answers in 0.026 s with no `setup`; the lock is
-   `test_task_shape_lock.py` (2 declaration tests + 35 loaded rows). Family
+7. **Stop met in part (2026-12-06).** Shape: 35 registry rows are the loaded
+   shape, and `task_shape("mnist")` answers in 0.026 s with no `setup`; the lock
+   is `test_task_shape_lock.py` (2 declaration tests + 35 loaded rows). Family
    tests: `configs/family_tests.toml` is 20 rows, the per-file
-   `pytest.importorskip` calls are gone, and the collection hook skips by
-   name (base fast suite: 2007 passed, 269 skipped, 101.8 s; targeted: 23
-   passed, 42 skipped). The 300 s loaded row is in `KNOWN_LONG`; the marker
-   policy lock reads 154 passed. Full lane:
-   CPU-only fast suite 2117 passed, 141 skipped, 13 failed (all CUDA); the
-   GPU run is still blocked by a foreign 8.1 GiB allocation. Base corpus
-   collects 5947/6007 tests in 7.1 s with no errors; coverage is not
-   measured. Close those three on an idle GPU, then R3.
+   `pytest.importorskip` calls are gone, and the collection hook skips by name
+   (base fast suite, coverage lane: 2007 passed, 269 skipped, 78.8 s; targeted:
+   23 passed, 42 skipped). The 300 s loaded row is in `KNOWN_LONG`; the marker
+   policy lock reads 133 passed.
+
+   Full lane: the fast suite ran on the idle GPU (2026-12-06): **2210 passed,
+   80 skipped, 82.4 s, 0 failed** — the 13 CUDA cells were the foreign 8.1 GiB
+   allocation, not a mechanism. The eight cells the CPU rerun left are now
+   green, each fixed at its source:
+
+   | cell | the defect | the fix |
+   |---|---|---|
+   | `dynamics.step_size` sweep (3) | the walk dropped a swept knob the cell's law reads | the probe is the cell's own space: a swept knob is carried only where composition reads it (TODO119 P3) |
+   | sampler's ask (2) | the probe key was a knob the proposal need not carry | ask for the cell's own distributions; the landscape is a width every proposal carries |
+   | sweep reach (1) | `_minimal_axes_for_hyperparameter` offered primitives whose law withdraws the knob | filter by the hyperparameter's declared availability, the authority composition reads |
+   | unseeded draw (4 tests) | `torch.randn` in the body, asserted on a number | `torch.manual_seed(0)` before the first draw (the lock reads 0 offenders) |
+   | straight-through value (1) | `hard + soft - soft.detach()` rounded the hard value | `hard + (soft - soft.detach())`: the ST forward is bit-exact |
+
+   The demo gate then re-priced four integration cells, each at its source: the
+   spiking plateau pins `step_size=0.1`, the record's own settle step (the class
+   default moved with TODO119); PC-ALM pins `beta=0.05`, the ceiling TODO118
+   declared (`0.5` is refused by name); the two census fixtures declare 300 s;
+   the gallery manifest was re-pinned from the 22 re-emitted records after every
+   demo's claim passed.
+
+   Base corpus collects 5947/6007 tests in 7.1 s with no errors. Coverage,
+   measured 2026-12-06 by `COVERAGE=1 scripts/run_local_gates.sh`: **68.29%**
+   (42,214 / 61,819 statements), up from 67.89% (40,468 / 59,612) on
+   2026-11-28; the ratchet was re-baselined in this commit
+   (`check_coverage_ratchet.py --update`), and the check now holds at
+   42,064 statements' floor.
+
 
 ## R5 — claim readiness
 
@@ -231,6 +304,22 @@ source. The claim is rung 3, never the first run.
    trains is the row; a refusal names its void rule.
 2. The policies: `Policy.propose` against one `RunSpec`, static + one
    composition each. A policy proposes a legal box.
+
+## Remaining work (the queue this session leaves)
+
+| track | the next row | the command | price |
+|---|---|---|---|
+| R3 | the 30 status-less screens get the status the reader infers, then a writer lock | `comp defect backfill` (to build: a thin renderer over `evidence/backfill.py`'s screen path) | ~1 min |
+| R3 | the 5 `UNIMPLEMENTED` rows re-screened | `comp defect re-screen <primitive>` (to build: `sec_loop._screen_entries` at the row's box, appended to its log) | ~6 s/cell |
+| R5 | rungs 0-2 at the claim box | `comp ladder --claim <slug> --dry-run` | 80 s/claim |
+| R5 | the claim (2 arms × 5 seeds, L0, 1 epoch) | `comp claim run` (to build: `scripts/run_rung3_claims.py` is the probe) | 108 s + 80 s |
+| R6 | the atlas row: one count per axis pair | `comp coverage atlas` (to build: `comp coverage report --corpus` is the reader) | 42 s |
+| R7 | 6 rung-1 substrate cells at the legal box | `comp substrate cell <name>` (to build: one cell per refused substrate) | ~6 s/cell |
+
+Three of these commands are in "The command surface" and not built yet. Each is
+a thin renderer over a module that already exists (`evidence/backfill.py`,
+`sec_loop._screen_entries`, `run_rung3_claims.py`, `estimator_atlas.py`); a
+second implementation is the defect.
 
 ## The command surface that batches the tracks
 

@@ -425,6 +425,7 @@ UNCALLED = {
 }
 
 
+@pytest.mark.timeout(300)  # the repo-wide AST census, ~120 s under coverage
 def test_the_twin_census_is_a_fixed_list(uncalled_twins: set[str]) -> None:
     """Every exported torch twin with no in-tree caller, and nothing else.
 
@@ -502,6 +503,7 @@ def ref_uncalled_twins() -> set[str]:
     return _compute_ref_uncalled_twins()
 
 
+@pytest.mark.timeout(300)  # the repo-wide AST census, ~92 s under coverage
 def test_the_reference_twin_census_is_a_fixed_list(
     ref_uncalled_twins: set[str],
 ) -> None:
