@@ -1756,6 +1756,64 @@ def run_p0_track(
     return result_summary
 
 
+def re_screen_primitive(
+    primitive_id: str,
+    root: Path,
+    *,
+    device: str | None = None,
+) -> list[dict[str, Any]]:
+    """Re-screen a primitive's unimplemented rows at the box each recorded.
+
+    A row's box is the instrument that wrote it: the six axes, the schedule
+    and the varied axis's knobs. The new cell is appended to the row's own
+    log, never rewriting the history. A primitive with no unimplemented row
+    names nothing to re-screen, so the list is empty. The control is the
+    task's, measured once and reused across the primitive's rows.
+    """
+    from computronium.experiment.evidence.reader import read_corpus
+
+    corpus = read_corpus(root, stores=False)
+    rows = [
+        row
+        for row in corpus.screens
+        if row.primitive == primitive_id and row.status is RowStatus.UNIMPLEMENTED
+    ]
+    if not rows:
+        return []
+    entry = next((item for item in build_census() if item.id == primitive_id), None)
+    if entry is None:
+        return []
+
+    controls: dict[str, float | None] = {}
+    rescreened: list[dict[str, Any]] = []
+    for row in rows:
+        schedule = Schedule.from_dict(dict(row.box))
+        if device is not None:
+            schedule = replace(schedule, device=device)
+        task = schedule.task_id
+        if task not in controls:
+            calibration = _control_stats(schedule, schedule.device)
+            controls[task] = None if calibration is None else calibration.control_mean
+        criterion, ruler = _ruler(task)
+        base_box = _box_summary(_coordinate(_base_axes(task)), schedule)
+        cell = _screen_entries(
+            [entry],
+            schedule,
+            base_box,
+            control_acc=controls[task],
+            ruler=ruler,
+            criterion=criterion,
+            own_knobs=bool(box_params(row.box)),
+        )[0]
+        update_cell_log(row.log.parent, [cell])
+        rescreened.append({
+            "log": str(row.log),
+            "line": row.line,
+            "cell": cell,
+        })
+    return rescreened
+
+
 # ============================================================
 # Track P1: Confirmation (3 seeds, paired)
 # ============================================================

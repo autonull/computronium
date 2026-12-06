@@ -100,6 +100,9 @@ def _cmd_defect(args: argparse.Namespace) -> int:  # ruff: ignore[complex-struct
     elif args.defect_command == "backfill":
         return _backfill_status(args)
 
+    elif args.defect_command == "re-screen":
+        return _re_screen(args)
+
     elif args.defect_command == "revoke":
         engine = LegalityEngine()
         defect_registry = create_defect_registry(engine, Path(args.state_dir))
@@ -272,6 +275,42 @@ def _backfill_status(args: argparse.Namespace) -> int:
     )
     for log, reason in report.unreadable:
         print(f"  unreadable: {log} ({reason})")
+    return 0
+
+
+def _re_screen(args: argparse.Namespace) -> int:
+    """Re-screen a primitive's unimplemented rows at their recorded boxes.
+
+    Each new cell is appended to the log that wrote the row; the historical
+    row stays. The report names the row, its log, and the state the box now
+    reads, so a capability gap that closed is a measured cell, not prose.
+    """
+    from computronium.experiment.sec_loop import re_screen_primitive
+
+    cells = re_screen_primitive(args.primitive, Path(args.root), device=args.device)
+    if args.format == "json":
+        output = json.dumps(
+            {"primitive": args.primitive, "cells": cells},
+            indent=2,
+            default=str,
+        )
+        if args.output:
+            Path(args.output).write_text(output, encoding="utf-8")
+        else:
+            print(output)
+        return 0
+    print("Defect Re-screen")
+    print("=" * 70)
+    if not cells:
+        print(f"  {args.primitive}: no unimplemented row names it")
+        return 0
+    for row in cells:
+        cell = row["cell"]
+        print(
+            f"  {row['log']}:{row['line']} -> {cell.get('status')} "
+            f"val_acc={_reading(cell.get('val_acc'))} "
+            f"params={cell.get('param_count')}"
+        )
     return 0
 
 

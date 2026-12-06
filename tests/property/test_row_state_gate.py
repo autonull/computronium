@@ -141,15 +141,14 @@ def test_every_declared_defect_class_stamps_its_lock(
 
 def test_an_unimplemented_ceiling_row_carries_its_capability_lock() -> None:
     """A box statement names the feature that would fit it, not a failing defect."""
+    from computronium.experiment.sec_rows import CEILING_FLOOR_LOCK
+
     entry = build_census()[0]
     cell = {
         "status": "UNIMPLEMENTED",
         "defect": "param_count 628280 over ceiling; its tightest sizing is 628280",
         "defect_class": "ceiling_floor",
-        "failing_test": (
-            "tests/property/test_pilot_calibration.py"
-            "::test_a_tile_mesh_fits_its_family_ceiling"
-        ),
+        "failing_test": CEILING_FLOOR_LOCK,
         "box": {"task": "mnist"},
     }
 
@@ -158,6 +157,31 @@ def test_an_unimplemented_ceiling_row_carries_its_capability_lock() -> None:
     assert row["status"] is RowStatus.UNIMPLEMENTED
     assert row["failing_test"] == cell["failing_test"]
     assert missing_locks(row) == []
+
+
+def test_every_declared_lock_names_a_real_test() -> None:
+    """A lock nobody can run is a record gap, not a closure (TODO121 R3).
+
+    The ceiling row named a test that no longer exists: the row's class was
+    declared, but its lock could be neither red nor green. The register is
+    the one source, so every lock it stamps must resolve to a test function
+    in a file git tracks.
+    """
+    import re
+    from pathlib import Path
+
+    from computronium.experiment.sec_rows import CEILING_FLOOR_LOCK, DEFECT_LOCKS
+
+    for lock in (*(item.lock for item in DEFECT_LOCKS), CEILING_FLOOR_LOCK):
+        path, _, test = lock.partition("::")
+        source = Path(path)
+        assert source.is_file(), f"{lock}: no such file"
+        defined = re.search(
+            rf"^(?:async )?def {re.escape(test)}\(",
+            source.read_text(encoding="utf-8"),
+            re.M,
+        )
+        assert defined is not None, f"{lock}: no such test"
 
 
 def test_a_delta_screen_reruns_a_defective_row() -> None:

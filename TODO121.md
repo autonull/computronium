@@ -14,14 +14,14 @@ defects, the atlas, the substrates, and the policies.
 | 2026-12-06 | R3 | the `UNIMPLEMENTED` rows name a real capability lock | `test_row_state_gate.py` |
 | 2026-12-06 | R4 | the measure stage: coverage 68.29%, ratchet re-baselined | `local gates: PASS` (`COVERAGE=1`) |
 | 2026-12-06 | R3 | the 30 status-less legacy screens carry the word the reader infers; the writer declares one | `comp defect backfill`: 30 written, 2,484 declared; `comp plan status` 0 status-less; `test_cell_log_status_lock.py` |
-| next | R3 | the 5 `UNIMPLEMENTED` rows re-screened at their box | `comp defect re-screen <primitive>` (to build) |
+| 2026-12-06 | R3 | the 5 `UNIMPLEMENTED` rows re-screened at their box; the dead ceiling lock is real | `comp defect re-screen`: tile measured 149,297; 4 mesh rows name the box at 219,048; `test_every_declared_lock_names_a_real_test` |
 | next | R5-R7 | rungs 0-2, the pilot, the claim; the atlas; the substrates | `comp ladder`, `comp coverage atlas` |
 
 **What a session does next.** R1, R2 and R4 have landed: the base lane, one
-release, and the measure stage all pass. R3's status-less half is closed; the
-five `UNIMPLEMENTED` re-screens are the queue's head. The order is that
-re-screen, then R5, then R6/R7. The commands each row needs are named in
-"Remaining work"; a row without its command is prose.
+release, and the measure stage all pass. R3 is closed: the status-less half
+carries the inferred word, and the re-screen measured the tile row and named the
+four mesh rows as box statements. The order is R5, then R6/R7. The commands each
+row needs are named in "Remaining work"; a row without its command is prose.
 
 
 ## Goal
@@ -44,7 +44,7 @@ source.
 | release | one command; one stage list; static → base → full → measure; `local gates: PASS` (2026-12-06) | `scripts/run_local_gates.sh`; `configs/gates.toml` |
 | base-corpus family modules | 94; 20 declared (`configs/family_tests.toml`) | one-off base collection / `test_lane_table_lock.py` |
 | task shape | 35 of 35 declared == loaded; `task_shape("mnist")` 0.026 s with no setup | `test_task_shape_lock.py` |
-| DEFECT screens | 117 rows in 15 classes; 0 status-less (the writer declares one); 5 `UNIMPLEMENTED` rows carry a real capability lock; 0 unregistered | `comp defect cluster`, `comp plan status` |
+| DEFECT screens | 117 rows in 15 classes; 0 status-less; the 5 historical `UNIMPLEMENTED` rows re-screened (1 measured, 4 box statements with a real lock); 0 unregistered | `comp defect cluster`, `comp defect re-screen`, `comp plan status` |
 | coverage ratchet | 68.29% (42,214 / 61,819; +150 slack; measured 2026-12-06) | `configs/coverage_ratchet.json` |
 | CI | 0 of 6 workflows active | `tests/unit/test_github_workflows_disabled.py` |
 | claims staked | 0 | `configs/preregistrations` |
@@ -174,16 +174,19 @@ sequence. A red stage stops the release and the log names it.
    **The `UNIMPLEMENTED` half is closed (2026-12-06).** The five rows
    (geometry `tile`/`tile_mesh` over the mnist box) named
    `test_a_tile_mesh_fits_its_family_ceiling`, a lock no test carried — a
-   lock that can be neither red nor green. The capability landed on
-   2026-11-28 (a layered tile cell compresses its input projection), and
-   the mesh now composes at **13,328** against the 150,000 family ceiling
-   (`_compose_cell` at a one-parameter budget). The row's class is now
-   pinned by
-   `test_a_cell_whose_tightest_sizing_overruns_is_a_capability_gap`, which
-   declares the gap: a box no width fits is `UNIMPLEMENTED` with the class,
-   and its lock is a real test that closes it. A re-screen of the five
-   historical rows is the remaining measurement (`comp defect re-screen`), not
-   a verdict in prose.
+   lock that could be neither red nor green. `comp defect re-screen` re-screened
+   all five at their own box: the `tile` row measured at **149,297** against
+   the 150,000 family ceiling and is now MEASURED; the four `tile_mesh` rows
+   kept their own-knobs box (48 neurons over 4 tiles) and compose at
+   **219,048**, so they are `UNIMPLEMENTED` box statements with a real lock,
+   not silent gaps (the base box composes at 13,328, `_compose_cell` at a
+   one-parameter budget). The row's class is pinned by
+   `test_a_cell_whose_tightest_sizing_overruns_is_a_capability_gap`; the dead
+   lock is replaced by `test_a_tile_cell_compresses_its_input_to_fit_the_box`
+   (`sec_rows.CEILING_FLOOR_LOCK`), and
+   `test_every_declared_lock_names_a_real_test` is the census: a register
+   lock that names no test can be neither red nor green, so it is a record gap,
+   not a closure.
 
    **The status-less half is closed (2026-12-06).** The 30 rows are the
    continual track's first two logs (`results/sec/cells.jsonl`,
@@ -319,16 +322,14 @@ source. The claim is rung 3, never the first run.
 
 | track | the next row | the command | price |
 |---|---|---|---|
-| R3 | the 5 `UNIMPLEMENTED` rows re-screened at their box | `comp defect re-screen <primitive>` (to build: `sec_loop._screen_entries` at the row's box, appended to its log) | ~6 s/cell |
 | R5 | rungs 0-2 at the claim box | `comp ladder --claim <slug> --dry-run` | 80 s/claim |
 | R5 | the claim (2 arms × 5 seeds, L0, 1 epoch) | `comp claim run` (to build: `scripts/run_rung3_claims.py` is the probe) | 108 s + 80 s |
 | R6 | the atlas row: one count per axis pair | `comp coverage atlas` (to build: `comp coverage report --corpus` is the reader) | 42 s |
 | R7 | 6 rung-1 substrate cells at the legal box | `comp substrate cell <name>` (to build: one cell per refused substrate) | ~6 s/cell |
 
-The remaining R3/R5/R6 commands are not built yet. Each is a thin renderer
-over a module that already exists (`sec_loop._screen_entries`,
-`run_rung3_claims.py`, `estimator_atlas.py`); a second implementation is the
-defect.
+The remaining R5/R6 commands are not built yet. Each is a thin renderer over a
+module that already exists (`run_rung3_claims.py`, `estimator_atlas.py`); a second
+implementation is the defect.
 
 ## The command surface that batches the tracks
 
@@ -350,6 +351,7 @@ runner (parallel, store, `--dry-run`, JSON); a second runner is the defect.
 | `comp defect next` | R3 | cluster + the class table + the lock's test | one command |
 | `comp defect close <class>` | R3 | the failing test, the rule, the lock | one command |
 | `comp defect backfill` | R3 | the reader's inference + every log line | one command (landed 2026-12-06: 30 written, 2,484 declared) |
+| `comp defect re-screen <primitive>` | R3 | the capability test + every row's box + its own log | one command (landed 2026-12-06: tile 149,297, mesh 219,048) |
 | `comp test slow` | R4 | the end-of-run conftest report | one command |
 | `comp test ratchet` | R4 | `COVERAGE=1` + compare + update | one command |
 | `comp coverage atlas` | R6 | the report + the map row | one command |

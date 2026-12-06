@@ -37,11 +37,13 @@ CEILING_LOCK = (
     "tests/property/test_pilot_calibration.py"
     "::test_a_box_overrun_fits_its_family_ceiling"
 )
-#: The lock an unimplemented ceiling row names: the feature that would fit the
-#: cell at its family box. A cell whose tightest sizing still overruns declares
-#: no width to shrink, so the missing thing is a capability, not a defect.
+#: The lock an unimplemented ceiling row names: the capability test that
+#: would pass once the feature lands. A cell whose tightest sizing still
+#: overruns declares no width to shrink, so the missing thing is a
+#: capability, not a defect.
 CEILING_FLOOR_LOCK = (
-    "tests/property/test_pilot_calibration.py::test_a_tile_mesh_fits_its_family_ceiling"
+    "tests/property/test_pilot_calibration.py"
+    "::test_a_tile_cell_compresses_its_input_to_fit_the_box"
 )
 CEILING_FLOOR_CLASS = "ceiling_floor"
 #: The locks for the defect classes the family screens found (TODO97 S5h).

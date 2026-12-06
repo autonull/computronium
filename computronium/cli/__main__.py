@@ -162,7 +162,7 @@ _SUMMARIES: dict[str, str] = {
     "coverage": "Task/domain coverage: what has and has not been measured",
     "ladder": "Take one claim box through rungs 0-2 (composition, cell, knob)",
     "gate": "Gates the repo evaluates as predicates: breadth exit (exit 1 on failure)",
-    "defect": "Defect queue: list, cluster, backfill status, and revoke constraints",
+    "defect": "Defect queue: list, cluster, backfill, re-screen, and revoke constraints",
     "plan": "The plan's scoreboard: every row a session must read, one command",
     "schema": "Dump JSON schemas for RunSpec/Coordinate/Objectives",
     "power-analysis": "Compute statistical power for experiment design (machine-readable)",
