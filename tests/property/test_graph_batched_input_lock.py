@@ -32,9 +32,6 @@ from __future__ import annotations
 import pytest
 import torch
 
-pytest.importorskip("torch_geometric")
-from torch_geometric.data import Batch, Data
-
 from computronium.experiment.kernel._trainer_utils import _sample_inputs
 from computronium.ontology.geometry import GeometryConfig, GraphGeometry
 from computronium.ontology.substrate import DigitalSubstrate
@@ -111,6 +108,8 @@ def test_node_mode_forward_rejects_batched_rows() -> None:
 
 
 def test_probe_skips_graph_batch_inputs() -> None:
+    from torch_geometric.data import Batch, Data
+
     batch = Batch.from_data_list([
         Data(x=torch.randn(3, INPUT_DIM), edge_index=torch.tensor([[0, 1], [1, 2]])),
         Data(x=torch.randn(4, INPUT_DIM), edge_index=torch.tensor([[0, 1], [1, 2]])),

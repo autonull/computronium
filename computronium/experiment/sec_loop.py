@@ -1326,12 +1326,18 @@ def _param_floor(coord: Coordinate, schedule: Schedule) -> int | None:
     from computronium.experiment.kernel.evaluate import (
         _compose_cell,
         _task,
-        _task_shape,
+        task_shape,
     )
 
     try:
         task = _task(schedule.task_id, schedule.device)
-        cell = _compose_cell(coord, None, _task_shape(task), 1, task)
+        cell = _compose_cell(
+            coord,
+            None,
+            task_shape(schedule.task_id, schedule.device),
+            1,
+            task,
+        )
     except Exception:  # ruff: ignore[blind-except] - a probe, never a verdict
         return None
     return cell.param_count

@@ -19,10 +19,12 @@ used to be set here anyway, below the import, where it did nothing.
 ``tests/property/test_determinism_thread_lock.py`` holds the pin.
 """
 
+import importlib.util
 import logging
 import shutil
 import sys
 import tempfile
+import tomllib
 from pathlib import Path
 from typing import Any, cast
 from unittest.mock import MagicMock
@@ -54,6 +56,13 @@ for _scripts_dir in ("scripts", "scripts/probes"):
     _probe_path = _REPO_ROOT / _scripts_dir
     if _probe_path.is_dir() and str(_probe_path) not in sys.path:
         sys.path.insert(0, str(_probe_path))
+
+_FAMILY_TESTS = _REPO_ROOT / "configs" / "family_tests.toml"
+
+
+def _family_requirements() -> dict[str, tuple[str, ...]]:
+    data = tomllib.loads(_FAMILY_TESTS.read_text(encoding="utf-8"))
+    return {name: tuple(packages) for name, packages in data.get("family", {}).items()}
 
 
 def pytest_addoption(parser: Any) -> None:
@@ -310,10 +319,25 @@ def pytest_collection_modifyitems(config: object, items: list[pytest.Item]) -> N
     gate is one selection.
     """
     demo = pytest.mark.demo
+    family = _family_requirements()
     for item in items:
         name = item.path.name
         if name.startswith("test_demo_") or name == "test_gallery_lock.py":
             item.add_marker(demo)
+        relative = item.path.relative_to(_REPO_ROOT).as_posix()
+        packages = family.get(relative)
+        if packages:
+            missing = [
+                package
+                for package in packages
+                if importlib.util.find_spec(package) is None
+            ]
+            if missing:
+                item.add_marker(
+                    pytest.mark.skip(
+                        reason=f"family package missing: {', '.join(missing)}"
+                    )
+                )
         if not torch.cuda.is_available() and "gpu_only" in item.keywords:
             item.add_marker(pytest.mark.skip(reason="CUDA not available"))
 

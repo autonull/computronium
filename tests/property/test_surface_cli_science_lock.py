@@ -19,8 +19,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-pytest.importorskip("torchvision")
-
 from computronium.experiment.evidence import RecordStore, StoreConfig
 from computronium.experiment.surface import cli as surface_cli
 from tests.unit.experiment.dashboard_store import demo_record

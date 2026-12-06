@@ -13,10 +13,6 @@ standardized.
 
 from __future__ import annotations
 
-import pytest
-
-pytest.importorskip("torchvision")
-
 import torch
 from torch import nn
 

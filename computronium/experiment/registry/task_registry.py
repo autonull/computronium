@@ -144,7 +144,11 @@ def primary_pass_bar(spec: TaskSpecEnriched) -> PassBar | None:
 
 
 def _graph_classification_spec(
-    name: str, description: str, tags: tuple[str, ...], pass_bar: float
+    name: str,
+    description: str,
+    tags: tuple[str, ...],
+    pass_bar: float,
+    num_features: int,
 ) -> TaskSpecEnriched:
     """One TU graph-classification dataset.
 
@@ -158,7 +162,7 @@ def _graph_classification_spec(
         name=name,
         domain=DomainType.GRAPH,
         task_families=("graph",),
-        input_shape=None,  # Variable: one row per node
+        input_shape=(num_features,),  # One graph row per node, not per sample
         output_dim=2,
         cost_class=CostClass.MEDIUM,
         primary_objective="validation_accuracy",
@@ -249,7 +253,7 @@ TASK_ENRICHMENTS: dict[str, TaskSpecEnriched] = {
         domain=DomainType.VISION,
         task_families=("vision",),
         input_shape=(2,),
-        output_dim=3,
+        output_dim=2,  # The spiral loader draws two arms
         cost_class=CostClass.CHEAP,
         primary_objective="validation_accuracy",
         objectives=(
@@ -338,7 +342,7 @@ TASK_ENRICHMENTS: dict[str, TaskSpecEnriched] = {
         name="digits",
         domain=DomainType.VISION,
         task_families=("vision",),
-        input_shape=(64,),
+        input_shape=(1, 8, 8),  # sklearn digits are 8x8 images
         output_dim=10,
         cost_class=CostClass.CHEAP,
         primary_objective="validation_accuracy",
@@ -411,7 +415,7 @@ TASK_ENRICHMENTS: dict[str, TaskSpecEnriched] = {
         domain=DomainType.VISION,
         task_families=("vision", "continual"),
         input_shape=(1, 28, 28),
-        output_dim=10,
+        output_dim=2,  # The first split is binary; later splits replay it
         cost_class=CostClass.MEDIUM,
         primary_objective="validation_accuracy",
         objectives=(
@@ -587,7 +591,7 @@ TASK_ENRICHMENTS: dict[str, TaskSpecEnriched] = {
         name="sequential_mnist",
         domain=DomainType.VISION,
         task_families=("vision",),
-        input_shape=(1, 28, 28),
+        input_shape=(784,),
         output_dim=10,
         cost_class=CostClass.MEDIUM,
         primary_objective="validation_accuracy",
@@ -677,7 +681,7 @@ TASK_ENRICHMENTS: dict[str, TaskSpecEnriched] = {
         name="dvs_gestures",
         domain=DomainType.NEUROMORPHIC,
         task_families=("neuromorphic",),
-        input_shape=(20, 2, 128, 128),  # (time_bins, channels, height, width)
+        input_shape=(20, 2, 32, 32),  # (time_bins, channels, height, width)
         output_dim=11,
         cost_class=CostClass.MEDIUM,
         primary_objective="validation_accuracy",
@@ -1153,6 +1157,7 @@ TASK_ENRICHMENTS: dict[str, TaskSpecEnriched] = {
         "Graph classification benchmark (MUTAG, 188 graphs)",
         ("graph", "graph_classification"),
         0.6579,
+        7,
     ),
     # R1: a second, larger TU set. MUTAG holds out 38 graphs (0.026/graph,
     # majority 0.658), so no cell there can carry a ">0.70" claim; PROTEINS
@@ -1162,6 +1167,7 @@ TASK_ENRICHMENTS: dict[str, TaskSpecEnriched] = {
         "Graph classification — PROTEINS (1113 graphs)",
         ("graph", "graph_classification", "tu"),
         0.5964,
+        3,
     ),
     "breast_cancer": TaskSpecEnriched(
         name="breast_cancer",

@@ -43,6 +43,10 @@ KNOWN_LONG: tuple[tuple[str, int], ...] = (
         "tests/primitives/test_primitive_capability.py::test_primitive_on_declared_families",
         300,
     ),
+    (
+        "tests/unit/experiment/test_task_shape_lock.py::test_the_declared_shape_is_the_loaded_shape",
+        300,
+    ),
     ("tests/primitives/test_surface_lock.py", 300),
     (
         "tests/property/test_layering_lock.py::test_the_cell_path_pulls_no_family_dependency",

@@ -42,8 +42,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-pytest.importorskip("torchvision")
-
 from computronium.cli import __main__ as dispatcher
 from computronium.experiment.evidence import RecordStore, StoreConfig
 from computronium.experiment.execution import (

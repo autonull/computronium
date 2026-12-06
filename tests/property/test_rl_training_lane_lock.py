@@ -12,10 +12,6 @@ buffer disappears, so the first assertion fails.
 
 from __future__ import annotations
 
-import pytest
-
-pytest.importorskip("gymnasium")
-
 import torch
 
 from computronium.core.system_trainer.config import SystemTrainerConfig

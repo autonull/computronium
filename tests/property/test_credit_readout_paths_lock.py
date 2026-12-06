@@ -22,8 +22,6 @@ import pytest
 import torch
 from torch import Tensor
 
-pytest.importorskip("torch_geometric")
-
 from computronium.core.system_trainer.spec import compose_system_from_configs
 from computronium.ontology.credit import CreditAssignmentConfig
 from computronium.ontology.dynamics import StateDynamicsConfig

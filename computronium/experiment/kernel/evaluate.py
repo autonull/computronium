@@ -591,6 +591,11 @@ class TaskShape:
 
 
 def _task_shape(task: Any) -> TaskShape:
+    """The shape a set-up task reports; the declaration is the source.
+
+    This is the loaded side of the full-lane lock: it reads ``input_dim`` and
+    ``output_dim`` after ``setup`` and compares them to :func:`task_shape`.
+    """
     declared = task.input_dim
     if declared is None:
         msg = f"task {task.name!r} declares no input_dim"
@@ -609,16 +614,31 @@ def _task_shape(task: Any) -> TaskShape:
     )
 
 
+def _declared_shape(task: Any) -> TaskShape:
+    """The shape the task's registry row declares, without its data load."""
+    spec = get_task_registry().get(task.name)
+    if spec.input_shape is None or spec.output_dim is None:
+        msg = f"task {task.name!r} declares no input shape"
+        raise EvaluationError("invalid_config", msg)
+    return TaskShape(
+        input_shape=tuple(int(d) for d in spec.input_shape),
+        output_dim=int(spec.output_dim),
+        target_kind=LOSS_INVENTORY[task.loss_kind].target,
+        batch_layout=task.batch_layout,
+        token_lane=task.token_lane,
+    )
+
+
 def task_shape(task_id: str, device: str = "auto") -> TaskShape:
     """The shape a task will be trained at, from its own declaration.
 
     The search space asks the evaluator for this rather than composing against
     a guessed shape: shape is a property of the task, and the space must
     filter cells with the same shape the evaluator will use. The declaration
-    is the class's, so composition spends no data load: ``setup`` reads the
-    dataset and a cell pays it once (TODO119 T5).
+    is the registry's, so composition spends no data load: ``setup`` reads the
+    dataset and a cell pays it once (TODO119 T5, TODO121 R4).
     """
-    return _task_shape(_declared_task(task_id, device))
+    return _declared_shape(_declared_task(task_id, device))
 
 
 def task_instance(task_id: str, device: str = "auto") -> Any:
@@ -712,7 +732,7 @@ def _evaluate_cell(
     # Set up first, then seed: every cell's weights are its seed's.
     task = _task(schedule.task_id, schedule.device, schedule.num_workers)
     with _RNG_LOCK:
-        shape = _task_shape(task)
+        shape = task_shape(schedule.task_id, schedule.device)
         _warm_composition(coordinate, geometry, shape, schedule.param_budget, task)
         _set_seeds(schedule.seed, schedule.deterministic)
         cell = _compose_cell(coordinate, geometry, shape, schedule.param_budget, task)

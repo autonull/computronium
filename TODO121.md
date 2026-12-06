@@ -16,11 +16,12 @@ source.
 | column | 2026-12-05 | source |
 |---|---|---|
 | base lane: family packages | 0 of 6 in `.venv-base`; 6 of 6 in `.venv`; sizes 6.4 / 6.7 GB | `comp plan status`; `du -sh` |
-| base lane green | 2007 passed, 99 skipped, 114 s (1 worker; GPU 0 held a foreign 8.1 GiB allocation); import lock 9 passed, 11.1 s | base gate; `test_layering_lock.py` |
+| base lane green | 2007 passed, 269 skipped, 101.8 s (1 worker; GPU 0 held a foreign 8.1 GiB allocation); import lock 9 passed, 11.1 s | base gate; `test_layering_lock.py` |
 | full lane fast suite | CPU-only: 181 files, 2117 passed, 141 skipped, 79.5 s; 13 failed (require CUDA); GPU run blocked by a foreign 8.1 GiB allocation | full gate |
 | harness declarations | 1 (`dev` group) | `rg -n '^dev = ' pyproject.toml` |
 | release | one command; one stage list; static → base → full → measure | `scripts/run_local_gates.sh`; `configs/gates.toml` |
-| base-corpus family modules | 94; 16 declared | one-off base collection, 2026-12-05 |
+| base-corpus family modules | 94; 20 declared (`configs/family_tests.toml`) | one-off base collection / `test_lane_table_lock.py` |
+| task shape | 35 of 35 declared == loaded; `task_shape("mnist")` 0.026 s with no setup | `test_task_shape_lock.py` |
 | DEFECT screens | 117 rows in 15 classes; 30 status-less; 5 `UNIMPLEMENTED`; 0 unregistered | `comp defect cluster` |
 | coverage ratchet | 67.89% (40,468 / 59,612; +150 slack; 2026-11-28) | `configs/coverage_ratchet.json` |
 | CI | 0 of 6 workflows active | `tests/unit/test_github_workflows_disabled.py` |
@@ -174,7 +175,7 @@ sequence. A red stage stops the release and the log names it.
    `_declared_refusal`; a "fits"/"reads" lock closes by the mechanism. The
    class table and its rules are in `TODO119.md`.
 
-## R4 — test optimality
+## R4 — test optimality (shape + family test landed 2026-12-05)
 
 1. **Apply the shape row.** Run its lock.
 2. **The coverage row is the ruler.** A pass that lowers it fails; a pass
@@ -187,6 +188,18 @@ sequence. A red stage stops the release and the log names it.
 5. **Apply the family-test row.** Run its lock.
 6. **The corpus is the ruler.** The base lane runs the default `testpaths`,
    not only the fast shard; the base-corpus row is the measure.
+7. **Stop met in part.** Shape: 35 registry rows are the loaded shape, and
+   `task_shape("mnist")` answers in 0.026 s with no `setup`; the lock is
+   `test_task_shape_lock.py` (2 declaration tests + 35 loaded rows). Family
+   tests: `configs/family_tests.toml` is 20 rows, the per-file
+   `pytest.importorskip` calls are gone, and the collection hook skips by
+   name (base fast suite: 2007 passed, 269 skipped, 101.8 s; targeted: 23
+   passed, 42 skipped). The 300 s loaded row is in `KNOWN_LONG`; the marker
+   policy lock reads 154 passed. Full lane:
+   CPU-only fast suite 2117 passed, 141 skipped, 13 failed (all CUDA); the
+   GPU run is still blocked by a foreign 8.1 GiB allocation. Base corpus
+   collects 5947/6007 tests in 7.1 s with no errors; coverage is not
+   measured. Close those three on an idle GPU, then R3.
 
 ## R5 — claim readiness
 

@@ -15,10 +15,6 @@ Falsified by removing either skip: the pendulum space holds zero cells again.
 
 from __future__ import annotations
 
-import pytest
-
-pytest.importorskip("gymnasium")
-
 from computronium.experiment.kernel.compose import _dry_run_trainable
 from computronium.experiment.kernel.evaluate import task_shape
 from computronium.experiment.kernel.search_space import (

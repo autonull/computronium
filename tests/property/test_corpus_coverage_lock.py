@@ -17,8 +17,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-pytest.importorskip("torchvision")
-
 from computronium.experiment.evidence.store import RecordStore, StoreConfig
 from computronium.experiment.schema import (
     Coordinate,

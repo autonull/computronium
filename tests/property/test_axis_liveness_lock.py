@@ -17,8 +17,6 @@ from __future__ import annotations
 
 import pytest
 
-pytest.importorskip("torchvision")
-
 from computronium.experiment.evidence.liveness import (
     CANONICAL,
     one_step_fingerprint,
