@@ -15,13 +15,18 @@ defects, the atlas, the substrates, and the policies.
 | 2026-12-06 | R4 | the measure stage: coverage 68.29%, ratchet re-baselined | `local gates: PASS` (`COVERAGE=1`) |
 | 2026-12-06 | R3 | the 30 status-less legacy screens carry the word the reader infers; the writer declares one | `comp defect backfill`: 30 written, 2,484 declared; `comp plan status` 0 status-less; `test_cell_log_status_lock.py` |
 | 2026-12-06 | R3 | the 5 `UNIMPLEMENTED` rows re-screened at their box; the dead ceiling lock is real | `comp defect re-screen`: tile measured 149,297; 4 mesh rows name the box at 219,048; `test_every_declared_lock_names_a_real_test` |
-| next | R5-R7 | rungs 0-2, the pilot, the claim; the atlas; the substrates | `comp ladder`, `comp coverage atlas` |
+| next | R5-R7 | **continued in `TODO122.md`**: the audit and the claim path first; R5/R6/R7 after it | `comp audit` (to build), `comp ladder`, `comp coverage atlas` |
 
 **What a session does next.** R1, R2 and R4 have landed: the base lane, one
 release, and the measure stage all pass. R3 is closed: the status-less half
 carries the inferred word, and the re-screen measured the tile row and named the
 four mesh rows as box statements. The order is R5, then R6/R7. The commands each
 row needs are named in "Remaining work"; a row without its command is prose.
+
+**This plan is continued in `TODO122.md`.** R5's pilot and claim cannot be
+trusted until the claim path replays its own claims; `TODO122.md` is that audit
+and the loop (D1 = X8 replay, D2 = X1 one claim path). R1-R4 above stay as the
+record; the scoreboard they feed is read by `comp plan status`.
 
 
 ## Goal
