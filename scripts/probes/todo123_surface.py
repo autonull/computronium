@@ -92,64 +92,55 @@ def _difference(treatment: list[float], control: list[float]) -> dict[str, float
 
 
 def _contrasts(rows: list[Any], task: str) -> list[dict[str, Any]]:
-    """Each axis value against the task's base value of that axis.
+    """Each axis value against its matched box, paired by seed.
 
-    Cell-level, not pair-level: the loop draws each cell at its own master
-    seed, so no two boxes share a seed and a paired contrast does not exist.
-    Each cell belongs to one value per axis, so the groups do not borrow
-    cells from each other; the interval is Welch's, and it is exploratory.
+    The seeds belong to the replicate index (TODO124 R1), so two cells at the
+    same seed and one differing axis are a matched pair — the comparison the
+    2026-12-07 hour could not make.
     """
     from computronium.experiment.sec_claims import floor_for, margin_for
+    from computronium.validation.preregistration import paired_comparison
 
-    reference = _reference(rows)
-    if reference is None:
-        return []
-    cells = [
-        record
-        for record in rows
-        if (record.schedule.fidelity or "L0") == "L0" and _val_acc(record) is not None
-    ]
     floor = floor_for(task)
     margin = margin_for(task)
-    contrasts: list[dict[str, Any]] = []
-    for axis in AXES:
-        base_value = str(getattr(reference, axis))
-        controls: list[float] = [
-            value
-            for record in cells
-            if str(getattr(record, axis)) == base_value
-            and (value := _val_acc(record)) is not None
-        ]
-        groups: dict[str, list[float]] = {}
-        for record in cells:
-            value = str(getattr(record, axis))
-            measured = _val_acc(record)
-            if value != base_value and measured is not None:
-                groups.setdefault(value, []).append(measured)
-        if len(controls) < 2:
+    by_seed: dict[int, list[Any]] = {}
+    for record in rows:
+        if _val_acc(record) is None:
             continue
-        for value, values in sorted(groups.items()):
-            if len(values) < 2:
-                continue
-            difference = _difference(values, controls)
-            contrasts.append({
-                "task": task,
-                "axis": axis,
-                "value": value,
-                "against": base_value,
-                "paired": False,
-                "n": len(values),
-                "control_n": len(controls),
-                "effect": difference["effect"],
-                "headroom": difference["effect"] / (1.0 - floor)
-                if floor < 1.0
-                else 0.0,
-                "se": difference["se"],
-                "mde": difference["mde"],
-                "floor": floor,
-                "margin": margin,
-                "powered": difference["mde"] <= margin,
-            })
+        seed = int((record.payload or {}).get("seed") or 0)
+        by_seed.setdefault(seed, []).append(record)
+
+    groups: dict[tuple[str, str], list[tuple[float, float]]] = {}
+    for cells in by_seed.values():
+        for treatment in cells:
+            for control in cells:
+                axis = _axis_moved(treatment, control)
+                if axis is None:
+                    continue
+                groups.setdefault((axis, str(getattr(treatment, axis))), []).append((
+                    _val_acc(treatment),
+                    _val_acc(control),
+                ))
+
+    contrasts: list[dict[str, Any]] = []
+    for (axis, value), pairs in sorted(groups.items()):
+        if len(pairs) < 2:
+            continue
+        paired = paired_comparison([t for t, _ in pairs], [c for _, c in pairs])
+        contrasts.append({
+            "task": task,
+            "axis": axis,
+            "value": value,
+            "paired": True,
+            "n": len(pairs),
+            "effect": paired.mean_diff,
+            "headroom": paired.mean_diff / (1.0 - floor) if floor < 1.0 else 0.0,
+            "mde": paired.mde,
+            "ci": [paired.ci_lower, paired.ci_upper],
+            "floor": floor,
+            "margin": margin,
+            "powered": paired.mde <= margin,
+        })
     return contrasts
 
 

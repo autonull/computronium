@@ -17,17 +17,25 @@ written before those four.
 | the store | `results/todo123/hour1/loop.duckdb`, 144 cells, 6 tasks, digital only |
 | the outcome | 79 timeout (55%), 27 unknown, 23 divergence, 13 runtime error, 2 numerical |
 | the cells that ran | 36; 27 PASS |
-| the surface | **0 contrasts** — no reserved reference arm |
+| the surface | **0 contrasts** — no reference arm, and no single-axis pair |
 | the seed shape | 226 boxes over 29 master seeds — no pair exists |
 | the claim path | reads `map.json` ladders only — a loop cell cannot claim |
 | one candidate | `thermodynamic_contrast + ortho_adam/recurrent` **0.972** on split-MNIST, 13,122 params, 99 s, n=1 |
+
+## The readiness run (2026-12-07, after R1)
+A 9-minute, 2-task campaign on the fixed seed set: `PREFLIGHT: READY`, 199
+records, 30 PASS, 8 distinct seeds, **4 seeds shared by ≥2 boxes** — a matched
+pair exists for the first time. The surface still found **0 contrasts**: at one
+seed the 12 cells differ in many axes at once, so no single-axis pair exists.
+R1 is necessary, not sufficient. R2 now carries both halves: a reference arm
+**and** one-axis moves.
 
 ## The remaining fixes (R1–R11)
 
 | # | the fix | the design | the price | the lock |
 |---|---|---|---|---|
 | R1 | **a fixed seed set per box** | seeds belong to the replicate index, never the cell: `SeedContext.replicate_seeds(n)`; discovery and confirmation sequences stay disjoint | 0.5 h | **DONE** — `test_two_boxes_at_one_replicate_share_a_seed` |
-| R2 | **a reserved reference arm** | the search spends one cell per task at the base box (`gradient` + feedforward + instantaneous + null + the task's update) **before** it explores; the cell is `reference=True` and excluded from the Pareto | 4 h | a surface lock: after N cells on a task, a matched pair exists |
+| R2 | **a reference arm, one axis at a time** | the search spends one cell per task at the base box (`gradient` + feedforward + instantaneous + null + the task's update), then moves **one axis per cell** from it; the reference is excluded from the Pareto. Measured 2026-12-07 (R1 done): 30 PASS cells, 7 seeds shared by ≥2 boxes, **0 single-axis pairs** — a random cross-product varies several axes at once, so shared seeds alone are not enough | 6 h | a surface lock: after N cells on a task, a single-axis matched pair exists |
 | R3 | **the promotion bridge** | a promoted loop cell writes a `tuned`-shaped row into its family map; `claim_candidates` reads it as a second source with the same row shape | 6 h | `test_a_promoted_cell_becomes_a_claim_candidate` |
 | R4 | **a cell watchdog** | `ExecutionLimits.cell_timeout_s`, injected into the cell; a cell over it is killed, recorded as `timeout`, its cycle salvaged | 4 h | `test_a_cell_over_its_watchdog_is_killed` |
 | R5 | **a timeout's box** | a timed-out cell records its box, its fidelity and the phase it died in (`_collect_all_metrics` has the trainer; the record writer is the gap) | 2 h | `test_a_timed_out_cell_carries_its_box` |
