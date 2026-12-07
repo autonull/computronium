@@ -1,6 +1,6 @@
 # TODO122 — Repair, improve, and close the SEC loop
 
-**Opened 2026-12-06 (rev. 6).** Not a science claim. The system's own audit,
+**Opened 2026-12-06 (rev. 7).** Not a science claim. The system's own audit,
 its defect queue, and the loop that keeps both honest.
 
 ## Goal
@@ -273,6 +273,28 @@ A row without its command is prose. All six rows are **LANDED**; no D-row
 remains. The first science claim landed (S6) and the canonical artifact was
 re-run with records (C1). The next turn is the next defect `comp audit`
 names, or a new claim's pre-registration and run (67–135 s per claim).
+
+## The Ledger review (design decisions for a future session)
+The review of the measurement → claim → belief chain (2026-12-06). The
+proposals are opinions and suspicions, not fixes: a decision lands only as a
+loop turn with a named defect, a failing test, a measured row and a lock.
+The census: `computronium/experiment/evidence` 10,530 lines / 30 files;
+`packages/ceec-core` 6,682 / 36; the dashboard 6,115 / 13 modules plus
+21,654 lines of TypeScript, 25 stage views and a 2,460-line `web.py`.
+`comp audit` is GREEN; 5 recorded claims replay.
+| # | the decision | the suspicion | the evidence | the price |
+|---|---|---|---|---|
+| L1 | **One artifact store.** | Two content-addressed stores with two layouts and two manifests are a second truth for one artifact. | `evidence/artifacts.py` says "No CEEC dependency, no reconciliation"; `docs/ceec/LEDGER_POLICY.md` stores `artifacts/<hash[:2]>/<hash>`. | a merge and a migration; days |
+| L2 | **Wire or delete the promotion.** | `export_claims_to_ceec` has no production caller, so the belief layer is real code that no run reaches. | `ceec_export.py:81`; `scripts/probes/exit_state_probe.py:81`; `tests/acceptance/test_v1_exit.py:220`. | the claim's sink exists; a small wiring |
+| L3 | **One arm computation.** | `ledger_payload` computes the arm, then overwrites it with the claim: two computations reconciled by mutation. | `ledger.py:121`, `:128`; `arms.py:103`. | an hour |
+| L4 | **The dashboard is the shell, not the core.** | 25 views and a 2,460-line `web.py` buy presentation, not trust: the audit replays without them. | `web.py:405`, `:2251`; the audit needs the store and `claims.json` only. | keep ledger/contrast/attribution; the rest is probes |
+| L5 | **The label is split.** | The dashboard "Ledger" never reads a CEEC belief; two systems called the same name do not meet. | no `ceec` or `belief` in any dashboard module; `docs/slides/epistemic-ledger.md`. | naming, or L2 |
+| L6 | **The review is not a fix.** | A design decision that lands without a failing test is prose with a table. | the plan's economy (`comp audit` first). | per row |
+**Order: L3 → L2 → L5 → L4 → L1.** L3 is the cheapest and the
+one that can still disagree with itself; L1 is the largest and needs a
+migration. Keep the evidence store, the claims, the audit and `arms.py`:
+delete the dashboard and CEEC and the claims still replay. That is the line
+between the core and the shell.
 
 ## Do not
 
