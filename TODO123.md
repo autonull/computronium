@@ -1,7 +1,27 @@
 # TODO123 — The discovery campaign: one astonishing claim in eight hours
 **Opened 2026-12-06.** A campaign plan, not a science claim. The plan
-is the draft; the first session's turn is the dry run, and the 8 h run
-starts only after it is green.
+is the draft; the first session's turn is the report, and the experiment
+runs in the background until it is stopped by hand.
+## The report first (this session's first turn)
+The report is the deliverable, so it comes first: generate it, review it,
+and iterate on the reporting procedure. The experiment runs in the
+background; stop it by hand when the report has what it needs.
+1. `uv run python scripts/probes/todo123_report.py` — it reads the live
+   store, or the last `results/todo123/report.json` when a running chunk
+   holds the store's write lock; the footer names the snapshot.
+2. Review `results/todo123/report.html` (published copy:
+   `docs/pilot/todo123/report.html`) and `RESULTS.md`: the three hero
+   numbers (the claim, the refusal, the frontier), the five claims, the
+   figures, the ledger (B-000014), the defects, and "what next".
+3. Iterate on the procedure: the sections, the figures, the numbers, the
+   language. Each iteration changes `todo123_report.py` only; every number
+   is read from an artifact, never typed into the report.
+4. The experiment: the `run8h2` supervisor is running (40-minute chunks,
+   3 workers); stop it by hand (`kill <supervisor>`) when ready. The
+   checkpoint keeps the cycles; the store keeps the records.
+5. After the stop: re-run the generator on the released store, copy the
+   report to `docs/pilot/todo123/`, and record the iteration.
+
 ## Goal
 Use the engine, the search, and the ledger at their limit for one
 overnight campaign: **digital only**, 8 h, 2–4 threads, and a report a

@@ -52,12 +52,24 @@ def _priced(claims: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def _loop_rows() -> list[dict[str, Any]]:
+    """The loop's rows: the live store, or the last snapshot when it is locked.
+
+    A running chunk holds DuckDB's write lock, so a report generated while
+    the experiment runs reads the last payload instead of failing. The
+    report's footer names the snapshot.
+    """
     from computronium.experiment.evidence.store import RecordStore, StoreConfig
 
     if not LOOP_STORE.exists():
         return []
-    with RecordStore(StoreConfig(path=LOOP_STORE, read_only=True)) as store:
-        records = list(store.query_records())
+    try:
+        with RecordStore(StoreConfig(path=LOOP_STORE, read_only=True)) as store:
+            records = list(store.query_records())
+    except Exception:  # ruff: ignore[blind-except] - the lock names the chunk
+        snapshot = OUT / "report.json"
+        if not snapshot.exists():
+            raise
+        return list(json.loads(snapshot.read_text()).get("rows") or [])
     rows: list[dict[str, Any]] = []
     for record in records:
         payload = record.payload or {}
@@ -620,7 +632,7 @@ def _html(payload: dict[str, Any]) -> str:
         "<span class=mono>results/todo123/loop.duckdb</span>, "
         "<span class=mono>ceec/ceec.sqlite3</span>. "
         "Every number is read from an artifact; no number is asserted. "
-        "The pilot ran ~35 minutes of the planned eight hours; the report says "
+        "The pilot ran ~70 minutes of the planned eight hours; the report says "
         "so rather than rounding up.</footer>",
         "</div></body></html>",
     ]
