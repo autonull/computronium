@@ -140,6 +140,7 @@ def test_a_claim_cell_carries_its_record(tmp_path: Path) -> None:
     from computronium.experiment.execution.streams import record_sink
     from computronium.experiment.sec_claims import (
         ClaimCandidate,
+        claim_fidelity,
         register_claim,
         run_claim,
     )
@@ -157,8 +158,9 @@ def test_a_claim_cell_carries_its_record(tmp_path: Path) -> None:
         effect=0.3,
         box={"credit": "beta", "credit.feedback_scale": 0.01},
     )
-    schedule = base_schedule("mnist", "cpu")
-    assert schedule is not None
+    base = base_schedule("mnist", "cpu")
+    assert base is not None
+    schedule = claim_fidelity(base, "L2")
     registration = register_claim(candidate, schedule)
     box = claim_box(candidate, schedule)
     store_path = tmp_path / "claims.duckdb"
@@ -237,6 +239,81 @@ def _cell_record(coordinate, run):
         ),
         payload={"val_acc": 0.2},
     )
+
+
+def test_a_claim_stamps_its_gate_on_its_records(tmp_path: Path) -> None:
+    """A claim's cells carry PASS, not the screen's PENDING (X13).
+
+    The export reads the achieved seeds (X12), and the gate must pass: a
+    claim writes PASS on its records, and the export then sees the claim.
+    Falsifiable: without the stamp the store's status is PENDING and the
+    export refuses the claim.
+    """
+    from computronium.experiment.evidence.ceec_export import export_claims_to_ceec
+    from computronium.experiment.evidence.store import RecordStore, StoreConfig
+    from computronium.experiment.execution.streams import record_sink
+    from computronium.experiment.sec_claims import (
+        ClaimCandidate,
+        claim_fidelity,
+        register_claim,
+        run_claim,
+    )
+    from computronium.experiment.sec_loop import base_schedule, claim_box
+
+    candidate = ClaimCandidate(
+        primitive="primitive.credit_assignment.beta",
+        axis="credit",
+        level="beta",
+        task="mnist",
+        knob="credit.feedback_scale",
+        default=0.01,
+        best_factor=10.0,
+        best_value=0.1,
+        effect=0.3,
+        box={"credit": "beta", "credit.feedback_scale": 0.01},
+    )
+    base = base_schedule("mnist", "cpu")
+    assert base is not None
+    schedule = claim_fidelity(base, "L2")
+    registration = register_claim(candidate, schedule)
+    box = claim_box(candidate, schedule)
+    store_path = tmp_path / "claims.duckdb"
+
+    def measure(coordinate, run, *, sink=None):
+        value = coordinate.params[candidate.knob]
+        record = _cell_record(coordinate, run)
+        assert sink is not None
+        sink(record)
+        return {
+            "status": "measured",
+            "val_acc": 0.2 + (0.06 if value == candidate.best_value else 0.0),
+            "loss": 1.0,
+            "walltime_s": 0.1,
+            "replay_hash": record.to_dict()["provenance"]["code_sha"],
+            "record_id": record.record_id,
+            "box": {**box, candidate.knob: value, "seed": run.seed},
+        }
+
+    with RecordStore(StoreConfig(path=store_path)) as store:
+        claim = run_claim(
+            candidate,
+            registration,
+            schedule,
+            measure=measure,
+            sink=record_sink(store),
+        )
+        records = list(store.query_records())
+        link = export_claims_to_ceec(
+            store,
+            "claims-lock",
+            ceec_ledger_path=tmp_path / "ceec.sqlite3",
+            ceec_artifacts_dir=tmp_path / "ceec_artifacts",
+        )
+
+    assert claim.verdict == "claim"
+    assert records
+    assert all(record.status.gate_verdict.value == "PASS" for record in records)
+    assert link is not None
 
 
 def test_the_registration_class_is_read_from_its_keys() -> None:

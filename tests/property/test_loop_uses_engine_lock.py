@@ -76,6 +76,20 @@ def test_the_loop_command_is_reachable_through_the_surface() -> None:
     assert "loop" in dispatcher._SUMMARIES
 
 
+def test_the_checkpoint_registry_reads_the_record_schedule() -> None:
+    """A record's task is on its schedule; ``record.task`` raised (X14)."""
+    source = inspect.getsource(loop_module)
+    assert "record.task" not in source
+    assert "record.schedule.task_id" in source
+
+
+def test_the_language_task_has_an_online_baseline() -> None:
+    """The loop's baseline gate needs one baseline per task (X15)."""
+    from computronium.experiment.registry.baseline import BaselineRegistry
+
+    assert BaselineRegistry().get_baselines_for_task("char_ngram")
+
+
 def test_the_loop_walks_only_the_declared_substrate(tmp_path) -> None:
     """The campaign's constraint is digital only (TODO123): one substrate."""
     seed_all_registries()

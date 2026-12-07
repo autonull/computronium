@@ -518,10 +518,20 @@ def run_claim(
             time.perf_counter() - started,
             True,
         )
-    cells = _paired_cells(candidate, schedule, measure or _measure, sink=sink)
+    collected: list[Any] = []
+
+    def keep(record: Any) -> None:
+        collected.append(record)
+        if sink is not None:
+            sink(record)
+
+    cells = _paired_cells(candidate, schedule, measure or _measure, sink=keep)
     verdict, paired, reason, no_power = _decide(
         candidate, cells, registration, schedule
     )
+    if verdict == "claim" and sink is not None:
+        for record in collected:
+            sink(_adjudicated(record))
     return ClaimRecord(
         candidate,
         cells,
@@ -532,6 +542,25 @@ def run_claim(
         time.perf_counter() - started,
         no_power,
     )
+
+
+def _adjudicated(record: Any) -> Any:
+    """The record a claim stamps: its gate passed at the claim's box.
+
+    A screen's status is PENDING (TODO95 D5); the claim's verdict is the
+    adjudication, so a claim writes PASS, the box's maturity and the
+    procedure that decided it. Without the stamp the CEEC export cannot see
+    the claim and refuses it (TODO123 X13).
+    """
+    from computronium.experiment.schema.record import GateVerdict, Maturity
+
+    status = replace(
+        record.status,
+        gate_verdict=GateVerdict.PASS_,
+        maturity=Maturity[record.schedule.fidelity],
+        assessment_procedure_version="sec-claim",
+    )
+    return replace(record, status=status)
 
 
 def _stale_box(

@@ -28,14 +28,14 @@
 ## The ledger
 
 - audit: GREEN, 5 claims replayed
-- beliefs 13, goals 5, decisions 9, evidence 28, experiments 10
+- beliefs 14, goals 5, decisions 9, evidence 38, experiments 10
+- latest belief: B-000014 (Run sec-base-vision produced 10 claim-eligible cells with governed evi)
 - interval calibrations: 8 of 10 supported
 
 ## What next
 
-- stamp the claim's gate verdict; the L2 claim's cells are PENDING (X13);
 - claim the frontier at L2 (5 seeds, 10 epochs, 2–3 hours);
-- run the full eight hours, three threads;
-- fix the pilot's five defects, one per session.
+- run the loop from cycle 3, then the full eight hours, three threads;
+- fix the remaining pilot defects: the loop's cycle 3 crash, the CEEC export's package path, the calibration report's interval outcomes.
 
-The pilot ran ~35 minutes of the planned eight hours.
+The pilot ran ~70 minutes of the planned eight hours.

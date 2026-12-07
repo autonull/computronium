@@ -98,11 +98,16 @@ def _ledger() -> dict[str, Any]:
         row[0]
         for row in connection.execute("select outcome_boolean from calibration_records")
     ]
+    latest = connection.execute(
+        "select id, statement from beliefs order by rowid desc limit 1"
+    ).fetchone()
     return {
         "counts": counts,
         "calibrations": len(outcomes),
         "supported": sum(outcomes),
         "refuted": len(outcomes) - sum(outcomes),
+        "latest_belief": latest[0] if latest else None,
+        "latest_statement": latest[1] if latest else None,
     }
 
 
@@ -546,9 +551,11 @@ def _html(payload: dict[str, Any]) -> str:
         "<th>replayed</th><th>arms swapped</th></tr></thead><tbody>",
         audit_rows,
         "</tbody></table>",
-        "<p class=note>The belief gate cannot see the L2 claim: its cells' "
-        "gate verdict is PENDING, not PASS (X13), so the CEEC export "
-        "refused and the ledger is unchanged. The audit is "
+        f"<p class=note>The claim's gate stamp promoted it: the CEEC belief "
+        f"<span class=mono>{ledger.get('latest_belief') or 'n/a'}</span> "
+        f"links the L2 claim's evidence, and the ledger holds "
+        f"{counts.get('beliefs', 0)} beliefs and "
+        f"{counts.get('evidence', 0)} evidence rows. The audit is "
         + ("<b>GREEN</b>" if audit.get("green") else "<b>RED</b>")
         + f": {len(audit.get('replays') or [])} recorded claims replay at "
         "their registration's box; the arms swapped replay a coordinate. The "
@@ -566,39 +573,41 @@ def _html(payload: dict[str, Any]) -> str:
         "claims.</li>",
         "<li><b>The unpriced rows.</b> Two candidates have identical arms by "
         "construction: no power, no cells, no claim.</li>",
-        "<li><b>The belief promotion.</b> The CEEC gate needs L2 with 5 achieved "
-        "seeds; the pilot's L1 claims are refused by design. The L2 run is the "
-        "next experiment.</li>",
+        "<li><b>The frontier.</b> The backprop-free cell leads the gradient "
+        "on digits, but it is a coordinate: its L2 claim, pre-registered and "
+        "paired, is the next experiment.</li>",
         "</ul>",
         "<h2>Defects the pilot found</h2>",
         "<table><thead><tr><th>defect</th><th>evidence</th><th>next</th>"
         "</tr></thead><tbody>",
         "<tr><td>The <span class=mono>char_ngram</span> task has no online "
         "baseline</td><td class=mono>No standard baselines for task "
-        "char_ngram; baseline=no</td><td>a per-task baseline</td></tr>",
+        "char_ngram; baseline=no</td><td>fixed: language_adam_mlp, "
+        "val_ppl 6.52, 5.1 s</td></tr>",
         "<tr><td>The checkpoint registry reads <span class=mono>record.task"
         "</span></td><td class=mono>'Record' object has no attribute "
-        "'task'</td><td>read <span class=mono>record.schedule.task_id"
+        "'task'</td><td>fixed: <span class=mono>record.schedule.task_id"
         "</span></td></tr>",
         "<tr><td>The loop stopped on cycle 3</td><td class=mono>exit 1 after "
-        "delayed_cue exploit</td><td>resume from cycle 3</td></tr>",
+        "delayed_cue exploit</td><td>open: resume from cycle 3</td></tr>",
         "<tr><td>The CEEC export wrote the package ledger</td>"
         "<td class=mono>packages/ceec-core/ceec/ceec.sqlite3: 0 rows</td>"
-        "<td>write the repo ledger</td></tr>",
+        "<td>partly fixed: the claim probe writes the repo ledger; the "
+        "loop's export still the package</td></tr>",
         "<tr><td>The calibration report reads point probabilities</td>"
         "<td class=mono>mean_brier=null; 8/10 interval outcomes </td>"
         "<td>read the interval outcomes</td></tr>",
         "<tr><td>The claim is not stamped on its cells</td>"
         "<td class=mono>L2 claim: gate verdict PENDING</td>"
-        "<td>the claim writes PASS on its records (X13)</td></tr>",
+        "<td>fixed: the claim writes PASS, and the CEEC exported it (X13)</td></tr>",
         "</tbody></table>",
         "<h2>What next</h2>",
         "<ul>",
-        "<li><b>Stamp the claim's gate verdict.</b> The L2 claim's cells are "
-        "PENDING, so the CEEC export refuses; the claim writes PASS on its "
-        "records (X13).</li>",
         f"<li><b>Claim the frontier at L2.</b> Pre-register {top_line} with "
         "5 seeds and 10 epochs (2–3 hours); the CEEC gate then accepts it.</li>",
+        "<li><b>Resume the loop from cycle 3.</b> Its checkpoint registry "
+        "reads the record's schedule and the char_ngram baseline is in the "
+        "registry (val_ppl 6.52, 5.1 s).</li>",
         "<li><b>Run the full eight hours.</b> Three threads, the cheap and "
         "language schedule, the cell budget reported by the pilot.</li>",
         "<li><b>Fix the pilot's five defects.</b> Each with a failing test and "
@@ -671,17 +680,19 @@ def _markdown(payload: dict[str, Any]) -> str:
         f"decisions {counts.get('decisions', 0)}, "
         f"evidence {counts.get('evidence', 0)}, "
         f"experiments {counts.get('experiments', 0)}",
+        f"- latest belief: {ledger.get('latest_belief') or 'n/a'} "
+        f"({(ledger.get('latest_statement') or '')[:70]})",
         f"- interval calibrations: {ledger.get('supported', 0)} of "
         f"{ledger.get('calibrations', 0)} supported",
         "",
         "## What next",
         "",
-        "- stamp the claim's gate verdict; the L2 claim's cells are PENDING (X13);",
         "- claim the frontier at L2 (5 seeds, 10 epochs, 2–3 hours);",
-        "- run the full eight hours, three threads;",
-        "- fix the pilot's five defects, one per session.",
+        "- run the loop from cycle 3, then the full eight hours, three threads;",
+        "- fix the remaining pilot defects: the loop's cycle 3 crash, the CEEC "
+        "export's package path, the calibration report's interval outcomes.",
         "",
-        "The pilot ran ~35 minutes of the planned eight hours.",
+        "The pilot ran ~70 minutes of the planned eight hours.",
         "",
     ]
     return "\n".join(lines)

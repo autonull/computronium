@@ -757,7 +757,11 @@ class LoopDriver:
                 )
                 if has_checkpoint:
                     try:
-                        model_id = f"{record.task}_{record.dynamics}_{record.credit}_{record.update}"
+                        task_id = record.schedule.task_id
+                        model_id = (
+                            f"{task_id}_{record.dynamics}_"
+                            f"{record.credit}_{record.update}"
+                        )
                         version = f"v{record.seq}"
                         self._model_registry.register_from_record(
                             record,
