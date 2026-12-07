@@ -112,6 +112,9 @@ class LoopConfig:
     hyperparameters: Mapping[str, Domain] = field(default_factory=dict)
     checkpoint_every_n: int = 0
     device: str = "auto"
+    #: The substrate axis the loop walks; ``None`` walks every available
+    #: substrate. The campaign's constraint is digital only (TODO123).
+    substrate: str | None = None
     master_seed: int | None = None
     hours: float = 8.0
     cycles: int = 0
@@ -1140,7 +1143,32 @@ class LoopDriver:
                 selections.append(
                     AxisSelection(axis=axis, primitives=tuple(primitives))
                 )
+        if self._config.substrate:
+            selections = self._only_substrate(selections)
         return tuple(selections)
+
+    def _only_substrate(
+        self,
+        selections: list[AxisSelection],
+    ) -> list[AxisSelection]:
+        """The selections with the substrate axis narrowed to the declared one.
+
+        The campaign's constraint is digital only (TODO123): the loop walks
+        one substrate, not the whole available space.
+        """
+        narrowed: list[AxisSelection] = []
+        for selection in selections:
+            if selection.axis is not StructuralAxis.SUBSTRATE:
+                narrowed.append(selection)
+                continue
+            primitives = tuple(
+                p for p in selection.primitives if p == self._config.substrate
+            )
+            if primitives:
+                narrowed.append(
+                    AxisSelection(axis=selection.axis, primitives=primitives)
+                )
+        return narrowed
 
     def _exploit_axes(
         self,

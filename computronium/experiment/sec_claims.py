@@ -58,6 +58,7 @@ __all__ = [
     "ClaimCandidate",
     "ClaimRecord",
     "claim_candidates",
+    "claim_fidelity",
     "claim_records",
     "default_maps",
     "map_rows",
@@ -253,6 +254,21 @@ def claim_schedule(
     names = {field.name for field in fields(Schedule)}
     overrides = {name: declared[name] for name in names if name in declared}
     return replace(fallback, **overrides)
+
+
+def claim_fidelity(schedule: Schedule, fidelity: str) -> Schedule:
+    """The claim's box at the fidelity it is pre-registered at.
+
+    L0 is the map's screen; L1 is the claim's first confirmation (3 epochs
+    per cell; the 5 paired seeds are the cells, so ``n_seeds`` stays 1). The
+    registration carries the box, so the replay reads the same box the claim
+    was measured at (TODO123 P2).
+    """
+    if fidelity == "L0":
+        return schedule
+    if fidelity != "L1":
+        raise ValueError(f"unknown claim fidelity {fidelity!r}")
+    return replace(schedule, fidelity="L1", epochs=3)
 
 
 def register_claim(
@@ -668,6 +684,12 @@ def main(argv: list[str] | None = None) -> int:
         default=Path("experiments/sec_claims.duckdb"),
         help="Evidence store the cells' records are written to (--run)",
     )
+    parser.add_argument(
+        "--fidelity",
+        choices=("L0", "L1"),
+        default="L0",
+        help="Fidelity the claim is pre-registered and measured at",
+    )
     args = parser.parse_args(argv)
     if not (args.register or args.run):
         parser.error("choose --register (before any seed) or --run")
@@ -680,12 +702,13 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.register:
         for candidate in candidates:
-            schedule = base_schedule(candidate.task, args.device)
-            if schedule is None:
+            base = base_schedule(candidate.task, args.device)
+            if base is None:
                 print(
                     f"refused {candidate.primitive}: no base box for {candidate.task}"
                 )
                 continue
+            schedule = claim_fidelity(base, args.fidelity)
             if not box_params(candidate.box):
                 print(
                     f"refused {candidate.primitive}: the row's box carries no "
@@ -722,12 +745,13 @@ def _run_claims(
     with RecordStore(StoreConfig(path=args.store)) as store:
         sink = record_sink(store)
         for candidate in candidates:
-            schedule = base_schedule(candidate.task, args.device)
-            if schedule is None:
+            base = base_schedule(candidate.task, args.device)
+            if base is None:
                 print(
                     f"refused {candidate.primitive}: no base box for {candidate.task}"
                 )
                 continue
+            schedule = claim_fidelity(base, args.fidelity)
             path = registration_path(candidate)
             registration = load_registration(path, claim_box(candidate, schedule))
             if registration is None:

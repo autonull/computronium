@@ -26,6 +26,8 @@ import inspect
 
 from computronium.cli import __main__ as dispatcher
 from computronium.experiment.registry import loop as loop_module
+from computronium.experiment.registry.loop import LoopConfig, LoopDriver
+from computronium.experiment.schema import StructuralAxis, seed_all_registries
 from computronium.experiment.surface import cli as surface
 
 # Names the retired parallel mini-system used; each is a re-implementation the
@@ -72,3 +74,22 @@ def test_the_loop_command_is_reachable_through_the_surface() -> None:
     """``comp loop`` is dispatched, so the loop is a command, not a module call."""
     assert "loop" in dispatcher._SUBCOMMANDS
     assert "loop" in dispatcher._SUMMARIES
+
+
+def test_the_loop_walks_only_the_declared_substrate(tmp_path) -> None:
+    """The campaign's constraint is digital only (TODO123): one substrate."""
+    seed_all_registries()
+    config = LoopConfig(
+        store_path=tmp_path / "loop.duckdb",
+        state_dir=tmp_path,
+        stages=("s1_frame",),
+        param_budget=10_000,
+        policy="round_robin_grid",
+        substrate="digital",
+    )
+    axes = {
+        selection.axis: selection.primitives
+        for selection in LoopDriver(config)._explore_axes()
+    }
+    assert axes[StructuralAxis.SUBSTRATE] == ("digital",)
+    assert set(axes) == set(StructuralAxis)

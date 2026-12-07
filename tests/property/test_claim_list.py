@@ -19,6 +19,7 @@ from computronium.experiment.sec_claims import (
     ClaimCandidate,
     _marginal,
     claim_candidates,
+    claim_fidelity,
     margin_for,
     register_claim,
     registration_path,
@@ -331,6 +332,44 @@ def test_a_best_point_at_the_default_is_marked_without_cells() -> None:
     assert record.verdict == "coordinate"
     assert record.no_power is True
     assert record.cells == ()
+
+
+def test_an_l1_claim_runs_every_cell_at_l1() -> None:
+    """The claim's box is the fidelity it is pre-registered at (P2)."""
+    candidate = ClaimCandidate(
+        primitive="primitive.credit_assignment.beta",
+        axis="credit",
+        level="beta",
+        task="mnist",
+        knob="credit.feedback_scale",
+        default=0.01,
+        best_factor=10.0,
+        best_value=0.1,
+        effect=0.3,
+        box={"credit": "beta", "credit.feedback_scale": 0.01},
+    )
+    schedule = _schedule()
+    l1 = claim_fidelity(schedule, "L1")
+    assert claim_fidelity(schedule, "L0") == schedule
+    assert (l1.fidelity, l1.epochs, l1.n_seeds) == ("L1", 3, 1)
+    registration = register_claim(candidate, l1)
+    assert registration.box["fidelity"] == "L1"
+    seen: set[tuple[str, int]] = set()
+
+    def measure(coordinate, run, *, sink=None):
+        seen.add((run.fidelity, run.epochs))
+        return {
+            "status": "measured",
+            "val_acc": 0.2,
+            "loss": 1.0,
+            "walltime_s": 0.1,
+            "replay_hash": "fake",
+            "box": _run_box(candidate, coordinate, run),
+        }
+
+    record = run_claim(candidate, registration, l1, measure=measure)
+    assert len(record.cells) == 2 * CLAIM_SEEDS
+    assert seen == {("L1", 3)}
 
 
 def test_a_stale_box_refuses_the_claim_before_its_first_cell() -> None:
