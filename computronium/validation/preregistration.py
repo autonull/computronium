@@ -42,6 +42,7 @@ __all__ = [
     "EquivalenceRegistration",
     "PairedComparison",
     "ThresholdRegistration",
+    "minimum_detectable_effect",
     "paired_comparison",
     "registration_kind",
     "require_min_seeds",
@@ -62,9 +63,9 @@ REGISTRATION_KEYS: Final[tuple[tuple[str, str], ...]] = (
 )
 
 
-def registration_kind(data: Mapping[str, object]) -> Literal[
-    "effect_size", "threshold", "equivalence", "plan"
-]:
+def registration_kind(
+    data: Mapping[str, object],
+) -> Literal["effect_size", "threshold", "equivalence", "plan"]:
     """The kind one file declares: its keys are the class, not its path.
 
     ``configs/preregistrations`` held four campaigns beside 54
@@ -337,6 +338,15 @@ class PairedComparison:
     ci_upper: float
     p_value: float
     cohens_dz: float
+    #: The smallest effect this design resolves at 80% power: the margin a
+    #: null must beat before the null is a result instead of an unattributed
+    #: cell. Derived from this interval, so the power gate reads the same
+    #: instrument the verdict does.
+    mde: float = 0.0
+
+    def resolves(self, margin: float) -> bool:
+        """Whether the design could have seen a material effect at ``margin``."""
+        return self.mde <= margin
 
     def passes(
         self,
@@ -452,4 +462,31 @@ def paired_comparison(
         ci_upper=ci_hi,
         p_value=float(p_value),
         cohens_dz=float(dz),
+        mde=minimum_detectable_effect(ci_lo, ci_hi, int(diffs.size)),
     )
+
+
+def minimum_detectable_effect(
+    ci_lower: float,
+    ci_upper: float,
+    n: int,
+    *,
+    alpha: float = DEFAULT_ALPHA,
+    power: float = 0.8,
+) -> float:
+    """The paired effect this interval could resolve, from the interval alone.
+
+    The CI half-width is ``t_{1-alpha/2, n-1} * sd / sqrt(n)``, so the standard
+    error is recoverable from any reported interval: no second noise estimate,
+    and a replay derives the same number as the run. A design whose MDE exceeds
+    its margin cannot falsify anything at that margin, and says so.
+    """
+    if n < 2:
+        return float("inf")
+    from scipy.stats import norm, t
+
+    half = abs(ci_upper - ci_lower) / 2.0
+    if half == 0.0:
+        return 0.0
+    z = norm.ppf(1.0 - alpha / 2.0) + norm.ppf(power)
+    return float(z * half / t.ppf(1.0 - alpha / 2.0, df=n - 1))

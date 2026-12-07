@@ -25,6 +25,35 @@ background; stop it by hand when the report has what it needs.
 5. After the stop: re-run the generator on the released store, copy the
    report to `docs/pilot/todo123/`, and record the iteration.
 
+## Progress (2026-12-07, the north-star turn)
+**The north star** (`AGENTS.experimenting.md` §Stance): a failure is a defect
+or a hyperparameter, never a verdict, until the box is clean and the design
+could have seen the margin. A clean-box, adequately-powered null is a result
+(`negative`), and the report names it.
+
+| # | the change | the lock |
+|---|---|---|
+| 1 | `PairedComparison.mde` + `minimum_detectable_effect` — the power gate, read from the verdict's own interval (`validation/preregistration.py`) | `test_the_mde_is_the_interval_it_reads` |
+| 2 | `floor_for(task_id)` — effects quoted above the task's own floor, one source (`primary_pass_bar`) | `test_the_floor_is_the_chance_rate` |
+| 3 | `claim_fidelity(..., epochs=)` — the defect probe's box (L0/3, L1/1) and `--epochs` (`sec_claims.py`) | `test_the_epochs_override_holds_the_path_and_moves_the_epochs` |
+| 4 | `coverage_schedule` — the atlas ranks the tasks; breadth is the policy, not a tuple (`registry/schedule.py`) | `test_an_untouched_task_leads_the_schedule` |
+| 5 | `todo123_surface.py` — the zero-compute surface (`results/todo123/surface.json`) | exploratory; it decides nothing |
+
+Measured this turn: the loop's 880 cells are **226 distinct boxes over 29
+master seeds**, so no two boxes share a seed and no cell-level paired contrast
+exists. The surface is unpaired (Welch); most axis values have n<3, so it names
+rows to pre-register, not rows to report.
+Power from the claims' own intervals at 5 seeds: MDE **0.033**
+(`random_projections`, margin 0.010), **0.087** (`local_contrastive`),
+**0.111** (`thermodynamic_contrast`): the design resolves 3–11 pp against a
+1 pp margin, so a null today is unattributed, not negative.
+Open defects: the promotion bridge (`claim_candidates` must read promoted loop
+rows); a fixed seed set per box (paired cells); the CEEC export's package
+ledger; the calibration report's interval outcomes; the `delayed_cue` and
+3-worker crashes.
+Running now: the breadth loop on the atlas's 10 thinnest tasks
+(`results/todo123/breadth/`, PID 2868735, 4 h, 12 cycles, 3 workers).
+
 ## Goal
 Use the engine, the search, and the ledger at their limit for one
 overnight campaign: **digital only**, 8 h, 2–4 threads, and a report a

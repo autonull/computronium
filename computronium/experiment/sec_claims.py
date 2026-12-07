@@ -61,6 +61,7 @@ __all__ = [
     "claim_fidelity",
     "claim_records",
     "default_maps",
+    "floor_for",
     "map_rows",
     "margin_for",
     "recorded_registration",
@@ -120,6 +121,23 @@ def margin_for(task_id: str) -> float:
     if resolution is not None and resolution > 0:
         return max(MARGIN, 1.0 / resolution)
     return MARGIN
+
+
+def floor_for(task_id: str) -> float:
+    """The chance floor the task's accuracy ruler starts from.
+
+    The gate bar already resolves it (``primary_pass_bar``), so there is one
+    source for the floor. An effect quoted across tasks is comparable only
+    above its own floor: 1 pp on a 10-way task and 1 pp on a 3-way task are
+    not the same number of headroom.
+    """
+    from computronium.experiment.registry.task_registry import (
+        TaskRegistry,
+        primary_pass_bar,
+    )
+
+    bar = primary_pass_bar(TaskRegistry().get(task_id))
+    return 0.0 if bar is None else float(bar.floor)
 
 
 @dataclass(frozen=True, slots=True)
@@ -256,20 +274,26 @@ def claim_schedule(
     return replace(fallback, **overrides)
 
 
-def claim_fidelity(schedule: Schedule, fidelity: str) -> Schedule:
+def claim_fidelity(
+    schedule: Schedule, fidelity: str, *, epochs: int | None = None
+) -> Schedule:
     """The claim's box at the fidelity it is pre-registered at.
 
     L0 is the map's screen; L1 is the claim's first confirmation (3 epochs
     per cell); L2 is the belief-grade claim (10 epochs per cell). The 5 paired
     seeds are the cells, so ``n_seeds`` stays 1. The registration carries the
     box, so the replay reads the same box the claim was measured at (P2).
+    ``epochs`` overrides the fidelity's count, so a defect probe can hold the
+    path fixed and vary the epochs (L0/3 against L1/1).
     """
-    epochs = {"L0": None, "L1": 3, "L2": 10}
-    if fidelity not in epochs:
+    per_fidelity = {"L0": None, "L1": 3, "L2": 10}
+    if fidelity not in per_fidelity:
         raise ValueError(f"unknown claim fidelity {fidelity!r}")
+    if epochs is not None:
+        return replace(schedule, fidelity=fidelity, epochs=epochs)
     if fidelity == "L0":
         return schedule
-    return replace(schedule, fidelity=fidelity, epochs=epochs[fidelity])
+    return replace(schedule, fidelity=fidelity, epochs=per_fidelity[fidelity])
 
 
 def register_claim(
@@ -432,11 +456,21 @@ def _decide(
     )
     verdict = claim_verdict(paired, registration, treatments[0].box)
     threshold_val = _threshold(registration)
-    if verdict == "coordinate" and _marginal(asdict(paired), threshold_val):
-        return "marginal", asdict(paired), _margin_reason(paired, threshold_val), False
+    effect = asdict(paired)
+    if verdict == "coordinate" and _marginal(effect, threshold_val):
+        return "marginal", effect, _margin_reason(paired, threshold_val), False
+    if verdict == "coordinate" and not paired.resolves(threshold_val):
+        return (
+            "coordinate",
+            effect,
+            f"the design resolves no effect below {paired.mde:.4f} and the "
+            f"margin is {threshold_val:.4f}: a null here is unattributed, not "
+            "a negative; widen the margin or add seeds",
+            False,
+        )
     return (
         verdict,
-        asdict(paired),
+        effect,
         (
             "five paired seeds at the base box; the CI clears the registered margin"
             if verdict == "claim"
@@ -720,6 +754,12 @@ def main(argv: list[str] | None = None) -> int:
         default="L0",
         help="Fidelity the claim is pre-registered and measured at",
     )
+    parser.add_argument(
+        "--epochs",
+        type=int,
+        default=None,
+        help="Override the fidelity's epochs per cell (the defect probe's box)",
+    )
     args = parser.parse_args(argv)
     if not (args.register or args.run):
         parser.error("choose --register (before any seed) or --run")
@@ -738,7 +778,7 @@ def main(argv: list[str] | None = None) -> int:
                     f"refused {candidate.primitive}: no base box for {candidate.task}"
                 )
                 continue
-            schedule = claim_fidelity(base, args.fidelity)
+            schedule = claim_fidelity(base, args.fidelity, epochs=args.epochs)
             if not box_params(candidate.box):
                 print(
                     f"refused {candidate.primitive}: the row's box carries no "
@@ -781,7 +821,7 @@ def _run_claims(
                     f"refused {candidate.primitive}: no base box for {candidate.task}"
                 )
                 continue
-            schedule = claim_fidelity(base, args.fidelity)
+            schedule = claim_fidelity(base, args.fidelity, epochs=args.epochs)
             path = registration_path(candidate)
             registration = load_registration(path, claim_box(candidate, schedule))
             if registration is None:

@@ -923,9 +923,12 @@ def _swept(
         )
         from computronium.experiment.schema.axis import Domain, Scale
 
-        effective_domains["geometry.hidden_dim"] = Domain(
-            lo=8, hi=max_h, scale=Scale.LOG
-        )
+        # The budget leaves no room above the floor: the axis is not narrowed,
+        # and the budget stage names the overrun instead of a Domain(8, 8) crash.
+        if max_h > 8:
+            effective_domains["geometry.hidden_dim"] = Domain(
+                lo=8, hi=max_h, scale=Scale.LOG
+            )
 
     sweep_steps = getattr(spec, "sweep_steps", 5)
     return {

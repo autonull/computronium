@@ -14,6 +14,34 @@ measurement names where it lives.
 
 Be skeptical of low-performing experiments; this could indicate an implementation defect to fix.
 
+**The north star: a failure is a defect or a hyperparameter, never a verdict —
+until the box is clean and the power is adequate.** A cell that scores low is
+first a bug hunt, then a knob to optimize. That rule is binding, and it has one
+guard, because a rule with no falsifier is a rule that cannot lose:
+
+- **Before the box is clean**, a low cell is *unattributed*. Do not report it
+  as a negative, and do not report it as a coordinate either: name the defect
+  or the knob and fix it.
+- **A box is clean** when the primitive is implemented on that task, the pair
+  ran, the box equals its registration, and the audit replays the verdict.
+- **The power gate**: a null is a *negative* only when the design could have
+  seen the registered margin — `PairedComparison.mde <= margin`
+  (`validation/preregistration.py`). Below that, the cell is unattributed, and
+  the defect is the margin or the seed count, not the mechanism.
+
+The gate reads the same interval the verdict reads, so it needs no second noise
+estimate and a replay derives the same number. Effect sizes are quoted as
+points above the task's own floor (`sec_claims.floor_for`, from the gate bar),
+so a 1 pp effect on a 10-way task and on a 3-way task are not confused.
+
+**Breadth is a gate, not the goal.** The claim path must span tasks (A3 is
+transfer) and axes; the schedule comes from the atlas
+(`experiment/registry/schedule.py`: `coverage_schedule`), not from a hand-kept
+tuple, so an untouched or thin task leads the next cycle. A catalogue of
+coordinates is the report's floor, never its peak: the finding is the
+interaction — does an axis's advantage depend on geometry, dynamics or task
+family — and it is pre-registered before the seeds that test it.
+
 ## Running a cell
 
 - **Cell walltime**: a single foreground command runs **≤5 min** with

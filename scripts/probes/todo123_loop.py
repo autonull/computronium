@@ -21,6 +21,7 @@ Run::
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 from typing import Final
 
@@ -34,6 +35,9 @@ __all__ = ["main"]
 #: language screen; copy_task/delayed_cue are the memory tasks; digits is the
 #: vision floor. The loop cycles one task per cycle.
 DEFAULT_TASKS: Final = "char_ngram,digits,copy_task,delayed_cue"
+
+#: Cost classes the atlas schedule may spend a cycle on, cheapest first.
+_COST_RANK: Final = {"cheap": 0, "medium": 1, "expensive": 2}
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -49,6 +53,21 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--n-seeds", type=int, default=2)
     parser.add_argument("--profile", default="smart-survey")
     parser.add_argument("--tasks", default=DEFAULT_TASKS)
+    parser.add_argument(
+        "--atlas",
+        type=Path,
+        default=None,
+        help="Rank the tasks by this coverage atlas instead of --tasks",
+    )
+    parser.add_argument(
+        "--limit", type=int, default=None, help="Keep at most this many tasks"
+    )
+    parser.add_argument(
+        "--max-cost",
+        choices=tuple(_COST_RANK),
+        default="medium",
+        help="The costliest class the atlas schedule may spend a cycle on",
+    )
     parser.add_argument("--device", default="auto")
     parser.add_argument(
         "--substrate", default="digital", help="The one substrate axis the loop walks"
@@ -70,7 +89,25 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     profile = RUN_PROFILES[args.profile]
-    tasks = tuple(t.strip() for t in args.tasks.split(",") if t.strip())
+    scheduled: tuple[tuple[str, str], ...] = ()
+    if args.atlas is not None:
+        from computronium.experiment.registry.schedule import coverage_schedule
+        from computronium.experiment.registry.task_registry import TaskRegistry
+
+        ceiling = _COST_RANK[args.max_cost]
+        allowed = {
+            spec.name
+            for spec in TaskRegistry()
+            if _COST_RANK[spec.cost_class.value] <= ceiling
+        }
+        scheduled = coverage_schedule(
+            json.loads(args.atlas.read_text(encoding="utf-8")),
+            available=allowed,
+            limit=args.limit,
+        )
+        tasks = tuple(task for task, _ in scheduled)
+    else:
+        tasks = tuple(t.strip() for t in args.tasks.split(",") if t.strip())
     if not tasks:
         print("no tasks: the campaign needs at least one")
         return 2
@@ -112,6 +149,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     if args.dry_run:
         print(f"profile: {profile.name}")
+        if scheduled:
+            print(
+                "the atlas's schedule: "
+                + ", ".join(f"{task} ({reason})" for task, reason in scheduled)
+            )
         print(f"tasks: {', '.join(tasks)}; substrate: {args.substrate}")
         print(
             f"hours: {args.hours}; cycles: {args.cycles}; "
