@@ -11,8 +11,9 @@ background; stop it by hand when the report has what it needs.
    holds the store's write lock; the footer names the snapshot.
 2. Review `results/todo123/report.html` (published copy:
    `docs/pilot/todo123/report.html`) and `RESULTS.md`: the three hero
-   numbers (the claim, the refusal, the frontier), the five claims, the
-   figures, the ledger (B-000014), the defects, and "what next".
+   numbers (the claim, the coordinate at its confirmation, the frontier), the
+   five claims, the figures, the ledger (B-000014), the defects, and
+   "what next".
 3. Iterate on the procedure: the sections, the figures, the numbers, the
    language. Each iteration changes `todo123_report.py` only; every number
    is read from an artifact, never typed into the report.
@@ -122,8 +123,8 @@ records into evidence and pre-registered experiments.
 - **The export**: `scripts/probes/todo123_ceec.py` calls
   `export_claims_to_ceec` (the function the acceptance test uses) on
   `experiments/sec_claims.duckdb`. The production caller is still absent
-  (TODO122 L2); the probe is the campaign's path, and a refusal is a
-  finding.
+  (TODO122 L2); the probe is the campaign's path, and a refusal is a box
+  statement — an ineligible registration, not a mechanism verdict.
 - **The round**: `ceec propose --limit 16` proposes from the exported
   evidence; `ceec decide --rationale …` records the decision;
   `ceec close-round` closes it; `ceec audit` proves the ledger clean;
@@ -188,7 +189,7 @@ report. The eight-hour run and the L2 claim are the next session's turn.
 | # | the result | the measurement | what it says about the plan |
 |---|---|---|---|
 | P1 | **the claim that survived** | `random_projections` at L1: **+0.6656 [+0.6316, +0.6961]** p=0.0075, 149.3 s, 10 cells | a tuned digital credit knob clears the 1 pp margin by 66 points; it is a claim, not a component replacement |
-| P2 | **the claim that did not survive** | `local_contrastive`: L0 **+0.1990 [+0.1157, +0.2958]** claim → L1 **+0.0578 [+0.0036, +0.1124]** coordinate, pre-registered at L1 | the screen overstated the effect; the confirmation is the campaign's first row, and the L0 claim is not a finding |
+| P2 | **the low cell at its confirmation: a coordinate, and a defect probe** | `local_contrastive`: L0 **+0.1990 [+0.1157, +0.2958]** claim → L1 **+0.0578 [+0.0036, +0.1124]** coordinate, pre-registered at L1 | the L1 confirmation is a coordinate result, not a refused claim; the drop is a low cell, so the next test is the same primitive at L0 with three epochs, then the L1 path at one epoch — a defect probe, not an algorithm verdict |
 | P3 | **the search frontier** | `target_inversion + role_split` on digits at L1: **0.850** vs `gradient + euclidean` **0.739**, 49,642 vs 49,865 params, 0.77 s | a backprop-free cell leads the gradient on the same task by 11.1 points; it is a coordinate, and the L2 claim is the next row |
 | P4 | **the ledger** | audit **GREEN**, 5 recorded claims replay; CEEC 13/5/9/110/28/10; 8/10 interval calibrations supported | the ledger replays, and the belief gate refuses the L1 claims: it needs L2 |
 | P5 | **the defects** | no `char_ngram` baseline; the checkpoint registry reads `record.task`; cycle 3 stops the loop; the CEEC export writes the package ledger; the calibration report reads a point Brier; the L1 claim box declared `n_seeds=2` instead of 1; the claim's cells stay PENDING after a claim | seven findings; fixed in this pilot: the L1 box, the achieved-seed export, the gate stamp (X13), the checkpoint registry (X14), the char_ngram baseline (X15); open: the cycle 3 crash, the CEEC package path (partly), the calibration report |
@@ -200,11 +201,11 @@ the estimated 200–400 s; the pilot's five claims were **~11 min** at three
 threads. The eight-hour budget stands; the pilot spent ~40 min of it.
 The pilot's own lessons: a screen is not a claim; the confirmation is the
 first row; the search frontier needs its own L2 claim before it is a finding.
-**The next session's first turn**: the frontier's L2 claim (the component
-replacement, 5 seeds, 10 epochs), then the loop resumed from cycle 3, and
-the remaining fixes — the cycle 3 crash, the CEEC export's package path,
-the calibration report's interval outcomes. The eight-hour run follows the
-frontier's L2 claim.
+**The next session's first turn**: the defect probe for the L1 drop (the
+same primitive at L0 with three epochs; the L1 path at one epoch), then the
+frontier's L2 claim, then the loop resumed from cycle 3, and the remaining
+fixes. A claim is called `refused` only at a stale box or an ineligible
+registration, never for a low cell; a low cell is a defect probe first.
 ## The run contract: what "X hours" means
 A run is a **persisted budget**, not one invocation. The supervisor
 (`scripts/probes/todo123_campaign.py`) runs the loop in chunks, sums the

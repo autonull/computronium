@@ -5,10 +5,12 @@
 - primitive.credit_assignment.random_projections: +0.666 [+0.632, +0.696] p=0.007 — claim
 - at L2: +0.663 [+0.625, +0.694] p=0.008 — a claim at both fidelities
 
-## The claim that did not survive
+## At its confirmation: a coordinate
 
 - L0 screen: +0.199 [+0.116, +0.296] p=0.007
 - L1 confirmation: +0.058 [+0.004, +0.112] p=0.044
+
+The drop is a defect probe, not a mechanism verdict: the same primitive at L0 with three epochs, then the L1 path at one epoch.
 
 ## The search found, unconfirmed
 
@@ -34,6 +36,7 @@
 
 ## What next
 
+- probe the L1 drop as a defect: the same primitive at L0 with three epochs, then the L1 path at one epoch;
 - claim the frontier at L2 (5 seeds, 10 epochs, 2–3 hours);
 - run the loop from cycle 3, then the full eight hours, three threads;
 - fix the remaining pilot defects: the loop's cycle 3 crash, the CEEC export's package path, the calibration report's interval outcomes.

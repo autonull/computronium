@@ -3,8 +3,8 @@
 The report is a renderer, not a second measurement: every number is read
 from the claims artifact, the loop's store, the CEEC ledger and the audit.
 The pilot's numbers: the loop's 3 cycles / 60 cells; the L1 claims (the
-confirmation refused the L0 claim); the ledger's 13 beliefs and 10 interval
-calibrations; the audit's 5 replays.
+confirmation made the L0 claim a coordinate); the ledger's 13 beliefs and 10
+interval calibrations; the audit's 5 replays.
 
 Run::
 
@@ -494,9 +494,9 @@ def _html(payload: dict[str, Any]) -> str:
         "<h1>The Digital Frontier</h1>",
         "<p class=standfirst>A pilot campaign in search of a backprop-free "
         "component that replaces a standard one. It found a tuned credit rule "
-        "worth +66.6 points, a screen claim that its confirmation refused, "
-        "and a backprop-free cell that leads the gradient on the same task "
-        "— unconfirmed.</p>",
+        "worth +66.6 points, a screen claim that became a coordinate at its "
+        "confirmation, and a backprop-free cell that leads the gradient on "
+        "the same task — unconfirmed.</p>",
         "<div class=hero>",
         "<div><div class=kicker>The claim that survived</div>",
         f"<div class='big claim'>{_money((hero or {}).get('effect', {}).get('mean_diff'))}</div>",
@@ -508,7 +508,7 @@ def _html(payload: dict[str, Any]) -> str:
         f"<div class=small>L2: {_effect_text((l2 or {}).get('effect'))} "
         f"— a claim at both fidelities</div>",
         "</div>",
-        "<div><div class=kicker>The claim that did not survive</div>",
+        "<div><div class=kicker>At its confirmation: a coordinate</div>",
         f"<div class='big coordinate'>{before_text.split(' ')[0]} → "
         f"{after_text.split(' ')[0]}</div>",
         f"<div class=small>{before_primitive.split('.')[-1]} · L0 screen → "
@@ -544,8 +544,8 @@ def _html(payload: dict[str, Any]) -> str:
         f"{counts.get('evidence', 0)} evidence</div></div>",
         "<div class=card><div class=label>the calibrations</div>"
         f"<div class=num>{ledger_calibrations}</div>"
-        "<div class=small>interval predictions supported; the gate refuses "
-        "the L1 claims until L2</div></div></div>",
+        "<div class=small>interval predictions supported; the L1 claims are "
+        "not eligible at the gate's L2 box</div></div></div>",
         "<h2>The claims, at their confirmation box</h2>",
         "<table><thead><tr><th>component</th><th>task</th><th>effect</th>"
         "<th>verdict</th><th>cells</th><th>price</th></tr></thead><tbody>",
@@ -563,7 +563,9 @@ def _html(payload: dict[str, Any]) -> str:
         "<th>replayed</th><th>arms swapped</th></tr></thead><tbody>",
         audit_rows,
         "</tbody></table>",
-        f"<p class=note>The claim's gate stamp promoted it: the CEEC belief "
+        f"<p class=note>The belief gate is at L2, so the L1 claims are not "
+        f"eligible at that box — a box statement, not a mechanism verdict. "
+        f"The claim's gate stamp promoted the L2 claim: the CEEC belief "
         f"<span class=mono>{ledger.get('latest_belief') or 'n/a'}</span> "
         f"links the L2 claim's evidence, and the ledger holds "
         f"{counts.get('beliefs', 0)} beliefs and "
@@ -577,9 +579,12 @@ def _html(payload: dict[str, Any]) -> str:
         "calibrations are supported as reported above.</p>",
         "<h2>What did not survive</h2>",
         "<ul>",
-        "<li><b>The L0 claim.</b> The screen cleared the margin; the L1 "
-        "confirmation did not. The claim is a coordinate, and the report keeps "
-        "both numbers rather than the flattering one.</li>",
+        "<li><b>The L0 claim at its confirmation: a coordinate.</b> The screen "
+        "cleared the margin; the L1 confirmation did not. The drop is a "
+        "defect probe, not an algorithm verdict: the next test is the same "
+        "primitive at L0 with three epochs; if the effect drops there, the "
+        "epochs are the box, and if not, the L1 path is the defect. The "
+        "report keeps both numbers rather than the flattering one.</li>",
         "<li><b>The marginals.</b> Two of the five map rows sit within one "
         "standard error of the margin at their boxes: marked, not counted as "
         "claims.</li>",
@@ -615,6 +620,10 @@ def _html(payload: dict[str, Any]) -> str:
         "</tbody></table>",
         "<h2>What next</h2>",
         "<ul>",
+        "<li><b>Probe the L1 drop as a defect.</b> The same primitive at L0 "
+        "with three epochs, then the L1 path at one epoch: the epochs are the "
+        "box only if the drop reproduces at L0, and the L1 path is the defect "
+        "if it does not.</li>",
         f"<li><b>Claim the frontier at L2.</b> Pre-register {top_line} with "
         "5 seeds and 10 epochs (2–3 hours); the CEEC gate then accepts it.</li>",
         "<li><b>Resume the loop from cycle 3.</b> Its checkpoint registry "
@@ -622,8 +631,8 @@ def _html(payload: dict[str, Any]) -> str:
         "registry (val_ppl 6.52, 5.1 s).</li>",
         "<li><b>Run the full eight hours.</b> Three threads, the cheap and "
         "language schedule, the cell budget reported by the pilot.</li>",
-        "<li><b>Fix the pilot's five defects.</b> Each with a failing test and "
-        "a lock, one per session.</li>",
+        "<li><b>Fix the remaining pilot defects.</b> Each with a failing test "
+        "and a lock, one per session.</li>",
         "</ul>",
         "<h2>The campaign, in the loop's words</h2>",
         f"<pre>{loop_report}</pre>",
@@ -658,10 +667,13 @@ def _markdown(payload: dict[str, Any]) -> str:
         f"- at L2: {_effect_text(((payload.get('l2') or [None])[0] or {}).get('effect'))}"
         " — a claim at both fidelities",
         "",
-        "## The claim that did not survive",
+        "## At its confirmation: a coordinate",
         "",
         f"- L0 screen: {_effect_text((before or {}).get('effect'))}",
         f"- L1 confirmation: {_effect_text((after or {}).get('effect'))}",
+        "",
+        "The drop is a defect probe, not a mechanism verdict: the same "
+        "primitive at L0 with three epochs, then the L1 path at one epoch.",
         "",
         "## The search found, unconfirmed",
         "",
@@ -699,6 +711,8 @@ def _markdown(payload: dict[str, Any]) -> str:
         "",
         "## What next",
         "",
+        "- probe the L1 drop as a defect: the same primitive at L0 with three "
+        "epochs, then the L1 path at one epoch;",
         "- claim the frontier at L2 (5 seeds, 10 epochs, 2–3 hours);",
         "- run the loop from cycle 3, then the full eight hours, three threads;",
         "- fix the remaining pilot defects: the loop's cycle 3 crash, the CEEC "
