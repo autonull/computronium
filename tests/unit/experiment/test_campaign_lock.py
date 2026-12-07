@@ -7,6 +7,7 @@ lifecycle regression fails here instead of in a session's lap.
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 import time
@@ -65,6 +66,7 @@ def test_a_stale_owner_is_taken_over(tmp_path: Path) -> None:
 def test_a_campaign_keeps_its_tasks_and_its_log(tmp_path: Path) -> None:
     state_dir = tmp_path / "state"
     command = [sys.executable, "-c", "print('chunk spoke')"]
+    seen: list[tuple[str, ...]] = []
     state = run_campaign(
         CampaignConfig(
             state_dir=state_dir,
@@ -73,8 +75,9 @@ def test_a_campaign_keeps_its_tasks_and_its_log(tmp_path: Path) -> None:
             tasks=("xor",),
             min_chunk_s=0.0,
         ),
-        lambda _chunk, _dir: command,
+        lambda _chunk, _dir, tasks: seen.append(tasks) or command,
     )
+    assert seen and all(tasks == ("xor",) for tasks in seen)
     assert state.chunks >= 1
     assert state.tasks == ("xor",)
     assert "chunk spoke" in (tmp_path / "chunks.log").read_text(encoding="utf-8")
@@ -87,7 +90,7 @@ def test_a_campaign_keeps_its_tasks_and_its_log(tmp_path: Path) -> None:
             tasks=("iris",),
             min_chunk_s=0.0,
         ),
-        lambda _chunk, _dir: command,
+        lambda _chunk, _dir, _tasks: command,
     )
     # The spent budget is the campaign's: the second call resumes, reads the
     # declared schedule and spends no chunk it cannot pay for.
@@ -114,12 +117,37 @@ def test_a_hung_chunk_is_killed_and_does_not_survive(tmp_path: Path) -> None:
             grace_s=0.2,
             kill_grace_s=1.0,
         ),
-        lambda _chunk, _dir: command,
+        lambda _chunk, _dir, _tasks: command,
     )
     assert time.monotonic() - start < 20.0
     pid = int(pid_path.read_text(encoding="utf-8"))
     with pytest.raises(ProcessLookupError):
         os.kill(pid, 0)
+
+
+def test_a_deadline_kill_skips_the_poisoned_cycle(tmp_path: Path) -> None:
+    state_dir = tmp_path / "state"
+    state_dir.mkdir()
+    (state_dir / "checkpoint.json").write_text(
+        '{"cycle": 3, "cycle_status": {}}', encoding="utf-8"
+    )
+    command = [sys.executable, "-c", "import time; time.sleep(60)"]
+    state = run_campaign(
+        CampaignConfig(
+            state_dir=state_dir,
+            hours=0.001,
+            chunk_s=0.2,
+            tasks=("xor",),
+            min_chunk_s=0.0,
+            grace_s=0.2,
+            kill_grace_s=1.0,
+        ),
+        lambda _chunk, _dir, _tasks: command,
+    )
+    assert state.timeouts >= 1
+    checkpoint = json.loads((state_dir / "checkpoint.json").read_text(encoding="utf-8"))
+    assert checkpoint["cycle"] > 3
+    assert checkpoint["cycle_status"]["3"] == "skipped"
 
 
 def test_a_poisoned_cycle_is_skipped(tmp_path: Path) -> None:

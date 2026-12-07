@@ -86,8 +86,8 @@ def _schedule(args: argparse.Namespace) -> tuple[str, ...]:
     return tuple(task for task, _ in rows)
 
 
-def _chunk(args: argparse.Namespace, state: CampaignState):
-    def _command(chunk_s: float, state_dir: Path) -> list[str]:
+def _chunk(args: argparse.Namespace):
+    def _command(chunk_s: float, state_dir: Path, tasks: tuple[str, ...]) -> list[str]:
         return [
             sys.executable,
             str(ROOT / "scripts" / "probes" / "todo123_loop.py"),
@@ -100,7 +100,7 @@ def _chunk(args: argparse.Namespace, state: CampaignState):
             "--threads",
             str(args.threads),
             "--tasks",
-            ",".join(state.tasks),
+            ",".join(tasks),
             "--hypotheses",
             "",
             "--icu",
@@ -226,7 +226,7 @@ def main(argv: list[str] | None = None) -> int:
                 cwd=ROOT,
                 min_chunk_s=args.min_chunk_s,
             ),
-            _chunk(args, CampaignState(hours=args.hours)),
+            _chunk(args),
             on_chunk=_report,
         )
     except CampaignBusyError as exc:
