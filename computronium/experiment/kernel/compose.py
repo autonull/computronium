@@ -665,6 +665,28 @@ def _axis_factory(config_cls: Any, primitive: str) -> Any:
     return factory
 
 
+def _typed_kwargs(factory: Any, values: Mapping[str, Any]) -> dict[str, Any]:
+    """Coerce declared scalars to their annotation: a box stores floats.
+
+    ``Box.params`` holds floats, so a boolean or integer knob arrives as
+    ``1.0`` and the config constructor raises ``'float' object cannot be
+    interpreted as an integer`` (measured 2026-12-07: ``credit.train_biases``
+    died in the worker, not at the declaration). The factory's own signature
+    is the single declaration, so a knob is cast once, here.
+    """
+    from typing import get_type_hints
+
+    hints = get_type_hints(factory)
+    typed = dict(values)
+    for name, value in typed.items():
+        annotation = hints.get(name)
+        if annotation is bool:
+            typed[name] = bool(float(value))
+        elif annotation is int:
+            typed[name] = round(float(value))
+    return typed
+
+
 def _extract_graph_edge_index(task: Any) -> list[list[int]] | None:
     """Extract edge_index from a graph task if available."""
     # GraphTask (node classification) has _data.edge_index
@@ -883,7 +905,9 @@ def _build_dynamics_config(
     if "dynamics.step_size" not in coordinate.params:
         dynamics_step_size = apply_dynamics_step_size(dynamics_step_size, dynamics_name)
     return d_factory(**{
-        **active.for_axis(StructuralAxis.DYNAMICS, dynamics_name),
+        **_typed_kwargs(
+            d_factory, active.for_axis(StructuralAxis.DYNAMICS, dynamics_name)
+        ),
         "step_size": dynamics_step_size,
     })
 
@@ -898,7 +922,11 @@ def _build_credit_config(active: Any, coordinate: Coordinate, output_dim: int) -
     from computronium.ontology.credit import CreditAssignmentConfig
 
     c_factory = _axis_factory(CreditAssignmentConfig, coordinate.credit)
-    config = c_factory(**active.for_axis(StructuralAxis.CREDIT, coordinate.credit))
+    config = c_factory(
+        **_typed_kwargs(
+            c_factory, active.for_axis(StructuralAxis.CREDIT, coordinate.credit)
+        )
+    )
     if not config.label_channel:
         return config
     return replace(config, label_dim=int(output_dim))
@@ -909,7 +937,11 @@ def _build_update_config(active: Any, coordinate: Coordinate) -> Any:
     from computronium.ontology.update import ParameterUpdateConfig
 
     u_factory = _axis_factory(ParameterUpdateConfig, coordinate.update)
-    return u_factory(**active.for_axis(StructuralAxis.UPDATE, coordinate.update))
+    return u_factory(
+        **_typed_kwargs(
+            u_factory, active.for_axis(StructuralAxis.UPDATE, coordinate.update)
+        )
+    )
 
 
 def _build_plasticity_config(active: Any, coordinate: Coordinate) -> Any:
@@ -918,7 +950,9 @@ def _build_plasticity_config(active: Any, coordinate: Coordinate) -> Any:
 
     m_factory = _axis_factory(PlasticityConfig, coordinate.plasticity)
     return m_factory(
-        **active.for_axis(StructuralAxis.PLASTICITY, coordinate.plasticity)
+        **_typed_kwargs(
+            m_factory, active.for_axis(StructuralAxis.PLASTICITY, coordinate.plasticity)
+        )
     )
 
 

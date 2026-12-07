@@ -174,6 +174,24 @@ def _save_reference(config: LabConfig, box: Box) -> None:
     path.write_text(json.dumps(data, indent=2, sort_keys=True), encoding="utf-8")
 
 
+def _star_epochs(config: LabConfig) -> int:
+    """The epochs a contrast runs at: the task's floor, never below it.
+
+    A screening cell runs ``config.epochs`` (rung 1), but a step-limited
+    task's epoch is one optimizer step: tuning a control at 1 epoch selects
+    noise and writes it to ``reference.json`` for every later run (measured
+    2026-12-07: digits' control picked ``step_size=0.0001`` and read 0.13
+    against 0.92 at 10 epochs). The floor belongs to the task, like its bar.
+    """
+    from computronium.experiment.registry.task_registry import get_task_registry
+
+    try:
+        spec = get_task_registry().get(config.task)
+    except Exception:  # ruff: ignore[blind-except] - an unknown task is the pool's error
+        return config.epochs
+    return max(config.epochs, spec.learning_floor)
+
+
 def _tune_reference(config: LabConfig, store) -> Box:
     """The control at its own best declared point, from its primary knob.
 
@@ -181,7 +199,15 @@ def _tune_reference(config: LabConfig, store) -> Box:
     star against an untuned reference compares a tuned arm with an untuned one
     (measured 2026-12-07: xor's reference sat at chance while three moves
     reached 1.0; the ladder found ``update.step_size=0.01``).
+
+    A tune that clears no bar is not a tune: persisting a noise winner is
+    worse than keeping the declared default, because every later run reads it
+    back (``_reference``) and cannot retune (params are non-empty).
     """
+    from computronium.experiment.registry.task_registry import (
+        get_task_registry,
+        primary_pass_bar,
+    )
     from computronium.lab.report import metric_for
     from computronium.lab.space import seed_plan
 
@@ -191,8 +217,13 @@ def _tune_reference(config: LabConfig, store) -> Box:
     name, knob = next(iter(_knobs(argparse.Namespace(knob=None), config).items()))
     values = _points((knob.lo, knob.hi, knob.log), config.ladder_points)
     seed = seed_plan(config.seed, 1)[0]
+    epochs = _star_epochs(config)
     boxes = [reference.with_(params={name: value}) for value in values]
-    _run(config, store, _specs(config, boxes, [seed], timeout_s=_timeout(config)))
+    _run(
+        config,
+        store,
+        _specs(config, boxes, [seed], epochs=epochs, timeout_s=_timeout(config)),
+    )
     ruler = config.metric or metric_for(config.task)
     ranked = sorted(
         (
@@ -206,14 +237,26 @@ def _tune_reference(config: LabConfig, store) -> Box:
     )
     if not ranked:
         return reference
-    best = ranked[0].spec.box
-    _save_reference(config, best)
+    best = ranked[0]
+    bar = primary_pass_bar(get_task_registry().get(config.task))
+    score = best.score(ruler) or 0.0
+    cleared = bar is None or (
+        score > bar.value if bar.direction == "maximize" else score < bar.value
+    )
+    if not cleared:
+        print(
+            f"reference kept: no ladder point clears the bar ({score:.4f}); "
+            "a noise winner is not a tune",
+            flush=True,
+        )
+        return reference
+    _save_reference(config, best.spec.box)
     print(
-        f"tuned reference: {name}={best.params_dict().get(name)} "
-        f"({ruler}={ranked[0].score(ruler):.4f})",
+        f"tuned reference: {name}={best.spec.box.params_dict().get(name)} "
+        f"({ruler}={score:.4f})",
         flush=True,
     )
-    return best
+    return best.spec.box
 
 
 def _seeds(config: LabConfig, n: int | None = None) -> tuple[int, ...]:
@@ -542,7 +585,13 @@ def _run_star(args: argparse.Namespace) -> int:
     rows = _run(
         config,
         store,
-        _specs(config, boxes, seeds, timeout_s=_timeout(config)),
+        _specs(
+            config,
+            boxes,
+            seeds,
+            epochs=_star_epochs(config),
+            timeout_s=_timeout(config),
+        ),
     )
     _print_triage(rows, rung=3)
     print(_write_report(config, store))

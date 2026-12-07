@@ -1,0 +1,11 @@
+{
+  "task": "digits",
+  "seeds": 5,
+  "workers": 3,
+  "threads": 2,
+  "epochs": 1,
+  "fidelity": "L1",
+  "level_limit": 1,
+  "store": "results/lab/digits_floor.sqlite3",
+  "report": "results/lab/digits_floor.md"
+}

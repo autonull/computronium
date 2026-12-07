@@ -66,6 +66,13 @@ class TaskSpecEnriched:
     #: chance alone is a coin flip; with the resolution it carries its 2σ band
     #: (TODO95 S2). ``None`` keeps the chance floor, uncalibrated.
     resolution: int | None = None
+    #: The epoch floor a contrast needs before its control can train. A
+    #: screening cell runs one epoch (rung 1), but a step-limited task's
+    #: epoch is one optimizer step: a control tuned there is noise. Measured
+    #: 2026-12-07: digits at L0/1 epoch, lr 0.05 reads 0.10 (chance), at
+    #: 10 epochs 0.83 and at 20 epochs 0.92. ``1`` keeps the screening
+    #: budget for a task whose epoch already holds many steps.
+    learning_floor: int = 1
 
     def measured_objectives(self) -> list[TaskObjective]:
         """Return only objectives that are actually measured."""
@@ -199,6 +206,7 @@ TASK_ENRICHMENTS: dict[str, TaskSpecEnriched] = {
         input_shape=(2,),
         output_dim=2,
         cost_class=CostClass.CHEAP,
+        learning_floor=10,
         primary_objective="validation_accuracy",
         objectives=(
             TaskObjective(
@@ -345,6 +353,7 @@ TASK_ENRICHMENTS: dict[str, TaskSpecEnriched] = {
         input_shape=(1, 8, 8),  # sklearn digits are 8x8 images
         output_dim=10,
         cost_class=CostClass.CHEAP,
+        learning_floor=10,
         primary_objective="validation_accuracy",
         objectives=(
             TaskObjective(

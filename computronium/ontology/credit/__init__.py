@@ -3634,9 +3634,11 @@ class GradientCredit:
         bias_reference="exact_tractable",
         reference_equations="Standard backpropagation; Rumelhart, Hinton & Williams (1986)",
         deviations_from_literature=(
-            "weights-only by default (bias deltas 0.0, locked H2 "
-            "contract); train_biases=True extends to biases for "
-            "contract-honest baselines",
+            "weights-only by default (bias deltas 0.0, H2 contract); "
+            "train_biases=True extends to biases. Measured 2026-12-07, "
+            "digits/feedforward/L1, lr 0.05, kernel detached: 0.9222 at "
+            "20 epochs frozen vs 0.9639 trained, and both 0.95+ at 40 — the "
+            "contract costs early-epoch accuracy, not convergence",
             "missing-graph fail-loud: autograd grads that do not reach "
             "every learnable weight raise instead of zero-filling",
         ),
@@ -3647,6 +3649,8 @@ class GradientCredit:
         validated_limits=(
             "reference baseline: gradient-equivalence gates cos ≥ 0.9 "
             "(CE) / ≥ 0.6 (MSE); Mnist parity benchmark of record",
+            "a frozen-bias cell is reachable by declaration and costs "
+            "4 pp at 20 epochs on a deep ReLU stack (digits, above)",
         ),
     )
 

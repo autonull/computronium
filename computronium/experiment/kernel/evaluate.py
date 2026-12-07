@@ -93,6 +93,13 @@ def _attach_algorithm_kernel_backend(
     moves the system's weights through a different network, so its training
     accuracy rises while the system's forward stays at chance.
 
+    Momentum refuses the rung outright: the kernel's ``update_weights`` is
+    plain SGD, so its first step matches the composed update and every later
+    one does not. Measured 2026-12-07, digits/feedforward/L1, lr 0.05, 20
+    epochs: with the kernel 0.0778 val_acc, with it detached 0.9639 — the
+    one-step parity probe cannot see the accumulating buffer, so the gate
+    reads the update's declaration instead.
+
     Args:
         system: The composed system to potentially attach a kernel backend to.
         coordinate: The coordinate with its six axis selections.
@@ -102,6 +109,10 @@ def _attach_algorithm_kernel_backend(
     """
     from computronium.acceleration.dispatch import finish_with_backend
     from computronium.acceleration.registry import find_algorithm_for_coordinate
+
+    update_config = getattr(getattr(system, "update", None), "config", None)
+    if float(getattr(update_config, "momentum", 0.0) or 0.0) != 0.0:
+        return
 
     # Find matching algorithm spec for this coordinate
     alg_spec = find_algorithm_for_coordinate(coordinate)
