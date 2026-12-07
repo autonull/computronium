@@ -1,6 +1,6 @@
 # TODO122 — Repair, improve, and close the SEC loop
 
-**Opened 2026-12-06 (rev. 5).** Not a science claim. The system's own audit,
+**Opened 2026-12-06 (rev. 6).** Not a science claim. The system's own audit,
 its defect queue, and the loop that keeps both honest.
 
 ## Goal
@@ -82,6 +82,22 @@ The store holds **20 records** (10 D3 + 10 S6). The census now reads **55
 registrations + 4 plans**; the audit replays its 4 recorded claims and stays
 GREEN. The claim's lock is the artifact test.
 
+## Progress (2026-12-06, the fifth turn: the canonical artifact and the audit's own fault)
+| # | row | what landed | the measurement |
+|---|---|---|---|
+| C1 | **the canonical artifact carries records** | 3 pre-registrations (thermodynamic, zeroth_order, pc_alm) and `--run` over the 5 claims write `claims.json`; the store holds 30 records | 1 claim, 2 marginals, 2 unpriced; 10 cells per priced claim; every measured cell's `record_id` resolves with its `replay_hash` |
+| X9 | **the replay reproduces `marginal`** | `_marginal(effect, threshold)` reads `cohens_dz`/`n`; `_decide` and `replay_claim` share the one rule; `test_a_marginal_pair_replays_its_mark` | `random_projections` and `thermodynamic_contrast` replay `marginal` at their boxes |
+| X10 | **the fault injection is live** | the audit swaps the arms; the control box is not a box field after X1; `test_the_injected_arms_replay_a_coordinate`; the red lock replays a claim off its record | every claim's swapped arms replay `coordinate`; audit GREEN over 5 records |
+| X11 | **the scoreboard counts every verdict** | `_claims` counts `marginals`; `test_the_claims_row_reads_the_artifact` | `1 claims, 2 marginals, 0 coordinates, 2 unpriced` |
+
+The five claims were measured at their committed cpu boxes: local_contrastive
+108.9 s, random_projections 67.5 s, thermodynamic_contrast 134.6 s; the two
+identical-arm rows cost 0 s. The old artifact's 4 cuda records were replaced
+by these 5 pre-registered claims, and the audit replays all 5 GREEN. The
+canonical row moved from `2 claims / 1 coordinate` to `1 claim / 2 marginals /
+2 unpriced`: a measurement, not a re-baseline. The store holds 30 records
+across the three artifacts.
+
 ## The repair queue (every defect with a test and one fix)
 
 | # | defect | evidence | fix | the lock |
@@ -94,6 +110,9 @@ GREEN. The claim's lock is the artifact test.
 | X6 | a **dead ceiling lock** named a test no test carried | `sec_rows.CEILING_FLOOR_LOCK` | fixed 2026-12-06 to `test_a_tile_cell_compresses_its_input_to_fit_the_box` | `test_every_declared_lock_names_a_real_test` |
 | X7 | 4 re-screened rows remain **`UNIMPLEMENTED`** at 219,048 | `comp defect re-screen`, own-knobs box | a capability gap: the feature that fits the box; not a defect | `test_a_cell_whose_tightest_sizing_overruns_is_a_capability_gap` |
 | X8 | the **audit's own replay** read `candidate.box` (control) instead of the registration's box | the 2 claims replay as `coordinate` from `candidate.box` and as `claim` from `claim.box` | a replay renderer reads the registration's box; the audit's test asserts both boxes | `test_a_claim_replays_from_its_registration_box` |
+| X9 | the replay had **no `marginal` verdict**: a marginal record replayed a coordinate | `comp audit` on the canonical 5 claims: 2 `marginal` → `coordinate` | one rule: `_marginal(effect, threshold)` reads `cohens_dz`/`n`; `_decide` and `replay_claim` share it | `test_a_marginal_pair_replays_its_mark` |
+| X10 | the audit's **fault injection was inert**: after X1 the control box is not a box field, so a claim replayed a claim | `comp audit`: `local_contrastive` control box `claim` | swap the arms; a claim must not replay a claim with its arms swapped | `test_the_injected_arms_replay_a_coordinate`; a claim off its record turns the audit RED |
+| X11 | the scoreboard **dropped the marginal verdict**: `1 claims, 2 coordinates` while 2 marginals existed | `comp plan status` vs `claims.json` | `_claims` counts every verdict; the row reads `marginals` | `test_the_claims_row_reads_the_artifact` |
 
 **Order: X8 → X1 → X5 → X2 → X3 → X4 → X6 → X7.** X8 makes the audit
 trustworthy; X1 makes the claim path one; X5 makes a claim replayable; X2–X4
@@ -108,6 +127,8 @@ make the scoreboard honest; X6–X7 are the remainder.
 | I3 | **the scoreboard reads all five sources** (defects, coverage, registrations, claims, atlas) | the plan's progress source is complete, not partial | <2 s + 42 s |
 | I4 | **the claim's cells carry records** and a replay hash | a claim is reproducible, not a point estimate | the claim's cost, 82–159 s |
 | I5 | **the 4 plan files separated** from the registrations, and every file classed | a registration is not a claim; the census is one source | seconds |
+| I6 | **the replay's verdict vocabulary is the record's** (claim, marginal, coordinate) | a replay that cannot name a marginal is a defect (X9) | the shared rule, seconds |
+| I7 | **the audit's fault is the arms, not the box** | the varied knob is not a box field after X1 (X10) | seconds |
 
 I2 is the only new command, and it is justified: it unblocks the
 self-improvement row (S1). It is a thin renderer over tests that already
@@ -161,7 +182,7 @@ willing to close.
 | S2 | **TRIAGE** | `comp gate breadth` + `comp coverage report --corpus` | the breadth gate / the atlas | 56 s + 42 s |
 | S3 | **FIX** | one defect per session: its test red, then green | one defect closed | seconds–minutes |
 | S4 | **VERIFY** | the fix moves the cell or the failing test | the lock | per commit |
-| S5 | **RECORD** | `comp plan status`: 2 claims, 1 coordinate, 54+4, 3,790/99/28/12/6; `records`: 10 in `sec_claims.duckdb` | the scoreboard | <2 s |
+| S5 | **RECORD** | `comp plan status`: 1 claim, 2 marginals, 2 unpriced, 58+4, 3,790/99/28/12/6; `records`: 30 in `sec_claims.duckdb` | the scoreboard | <2 s |
 
 The first turn is X8 + X1: the audit replays, and the claim path is one.
 Both landed 2026-12-06, and `comp audit` is the loop's FALSIFY step. The
@@ -173,12 +194,13 @@ audit defect if FALSIFY finds one.
 
 **Target.** `comp audit` is green and `comp plan status` reads:
 
-- 2 claims, 1 coordinate, 55 registrations + 4 plans;
+- 1 claim, 2 marginals, 2 unpriced, 58 registrations + 4 plans;
 - the atlas 3,790 / 99 / 28 / 12 / 6;
 - the breadth gate PASS; the fast suite green;
-- the 2 recorded claims replay at their registration's box;
-- two fresh claims' cells carry records and replay their hash
-  (`claims_d3.json`, `claims_local_contrastive.json`);
+- the 5 recorded claims replay their verdicts (claim, marginal ×2,
+  unpriced ×2);
+- every recorded cell carries its record and replays its hash
+  (`claims.json`, `claims_d3.json`, `claims_local_contrastive.json`);
 - X6/X7 named: 0 dead locks, 4 capability gaps (measured 2026-12-06: 2 —
   the gap table is the one source).
 
@@ -229,10 +251,10 @@ loop, and it lands only after D1–D5 prove themselves.
 
 | # | the handoff | the detail |
 |---|---|---|
-| H1 | **Repo state** | `main` at the S6 commit (`TODO122.md` rev. 5; D1–D6, X5 and the first science claim landed 2026-12-06); `experiments/loop/defect_constraints.json` is a pre-existing untracked file, not the plan's; `results/sec_claims/claims_*.json` and `experiments/sec_claims.duckdb` are local measurements, not committed |
+| H1 | **Repo state** | `main` at the C1 commit (`TODO122.md` rev. 6; D1–D6, X5, S6 and the canonical re-run landed 2026-12-06); `experiments/loop/defect_constraints.json` is a pre-existing untracked file, not the plan's; `results/sec_claims/claims_*.json` and `experiments/sec_claims.duckdb` are local measurements, not committed |
 | H2 | **Read first** | `TODO122.md` (this plan), `TODO121.md` (the scoreboard and what landed), `AGENTS.experimenting.md` (the SEC loop), `AGENTS.md` (the coding rules) |
 | H3 | **Run first** | `comp plan status`; `comp audit`; `comp gate breadth`; `scripts/run_fast_gates.sh` |
-| H4 | **The first turn** | the next defect `comp audit` names, or the canonical `claims.json` re-run once the 3 missing candidates are pre-registered. The claim path is `run_claim(..., sink=...)`; a claim run writes its records to `experiments/sec_claims.duckdb` |
+| H4 | **The first turn** | the next defect `comp audit` names, or a new claim's pre-registration (`--register`) and run. The claim path is `run_claim(..., sink=...)`; a claim run writes its records to `experiments/sec_claims.duckdb` |
 | H5 | **Acceptance** | the claim replays at its registration's box; its cells replay their record; the fast suite green; the commit's `Next Experiment` names the scoreboard row the claim moves |
 | H6 | **Do not start with** | a new command, a re-baseline, or a second claim builder. The loop is closed; the audit is the next FALSIFY step. |
 
@@ -248,10 +270,9 @@ loop, and it lands only after D1–D5 prove themselves.
 | D6 | I2: `comp audit` | **LANDED** T1/T2/T5, verdict GREEN | 8 s |
 
 A row without its command is prose. All six rows are **LANDED**; no D-row
-remains. The first science claim landed too (S6, 100.1 s, verdict `claim`).
-The next turn is the next defect `comp audit` names, or the canonical
-`claims.json` re-run once the 3 missing candidates are pre-registered
-(74–159 s per claim).
+remains. The first science claim landed (S6) and the canonical artifact was
+re-run with records (C1). The next turn is the next defect `comp audit`
+names, or a new claim's pre-registration and run (67–135 s per claim).
 
 ## Do not
 
@@ -261,6 +282,12 @@ The next turn is the next defect `comp audit` names, or the canonical
 - Do not count a registration file as a claim, or a plan file as a registration.
 - Do not fix X1 by deleting the box check; one claim path, the treatment box.
 - Do not trust a replay that reads `candidate.box`: read the registration's box.
+- Do not let the replay drop a verdict: claim, marginal and coordinate all
+  replay; a replay that cannot name a marginal is a defect (X9).
+- Do not inject a box field the registration does not declare: after X1 the
+  varied knob is not a box field, so the fault is the arms (X10).
+- Do not let a scoreboard row drop a verdict it reads: `marginals` is a row
+  (X11).
 - Do not add a command, lock, registry, vocabulary, or scoreboard column that
   does not close a named defect; `comp audit` is the only new one, and it
   unblocks S1.

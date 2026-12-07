@@ -25,7 +25,6 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import statistics
 import time
 from dataclasses import asdict, dataclass, fields, replace
 from datetime import UTC, date, datetime
@@ -361,13 +360,20 @@ def _paired_cells(
     return tuple(cells)
 
 
-def _marginal(diffs: list[float], threshold: float) -> bool:
-    """Whether the point clears the margin by less than one standard error."""
-    mean_diff = statistics.fmean(diffs)
-    if mean_diff <= threshold or len(diffs) < 2:
+def _marginal(effect: Mapping[str, Any], threshold: float) -> bool:
+    """Whether the point clears the margin by less than one standard error.
+
+    ``cohens_dz`` is the mean difference over the sample standard deviation,
+    so the standard error is ``|mean/dz| / sqrt(n)``: the rule reads the
+    record's own numbers, and a replay decides the same mark as the run
+    (TODO122 X9).
+    """
+    mean_diff = float(effect["mean_diff"])
+    dz = float(effect.get("cohens_dz") or 0.0)
+    n = int(effect.get("n") or 0)
+    if mean_diff <= threshold or n < 2 or dz == 0.0:
         return False
-    spread = statistics.stdev(diffs) / math.sqrt(len(diffs))
-    return mean_diff - threshold <= spread
+    return mean_diff - threshold <= abs(mean_diff / dz) / math.sqrt(n)
 
 
 def _decide(
@@ -407,17 +413,9 @@ def _decide(
         [float(cell.val_acc or 0.0) for cell in controls],
         seed=schedule.seed,
     )
-    diffs = [
-        float(treatment.val_acc or 0.0) - float(control.val_acc or 0.0)
-        for treatment, control in zip(treatments, controls, strict=True)
-    ]
     verdict = claim_verdict(paired, registration, treatments[0].box)
-    # Get threshold value based on registration type
-    if isinstance(registration, ThresholdRegistration):
-        threshold_val = registration.threshold
-    else:
-        threshold_val = registration.min_d
-    if verdict == "coordinate" and _marginal(diffs, threshold_val):
+    threshold_val = _threshold(registration)
+    if verdict == "coordinate" and _marginal(asdict(paired), threshold_val):
         return "marginal", asdict(paired), _margin_reason(paired, threshold_val), False
     return (
         verdict,
@@ -429,6 +427,15 @@ def _decide(
             "the registered margin"
         ),
         False,
+    )
+
+
+def _threshold(registration: ThresholdRegistration | EffectSizeRegistration) -> float:
+    """The margin a pair is decided against: the absolute one or the d floor."""
+    return (
+        registration.threshold
+        if isinstance(registration, ThresholdRegistration)
+        else registration.min_d
     )
 
 
@@ -576,22 +583,26 @@ def replay_claim(record: Mapping[str, Any]) -> str:
     """The verdict a recorded claim replays at its registration's box.
 
     A record without a pair is a coordinate: a claim that cannot replay is a
-    coordinate, not a claim (TODO122 M1).
+    coordinate, not a claim (TODO122 M1). A pair inside one standard error of
+    the margin replays ``marginal``: the run's own rule, read from the record
+    (TODO122 X9).
     """
     effect = record.get("effect")
-    paired = (
-        None
-        if effect is None
-        else PairedComparison(
-            n=int(effect["n"]),
-            mean_diff=float(effect["mean_diff"]),
-            ci_lower=float(effect["ci_lower"]),
-            ci_upper=float(effect["ci_upper"]),
-            p_value=float(effect["p_value"]),
-            cohens_dz=float(effect["cohens_dz"]),
-        )
+    if effect is None:
+        return "coordinate"
+    registration = recorded_registration(record)
+    paired = PairedComparison(
+        n=int(effect["n"]),
+        mean_diff=float(effect["mean_diff"]),
+        ci_lower=float(effect["ci_lower"]),
+        ci_upper=float(effect["ci_upper"]),
+        p_value=float(effect["p_value"]),
+        cohens_dz=float(effect["cohens_dz"]),
     )
-    return claim_verdict(paired, recorded_registration(record), replay_box(record))
+    verdict = claim_verdict(paired, registration, replay_box(record))
+    if verdict == "coordinate" and _marginal(effect, _threshold(registration)):
+        return "marginal"
+    return verdict
 
 
 def claim_records(path: Path) -> tuple[Mapping[str, Any], ...]:

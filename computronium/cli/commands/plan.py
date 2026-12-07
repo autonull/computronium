@@ -69,6 +69,7 @@ class Claims(TypedDict):
     """
 
     claims: int
+    marginals: int
     coordinates: int
     refusals: int
     defects: int
@@ -169,6 +170,7 @@ def _claims(root: Path) -> Claims:
     verdicts = [replay_claim(record) for record in priced]
     return {
         "claims": verdicts.count("claim"),
+        "marginals": verdicts.count("marginal"),
         "coordinates": verdicts.count("coordinate"),
         "refusals": verdicts.count("refused"),
         "defects": verdicts.count("defect"),
@@ -266,7 +268,8 @@ def _render(status: Status) -> None:
     registrations = status["registrations"]
     atlas = status["atlas"]
     claims_row = (
-        f"{claims['claims']} claims, {claims['coordinates']} coordinates, "
+        f"{claims['claims']} claims, {claims['marginals']} marginals, "
+        f"{claims['coordinates']} coordinates, "
         f"{claims['refusals']} refused, {claims['defects']} defects, "
         f"{claims['unpriced']} unpriced ({claims['artifact'] or 'no artifact'})"
     )

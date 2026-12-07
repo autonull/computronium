@@ -32,6 +32,7 @@ ROOT: Final = Path(__file__).resolve().parents[3]
 CLAIMS: Final = ROOT / "results" / "sec_claims" / "claims.json"
 #: The record-first artifacts: one run per claim, each cell naming its record.
 RECORD_ARTIFACTS: Final = (
+    CLAIMS,
     ROOT / "results" / "sec_claims" / "claims_d3.json",
     ROOT / "results" / "sec_claims" / "claims_local_contrastive.json",
 )
@@ -113,6 +114,19 @@ def test_a_record_without_a_pair_is_a_coordinate() -> None:
     """A claim that cannot replay is a coordinate, not a claim (M1)."""
     record = _record()
     assert replay_claim({**record, "effect": None}) == "coordinate"
+
+
+def test_a_marginal_pair_replays_its_mark() -> None:
+    """A pair inside one standard error replays marginal, not a claim (X9)."""
+    record = _record()
+    effect = {
+        **record["effect"],
+        "mean_diff": 0.012,
+        "ci_lower": 0.0067,
+        "ci_upper": 0.0173,
+        "cohens_dz": 2.0,
+    }
+    assert replay_claim({**record, "effect": effect}) == "marginal"
 
 
 def test_a_claim_cell_carries_its_record(tmp_path: Path) -> None:
@@ -233,14 +247,15 @@ def test_the_registration_class_is_read_from_its_keys() -> None:
     assert ("min_d" in record["claim"]) is hasattr(registration, "min_d")
 
 
-def test_the_artifact_replays_its_two_claims() -> None:
-    """The measured claims: 2 claims and 1 coordinate, as the scoreboard reads."""
+def test_the_artifact_replays_its_recorded_claims() -> None:
+    """Every recorded claim replays the verdict it recorded."""
     if not CLAIMS.exists():
         pytest.skip(f"no local claims artifact at {CLAIMS}")
     records = [record for record in claim_records(CLAIMS) if record.get("effect")]
-    verdicts = [replay_claim(record) for record in records]
-    assert verdicts.count("claim") == 2
-    assert verdicts == [record["verdict"] for record in records]
+    assert records
+    assert [replay_claim(record) for record in records] == [
+        record["verdict"] for record in records
+    ]
 
 
 @pytest.mark.parametrize("artifact", RECORD_ARTIFACTS, ids=lambda path: path.stem)

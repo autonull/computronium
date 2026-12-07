@@ -30,14 +30,12 @@ def _root(tmp_path: Path) -> Path:
     (tmp_path / "configs" / "preregistrations").mkdir(parents=True)
     (tmp_path / "configs" / "plans").mkdir(parents=True)
     (tmp_path / "configs" / "coverage_ratchet.json").write_text(
-        json.dumps(
-            {
-                "percent": 68.29,
-                "statements": 100,
-                "covered": 68,
-                "measured": "2026-12-06",
-            }
-        )
+        json.dumps({
+            "percent": 68.29,
+            "statements": 100,
+            "covered": 68,
+            "measured": "2026-12-06",
+        })
     )
     (tmp_path / "configs" / "preregistrations" / "sec_credit_beta.json").write_text(
         json.dumps({"claim": "c", "metric": "val_acc", "threshold": 0.01})
@@ -89,16 +87,14 @@ def test_the_atlas_row_reads_the_artifact(tmp_path: Path) -> None:
     target = root / "results" / "coverage" / "atlas.json"
     target.parent.mkdir(parents=True)
     target.write_text(
-        json.dumps(
-            {
-                "records": 7,
-                "measurements": 3,
-                "pairs": {"digital/conv": ["a"], "analog/conv": ["b"]},
-                "pair_gaps": {"a/b": "reason"},
-                "pair_holes": ["a/c"],
-                "untouched_tasks": ["iris", "xor"],
-            }
-        )
+        json.dumps({
+            "records": 7,
+            "measurements": 3,
+            "pairs": {"digital/conv": ["a"], "analog/conv": ["b"]},
+            "pair_gaps": {"a/b": "reason"},
+            "pair_holes": ["a/c"],
+            "untouched_tasks": ["iris", "xor"],
+        })
     )
     row = _atlas(root)
     assert row["read"] is True
@@ -118,34 +114,45 @@ def test_the_claims_row_reads_the_artifact(tmp_path: Path) -> None:
     target = root / "results" / "sec_claims" / "claims.json"
     target.parent.mkdir(parents=True)
     target.write_text(
-        json.dumps(
-            {
-                "claims": [
-                    {
-                        "candidate": {"box": {"substrate": "digital"}},
-                        "claim": registration,
-                        "effect": {
-                            "n": 5,
-                            "mean_diff": 0.05,
-                            "ci_lower": 0.05,
-                            "ci_upper": 0.07,
-                            "p_value": 0.01,
-                            "cohens_dz": 5.0,
-                        },
+        json.dumps({
+            "claims": [
+                {
+                    "candidate": {"box": {"substrate": "digital"}},
+                    "claim": registration,
+                    "effect": {
+                        "n": 5,
+                        "mean_diff": 0.05,
+                        "ci_lower": 0.05,
+                        "ci_upper": 0.07,
+                        "p_value": 0.01,
+                        "cohens_dz": 5.0,
                     },
-                    {
-                        "candidate": {"box": {"substrate": "digital"}},
-                        "claim": registration,
-                        "effect": None,
+                },
+                {
+                    "candidate": {"box": {"substrate": "digital"}},
+                    "claim": registration,
+                    "effect": {
+                        "n": 5,
+                        "mean_diff": 0.011,
+                        "ci_lower": 0.006,
+                        "ci_upper": 0.016,
+                        "p_value": 0.4,
+                        "cohens_dz": 2.0,
                     },
-                ]
-            }
-        )
+                },
+                {
+                    "candidate": {"box": {"substrate": "digital"}},
+                    "claim": registration,
+                    "effect": None,
+                },
+            ]
+        })
     )
     row = _claims(root)
     assert row["claims"] == 1
+    assert row["marginals"] == 1
     assert row["unpriced"] == 1
-    assert row["total"] == 2
+    assert row["total"] == 3
 
 
 def test_the_status_reads_every_row_from_its_source(tmp_path: Path) -> None:

@@ -1,10 +1,11 @@
 """The audit: the loop's FALSIFY step, one command (TODO122 I2).
 
-T1 replays every recorded claim at its registration's box. T2 injects the
-control box and proves the replay turns red on it: an audit that cannot
-detect a wrong box is the defect. T5 censuses the locks, the registrations,
-the gap table and the defect queue. A red check names its defect, and the exit
-code is the verdict.
+T1 replays every recorded claim at its registration's box. T2 swaps the
+arms and proves the replay turns red on them: a claim that replays as a claim
+with its arms swapped is the defect. The varied knob is not a box field
+(TODO122 X1), so the arms, not the control box, are the fault injection.
+T5 censuses the locks, the registrations, the gap table and the defect queue.
+A red check names its defect, and the exit code is the verdict.
 """
 
 from __future__ import annotations
@@ -60,8 +61,12 @@ class Report(TypedDict):
 
 
 def _replay(record: Mapping[str, Any], *, injected: bool) -> str:
-    """The claim's verdict at its registration's box, or at the control box."""
-    from computronium.experiment.sec_claims import replay_claim
+    """The claim's verdict at its registration's box, or with the arms swapped."""
+    from computronium.experiment.sec_claims import (
+        recorded_registration,
+        replay_box,
+        replay_claim,
+    )
     from computronium.experiment.sec_deep_dive import claim_verdict
     from computronium.validation.preregistration import PairedComparison
 
@@ -72,23 +77,17 @@ def _replay(record: Mapping[str, Any], *, injected: bool) -> str:
         return "coordinate"
     paired = PairedComparison(
         n=int(effect["n"]),
-        mean_diff=float(effect["mean_diff"]),
-        ci_lower=float(effect["ci_lower"]),
-        ci_upper=float(effect["ci_upper"]),
+        mean_diff=-float(effect["mean_diff"]),
+        ci_lower=-float(effect["ci_upper"]),
+        ci_upper=-float(effect["ci_lower"]),
         p_value=float(effect["p_value"]),
-        cohens_dz=float(effect["cohens_dz"]),
+        cohens_dz=-float(effect["cohens_dz"]),
     )
-    from computronium.experiment.sec_claims import recorded_registration
-
-    return claim_verdict(
-        paired,
-        recorded_registration(record),
-        (record.get("candidate") or {}).get("box") or {},
-    )
+    return claim_verdict(paired, recorded_registration(record), replay_box(record))
 
 
 def _replays(records: tuple[Mapping[str, Any], ...]) -> list[Replay]:
-    """T1 and T2: each claim replays, and the control box turns it red."""
+    """T1 and T2: each claim replays, and the swapped arms turn it red."""
     replays: list[Replay] = []
     for record in records:
         recorded = str(record.get("verdict") or "")
@@ -100,8 +99,8 @@ def _replays(records: tuple[Mapping[str, Any], ...]) -> list[Replay]:
             "replayed": replayed,
             "injected": injected,
             "agrees": replayed == recorded,
-            # A claim that replays as a claim from the control box means the
-            # replay cannot tell the two boxes apart (TODO122 X8).
+            # A claim that replays as a claim with its arms swapped means the
+            # replay cannot tell the arms apart (TODO122 X9).
             "detects": replayed != "claim" or injected != "claim",
         })
     return replays
@@ -124,8 +123,8 @@ def _defects(root: Path) -> Defects:
 def audit(root: Path = ROOT) -> Report:
     """The audit's three checks, measured from the artifacts and the register."""
     from computronium.experiment.locks import declared_locks, unresolved_locks
-    from computronium.experiment.sec_claims import claim_records
     from computronium.experiment.schema.gaps import GAPS
+    from computronium.experiment.sec_claims import claim_records
     from computronium.validation.preregistration import registration_kind
 
     records = claim_records(root / CLAIMS)
@@ -145,7 +144,7 @@ def audit(root: Path = ROOT) -> Report:
         if not replay["agrees"]
     )
     red.extend(
-        f"{replay['primitive']}: the control box replays as a claim"
+        f"{replay['primitive']}: the swapped arms replay as a claim"
         for replay in replays
         if not replay["detects"]
     )
@@ -167,12 +166,10 @@ def _render(report: Report) -> None:
     print("=" * 18)
     print(f"T1 replay: {len(report['replays'])} recorded claim(s)")
     for replay in report["replays"]:
-        injected = (
-            "n/a" if replay["injected"] is None else str(replay["injected"])
-        )
+        injected = "n/a" if replay["injected"] is None else str(replay["injected"])
         print(
             f"  {replay['primitive']}: {replay['recorded']} -> "
-            f"{replay['replayed']} (control box: {injected})"
+            f"{replay['replayed']} (arms swapped: {injected})"
         )
     defects = report["defects"]
     print(

@@ -9,6 +9,7 @@ one box, and reports a CI: claim, marginal, coordinate, defect or refused.
 from __future__ import annotations
 
 import json
+import statistics
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -398,7 +399,18 @@ def test_a_registration_without_params_is_stale() -> None:
     assert "re-register" in record.stop_reason
 
 
+def _effect(diffs: list[float]) -> dict:
+    """One pair's numbers, as the record carries them."""
+    mean = statistics.fmean(diffs)
+    spread = statistics.stdev(diffs)
+    return {
+        "n": len(diffs),
+        "mean_diff": mean,
+        "cohens_dz": 0.0 if spread == 0 else mean / spread,
+    }
+
+
 def test_a_point_within_one_standard_error_is_marginal() -> None:
-    assert _marginal([0.05, 0.02, 0.04, 0.01, 0.06], 0.0333) is True
-    assert _marginal([0.5, 0.5, 0.5, 0.5, 0.5], 0.01) is False
-    assert _marginal([0.0, 0.01, 0.02, 0.01, 0.0], 0.0333) is False
+    assert _marginal(_effect([0.05, 0.02, 0.04, 0.01, 0.06]), 0.0333) is True
+    assert _marginal(_effect([0.5, 0.5, 0.5, 0.5, 0.5]), 0.01) is False
+    assert _marginal(_effect([0.0, 0.01, 0.02, 0.01, 0.0]), 0.0333) is False

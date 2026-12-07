@@ -1,8 +1,8 @@
 """Lock: the audit's replay reads the registration's box (TODO122 I2).
 
 The audit is a thin renderer over the tests: T1 replays each recorded claim,
-T2 injects the control box, and T5 censuses the register. This lock fails if
-a green audit cannot see a claim pinned to the control box.
+T2 swaps the arms, and T5 censuses the register. This lock fails if the
+injection is inert or a claim off its box replays green.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-def _claims(tmp_path: Path, *, control: bool) -> Path:
+def _claims(tmp_path: Path) -> Path:
     candidate = ClaimCandidate(
         primitive="primitive.credit_assignment.beta",
         axis="credit",
@@ -34,49 +34,57 @@ def _claims(tmp_path: Path, *, control: bool) -> Path:
     schedule = base_schedule("mnist", "cpu")
     assert schedule is not None
     registration = register_claim(candidate, schedule).to_dict()
-    box = (
-        dict(candidate.box)
-        if control
-        else dict(registration["box"] or {})
-    )
     target = tmp_path / "results" / "sec_claims" / "claims.json"
     target.parent.mkdir(parents=True)
     target.write_text(
-        json.dumps(
-            {
-                "claims": [
-                    {
-                        "candidate": candidate.to_dict(),
-                        "claim": {**registration, "box": box},
-                        "effect": {
-                            "n": 5,
-                            "mean_diff": 0.05,
-                            "ci_lower": 0.05,
-                            "ci_upper": 0.07,
-                            "p_value": 0.01,
-                            "cohens_dz": 5.0,
-                        },
-                        "verdict": "claim",
-                    }
-                ]
-            }
-        )
+        json.dumps({
+            "claims": [
+                {
+                    "candidate": candidate.to_dict(),
+                    "claim": registration,
+                    "effect": {
+                        "n": 5,
+                        "mean_diff": 0.05,
+                        "ci_lower": 0.05,
+                        "ci_upper": 0.07,
+                        "p_value": 0.01,
+                        "cohens_dz": 5.0,
+                    },
+                    "verdict": "claim",
+                }
+            ]
+        })
     )
     return target
 
 
 def test_a_claim_replays_green_at_its_registration_box(tmp_path: Path) -> None:
-    _claims(tmp_path, control=False)
+    _claims(tmp_path)
     report = audit(tmp_path)
     assert report["replays"][0]["replayed"] == "claim"
     assert report["green"] is True
     assert report["dead_locks"] == []
 
 
-def test_the_audit_turns_red_on_a_control_box_replay(tmp_path: Path) -> None:
-    """A replay that cannot separate the boxes is the audit's own defect."""
-    _claims(tmp_path, control=True)
+def test_the_injected_arms_replay_a_coordinate(tmp_path: Path) -> None:
+    """T2's fault injection is live: swapped arms cannot replay a claim."""
+    _claims(tmp_path)
     report = audit(tmp_path)
-    assert report["replays"][0]["injected"] == "claim"
+    assert report["replays"][0]["replayed"] == "claim"
+    assert report["replays"][0]["injected"] == "coordinate"
+    assert report["green"] is True
+
+
+def test_the_audit_turns_red_when_a_claim_cannot_replay(tmp_path: Path) -> None:
+    """A recorded claim that replays a coordinate is red: T1 names it."""
+    target = _claims(tmp_path)
+    data = json.loads(target.read_text())
+    data["claims"][0]["effect"].update({
+        "mean_diff": 0.005,
+        "ci_lower": 0.005,
+        "ci_upper": 0.02,
+    })
+    target.write_text(json.dumps(data))
+    report = audit(tmp_path)
     assert report["green"] is False
-    assert any("control box" in line for line in report["red"])
+    assert any("replays coordinate, recorded claim" in line for line in report["red"])
