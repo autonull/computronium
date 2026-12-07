@@ -30,6 +30,12 @@ from computronium.validation.preregistration import PairedComparison
 
 ROOT: Final = Path(__file__).resolve().parents[3]
 CLAIMS: Final = ROOT / "results" / "sec_claims" / "claims.json"
+#: The record-first artifacts: one run per claim, each cell naming its record.
+RECORD_ARTIFACTS: Final = (
+    ROOT / "results" / "sec_claims" / "claims_d3.json",
+    ROOT / "results" / "sec_claims" / "claims_local_contrastive.json",
+)
+RECORD_STORE: Final = ROOT / "experiments" / "sec_claims.duckdb"
 
 
 def _pair() -> PairedComparison:
@@ -237,12 +243,11 @@ def test_the_artifact_replays_its_two_claims() -> None:
     assert verdicts == [record["verdict"] for record in records]
 
 
-def test_the_record_artifact_carries_every_cell_record() -> None:
+@pytest.mark.parametrize("artifact", RECORD_ARTIFACTS, ids=lambda path: path.stem)
+def test_the_record_artifact_carries_every_cell_record(artifact: Path) -> None:
     """The record-first claim's cells name the records the store holds (X5)."""
-    artifact = ROOT / "results" / "sec_claims" / "claims_d3.json"
-    store_path = ROOT / "experiments" / "sec_claims.duckdb"
-    if not (artifact.exists() and store_path.exists()):
-        pytest.skip("no local record-first claim artifact")
+    if not (artifact.exists() and RECORD_STORE.exists()):
+        pytest.skip(f"no local record-first claim artifact at {artifact}")
     from computronium.experiment.evidence.store import RecordStore, StoreConfig
 
     cells = [
@@ -251,7 +256,7 @@ def test_the_record_artifact_carries_every_cell_record() -> None:
         for cell in claim["cells"]
     ]
     assert cells
-    with RecordStore(StoreConfig(path=store_path)) as store:
+    with RecordStore(StoreConfig(path=RECORD_STORE)) as store:
         for cell in cells:
             held = store.get_record(cell["record_id"])
             assert held is not None
