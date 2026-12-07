@@ -1,0 +1,216 @@
+"""One cell: what to train, what it measured, and how it died.
+
+A cell is a value, not a process. :func:`run_cell` is the only body that
+touches the trainer; the pool runs it in a worker, so a cell cannot take the
+report down with it.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Literal
+
+if TYPE_CHECKING:
+    from computronium.lab.space import Box
+
+type Status = Literal["ok", "error", "timeout", "crash"]
+
+
+@dataclass(frozen=True, slots=True)
+class CellSpec:
+    """One cell's declaration: its box, task, seed and budget."""
+
+    box: Box
+    task: str
+    seed: int
+    epochs: int = 1
+    fidelity: str = "L0"
+    batch_limit: int = 0
+    batch_size: int = 32
+    param_budget: int = 50_000
+    device: str = "auto"
+    deterministic: bool = False
+    timeout_s: float = 600.0
+    threads: int = 1
+    n_seeds: int = 1
+
+    def key(self) -> str:
+        """The measurement's identity: the same declaration is the same row."""
+        payload = {
+            "box": self.box.key(),
+            "task": self.task,
+            "seed": self.seed,
+            "epochs": self.epochs,
+            "fidelity": self.fidelity,
+            "batch_limit": self.batch_limit,
+            "batch_size": self.batch_size,
+            "param_budget": self.param_budget,
+        }
+        return hashlib.sha256(
+            json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()[:20]
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "box": self.box.to_dict(),
+            "task": self.task,
+            "seed": self.seed,
+            "epochs": self.epochs,
+            "fidelity": self.fidelity,
+            "batch_limit": self.batch_limit,
+            "batch_size": self.batch_size,
+            "param_budget": self.param_budget,
+            "device": self.device,
+            "deterministic": self.deterministic,
+            "timeout_s": self.timeout_s,
+            "threads": self.threads,
+            "n_seeds": self.n_seeds,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, object]) -> CellSpec:
+        from computronium.lab.space import Box
+
+        box = data.get("box") or {}
+        if not isinstance(box, Mapping):
+            msg = f"cell box must be a mapping, got {type(box).__name__}"
+            raise TypeError(msg)
+        return cls(
+            box=Box.from_dict(box),
+            task=str(data["task"]),
+            seed=int(data["seed"]),  # type: ignore[arg-type]
+            epochs=int(data.get("epochs", 1)),  # type: ignore[arg-type]
+            fidelity=str(data.get("fidelity", "L0")),
+            batch_limit=int(data.get("batch_limit", 0)),  # type: ignore[arg-type]
+            batch_size=int(data.get("batch_size", 32)),  # type: ignore[arg-type]
+            param_budget=int(data.get("param_budget", 50_000)),  # type: ignore[arg-type]
+            device=str(data.get("device", "auto")),
+            deterministic=bool(data.get("deterministic", False)),
+            timeout_s=float(data.get("timeout_s", 600.0)),  # type: ignore[arg-type]
+            threads=int(data.get("threads", 1)),  # type: ignore[arg-type]
+            n_seeds=int(data.get("n_seeds", 1)),  # type: ignore[arg-type]
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class CellResult:
+    """One cell's outcome: its measurement, its ruler and its death."""
+
+    spec: CellSpec
+    status: Status
+    metrics: Mapping[str, float] = field(default_factory=dict)
+    param_count: int = 0
+    walltime_s: float = 0.0
+    epochs: int = 0
+    error: str | None = None
+    exit_code: int | None = None
+    created: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
+
+    def score(self, metric: str) -> float | None:
+        """The named metric when the cell ran, else ``None``."""
+        return self.metrics.get(metric) if self.status == "ok" else None
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "spec": self.spec.to_dict(),
+            "status": self.status,
+            "metrics": dict(self.metrics),
+            "param_count": self.param_count,
+            "walltime_s": self.walltime_s,
+            "epochs": self.epochs,
+            "error": self.error,
+            "exit_code": self.exit_code,
+            "created": self.created,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, object]) -> CellResult:
+        spec = data.get("spec") or {}
+        metrics = data.get("metrics") or {}
+        if not isinstance(spec, Mapping) or not isinstance(metrics, Mapping):
+            msg = "a cell result needs a spec mapping and a metrics mapping"
+            raise TypeError(msg)
+        status = str(data.get("status", "error"))
+        if status not in {"ok", "error", "timeout", "crash"}:
+            msg = f"unknown cell status {status!r}"
+            raise ValueError(msg)
+        return cls(
+            spec=CellSpec.from_dict(spec),
+            status=status,  # type: ignore[arg-type]
+            metrics={str(k): float(v) for k, v in metrics.items()},  # type: ignore[arg-type]
+            param_count=int(data.get("param_count", 0)),  # type: ignore[arg-type]
+            walltime_s=float(data.get("walltime_s", 0.0)),  # type: ignore[arg-type]
+            epochs=int(data.get("epochs", 0)),  # type: ignore[arg-type]
+            error=None if data.get("error") is None else str(data["error"]),
+            exit_code=(
+                None if data.get("exit_code") is None else int(data["exit_code"])  # type: ignore[arg-type]
+            ),
+            created=str(data.get("created") or datetime.now(UTC).isoformat()),
+        )
+
+
+def _coordinate(spec: CellSpec):
+    from computronium.experiment.schema.coordinate import Coordinate
+
+    return Coordinate(**spec.box.structural(), params=spec.box.params_dict())
+
+
+def _schedule(spec: CellSpec):
+    from computronium.experiment.schema.coordinate import Schedule
+
+    return Schedule(
+        fidelity=spec.fidelity,
+        seed=spec.seed,
+        n_seeds=spec.n_seeds,
+        epochs=spec.epochs,
+        batch_limit=spec.batch_limit,
+        budget_id=f"{spec.fidelity}_lab",
+        task_id=spec.task,
+        batch_size=spec.batch_size,
+        param_budget=spec.param_budget,
+        device=spec.device,
+        deterministic=spec.deterministic,
+    )
+
+
+def run_cell(spec: CellSpec) -> CellResult:
+    """Train one cell and measure it; a failure is a row, not a traceback.
+
+    This is the worker's only entry point. It imports the trainer lazily so
+    the parent process does not pay torch's import for a report or a design.
+    """
+    import torch
+
+    from computronium.experiment.kernel.evaluate import EvaluationError, evaluate_cell
+
+    # A pool of workers must not each spawn every core: three cells at N
+    # threads spin on the same tiny matmuls and take minutes, not seconds.
+    torch.set_num_threads(max(1, int(spec.threads)))
+    try:
+        evaluation = evaluate_cell(_coordinate(spec), _schedule(spec))
+    except EvaluationError as exc:
+        return CellResult(spec=spec, status="error", error=str(exc))
+    except Exception as exc:  # ruff: ignore[blind-except] - one cell must not kill the pool
+        return CellResult(
+            spec=spec,
+            status="error",
+            error=f"{type(exc).__name__}: {exc}",
+        )
+    metrics = {
+        str(name): float(value)
+        for name, value in evaluation.metrics.items()
+        if isinstance(value, int | float) and math.isfinite(float(value))
+    }
+    return CellResult(
+        spec=spec,
+        status="ok",
+        metrics=metrics,
+        param_count=evaluation.param_count,
+        walltime_s=evaluation.walltime_s,
+        epochs=evaluation.epochs_completed,
+    )

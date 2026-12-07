@@ -35,23 +35,32 @@ uv run python -m pytest tests/property/test_kernel_isolation_lock.py \
 6. whitelist the new `dynamics_type` in every `SystemConfig.validate()` credit/substrate branch;
 7. if shipping a demo, add one `DEMOS` row in `computronium/visualization/gallery.py` and re-pin `docs/figures/manifest.json`.
 
-**Adding a kernel policy** — subclass the `Policy` protocol in `computronium/experiment/execution/policy.py` and register it in `POLICY_CATALOG`; the interchangeability guarantees then apply for free.
+**Adding a searched knob** — add one `Knob(lo, hi, log)` to `DEFAULT_KNOBS` in `computronium/lab/cli.py` (or a `knobs` row in the lab config); the TPE search and the report pick it up with no protocol and no registry.
 
 **Good first additions** (designed, not built): `capabilities` command · per-stage timing fields · silent-drop detector · C12 ruler-geometry fallback · `defect revoke` re-probe · policy-aware compatibility sampling. Each is a named row in [Status and scope](#status-and-scope), not a silent absence.
 
-### Two Entry Points, One Config Surface
+### Two Entry Points, One Cell
 
-The kernel exposes two entry points that share the **same `ExperimentConfig`** (via `schema/unified_config.py`):
+The lab exposes two entry points that share the same `Box`, `CellSpec`,
+`Pool` and `Store`:
 
 | Entry Point | Use Case | Flow |
 |-------------|----------|------|
-| `question_first()` | Single-question exploration (U1) | Question → `RunSpec` → Synthesis policy → Pipeline → Store → Report |
-| `LoopDriver` | Continuous multi-round campaigns | `ExperimentConfig` → `LoopConfig` → Explore/Exploit cycles → Allocator (S10) → CEEC export |
+| `star` | A controlled comparison | Reference → one-axis moves → `CellSpec` → `Pool` → `Store` → paired report |
+| `search` | A knob search | Optuna TPE → `CellSpec` → `Pool` → promotion pass → `Store` → report |
 
-- **`question_first`** (in `surface/profiles.py`) is the documented U1 flow: call it with a natural-language question and a profile, it builds a `RunSpec`, runs the pipeline once, and returns governed evidence.
-- **`LoopDriver`** (in `registry/loop.py`) is the continuous engine: it reads an `ExperimentConfig`, runs explore/exploit rounds, uses `EvidenceDrivenAllocator` for successive-halving allocation (S10), and can export claims to the standalone CEEC (`packages/ceec-core`).
+- **`star`** (`computronium/lab/cli.py`) runs a reference box and one-axis
+  moves at matched replicate seeds, then reports each move's paired effect
+  against the reference. The verdict is `claim`, `coordinate` or `negative`:
+  a claim needs five paired seeds and a CI that clears the task's margin.
+- **`search`** (`computronium/lab/search.py`) asks Optuna's TPE for knobs in
+  worker-sized batches, re-measures the best quarter at the next fidelity,
+  and returns the best box with its score and its ruler.
 
-Both paths delegate to the same `PipelineRunner` (stages S1–S11), `RecordStore`, and `SearchSpace`. They do not drift because `ExperimentConfig` is the single source of truth for: search `policy`, `use_icu_guided`, `task_schedule`/domains, objectives, fidelity ladder, budget, and device.
+Both paths spend cells through the same `Pool` (spawned worker processes,
+one watchdog and one crash row per cell) and write the same append-only
+SQLite table. The old campaign machinery is archived under
+`archive/experiment_v1/`.
 
 ### 🛠️ Kernel Development Workflow
 

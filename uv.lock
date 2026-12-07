@@ -487,6 +487,7 @@ dependencies = [
     { name = "numpy" },
     { name = "omegaconf" },
     { name = "optuna" },
+    { name = "pebble" },
     { name = "psi-peft" },
     { name = "pydantic" },
     { name = "pyyaml" },
@@ -702,6 +703,7 @@ requires-dist = [
     { name = "optuna", marker = "extra == 'analysis'" },
     { name = "optuna", marker = "extra == 'search'", specifier = ">=4.9.0" },
     { name = "pandas", marker = "extra == 'ml'" },
+    { name = "pebble", specifier = ">=5.2.3" },
     { name = "plotly", marker = "extra == 'dashboard'", specifier = ">=7.1.0" },
     { name = "plotly", marker = "extra == 'plot'", specifier = ">=7.1.0" },
     { name = "psi-peft", editable = "packages/psi-peft" },
@@ -2960,6 +2962,15 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/4b/1a/01d622913e6a65d447eb9a42d1ed71d2a50c4244de24091128aaab023875/pandas-3.1.1-cp315-cp315t-musllinux_1_2_x86_64.whl", hash = "sha256:daf86c882e376ae2a8a459b2f769258d2b6d75e09f6327440cf6eb8d425c5ceb", size = 12913291 },
     { url = "https://files.pythonhosted.org/packages/69/73/76b46776b10c6ff7c2037e3748eeb713df8391a34b7768efa81a08c2a77a/pandas-3.1.1-cp315-cp315t-win_amd64.whl", hash = "sha256:f89fb8e88cc5791995cc076c526eac605adc157b6ac6cc619a33ddd0b8bf5871", size = 11273592 },
     { url = "https://files.pythonhosted.org/packages/08/ab/cce173d73200410f06306a89dbbb5f2125bd64f66ca5eff393d53d813288/pandas-3.1.1-cp315-cp315t-win_arm64.whl", hash = "sha256:4e6f9a3036fc6a40c5ba00efe4092a45844212bdb6a63eda4ad5a5a4c8da45eb", size = 10604158 },
+]
+
+[[package]]
+name = "pebble"
+version = "5.2.3"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/a1/05/8b55d257b54bc0841db1dac5e28e495adc19b4227d73089ce95fc24bf37b/pebble-5.2.3.tar.gz", hash = "sha256:6fce8cc8cbf367588406f66e4b62ec36e22594a6c720bff1d08cc2e565a66af3", size = 42668 }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/4c/a2/ab7713b3b90f240500259fd2b90a284259ed332a03de4813cb5e1efe1758/pebble-5.2.3-py3-none-any.whl", hash = "sha256:9f25c2b8bf4716b51f78b74fea4d58b26c4dfd03160e8223b99f1e3424b3914a", size = 36956 },
 ]
 
 [[package]]

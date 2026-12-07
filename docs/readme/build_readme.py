@@ -10,7 +10,7 @@ Each snippet is one self-contained section, named for what it says. The build
 order lives in :data:`_SECTIONS`, the one place it is decided.
 
 * ``<!-- gen:cli_table -->`` — the ``comp`` dispatcher and its summaries.
-* ``<!-- gen:policy_table -->`` — ``POLICY_CATALOG`` and each policy's docstring.
+* ``<!-- gen:policy_table -->`` — the searched knobs and their ranges.
 * ``<!-- gen:demo_table -->`` — the demo scripts on disk and their docstrings.
 * ``<!-- gen:cli_count -->`` — number of CLI subcommands.
 * ``<!-- gen:api_count -->`` — number of public Python API symbols.
@@ -19,7 +19,7 @@ order lives in :data:`_SECTIONS`, the one place it is decided.
 * ``<!-- gen:domain_count -->`` — number of domains.
 * ``<!-- gen:task_count -->`` — number of supported tasks.
 * ``<!-- gen:stage_count -->`` — number of pipeline stages.
-* ``<!-- gen:policy_count -->`` — number of policies.
+* ``<!-- gen:policy_count -->`` — number of searched knobs.
 * ``<!-- gen:objective_count -->`` — number of objectives.
 * ``<!-- gen:measured_objective_count -->`` — number of measured objectives.
 * ``<!-- gen:prior_count -->`` — number of priors.
@@ -97,22 +97,21 @@ def _docstring_first_line(path: Path) -> str:
 
 
 def _cli_table() -> str:
-    """The dispatcher's commands, in the order the parser builds them."""
-    from computronium.cli.__main__ import _SUMMARIES
+    """The lab's commands, in the order the parser offers them."""
+    from computronium.lab.cli import COMMAND_HELP
 
     rows = ["| Command | Purpose |", "|---|---|"]
-    rows.extend(f"| `{name}` | {summary} |" for name, summary in _SUMMARIES.items())
+    rows.extend(f"| `{name}` | {summary} |" for name, summary in COMMAND_HELP.items())
     return "\n".join(rows)
 
 
 def _policy_table() -> str:
-    """Every registered policy, described by its own docstring."""
-    from computronium.experiment.execution.policy import POLICY_CATALOG
+    """The searched knobs and their declared ranges."""
+    from computronium.lab.cli import DEFAULT_KNOBS
 
-    rows = ["| Policy | Key | Behavior |", "|---|---|---|"]
-    for name, cls in POLICY_CATALOG.items():
-        summary = (cls.__doc__ or "").splitlines()[0].strip()
-        rows.append(f"| {cls.__name__} | `{name}` | {summary} |")
+    rows = ["| Knob | Range | Scale |", "|---|---|---|"]
+    for name, (lo, hi, log) in DEFAULT_KNOBS.items():
+        rows.append(f"| `{name}` | {lo:g} – {hi:g} | {'log' if log else 'linear'} |")
     return "\n".join(rows)
 
 
@@ -125,9 +124,9 @@ def _demo_table() -> str:
 
 
 def _cli_count() -> str:
-    from computronium.cli.__main__ import _SUBCOMMANDS
+    from computronium.lab.cli import COMMANDS
 
-    return str(len(_SUBCOMMANDS))
+    return str(len(COMMANDS))
 
 
 def _api_count() -> str:
@@ -165,9 +164,9 @@ def _stage_count() -> str:
 
 
 def _policy_count() -> str:
-    from computronium.experiment.execution.policy import POLICY_CATALOG
+    from computronium.lab.cli import DEFAULT_KNOBS
 
-    return str(len(POLICY_CATALOG))
+    return str(len(DEFAULT_KNOBS))
 
 
 def _ensure_seed_registries() -> None:

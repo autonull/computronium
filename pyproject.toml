@@ -54,6 +54,7 @@ dependencies = [
     "computronium-lab",
     "optuna>=4.9.0",
     "duckdb>=1.5.6",
+    "pebble>=5.2.3",
 ]
 
 [tool.uv.workspace]
@@ -131,7 +132,7 @@ repository = "https://github.com/autonull/computronium"
 documentation = "https://computronium.readthedocs.io"
 
 [project.scripts]
-comp = "computronium.cli.__main__:main"
+comp = "computronium.lab.cli:main"
 
 [dependency-groups]
 dev = [

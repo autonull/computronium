@@ -105,7 +105,7 @@ built lives in [Status and scope](#status-and-scope).
 | Layer | What it is | What you get |
 |---|---|---|
 | **ML library** (`computronium` core) | Composable 6-axis learning systems behind one training API | Any coordinate of Substrate × Geometry × StateDynamics × Plasticity × CreditAssignment × ParameterUpdate (5-D systems are `P = NullPlasticity`); Backprop, EqProp, FA, DFA, Forward-Forward, PEPITA, Target Prop, Predictive Coding, Hebbian/STDP, SNN, TileNet and 6-D joint rules under one `SystemTrainer`; digital, memristive, neuromorphic, optical and quantum substrates; spectral-radius, Lyapunov, settling-time, basin-stability and free-energy analysis; frozen-θ ψ lifecycles and a credit-swap demo |
-| **Experiment kernel** (`computronium.experiment`) | Question → `RunSpec` → policy → pipeline → evidence store → claims | Reproducible, resumable, policy-interchangeable runs over 11 stages and 9 proposal policies; 63 objectives (54 measured) with multi-objective Pareto promotion; a single DuckDB evidence store with fail-closed schema versioning; statistical promotion, claims, limitations and per-stage timings |
+| **Experiment lab** (`computronium.lab`) | Box → `CellSpec` → worker pool → SQLite → paired report | A reference and one-axis moves at matched seeds, or a TPE search with one promotion pass; 1 searched knob and 63 objectives (54 measured); one append-only row per cell, a watchdog and a crash row per cell; a report that names every ruler, box and n |
 | **Scientific program** (hypotheses + governance) | Motivating hypotheses on locality, plasticity, stability and physical constraints; standalone CEEC governance ledger | Labeled empirical investigation — every claim carries a verification level; a fairness contract, pre-registered thresholds, generated identity cards, a corrections log, and three findings that survived audit ([findings this project owns](docs/FINDINGS.md)). The motivating hypothesis is an *agenda*, not a result |
 
 **Claim-strength discipline.** Every claim in this README is labeled by its verification level: (1) analytical, (2) machine-checked, (3) certified numerical, (4) sampled numerical, (5) empirical. Levels are defined in `computronium.verification` and enforced against banned overclaim phrases.
@@ -220,9 +220,9 @@ Entry Points → Tasks & Data → Experiment Kernel → 6-Axis Ontology → Syst
 
 | Panel | Key Contents |
 |-------|--------------|
-| **🚪 Entry Points** | 43 subcommands, 148 Python API symbols, 6 demos + 21 gallery figures |
+| **🚪 Entry Points** | 5 subcommands, 148 Python API symbols, 6 demos + 21 gallery figures |
 | **🎯 Tasks & Data** | 11 domains, 35 tasks |
-| **🧪 Experiment Kernel** | 11 pipeline stages, 9 policies, 63 objectives (54 measured), 5 priors, 88 capabilities, 43 constraints |
+| **🧪 Experiment Lab** | `star` and `search` over the six-axis space; 1 searched knobs, 63 objectives (54 measured); one SQLite row per cell, one watchdog and one crash row per cell |
 | **🧬 6-Axis Ontology** | 10 substrates, 12 geometries, 8 dynamics, 6 plasticities, 19 credits, 18 updates = 73 primitives |
 | **🏗️ System & Composition** | 6-axis config × SystemTrainerConfig (34 fields), `compose_joint_system` factory |
 | **⚡ Training Loop** | Epoch history: train_acc, train_energy, train_loss, val_acc, val_loss + evaluator adds param_count, walltime_s |
@@ -678,95 +678,55 @@ Current substrate implementations are primarily computational models; physical-h
 **Terminology:** *simulated energy*, *estimated energy*, *hardware-measured energy*. Avoid generic "energy efficiency" unless measurement methodology is stated.
 </details>
 
-## The Experiment Kernel
+## The Experiment Lab
 
-`computronium.experiment` turns a question into governed evidence:
+`computronium.lab` runs cells and reports a paired effect:
 
 ```text
-Question ──► RunSpec ──► SearchSpace ──► ProposalPolicy ──► Stages S1–S11 ──► RecordStore ──► Claims
+Box ──► CellSpec ──► Pool (spawned workers) ──► SQLite row ──► paired report
 ```
 
-- **`schema/`** — `RunSpec`, `Coordinate`, `Schedule`, and the `AXES` / `OBJECTIVES` / `PRIORS` registries (single source of truth for every axis primitive, objective, and prior).
-- **`legality/`** — an expression DSL + engine; measurements are only legal where the spec says they are, identically for every policy.
-- **`execution/`** — `SearchSpace`, the policy catalog, `PipelineRunner` (stages S1–S11), and `ContrastDesign` (OFAT/factorial DOE with `DataOrigin` provenance).
-- **`evidence/`** — `RecordStore` (DuckDB, single-writer under a threading lock), artifacts, failure linkage, three-tier claim status, fail-closed schema versioning with a forward-tolerant `unknown` column.
-- **`learning/`** — surrogates, priors, ICU model, reasoning over accumulated evidence.
-- **`surface/`** — the `report`/`export`/`conformance`/`status` CLI, run profiles, conformance audit.
+- **`space.py`** — `Box` (six axes and numeric params), the star design, and
+  the replicate seed plan. A matched pair shares a seed; a box never owns one.
+- **`cell.py`** — `CellSpec` / `CellResult`; the only trainer call, behind a
+  lazy import so a report never pays torch's import.
+- **`pool.py`** — Pebble process pool with `spawn` workers: one watchdog per
+  cell and one crash row per cell, then the pool replaces the worker.
+- **`store.py`** — one SQLite table, append-only. A rerun inserts what is
+  missing and skips what exists; no migrations, no mirror, no server.
+- **`stats.py`** — a paired contrast over the repository's bootstrap,
+  permutation, Cohen's dz and MDE primitives.
+- **`search.py`** — Optuna TPE in worker-sized batches, then one promotion
+  pass at the next fidelity.
+- **`report.py`** — census, failures, top boxes, star contrasts, Pareto.
+- **`cli.py`** — `star`, `search`, `report`, `status`, `preflight`.
 
-**Policy catalog.** Experiments differ only in proposal policy; space, measurement identity, legality, store, and claims machinery are shared:
+**Searched knobs.** `search` draws each numeric knob from its range:
 
-| Policy | Key | Behavior |
+| Knob | Range | Scale |
 |---|---|---|
-| StratifiedRandomPolicy | `stratified_random` | Stratified random sampling across the 6 axes. |
-| RoundRobinGridPolicy | `round_robin_grid` | Systematic traversal of the run's own cell stream. |
-| UniformRandomPolicy | `uniform_random` | Uniform random sampling over the run's active space. |
-| DiverseRandomPolicy | `diverse_random` | Diverse random sampling across structural axes for startup trials. |
-| ModelBasedPolicy | `model_based` | Model-based optimization using Optuna. |
-| EvolutionPolicy | `evolution` | Evolutionary search over the active space. |
-| SynthesisPolicy | `synthesis` | Synthesis policy: combines multiple policies' proposals. |
-| StrategyProgressionPolicy | `strategy_progression` | Strategy progression: cycles through a sequence of policies. |
-| TrainerDrivenPolicy | `trainer_driven` | Trainer-driven policy: proposals come from an external trainer. |
+| `update.step_size` | 0.0001 – 0.1 | log |
 
-`model_based` asks its Optuna study with distributions harvested from the
-coordinate's own active space and is told the objective values the evaluator
-measured on return. It searches **hyperparameters**; the six structural axes
-come from the spec-derived cell stream, so a run tunes the cell the spec
-selected rather than choosing the cell.
+**The command surface.** `python -m computronium.lab <command>`:
 
-**Kernel status, stated plainly.** The orchestration is real and locked by
-U1–U5, and so is the measurement under it: `execution/evaluate.py` composes a
-coordinate into a `System`, trains it with `SystemTrainer` on the run's own
-task, and records measured `train_acc`/`val_acc`/`val_loss` with a gate verdict
-*derived* from what happened. A cell's hyperparameters are searched (a
-`RunSpec.hyperparameters` sweep, narrowed against the harvested domain), and the
-model-based policy samples the same harvested space and learns from the values
-told back. Four claims are worth stating rather than leaving to be discovered:
-
-- **The search space is the spec, not a table.** `search_space_from_spec` walks
-  the registries under the spec's constraints for the spec's task, and filters
-  for legality at the size the run will train. The seven hardcoded MNIST-shape
-  sites are gone (`test_active_space_lock`).
-- **The samplers learn over hyperparameters only.** Structural axes are
-  enumerated from the spec's permitted primitives; the sampler optimizes the
-  continuous/integer/categorical knobs a cell's selection activates. Deleting
-  the candidate-list `propose()` signature entirely is TODO46 §3.4's remainder.
-- **Gradient clipping is declarative, not a magic list.** A
-  `ParameterUpdateConfig` carries `handles_own_clipping`: rules that clip
-  internally (`euclidean`, `adam`, `ortho_adam`, `lion`, `natural_gradient`)
-  set it, and the pipeline clips only the rest (Muon/`riemannian_orthogonal`,
-  `spectral_constrained`, `mean_norm`, `unit_rms`, `local_adam`,
-  `elastic_consolidation`, `role_split`) to a global norm before the step
-  (`core/pipeline.py`). A new update rule declares its own behaviour once,
-  in its factory classmethod.
-- **46 of the 48 registered objectives are measured.** `schema/metrics.py`
-  declares the measured namespace (`MEASURED_OBJECTIVES`), and every objective
-  row in `OBJECTIVES_REGISTRY` is stamped with the payload key that satisfies it
-  or the reason nothing emits one — `docs/generated/objectives.md` shows which.
-  Objectives without a measurement (e.g., `bp_deficit`, `ruler_*_ratio`,
-  `training_time`, `generalization_gap`) are registered research targets; a run
-  that names one is refused rather than optimized against a number that does not
-  exist.
-- **No campaign has been run yet.** The measured regime is real, but nothing
-  here is evidence about which credit rule or topology is better on a
-  scientific question. TODO46 §3.6/§3.7 is that work.
-
-The ML library above is unaffected: the quickstart and ontology blocks compose and train real
-six-axis systems and assert real accuracies.
-
-**Kernel guarantees (locked in [`tests/acceptance/test_unified_kernel.py`](tests/acceptance/test_unified_kernel.py)):**
-*These lock orchestration, evidence identity and measurement: every cell they run is composed and trained by `execution/evaluate.py`.*
-
-| ID | Guarantee |
+| Command | Purpose |
 |---|---|
-| U1 | Question → `question_first()` → RunSpec → Synthesis → pipeline → store: end-to-end |
-| U2 | Same RunSpec under TPE (`ModelBasedPolicy`) → identical record schema/store |
-| U3 | Multi-round allocation with pause/resume by `run_id` — no re-measurement |
-| U4 | Policy interchangeability: swap policy per round, same RunSpec/Space/Store |
-| U5 | Cross-policy evidence reuse: one store, no migration, same legality/claims |
+| `star` | run the reference and one-axis moves |
+| `search` | search the knobs with TPE, then promote the best |
+| `report` | render the stored cells |
+| `status` | print the store's census |
+| `preflight` | run one smoke cell and name what is missing |
 
-**Measurement identity & provenance.** Every record carries a deterministic `measurement_key` (from coordinate + schedule), full provenance (code SHA, dataset, policy), a three-tier status (gate verdict / defect cause / maturity), and a schema version. Unsupported schema versions fail closed (`UnsupportedSchemaVersionError`); fields the current schema does not model survive bumps verbatim in the `unknown` column.
+**What the lab keeps from the kernel.** `schema/` (the six axes, their
+registries, `Coordinate` and `Schedule`), `kernel/` (compose, train, measure),
+`registry/task_registry.py` (tasks, bars, objectives), `legality/`, and the
+`evidence/` records the claim ledger reads. Everything that scheduled work is
+archived under `archive/experiment_v1/`.
 
-**ContrastDesign.** WP18 adds design-of-experiments (OFAT/factorial) with explicit `DataOrigin` labels, so contrasted arms carry known structure rather than incidental variation.
+**The rules the report states.** A claim needs five paired seeds, a CI that
+clears the task's margin, and a p-value below alpha. Anything less is a
+`coordinate`. A `negative` needs the power gate: the design could have seen
+the margin and did not. Every number carries its ruler, its box and its n.
 
 ## CLI reference
 
@@ -774,61 +734,29 @@ six-axis systems and assert real accuracies.
 
 | Command | Purpose |
 |---|---|
-| `demo` | Run the seven-beat demonstration: space, run, ledger, report, coverage |
-| `test` | List the declared test surface: 75 laws, 6 seams, the rule tables |
-| `run` | Execute a run profile (dry-run with --dry-run) |
-| `report` | Generate report from store |
-| `export` | Export store data for round-trip |
-| `import` | Import store data from export (round-trip) |
-| `conformance` | Check capability conformance |
-| `status` | Show run/store status |
-| `gallery` | Render gallery figures from demo records |
-| `hypothesis-campaign` | Run hypothesis templates over campaign records |
-| `stability-plasticity` | Generate and run stability-plasticity frontier campaign |
-| `frozen-theta-psi` | Run frozen-θ ψ benchmarks at scale (multi-substrate, multi-plasticity) |
-| `parity` | Check library-vs-kernel parity for an axis |
-| `repro` | Replay a recorded run and diff it |
-| `validate` | Validate a config or record against the schema |
-| `joint-validate` | Validate a composed multi-axis system |
-| `benchmark` | Run kernel benchmarks and emit a verdict |
-| `stats` | Compute summary statistics for run metrics (machine-readable) |
-| `pareto` | Export Pareto frontier for plotting (machine-readable) |
-| `diff` | Statistical run comparison with effect sizes |
-| `campaign` | Run declarative multi-run YAML campaigns |
-| `loop` | Continuous engine-driven experiment loop (explore/exploit cycles) |
-| `baseline` | Online baseline discovery and registry |
-| `coverage` | Task/domain coverage: what has and has not been measured |
-| `ladder` | Take one claim box through rungs 0-2 (composition, cell, knob) |
-| `gate` | Gates the repo evaluates as predicates: breadth exit (exit 1 on failure) |
-| `defect` | Defect constraint registry: list, cluster, and revoke constraints |
-| `plan` | The plan's scoreboard: every row a session must read, one command |
-| `schema` | Dump JSON schemas for RunSpec/Coordinate/Objectives |
-| `power-analysis` | Compute statistical power for experiment design (machine-readable) |
-| `stability-analysis` | Run dynamical stability analysis (Lyapunov spectra, basin stability, settling trajectories) |
-| `dashboard` | Launch live monitoring web dashboard for campaigns (Phase E5) |
-| `dataset` | Dataset registry: versioned datasets with hash-verified splits (Phase E6) |
-| `environment` | Environment snapshots: capture uv lockfiles, container images (Phase E7) |
-| `quality` | Automated quality gates for reports and data (Phase F1) |
-| `catalog` | Experiment catalog: query runs/records with axis filters (Phase F2) |
-| `method-card` | Method cards: auto-generated docs for ontology primitives (Phase F2) |
-| `faq` | FAQ/Troubleshooting: curated from CI/CD failures (Phase F2) |
-| `capabilities` | List and verify registered capabilities (Gate 1/2) |
-| `verify` | Verify a primitive's map row in a slice family (TODO95 P5) |
-| `plugin` | Plugin management: custom objectives, substrates, dynamics (Phase F3) |
-| `benchmark-contrib` | Benchmark contributions: standard tasks, reference results, leaderboards (Phase F3) |
-| `version` | Show the installed Computronium version |
+| `star` | run the reference and one-axis moves |
+| `search` | search the knobs with TPE, then promote the best |
+| `report` | render the stored cells |
+| `status` | print the store's census |
+| `preflight` | run one smoke cell and name what is missing |
 
-This table is locked against the dispatcher by `tests/property/test_cli_readme_lock.py` — set and purpose lines must match exactly, and every fenced `bash` block in this README is executed by that lock, so a documented invocation that errors fails CI.
+The lab writes one append-only SQLite row per cell; a rerun measures only
+what is missing. A cell runs in its own spawned process with a watchdog, so
+a timeout or a crash is a row, never a lost campaign.
 
-Kernel operations:
+Lab operations:
 
 ```bash
-uv run comp --help-all                # every command above
-uv run comp run quick-verify --dry-run   # resolve the plan; writes nothing
-uv run comp run quick-verify --store experiment.duckdb
-uv run comp status --store experiment.duckdb
-uv run comp report --run-id <id> --store experiment.duckdb
+uv run comp preflight --task xor          # one smoke cell; names what is missing
+uv run comp star --task xor --seeds 3     # reference + one-axis moves
+uv run comp search --task xor --trials 24 # TPE over the knobs, then promotion
+uv run comp report --task xor             # census, contrasts, Pareto, failures
+uv run comp status                        # the store's census
 ```
+
+A star run's verdict is `claim`, `coordinate` or `negative`: a claim needs
+five paired seeds and a CI that clears the task's margin. The old campaign
+machinery is archived under `archive/experiment_v1/`.
 
 ## Demonstrations
 
@@ -1499,23 +1427,32 @@ uv run python -m pytest tests/property/test_kernel_isolation_lock.py \
 6. whitelist the new `dynamics_type` in every `SystemConfig.validate()` credit/substrate branch;
 7. if shipping a demo, add one `DEMOS` row in `computronium/visualization/gallery.py` and re-pin `docs/figures/manifest.json`.
 
-**Adding a kernel policy** — subclass the `Policy` protocol in `computronium/experiment/execution/policy.py` and register it in `POLICY_CATALOG`; the interchangeability guarantees then apply for free.
+**Adding a searched knob** — add one `Knob(lo, hi, log)` to `DEFAULT_KNOBS` in `computronium/lab/cli.py` (or a `knobs` row in the lab config); the TPE search and the report pick it up with no protocol and no registry.
 
 **Good first additions** (designed, not built): `capabilities` command · per-stage timing fields · silent-drop detector · C12 ruler-geometry fallback · `defect revoke` re-probe · policy-aware compatibility sampling. Each is a named row in [Status and scope](#status-and-scope), not a silent absence.
 
-### Two Entry Points, One Config Surface
+### Two Entry Points, One Cell
 
-The kernel exposes two entry points that share the **same `ExperimentConfig`** (via `schema/unified_config.py`):
+The lab exposes two entry points that share the same `Box`, `CellSpec`,
+`Pool` and `Store`:
 
 | Entry Point | Use Case | Flow |
 |-------------|----------|------|
-| `question_first()` | Single-question exploration (U1) | Question → `RunSpec` → Synthesis policy → Pipeline → Store → Report |
-| `LoopDriver` | Continuous multi-round campaigns | `ExperimentConfig` → `LoopConfig` → Explore/Exploit cycles → Allocator (S10) → CEEC export |
+| `star` | A controlled comparison | Reference → one-axis moves → `CellSpec` → `Pool` → `Store` → paired report |
+| `search` | A knob search | Optuna TPE → `CellSpec` → `Pool` → promotion pass → `Store` → report |
 
-- **`question_first`** (in `surface/profiles.py`) is the documented U1 flow: call it with a natural-language question and a profile, it builds a `RunSpec`, runs the pipeline once, and returns governed evidence.
-- **`LoopDriver`** (in `registry/loop.py`) is the continuous engine: it reads an `ExperimentConfig`, runs explore/exploit rounds, uses `EvidenceDrivenAllocator` for successive-halving allocation (S10), and can export claims to the standalone CEEC (`packages/ceec-core`).
+- **`star`** (`computronium/lab/cli.py`) runs a reference box and one-axis
+  moves at matched replicate seeds, then reports each move's paired effect
+  against the reference. The verdict is `claim`, `coordinate` or `negative`:
+  a claim needs five paired seeds and a CI that clears the task's margin.
+- **`search`** (`computronium/lab/search.py`) asks Optuna's TPE for knobs in
+  worker-sized batches, re-measures the best quarter at the next fidelity,
+  and returns the best box with its score and its ruler.
 
-Both paths delegate to the same `PipelineRunner` (stages S1–S11), `RecordStore`, and `SearchSpace`. They do not drift because `ExperimentConfig` is the single source of truth for: search `policy`, `use_icu_guided`, `task_schedule`/domains, objectives, fidelity ladder, budget, and device.
+Both paths spend cells through the same `Pool` (spawned worker processes,
+one watchdog and one crash row per cell) and write the same append-only
+SQLite table. The old campaign machinery is archived under
+`archive/experiment_v1/`.
 
 ### 🛠️ Kernel Development Workflow
 
