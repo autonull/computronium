@@ -68,6 +68,11 @@ def _parser() -> argparse.ArgumentParser:
         default="medium",
         help="The costliest class the atlas schedule may spend a cycle on",
     )
+    parser.add_argument(
+        "--domains",
+        default="",
+        help="Only these task domains (comma separated); empty runs every one",
+    )
     parser.add_argument("--device", default="auto")
     parser.add_argument(
         "--substrate", default="digital", help="The one substrate axis the loop walks"
@@ -95,10 +100,12 @@ def main(argv: list[str] | None = None) -> int:
         from computronium.experiment.registry.task_registry import TaskRegistry
 
         ceiling = _COST_RANK[args.max_cost]
+        domains = {name.strip() for name in args.domains.split(",") if name.strip()}
         allowed = {
             spec.name
             for spec in TaskRegistry()
             if _COST_RANK[spec.cost_class.value] <= ceiling
+            and (not domains or spec.domain.value in domains)
         }
         scheduled = coverage_schedule(
             json.loads(args.atlas.read_text(encoding="utf-8")),

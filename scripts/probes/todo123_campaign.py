@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -202,8 +203,16 @@ def _preflight(
             StoreConfig,
         )
 
-        with RecordStore(StoreConfig(path=Path(args.store), read_only=True)):
-            pass
+        # A store that does not exist is a new campaign: its parent must be
+        # writable, and only an existing store is read back for the lock.
+        store_path = Path(args.store)
+        if store_path.exists():
+            with RecordStore(StoreConfig(path=store_path, read_only=True)):
+                pass
+        else:
+            store_path.parent.mkdir(parents=True, exist_ok=True)
+            if not os.access(store_path.parent, os.W_OK):
+                failures.append(f"store: {store_path.parent} is not writable")
     except Exception as exc:  # ruff: ignore[blind-except] - a preflight names it
         failures.append(f"store: {exc}")
     try:
@@ -255,7 +264,9 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--max-failures", type=int, default=MAX_FAILURES)
     parser.add_argument("--store", default="results/todo123/loop.duckdb")
     parser.add_argument("--state-dir", default="results/todo123/run8h/state")
-    parser.add_argument("--log", default="results/todo123/run8h.log")
+    parser.add_argument(
+        "--log", default="", help="Chunk log (default: beside the state)"
+    )
     parser.add_argument("--preflight", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     return parser
@@ -265,7 +276,9 @@ def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     state_path = Path(args.state_dir).parent / "supervisor.json"
     state = _load(state_path, args.hours)
-    log_path = Path(args.log)
+    # The chunk log lives beside the state, not at the old campaign's path: a
+    # new campaign that appends to another run's log hides its own chunks.
+    log_path = Path(args.log) if args.log else state_path.parent / "chunks.log"
     log_path.parent.mkdir(parents=True, exist_ok=True)
     if args.preflight:
         failures, warnings = _preflight(args, Path(args.state_dir))
