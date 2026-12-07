@@ -17,6 +17,7 @@ from scripts.probes.todo123_campaign import (
     CampaignState,
     _chunk_command,
     _load,
+    _salvage,
     _save,
 )
 
@@ -64,6 +65,25 @@ def test_the_state_round_trips(tmp_path: Path) -> None:
     loaded = _load(path, 8.0)
     assert loaded == state
     assert loaded.remaining_s == pytest.approx(8 * 3600.0 - 1200.0)
+
+
+def test_a_short_failure_skips_the_poisoned_cycle(tmp_path: Path) -> None:
+    """A poisoned in-progress cycle is skipped, not retried forever."""
+    import json
+
+    checkpoint = tmp_path / "checkpoint.json"
+    checkpoint.write_text(
+        json.dumps({
+            "cycle": 1,
+            "cycle_status": {"0": "complete", "1": "in_progress"},
+            "cycle_run_ids": {"1": "run-1"},
+        })
+    )
+    assert _salvage(tmp_path) == 1
+    data = json.loads(checkpoint.read_text())
+    assert data["cycle"] == 2
+    assert data["cycle_status"]["1"] == "skipped"
+    assert data["cycle_status"]["0"] == "complete"
 
 
 def test_the_chunk_command_is_the_loop_probe(tmp_path: Path) -> None:

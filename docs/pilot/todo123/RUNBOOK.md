@@ -29,15 +29,24 @@ at 600 s.
 ## State
 | file | holds |
 |---|---|
-| `results/todo123/run8h/supervisor.json` | the budget, the spent seconds, the chunks, the failures, the last cycle |
-| `results/todo123/run8h/state/checkpoint.json` | the loop's next cycle and the run ids |
+| `results/todo123/run8h2/supervisor.json` | the budget, the spent seconds, the chunks, the failures, the last cycle |
+| `results/todo123/run8h2/state/checkpoint.json` | the loop's next cycle and the run ids |
 | `results/todo123/run8h/state/report.md` | the loop's own cycle table and gate calibration |
-| `results/todo123/run8h.log` | the loop's log |
-| `results/todo123/supervisor.log` | the supervisor's chunk ledger |
+| `results/todo123/run8h2.log` | the loop's log |
+| `results/todo123/supervisor8h2.log` | the supervisor's chunk ledger |
+
+The first campaign's state (`run8h`) is archived, not deleted: its cycle 1
+was poisoned by the 3-worker resume, and the fresh campaign starts clean.
 
 ## Relaunch after a restart
 Run the same launch command. The supervisor reads its state file, the loop
 reads its checkpoint, and the next chunk continues. Do not delete the state.
+
+## A poisoned cycle is skipped, not retried forever
+A chunk that dies in under a minute is a defect. The supervisor marks the
+checkpoint's in-progress cycle `skipped`, starts the next cycle, and prints
+`salvaged: cycle N skipped`. The skip is a finding in the report. Three
+consecutive short failures still stop the campaign.
 
 ## Report
 ```

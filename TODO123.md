@@ -197,11 +197,13 @@ checkpoint after a restart. The preflight refuses an unsolid run.
 | R3 | **a short failed chunk is a defect, not budget** | no spend, a failure; three in a row stop the campaign | `test_a_short_failed_chunk_is_a_defect_not_budget` |
 | R4 | **a chunk is the loop probe at its deadline** | `_chunk_command`: `--hours chunk/3600 --cycles 0 --state-dir ...` | `test_the_chunk_command_is_the_loop_probe` |
 | R5 | **an unsolid run is refused before a cycle** | the preflight: the store, the state, the audit GREEN, CUDA, the disk; the missing baselines are warnings | `--preflight` (measured READY; `breast_cancer`, `wine` warned) |
+| R6 | **a poisoned cycle is skipped, not retried forever** | a short failure marks the checkpoint's in-progress cycle `skipped` and starts the next; the skip is a finding | `test_a_short_failure_skips_the_poisoned_cycle` |
 The measured preflight: **READY**, the store `results/todo123/loop.duckdb`,
 the state `results/todo123/run8h/state`, the 8 h budget in 40-min chunks.
-The first supervisor run: 8 h, 12 chunks; the chunk 0 measured cycle 0 at
-321.5 s, and the chunk 1 resumes cycle 1 (the iris exploit) from the
-checkpoint after a restart.
+The first supervisor run measured cycle 0 at 321.5 s, then cycle 1's
+3-worker resume died in 30 s three times; the guard stopped it, and the
+poisoned cycle is archived in `run8h`. The fresh campaign (`run8h2`) starts
+clean at 3 workers; a poisoned cycle is skipped, and the skip is a finding.
 **The operating rules** (`docs/pilot/todo123/RUNBOOK.md`): launch in the
 background (a call is capped at 600 s); relaunch the same command after a
 restart; never delete the state; `delayed_cue` is excluded because it

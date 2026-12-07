@@ -161,6 +161,29 @@ def _loop_cycle(state_dir: Path) -> int:
     return 0
 
 
+def _salvage(state_dir: Path) -> int:
+    """Advance past a poisoned cycle after a short failure.
+
+    The checkpoint's in-progress cycle is the one that died before a
+    minute: the next chunk resumes it and dies again. The salvage marks it
+    ``skipped`` and starts the next cycle; the skip is a finding in the
+    report, not a silent retry.
+    """
+    path = state_dir / "checkpoint.json"
+    if not path.exists():
+        return 0
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError, OSError:
+        return 0
+    cycle = int(data.get("cycle", 0))
+    status = data.setdefault("cycle_status", {})
+    status[str(cycle)] = "skipped"
+    data["cycle"] = cycle + 1
+    path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    return cycle
+
+
 def _preflight(
     args: argparse.Namespace, state_dir: Path
 ) -> tuple[list[str], list[str]]:
@@ -292,6 +315,9 @@ def main(argv: list[str] | None = None) -> int:
                 ok = False
         duration = time.monotonic() - started
         state = state.record(duration, ok=ok)
+        if not ok and duration < MIN_CHUNK_S:
+            poisoned = _salvage(Path(args.state_dir))
+            print(f"  salvaged: cycle {poisoned} skipped", flush=True)
         state = replace(state, last_cycle=_loop_cycle(Path(args.state_dir)))
         _save(state_path, state)
         print(
