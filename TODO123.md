@@ -185,6 +185,27 @@ replacement, 5 seeds, 10 epochs), then the loop resumed from cycle 3, and
 the remaining fixes — the cycle 3 crash, the CEEC export's package path,
 the calibration report's interval outcomes. The eight-hour run follows the
 frontier's L2 claim.
+## The run contract: what "X hours" means
+A run is a **persisted budget**, not one invocation. The supervisor
+(`scripts/probes/todo123_campaign.py`) runs the loop in chunks, sums the
+completed chunks against the requested hours, and resumes the loop's
+checkpoint after a restart. The preflight refuses an unsolid run.
+| # | the guarantee | the mechanism | the lock |
+|---|---|---|---|
+| R1 | **8 h means 8 h of completed chunks** | `CampaignState.record` sums each completed chunk; the budget is the completed chunks, not the session | `test_the_budget_is_the_completed_chunks` |
+| R2 | **a restart resumes, not restarts** | the supervisor's state file and the loop's `checkpoint.json`; the next chunk continues the next cycle | `test_the_state_round_trips` |
+| R3 | **a short failed chunk is a defect, not budget** | no spend, a failure; three in a row stop the campaign | `test_a_short_failed_chunk_is_a_defect_not_budget` |
+| R4 | **a chunk is the loop probe at its deadline** | `_chunk_command`: `--hours chunk/3600 --cycles 0 --state-dir ...` | `test_the_chunk_command_is_the_loop_probe` |
+| R5 | **an unsolid run is refused before a cycle** | the preflight: the store, the state, the audit GREEN, CUDA, the disk; the missing baselines are warnings | `--preflight` (measured READY; `breast_cancer`, `wine` warned) |
+The measured preflight: **READY**, the store `results/todo123/loop.duckdb`,
+the state `results/todo123/run8h/state`, the 8 h budget in 40-min chunks.
+The first supervisor run: 8 h, 12 chunks; the chunk 0 measured cycle 0 at
+321.5 s, and the chunk 1 resumes cycle 1 (the iris exploit) from the
+checkpoint after a restart.
+**The operating rules** (`docs/pilot/todo123/RUNBOOK.md`): launch in the
+background (a call is capped at 600 s); relaunch the same command after a
+restart; never delete the state; `delayed_cue` is excluded because it
+stopped cycle 3; a missing baseline is a finding, not a stop.
 ## The risks (each with its falsifier)
 | risk | the evidence | the fix | the falsifier |
 |---|---|---|---|
