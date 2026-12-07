@@ -6,6 +6,8 @@ runs in the background until it is stopped by hand.
 The report is the deliverable, so it comes first: generate it, review it,
 and iterate on the reporting procedure. The experiment runs in the
 background; stop it by hand when the report has what it needs.
+0. Read `docs/pilot/todo123/HANDOFF.md` — the fresh session's state, the
+   methodology correction, the defects and the first turns.
 1. `uv run python scripts/probes/todo123_report.py` — it reads the live
    store, or the last `results/todo123/report.json` when a running chunk
    holds the store's write lock; the footer names the snapshot.
@@ -261,7 +263,8 @@ stopped cycle 3; a missing baseline is a finding, not a stop.
 - Do not re-baseline a price, a gate or the atlas to make the report
   green; the report quotes the measured number.
 ## Read
-`TODO122.md` (the loop, the claims, the audit, the ledger review),
+`docs/pilot/todo123/HANDOFF.md` (the fresh session's state and first
+turns), `TODO122.md` (the loop, the claims, the audit, the ledger review),
 `AGENTS.experimenting.md` (the SEC loop, the SEC loop's economy),
 `AGENTS.md` (the coding and probe rules), `computronium/experiment/registry/loop.py`
 (the loop's phases), `computronium/experiment/surface/_cli/_profiles.py`
