@@ -13,6 +13,7 @@ the control's.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Final
 
@@ -108,6 +109,116 @@ def test_a_record_without_a_pair_is_a_coordinate() -> None:
     assert replay_claim({**record, "effect": None}) == "coordinate"
 
 
+def test_a_claim_cell_carries_its_record(tmp_path: Path) -> None:
+    """Every measured cell names the record the store holds (X5).
+
+    A claim run without a sink keeps the cell's replay hash and loses its
+    record: the artifact is a number that cannot be replayed. With the store
+    sink, each cell names its ``record_id`` and the store holds that record.
+    """
+    from computronium.experiment.evidence.store import RecordStore, StoreConfig
+    from computronium.experiment.execution.streams import record_sink
+    from computronium.experiment.sec_claims import (
+        ClaimCandidate,
+        register_claim,
+        run_claim,
+    )
+    from computronium.experiment.sec_loop import base_schedule, claim_box
+
+    candidate = ClaimCandidate(
+        primitive="primitive.credit_assignment.beta",
+        axis="credit",
+        level="beta",
+        task="mnist",
+        knob="credit.feedback_scale",
+        default=0.01,
+        best_factor=10.0,
+        best_value=0.1,
+        effect=0.3,
+        box={"credit": "beta", "credit.feedback_scale": 0.01},
+    )
+    schedule = base_schedule("mnist", "cpu")
+    assert schedule is not None
+    registration = register_claim(candidate, schedule)
+    box = claim_box(candidate, schedule)
+    store_path = tmp_path / "claims.duckdb"
+
+    def measure(coordinate, run, *, sink=None):
+        value = coordinate.params[candidate.knob]
+        record = _cell_record(coordinate, run)
+        assert sink is not None
+        sink(record)
+        return {
+            "status": "measured",
+            "val_acc": 0.2 + (0.06 if value == candidate.best_value else 0.0),
+            "loss": 1.0,
+            "walltime_s": 0.1,
+            "replay_hash": record.to_dict()["provenance"]["code_sha"],
+            "record_id": record.record_id,
+            "box": {**box, candidate.knob: value, "seed": run.seed},
+        }
+
+    with RecordStore(StoreConfig(path=store_path)) as store:
+        claim = run_claim(
+            candidate,
+            registration,
+            schedule,
+            measure=measure,
+            sink=record_sink(store),
+        )
+
+    assert len(claim.cells) == 2 * 5
+    assert all(cell.record_id for cell in claim.cells)
+    with RecordStore(StoreConfig(path=store_path)) as store:
+        for cell in claim.cells:
+            held = store.get_record(cell.record_id or "")
+            assert held is not None
+            assert held.to_dict()["provenance"]["code_sha"] == cell.replay_hash
+
+
+def _cell_record(coordinate, run):
+    """One cell's record, as the store sink writes it."""
+    from computronium.experiment.schema import (
+        DataOrigin,
+        FailureCause,
+        GateVerdict,
+        Maturity,
+        Provenance,
+        Record,
+        ReproducibilityClass,
+        Severity,
+        Status,
+    )
+
+    return Record.create(
+        run_id="claims-lock",
+        coordinate=coordinate,
+        schedule=run,
+        provenance=Provenance(
+            env={"lock": "claims"},
+            dataset="mnist",
+            dataset_version="1.0",
+            code_sha="claims-lock",
+            policy="claims-lock",
+            links={"run_id": "claims-lock"},
+            data_origin=DataOrigin.EXPLORATION,
+        ),
+        status=Status(
+            gate_verdict=GateVerdict.PENDING,
+            defect="",
+            cause=FailureCause.UNKNOWN,
+            severity=Severity.LOW,
+            quarantine=False,
+            maturity=Maturity.L0,
+            uncertainty={},
+            reproducibility=ReproducibilityClass.REPLAYABLE,
+            assessment_procedure_version="claims-lock",
+            ceec_link=None,
+        ),
+        payload={"val_acc": 0.2},
+    )
+
+
 def test_the_registration_class_is_read_from_its_keys() -> None:
     """One record carries ``min_d`` or ``threshold``: the key is the class."""
     record = _record()
@@ -124,3 +235,24 @@ def test_the_artifact_replays_its_two_claims() -> None:
     verdicts = [replay_claim(record) for record in records]
     assert verdicts.count("claim") == 2
     assert verdicts == [record["verdict"] for record in records]
+
+
+def test_the_record_artifact_carries_every_cell_record() -> None:
+    """The record-first claim's cells name the records the store holds (X5)."""
+    artifact = ROOT / "results" / "sec_claims" / "claims_d3.json"
+    store_path = ROOT / "experiments" / "sec_claims.duckdb"
+    if not (artifact.exists() and store_path.exists()):
+        pytest.skip("no local record-first claim artifact")
+    from computronium.experiment.evidence.store import RecordStore, StoreConfig
+
+    cells = [
+        cell
+        for claim in json.loads(artifact.read_text(encoding="utf-8"))["claims"]
+        for cell in claim["cells"]
+    ]
+    assert cells
+    with RecordStore(StoreConfig(path=store_path)) as store:
+        for cell in cells:
+            held = store.get_record(cell["record_id"])
+            assert held is not None
+            assert held.to_dict()["provenance"]["code_sha"] == cell["replay_hash"]

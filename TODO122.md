@@ -1,6 +1,6 @@
 # TODO122 — Repair, improve, and close the SEC loop
 
-**Opened 2026-12-06 (rev. 3).** Not a science claim. The system's own audit,
+**Opened 2026-12-06 (rev. 4).** Not a science claim. The system's own audit,
 its defect queue, and the loop that keeps both honest.
 
 ## Goal
@@ -51,11 +51,22 @@ coverage ratchet **68.29%**. The capability gaps read **2**, not the 4 the plan
 asserted: the gap table (`schema/gaps.py`) is the one source, so the audit
 counts it rather than a stale census row.
 
-Remaining: **D3 (X5)** — a claim's cells carry their `replay_hash`, but not
-their record: no artifact holds a cell's record because no claim was run with a
-sink. Its price is one measured claim (82–159 s), and its lock is a fresh
-claim whose cells replay their record. D1–D6 are otherwise closed.
+## Progress (2026-12-06, the third turn: D3 → the loop closes)
+| # | row | what landed | the measurement |
+|---|---|---|---|
+| D3 | **X5: a claim's cell carries its record** | `run_claim(..., sink=...)` threads the sink into `_paired_cells`; a cell keeps its `record_id`; `--run` writes `experiments/sec_claims.duckdb`; `tests/unit/experiment/test_claims_lock.py` | `random_projections` at its committed registration's box (cpu): **10 cells, 74.0 s, 10 records**; every cell's `record_id` resolves in the store with its `replay_hash`; the verdict is `marginal` (CI +0.2518/+0.3356 clears the 0.2768 margin; the point is within one SE) |
 
+The fresh claim is **`results/sec_claims/claims_d3.json`** (record-first), not
+`claims.json`: the committed artifact is unchanged (2 claims, 1 coordinate), so
+the scoreboard's rows are the same after the turn. The audit replays **4**
+recorded claims, all as recorded. The fast suite is **2,198 passed, 80
+skipped (90.9 s)** on the second run; its first run showed two corpus/repro
+flakes (`test_a_void_pair_names_its_rule_and_a_reachable_one_stays_a_hole`,
+`test_a_text_replay_names_the_mismatched_metric`), both green alone and on the
+rerun, so neither is a row this turn changed.
+**D1–D6 closed; the loop has no red check left.** The next turn is a science
+claim (the audit is green and the claim path is one), or the next audit defect
+if FALSIFY finds one.
 ## The repair queue (every defect with a test and one fix)
 
 | # | defect | evidence | fix | the lock |
@@ -117,7 +128,7 @@ rules, and substrates work under constraint — not a leaderboard.
 | E2 | **The map, not the sweep.** 3,790 measurements / 99 pairs exist; the frontier is **12 holes + 6 tasks + 28 rules**, not 6 axes × 75 primitives × 29 tasks. | the atlas |
 | E3 | **The trust path is the cheapest value.** X8/X1 cost seconds and unblock the audit and the claim path; the 9 TODO121 commits on the instrument moved no claim. | `git log`; the audit |
 | E4 | **The rank per minute:** X8/X1 (seconds) > X2–X4 (42 s) > X5 (82–159 s) > X6/X7 (seconds) > the exploration cells (pilot ×1). | the tracks table |
-| E5 | **A claim is 82–159 s, not 6 s.** The pilot's 5.97 s was a formula; the 3 measured claims are 81.9–158.9 s. | `results/sec_claims/claims.json` |
+| E5 | **A claim is 74–159 s, not 6 s.** The pilot's 5.97 s was a formula; the 4 measured claims are 74.0–158.9 s. | `results/sec_claims/claims*.json` |
 | E6 | **The breadth gate is a floor.** 17 credits PASS, but 960 of 3,790 assessed; 43 unbarred/below-bar and 63 refused cells are the queue, not the map. | `comp gate breadth` |
 | E7 | **The exploration cell is cheap; the L2 is not.** A rung 0–2 cell is the pilot ×1; the L2/20-epoch is 4,189 s; the HPO is after the tuning, never instead of it. | the rung ladder |
 | E8 | **The stop rule:** a low cell is a defect probe first; the error-blind credits (`homeostatic`, `temporal_trace`) are chance by contract; the value is the defect and the map, not a leaderboard. | `AGENTS.experimenting.md` |
@@ -135,10 +146,13 @@ willing to close.
 | S2 | **TRIAGE** | `comp gate breadth` + `comp coverage report --corpus` | the breadth gate / the atlas | 56 s + 42 s |
 | S3 | **FIX** | one defect per session: its test red, then green | one defect closed | seconds–minutes |
 | S4 | **VERIFY** | the fix moves the cell or the failing test | the lock | per commit |
-| S5 | **RECORD** | `comp plan status`: 2 claims, 1 coordinate, 54+4, 3,790/99/28/12/6 | the scoreboard | <2 s |
+| S5 | **RECORD** | `comp plan status`: 2 claims, 1 coordinate, 54+4, 3,790/99/28/12/6; `records`: 10 in `sec_claims.duckdb` | the scoreboard | <2 s |
 
 The first turn is X8 + X1: the audit replays, and the claim path is one.
-Both landed 2026-12-06, and `comp audit` is the loop's FALSIFY step.
+Both landed 2026-12-06, and `comp audit` is the loop's FALSIFY step. The
+second turn closed X2–X7 and I2; the third closed X5 with a measured claim.
+The loop now has no red check: the next turn is a science claim, or the next
+audit defect if FALSIFY finds one.
 
 ## The target (the only target source)
 
@@ -171,7 +185,7 @@ the claim path could not replay its own claims.
 |---|---|---|---|---|---|
 | D1 | **X8: the replay** | `comp audit` T1 on the 2 claims | a claim replays at its registration's box | seconds CPU | T1 green |
 | D2 | **X1: one claim path** | T1 on both paths | a deep-dive claim equals a claim-path claim | seconds | a claim at the treatment box |
-| D3 | **X5: the record** | one fresh claim with record-first cells | a claim with a replay hash | 82–159 s GPU | the hash matches |
+| D3 | **X5: the record** | **LANDED** `run_claim(sink=...)`, `experiments/sec_claims.duckdb`, `claims_d3.json` | a claim's cell names its record; the store holds it | **74.0 s CPU** measured | the hash matches |
 | D4 | **X2–X4: the scoreboard** | `comp plan status` + the atlas | 2 / 1 / 54+4 / 3,790 / 99 / 28 / 12 / 6 | <2 s + 42 s | the rows read the artifact |
 | D5 | **X3/X6/X7: the census** | `comp audit` T5 | every lock resolves; every file is classed; 4 gaps named | seconds | 0 dead locks; 4 named gaps |
 | D6 | **I2: `comp audit`** | the audit is one command | the self-improvement row | seconds | the loop closes |
@@ -181,41 +195,43 @@ D3 makes a claim replayable. D4–D5 make the scoreboard honest. D6 is the
 loop, and it lands only after D1–D5 prove themselves.
 
 ## What a session does next
-
 1. Run `comp plan status` and `comp audit`; pick the smallest red check.
-2. X8 first: the replay test is red, the replay reads the registration's
-   box, the test is green; then X1: the deep-dive's second builder is
-   deleted, the `reboxed` case becomes a claim, the test is green.
-3. Each defect: one named mechanism, its failing test red then green, one
+   Both are green: the loop's queue is empty, so the next row is a science
+   claim or the next defect FALSIFY finds.
+2. Each defect: one named mechanism, its failing test red then green, one
    rule or one fix. A defect that cannot be reproduced is a finding.
-4. No new command except I2, and only after X8/X1 prove the audit.
-5. No science claim until the audit is green.
-6. Commit: the defect, its failing test, the fix, the scoreboard row, and the
-   session log's `Next Experiment`.
+3. No new command: `comp audit` is the loop's FALSIFY step, and it closed I2.
+4. A science claim is allowed now: the audit is green, the claim path is one,
+   and a claim's cells carry their record.
+5. Commit: the defect and its failing test, the fix, the scoreboard row, and
+   the session log's `Next Experiment`.
 
 ## Handoff: the fresh session's first turn
 
 | # | the handoff | the detail |
 |---|---|---|
-| H1 | **Repo state** | `main` at `42ef2dda` (this plan's commit; D1–D6 landed 2026-12-06); `experiments/loop/defect_constraints.json` is a pre-existing untracked file, not the plan's |
+| H1 | **Repo state** | `main` at the D3 commit (`TODO122.md` rev. 4; D1–D6 and X5 landed 2026-12-06); `experiments/loop/defect_constraints.json` is a pre-existing untracked file, not the plan's; `results/sec_claims/claims_d3.json` and `experiments/sec_claims.duckdb` are local measurements, not committed |
 | H2 | **Read first** | `TODO122.md` (this plan), `TODO121.md` (the scoreboard and what landed), `AGENTS.experimenting.md` (the SEC loop), `AGENTS.md` (the coding rules) |
 | H3 | **Run first** | `comp plan status`; `comp audit`; `comp gate breadth`; `scripts/run_fast_gates.sh` |
-| H4 | **The first turn** | D3/X5: a fresh measured claim whose cells carry their record, run with the store sink. The files: `computronium/experiment/sec_claims.py` (`_paired_cells` → `run_claim` sink), `tests/unit/experiment/test_claims_lock.py` |
-| H5 | **Acceptance** | one fresh claim's cells replay their record; the fast suite green; the commit's `Next Experiment` names the scoreboard row the claim moves |
-| H6 | **Do not start with** | a science claim, a new command, a re-baseline, or the TODO121 R5/R6/R7 tracks. D3 is the first turn. |
+| H4 | **The first turn** | a science claim on the widened claim path, or the next defect `comp audit` names. The claim path is `run_claim(..., sink=...)`; a new claim run writes its records to `experiments/sec_claims.duckdb` |
+| H5 | **Acceptance** | the claim replays at its registration's box; its cells replay their record; the fast suite green; the commit's `Next Experiment` names the scoreboard row the claim moves |
+| H6 | **Do not start with** | a new command, a re-baseline, or a second claim builder. The loop is closed; the audit is the next FALSIFY step. |
 
-## Remaining work (the queue this plan leaves)
+## What this plan leaves (the queue closed)
 
 | track | the next row | the command | price |
 |---|---|---|---|
 | D1 | X8: the replay reads the registration's box | **LANDED** `replay_claim` + `test_claims_lock.py` | seconds |
 | D2 | X1: one claim path | **LANDED** `claim_box` is the one builder | seconds |
-| D3 | X5: one claim with records | remaining: the cell's record needs a measured claim | 82–159 s |
+| D3 | X5: one claim with records | **LANDED** `claims_d3.json` + `sec_claims.duckdb` | 74.0 s |
 | D4 | X2–X4: scoreboard and atlas | **LANDED** `comp plan status` (+ `--atlas`) | <2 s + 42 s |
 | D5 | X3/X6/X7: census, dead locks, gaps | **LANDED** `configs/plans/`, `locks.py` | seconds |
 | D6 | I2: `comp audit` | **LANDED** T1/T2/T5, verdict GREEN | 8 s |
 
-A row without its command is prose.
+A row without its command is prose. All six rows are **LANDED**; no row
+remains. The next turn is the next defect `comp audit` names, or the first
+science claim (74–159 s) once FALSIFY is green — whichever the audit
+names first.
 
 ## Do not
 

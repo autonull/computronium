@@ -256,7 +256,7 @@ def test_five_paired_seeds_carry_a_clearing_ci() -> None:
     schedule = _schedule()
     registration = register_claim(candidate, schedule)
 
-    def measure(coordinate, run):
+    def measure(coordinate, run, *, sink=None):
         control = 0.20 + 0.002 * run.seed
         treatment = coordinate.params["credit.feedback_scale"] == 0.1
         return {
@@ -295,7 +295,7 @@ def test_an_identical_pair_is_marked_no_power() -> None:
     schedule = _schedule()
     registration = register_claim(candidate, schedule)
 
-    def measure(coordinate, run):
+    def measure(coordinate, run, *, sink=None):
         return {
             "status": "measured",
             "val_acc": 0.2,

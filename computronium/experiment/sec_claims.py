@@ -322,9 +322,16 @@ class ClaimRecord:
 def _paired_cells(
     candidate: ClaimCandidate,
     schedule: Schedule,
-    measure: Callable[[Coordinate, Schedule], Mapping[str, Any]],
+    measure: Callable[..., Mapping[str, Any]],
+    *,
+    sink: Callable[[Any], None] | None = None,
 ) -> tuple[PairedCell, ...]:
-    """Five index-matched seeds per arm at the candidate's box."""
+    """Five index-matched seeds per arm at the candidate's box.
+
+    ``sink`` receives the record each cell produced, and the cell keeps its
+    ``record_id``: a claim whose cells name no record is a number that cannot
+    be replayed (TODO122 X5).
+    """
     cells: list[PairedCell] = []
     for seed in range(CLAIM_SEEDS):
         for arm, value in (
@@ -334,6 +341,7 @@ def _paired_cells(
             measured = measure(
                 candidate.coordinate(value),
                 replace(schedule, seed=seed, n_seeds=1),
+                sink=sink,
             )
             cells.append(
                 PairedCell(
@@ -347,6 +355,7 @@ def _paired_cells(
                     replay_hash=measured["replay_hash"],
                     box=measured["box"],
                     reason=measured.get("reason"),
+                    record_id=measured.get("record_id"),
                 )
             )
     return tuple(cells)
@@ -435,13 +444,16 @@ def run_claim(
     registration: ThresholdRegistration | EffectSizeRegistration,
     schedule: Schedule,
     *,
-    measure: Callable[[Coordinate, Schedule], Mapping[str, Any]] | None = None,
+    measure: Callable[..., Mapping[str, Any]] | None = None,
+    sink: Callable[[Any], None] | None = None,
 ) -> ClaimRecord:
     """Run one claim: five paired seeds, then the registered decision.
 
     A registration written for another box refuses the claim before a cell is
     run. A best point that is the primitive's own default has identical arms
     by construction, so it is marked no-power without spending the ten cells.
+    A caller that keeps the claim passes ``sink``: every cell then names the
+    record it produced, so a claim's cells replay their record (X5).
     """
     started = time.perf_counter()
     schedule = claim_schedule(registration, schedule)
@@ -482,7 +494,7 @@ def run_claim(
             time.perf_counter() - started,
             True,
         )
-    cells = _paired_cells(candidate, schedule, measure or _measure)
+    cells = _paired_cells(candidate, schedule, measure or _measure, sink=sink)
     verdict, paired, reason, no_power = _decide(
         candidate, cells, registration, schedule
     )
@@ -639,6 +651,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--only", action="append", help="Only this primitive (repeatable)"
     )
+    parser.add_argument(
+        "--store",
+        type=Path,
+        default=Path("experiments/sec_claims.duckdb"),
+        help="Evidence store the cells' records are written to (--run)",
+    )
     args = parser.parse_args(argv)
     if not (args.register or args.run):
         parser.error("choose --register (before any seed) or --run")
@@ -672,40 +690,58 @@ def main(argv: list[str] | None = None) -> int:
             )
         return 0
 
-    records: list[ClaimRecord] = []
-    for candidate in candidates:
-        schedule = base_schedule(candidate.task, args.device)
-        if schedule is None:
-            print(f"refused {candidate.primitive}: no base box for {candidate.task}")
-            continue
-        path = registration_path(candidate)
-        registration = load_registration(path, claim_box(candidate, schedule))
-        if registration is None:
-            record = ClaimRecord(
-                candidate,
-                (),
-                None,
-                {},
-                "refused",
-                f"no committed registration for this box at {path}; the claim "
-                "refuses before the first cell",
-                0.0,
-                False,
-            )
-        else:
-            record = run_claim(candidate, registration, schedule)
-        records.append(record)
-        print(
-            f"{record.verdict} {candidate.primitive} "
-            f"effect={_paired_text(record)} {record.walltime_s:.1f}s"
-        )
-        print(f"  {record.stop_reason}")
-
+    records = _run_claims(candidates, args)
     report = _report(records)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
     print(f"wrote {args.out}: {report['summary']}")
     return 0
+
+
+def _run_claims(
+    candidates: tuple[ClaimCandidate, ...], args: argparse.Namespace
+) -> list[ClaimRecord]:
+    """Run every registered claim, writing each cell's record to the store."""
+    from computronium.experiment.evidence.store import RecordStore, StoreConfig
+    from computronium.experiment.execution.streams import record_sink
+    from computronium.experiment.sec_pilot import base_schedule
+
+    records: list[ClaimRecord] = []
+    args.store.parent.mkdir(parents=True, exist_ok=True)
+    with RecordStore(StoreConfig(path=args.store)) as store:
+        sink = record_sink(store)
+        for candidate in candidates:
+            schedule = base_schedule(candidate.task, args.device)
+            if schedule is None:
+                print(
+                    f"refused {candidate.primitive}: no base box for {candidate.task}"
+                )
+                continue
+            path = registration_path(candidate)
+            registration = load_registration(path, claim_box(candidate, schedule))
+            if registration is None:
+                record = ClaimRecord(
+                    candidate,
+                    (),
+                    None,
+                    {},
+                    "refused",
+                    f"no committed registration for this box at {path}; the claim "
+                    "refuses before the first cell",
+                    0.0,
+                    False,
+                )
+            else:
+                record = run_claim(candidate, registration, schedule, sink=sink)
+            records.append(record)
+            print(
+                f"{record.verdict} {candidate.primitive} "
+                f"effect={_paired_text(record)} {record.walltime_s:.1f}s"
+            )
+            print(f"  {record.stop_reason}")
+        written = store.count_records()
+    print(f"wrote {args.store}: {written} record(s)")
+    return records
 
 
 def _effect(candidate: ClaimCandidate) -> str:

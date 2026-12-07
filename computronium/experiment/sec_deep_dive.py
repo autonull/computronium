@@ -290,7 +290,11 @@ class LadderRung:
 
 @dataclass(frozen=True, slots=True)
 class PairedCell:
-    """One arm of the paired comparison: its seed, number and replay hash."""
+    """One arm of the paired comparison: its seed, number and replay hash.
+
+    ``record_id`` names the cell's evidence when the run wrote it to a store;
+    a cell without a record is a number that cannot be replayed (TODO122 X5).
+    """
 
     arm: str  # treatment | control
     factor: float
@@ -302,6 +306,7 @@ class PairedCell:
     replay_hash: str | None
     box: dict[str, Any]
     reason: str | None = None
+    record_id: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -690,7 +695,6 @@ async def run_rung2_comparison(  # ruff: ignore[too-many-locals]
     from computronium.experiment.sec_deep_dive import (
         CREDIT_PRIMARY_KNOB,
         RUNG1_BEST_KNOBS,
-        DeepDiveCandidate,
         claim_verdict,
         load_registration,
     )
