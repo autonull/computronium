@@ -1,0 +1,52 @@
+"""The defect ledger: a named mechanism, a probe and a green re-run."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from computronium.lab.cell import CellResult, CellSpec
+from computronium.lab.defects import Defect, open_defects, record, resolve_box
+from computronium.lab.space import Box
+from computronium.lab.store import Store
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+
+def _defect() -> Defect:
+    return Defect(
+        task="xor",
+        box=Box().to_dict(),
+        cause="error",
+        mechanism="the law raised on one_hot",
+        probe="uv run comp probe --task xor",
+        test="tests/unit/lab/test_rungs.py::test_a_zero_update_is_a_defect",
+    )
+
+
+def test_a_defect_is_recorded_once_and_listed(tmp_path: Path) -> None:
+    store = Store(tmp_path / "lab.sqlite3")
+    record(store, _defect())
+    record(store, _defect())
+    listed = open_defects(store)
+    assert len(listed) == 1
+    assert listed[0].mechanism == "the law raised on one_hot"
+
+
+def test_a_green_rerun_resolves_the_defect(tmp_path: Path) -> None:
+    store = Store(tmp_path / "lab.sqlite3")
+    record(store, _defect())
+    spec = CellSpec(box=Box(), task="xor", seed=1, epochs=1, threads=1)
+    store.append(CellResult(spec=spec, status="ok", metrics={"val_acc": 0.9}))
+    closed = resolve_box(store, "xor", Box().to_dict())
+    assert closed == 1
+    assert open_defects(store) == []
+
+
+def test_a_failed_rerun_does_not_resolve(tmp_path: Path) -> None:
+    store = Store(tmp_path / "lab.sqlite3")
+    record(store, _defect())
+    spec = CellSpec(box=Box(), task="xor", seed=1, epochs=1, threads=1)
+    store.append(CellResult(spec=spec, status="error", error="still broken"))
+    assert resolve_box(store, "xor", Box().to_dict()) == 0
+    assert len(open_defects(store)) == 1

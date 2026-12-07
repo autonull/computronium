@@ -1,13 +1,16 @@
-"""The lab's report: census, top boxes, star contrasts and the frontier.
+"""The lab's report: census, findings, contrasts, clusters and the gap.
 
 Every number names its ruler, its box and its n. A contrast is a paired
 difference against the reference box at the same seed; its verdict is
-``claim``, ``coordinate`` or ``negative``, never a bare "best".
+``claim``, ``coordinate`` or ``negative``, never a bare "best". A store with
+records always has findings: the outcome census, whether the cell ran, the
+distribution, the clustering and the extremes are read before any "cannot".
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from statistics import median
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
@@ -16,17 +19,34 @@ if TYPE_CHECKING:
     from computronium.lab.cell import CellResult
     from computronium.lab.space import Box
     from computronium.lab.stats import Contrast
+    from computronium.lab.store import Store
 
 __all__ = [
+    "BoxSummary",
+    "RanRow",
     "census",
+    "clusters",
     "contrasts",
     "direction_for",
+    "extremes",
+    "findings",
+    "gap",
     "metric_for",
     "pareto",
     "primary_objective",
+    "ran",
     "render",
     "top_boxes",
 ]
+
+AXIS_NAMES = (
+    "substrate",
+    "geometry",
+    "dynamics",
+    "plasticity",
+    "credit",
+    "update",
+)
 
 
 def primary_objective(task: str) -> tuple[str, str]:
@@ -66,13 +86,51 @@ def _ok(results: Iterable[CellResult], task: str) -> list[CellResult]:
 
 def census(results: Iterable[CellResult]) -> dict[str, dict[str, int]]:
     """Count every outcome by task; a failed cell is a row, not a silence."""
-    rows = list(results)
-    census: dict[str, dict[str, int]] = {}
-    for result in rows:
-        counts = census.setdefault(result.spec.task, {})
-        counts[result.status] = counts.get(result.status, 0) + 1
-        counts["total"] = counts.get("total", 0) + 1
-    return dict(sorted(census.items()))
+    counts: dict[str, dict[str, int]] = {}
+    for result in results:
+        task = counts.setdefault(result.spec.task, {})
+        task[result.status] = task.get(result.status, 0) + 1
+        task["total"] = task.get("total", 0) + 1
+    return dict(sorted(counts.items()))
+
+
+@dataclass(frozen=True, slots=True)
+class RanRow:
+    """Did the cell run? Its epochs, its walltime and its heartbeat."""
+
+    task: str
+    cells: int
+    ok: int
+    epochs_done: int
+    epochs_requested: int
+    walltime_s: float | None
+    heartbeat_age_s: float | None
+
+
+def ran(results: Iterable[CellResult]) -> list[RanRow]:
+    """Did the cell run? The epochs it completed and the clock it paid."""
+    grouped: dict[str, list[CellResult]] = {}
+    for result in results:
+        grouped.setdefault(result.spec.task, []).append(result)
+    out: list[RanRow] = []
+    for task, cells in sorted(grouped.items()):
+        done = [cell for cell in cells if cell.status == "ok"]
+        wall = [cell.walltime_s for cell in done]
+        beat = [
+            cell.heartbeat_age_s for cell in cells if cell.heartbeat_age_s is not None
+        ]
+        out.append(
+            RanRow(
+                task=task,
+                cells=len(cells),
+                ok=len(done),
+                epochs_done=sum(cell.epochs for cell in done),
+                epochs_requested=sum(cell.spec.epochs for cell in done),
+                walltime_s=None if not wall else median(wall),
+                heartbeat_age_s=None if not beat else median(beat),
+            )
+        )
+    return out
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,19 +161,19 @@ def summaries(
     for result in _ok(results, task):
         if result.score(metric) is not None:
             grouped.setdefault(result.spec.box.key(), []).append(result)
-
     out: list[BoxSummary] = []
     for rows in grouped.values():
         values = [row.score(metric) for row in rows]
         clean = [float(value) for value in values if value is not None]
         if not clean:
             continue
+        mean = _mean(clean)
         params = sorted(row.param_count for row in rows)[len(rows) // 2]
         out.append(
             BoxSummary(
                 box=rows[0].spec.box,
-                metric=_mean(clean),
-                std=(sum((v - _mean(clean)) ** 2 for v in clean) / len(clean)) ** 0.5,
+                metric=mean,
+                std=(sum((value - mean) ** 2 for value in clean) / len(clean)) ** 0.5,
                 seeds=len(clean),
                 params=int(params),
             )
@@ -133,14 +191,7 @@ def top_boxes(
 def _difference(box: Box, reference: Box) -> dict[str, str]:
     return {
         axis: getattr(box, axis)
-        for axis in (
-            "substrate",
-            "geometry",
-            "dynamics",
-            "plasticity",
-            "credit",
-            "update",
-        )
+        for axis in AXIS_NAMES
         if getattr(box, axis) != getattr(reference, axis)
     }
 
@@ -176,9 +227,42 @@ def _paired_by_move(
             value = treatment.score(metric)
             if value is None:
                 continue
-            label = _contrast_label(difference)
-            grouped.setdefault(label, []).append((float(value), float(control_value)))
+            grouped.setdefault(_contrast_label(difference), []).append((
+                float(value),
+                float(control_value),
+            ))
     return grouped
+
+
+def reference_clean(
+    results: Iterable[CellResult], task: str, reference: Box, metric: str
+) -> bool:
+    """Whether the control cleared its own bar: an unclean control claims nothing.
+
+    A star against a reference that has not had its primary knob laddered
+    compares a tuned arm with an untuned one (measured 2026-12-07 on xor: the
+    reference sat at chance, three one-axis moves reached 1.0, and the ladder
+    showed the cause was ``update.step_size=0.01``). The contrast is real
+    arithmetic on two boxes; it is not evidence, because the box is not clean.
+    """
+    from computronium.experiment.registry.task_registry import (
+        get_task_registry,
+        primary_pass_bar,
+    )
+
+    bar = primary_pass_bar(get_task_registry().get(task))
+    if bar is None:
+        return False
+    values = [
+        value
+        for result in _ok(results, task)
+        if result.spec.box.key() == reference.key()
+        and (value := result.score(metric)) is not None
+    ]
+    if not values:
+        return False
+    mean = _mean([float(value) for value in values])
+    return mean > bar.value if bar.direction == "maximize" else mean < bar.value
 
 
 def contrasts(
@@ -187,20 +271,144 @@ def contrasts(
     reference: Box,
     metric: str,
 ) -> list[Contrast]:
-    """Every one-axis move against the reference, paired by replicate seed."""
-    from computronium.lab.stats import margin_for, paired_contrast
+    """Every one-axis move against the reference, paired by replicate seed.
+
+    A verdict is downgraded to ``coordinate`` when the control has not
+    cleared its own bar: the interval is arithmetic, the claim is evidence.
+    """
+    from dataclasses import replace
+
+    from computronium.lab.stats import floor_for, margin_for, paired_contrast
 
     grouped = _paired_by_move(_ok(results, task), reference, metric)
     margin = margin_for(task)
-    return [
-        paired_contrast(
+    floor = floor_for(task)
+    clean = reference_clean(results, task, reference, metric)
+    out: list[Contrast] = []
+    for label, pairs in sorted(grouped.items()):
+        contrast = paired_contrast(
             label,
             [pair[0] for pair in pairs],
             [pair[1] for pair in pairs],
             margin=margin,
+            floor=floor,
         )
-        for label, pairs in sorted(grouped.items())
+        if not clean and contrast.verdict != "coordinate":
+            contrast = replace(contrast, verdict="coordinate", stop="unclean_control")
+        out.append(contrast)
+    return out
+
+
+def findings(
+    results: Iterable[CellResult],
+    task: str,
+    reference: Box,
+    metric: str,
+    *,
+    store: Store | None = None,
+) -> dict[str, int]:
+    """Count the findings: claims, negatives, coordinates, defects, gaps.
+
+    A claim or a negative comes from a contrast; a defect, a capability gap or
+    an unattributed row comes from triage. A finding is counted once, by its
+    strongest statement, never once per table.
+    """
+    from computronium.lab.defects import open_defects
+    from computronium.lab.triage import triage
+
+    counts: dict[str, int] = {
+        "claim": 0,
+        "negative": 0,
+        "coordinate": 0,
+        "defect": 0,
+        "capability_gap": 0,
+        "unattributed": 0,
+    }
+    for contrast in contrasts(results, task, reference, metric):
+        counts[contrast.verdict] += 1
+    for result in results:
+        if result.spec.task != task:
+            continue
+        kind = triage(result).kind
+        if kind in {"defect", "capability_gap", "unattributed"}:
+            counts[kind] += 1
+    if store is not None:
+        counts["defect"] += len(open_defects(store, task=task))
+    return counts
+
+
+def clusters(results: Iterable[CellResult]) -> list[tuple[str, str, int, int]]:
+    """Every axis value's cells and their failures, worst rate first."""
+    cells: dict[tuple[str, str], int] = {}
+    failures: dict[tuple[str, str], int] = {}
+    for result in results:
+        for axis in AXIS_NAMES:
+            key = (axis, getattr(result.spec.box, axis))
+            cells[key] = cells.get(key, 0) + 1
+            if result.status != "ok":
+                failures[key] = failures.get(key, 0) + 1
+    rows = [
+        (axis, value, count, failures.get((axis, value), 0))
+        for (axis, value), count in cells.items()
     ]
+    return sorted(rows, key=lambda row: (-row[3], -row[2], row[0], row[1]))
+
+
+def extremes(
+    results: Iterable[CellResult], task: str, metric: str
+) -> tuple[BoxSummary | None, BoxSummary | None]:
+    """The best and worst measured box at the task, named with their boxes."""
+    ranked = summaries(results, task, metric)
+    if not ranked:
+        return None, None
+    if direction_for(task) == "maximize":
+        return ranked[0], ranked[-1]
+    return ranked[-1], ranked[0]
+
+
+def gap(results: Iterable[CellResult], task: str, reference: Box) -> list[str]:
+    """The missing instruments: each one names the claim it would unlock."""
+    from computronium.experiment.registry.task_registry import (
+        get_task_registry,
+        primary_pass_bar,
+    )
+    from computronium.lab.stats import MIN_SEEDS
+
+    rows = [result for result in results if result.spec.task == task]
+    problems: list[str] = []
+    spec = get_task_registry().get(task)
+    if primary_pass_bar(spec) is None:
+        problems.append(
+            f"`{task}` declares no bar: a PASS is not decidable (the bar is the ruler)"
+        )
+    ok = _ok(rows, task)
+    seeds = {result.spec.seed for result in ok}
+    reference_rows = [
+        result for result in ok if result.spec.box.key() == reference.key()
+    ]
+    if not reference_rows:
+        problems.append(
+            "the reference box has no row: every comparison is missing its control"
+        )
+    elif len(seeds) < MIN_SEEDS:
+        problems.append(
+            f"n={len(seeds)} paired seeds; a claim needs {MIN_SEEDS} "
+            "(the missing seeds are the missing power)"
+        )
+    if rows and not reference_clean(rows, task, reference, metric_for(task)):
+        problems.append(
+            "the control is at or below its bar: ladder the reference's primary "
+            "knob before reading any contrast (an under-tuned control is not "
+            "evidence)"
+        )
+    if spec.primary_objective in {
+        objective.name for objective in spec.unmeasured_objectives()
+    }:
+        problems.append(
+            f"the primary objective `{spec.primary_objective}` is unmeasured on "
+            f"`{task}`: the run names a ruler it cannot read"
+        )
+    return problems
 
 
 @dataclass(frozen=True, slots=True)
@@ -218,8 +426,8 @@ class Frontier:
 def pareto(results: Iterable[CellResult], task: str, metric: str) -> list[Frontier]:
     """The boxes no other box beats on both the ruler and the param count."""
     points = [
-        Frontier(box=s.box, metric=s.metric, params=s.params)
-        for s in summaries(results, task, metric)
+        Frontier(box=summary.box, metric=summary.metric, params=summary.params)
+        for summary in summaries(results, task, metric)
     ]
     front: list[Frontier] = []
     for point in points:
@@ -236,23 +444,21 @@ def pareto(results: Iterable[CellResult], task: str, metric: str) -> list[Fronti
 
 
 def _box_label(box: Box, reference: Box | None = None) -> str:
-    difference = _difference(box, reference) if reference is not None else {}
     if reference is not None:
+        difference = _difference(box, reference)
         if not difference:
             return "**reference**"
-        label = ", ".join(f"{axis}={value}" for axis, value in difference.items())
+        label = _contrast_label(difference)
     else:
         label = f"{box.geometry}/{box.credit}/{box.update}"
     params = box.params_dict()
     if params:
-        knobs = ", ".join(f"{k}={v:g}" for k, v in sorted(params.items()))
+        knobs = ", ".join(f"{name}={value:g}" for name, value in sorted(params.items()))
         label = f"{label} ({knobs})"
     return label
 
 
-def _failures(
-    results: Sequence[CellResult],
-) -> list[tuple[tuple[str, str], int]]:
+def _failures(results: Sequence[CellResult]) -> list[tuple[tuple[str, str], int]]:
     """Count every non-ok row by its status and its first cause."""
     counts: dict[tuple[str, str], int] = {}
     for result in results:
@@ -268,6 +474,203 @@ def _fmt(value: float | None, digits: int = 4) -> str:
     return "—" if value is None else f"{value:+.{digits}f}"
 
 
+def _census_section(lines: list[str], results: Sequence[CellResult]) -> None:
+    lines += [
+        "## Census",
+        "",
+        "| task | total | ok | error | timeout | crash |",
+        "|---|---:|---:|---:|---:|---:|",
+    ]
+    for name, counts in census(results).items():
+        lines.append(
+            f"| {name} | {counts.get('total', 0)} | {counts.get('ok', 0)} | "
+            f"{counts.get('error', 0)} | {counts.get('timeout', 0)} | "
+            f"{counts.get('crash', 0)} |"
+        )
+
+
+def _ran_section(lines: list[str], results: Sequence[CellResult]) -> None:
+    lines += [
+        "",
+        "## Did it run",
+        "",
+        "| task | ok | epochs done/requested | median walltime s | heartbeat age s |",
+        "|---|---:|---|---:|---:|",
+    ]
+    for row in ran(results):
+        lines.append(
+            f"| {row.task} | {row.ok} | {row.epochs_done}/{row.epochs_requested} | "
+            f"{'—' if row.walltime_s is None else f'{row.walltime_s:.2f}'} | "
+            f"{'—' if row.heartbeat_age_s is None else f'{row.heartbeat_age_s:.0f}'} |"
+        )
+
+
+def _findings_section(
+    lines: list[str],
+    results: Sequence[CellResult],
+    task: str,
+    reference: Box,
+    metric: str,
+    store: Store | None,
+) -> None:
+    lines += ["", "## Findings", "", "| kind | n |", "|---|---:|"]
+    for kind, count in findings(results, task, reference, metric, store=store).items():
+        lines.append(f"| {kind} | {count} |")
+
+
+def _defects_section(
+    lines: list[str], store: Store | None, task: str, top: int
+) -> None:
+    if store is None:
+        return
+    from computronium.lab.defects import open_defects
+
+    defects = open_defects(store, task=task)
+    if not defects:
+        return
+    lines += [
+        "",
+        "## Open defects",
+        "",
+        "| mechanism | probe | test |",
+        "|---|---|---|",
+    ]
+    for defect in defects[:top]:
+        lines.append(f"| {defect.mechanism} | `{defect.probe}` | `{defect.test}` |")
+
+
+def _failures_section(lines: list[str], results: Sequence[CellResult]) -> None:
+    failures = _failures(results)
+    if not failures:
+        return
+    lines += ["", "## Failures", "", "| status | cells | cause |", "|---|---:|---|"]
+    for (status, error), count in failures:
+        lines.append(f"| {status} | {count} | {error} |")
+
+
+def _top_section(
+    lines: list[str],
+    results: Sequence[CellResult],
+    task: str,
+    ruler: str,
+    reference: Box,
+    top: int,
+) -> None:
+    lines += [
+        "",
+        f"## Top boxes (`{ruler}` ↑)",
+        "",
+        "| box | mean | std | seeds | params |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for summary in top_boxes(results, task, ruler, top):
+        lines.append(
+            f"| {_box_label(summary.box, reference)} | {_fmt(summary.metric)} | "
+            f"{summary.std:.4f} | {summary.seeds} | {summary.params} |"
+        )
+
+
+def _contrast_section(
+    lines: list[str],
+    results: Sequence[CellResult],
+    task: str,
+    reference: Box,
+    ruler: str,
+    top: int,
+) -> None:
+    from computronium.experiment.registry.task_registry import (
+        get_task_registry,
+        primary_pass_bar,
+    )
+
+    bar = primary_pass_bar(get_task_registry().get(task))
+    floor = "—" if bar is None else f"{bar.floor:.3f}"
+    lines += [
+        "",
+        f"## Star contrasts (treatment − reference, paired seeds; floor {floor})",
+        "",
+        "| move | n | effect | 95% CI | p | MDE | verdict |",
+        "|---|---:|---:|---|---:|---:|---|",
+    ]
+    for contrast in contrasts(results, task, reference, ruler)[:top]:
+        lines.append(
+            f"| {contrast.label} | {contrast.n} | {_fmt(contrast.effect)} | "
+            f"[{_fmt(contrast.lo)}, {_fmt(contrast.hi)}] | "
+            f"{'—' if contrast.p_value is None else f'{contrast.p_value:.4f}'} | "
+            f"{'—' if contrast.mde is None else f'{contrast.mde:.4f}'} | "
+            f"{contrast.verdict} |"
+        )
+
+
+def _cluster_section(lines: list[str], results: Sequence[CellResult], top: int) -> None:
+    lines += [
+        "",
+        "## Where the failures cluster",
+        "",
+        "| axis | value | cells | failed |",
+        "|---|---|---:|---:|",
+    ]
+    for axis, value, cells, failed in clusters(results)[:top]:
+        lines.append(f"| {axis} | {value} | {cells} | {failed} |")
+
+
+def _extremes_section(
+    lines: list[str],
+    results: Sequence[CellResult],
+    task: str,
+    reference: Box,
+    ruler: str,
+) -> None:
+    best, worst = extremes(results, task, ruler)
+    if best is None or worst is None:
+        return
+    lines += [
+        "",
+        "## Extremes",
+        "",
+        "| | box | ruler | params |",
+        "|---|---|---:|---:|",
+        f"| best | {_box_label(best.box, reference)} | {_fmt(best.metric)} | "
+        f"{best.params} |",
+        f"| worst | {_box_label(worst.box, reference)} | {_fmt(worst.metric)} | "
+        f"{worst.params} |",
+    ]
+
+
+def _pareto_section(
+    lines: list[str],
+    results: Sequence[CellResult],
+    task: str,
+    reference: Box,
+    ruler: str,
+) -> None:
+    lines += [
+        "",
+        f"## Pareto (`{ruler}` ↑, params ↓)",
+        "",
+        "| box | mean | params |",
+        "|---|---:|---:|",
+    ]
+    for point in pareto(results, task, ruler):
+        lines.append(
+            f"| {_box_label(point.box, reference)} | {_fmt(point.metric)} | "
+            f"{point.params} |"
+        )
+
+
+def _gap_section(
+    lines: list[str],
+    results: Sequence[CellResult],
+    task: str,
+    reference: Box,
+) -> None:
+    missing = gap(results, task, reference)
+    if not missing:
+        lines += ["", "## The gap", "", "- no missing instrument found", ""]
+        return
+    lines += ["", "## The gap", "", *(f"- {item}" for item in missing)]
+
+
 def render(
     results: Iterable[CellResult],
     task: str,
@@ -275,6 +678,7 @@ def render(
     *,
     metric: str | None = None,
     top: int = 10,
+    store: Store | None = None,
 ) -> str:
     """The markdown report: every table names its ruler and its n."""
     from computronium.experiment.registry.task_registry import (
@@ -293,64 +697,16 @@ def render(
         f"- reference box: `{reference.key()}`",
         f"- cells: {len(rows)}",
         "",
-        "## Census",
-        "",
-        "| task | total | ok | error | timeout | crash |",
-        "|---|---:|---:|---:|---:|---:|",
     ]
-    for name, counts in census(rows).items():
-        lines.append(
-            f"| {name} | {counts.get('total', 0)} | {counts.get('ok', 0)} | "
-            f"{counts.get('error', 0)} | {counts.get('timeout', 0)} | "
-            f"{counts.get('crash', 0)} |"
-        )
-    failures = _failures(rows)
-    if failures:
-        lines += [
-            "",
-            "## Failures",
-            "",
-            "| status | cells | cause |",
-            "|---|---:|---|",
-        ]
-        for (status, error), count in failures:
-            lines.append(f"| {status} | {count} | {error} |")
-    lines += [
-        "",
-        f"## Top boxes (`{ruler}` ↑)",
-        "",
-        "| box | mean | std | seeds | params |",
-        "|---|---:|---:|---:|---:|",
-    ]
-    for summary in top_boxes(rows, task, ruler, top):
-        lines.append(
-            f"| {_box_label(summary.box, reference)} | {_fmt(summary.metric)} | "
-            f"{summary.std:.4f} | {summary.seeds} | {summary.params} |"
-        )
-    lines += [
-        "",
-        "## Star contrasts (treatment − reference, paired seeds)",
-        "",
-        "| move | n | effect | 95% CI | p | MDE | verdict |",
-        "|---|---:|---:|---|---:|---:|---|",
-    ]
-    for contrast in contrasts(rows, task, reference, ruler):
-        lines.append(
-            f"| {contrast.label} | {contrast.n} | {_fmt(contrast.effect)} | "
-            f"[{_fmt(contrast.lo)}, {_fmt(contrast.hi)}] | "
-            f"{'—' if contrast.p_value is None else f'{contrast.p_value:.4f}'} | "
-            f"{'—' if contrast.mde is None else f'{contrast.mde:.4f}'} | "
-            f"{contrast.verdict} |"
-        )
-    lines += [
-        "",
-        f"## Pareto (`{ruler}` ↑, params ↓)",
-        "",
-        "| box | mean | params |",
-        "|---|---:|---:|",
-    ]
-    for point in pareto(rows, task, ruler):
-        lines.append(
-            f"| {_box_label(point.box)} | {_fmt(point.metric)} | {point.params} |"
-        )
+    _census_section(lines, rows)
+    _ran_section(lines, rows)
+    _findings_section(lines, rows, task, reference, ruler, store)
+    _defects_section(lines, store, task, top)
+    _failures_section(lines, rows)
+    _top_section(lines, rows, task, ruler, reference, top)
+    _contrast_section(lines, rows, task, reference, ruler, top)
+    _cluster_section(lines, rows, top)
+    _extremes_section(lines, rows, task, reference, ruler)
+    _pareto_section(lines, rows, task, reference, ruler)
+    _gap_section(lines, rows, task, reference)
     return "\n".join(lines) + "\n"

@@ -7,6 +7,7 @@ repository's existing assets; this package only schedules and records them.
 
 from __future__ import annotations
 
+from computronium.lab import pilot, registration
 from computronium.lab.cell import CellResult, CellSpec, run_cell
 from computronium.lab.pool import Pool
 from computronium.lab.space import AXES, Box, seed_plan, star
@@ -23,6 +24,8 @@ __all__ = [
     "Store",
     "margin_for",
     "paired_contrast",
+    "pilot",
+    "registration",
     "run_cell",
     "seed_plan",
     "star",

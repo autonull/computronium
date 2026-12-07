@@ -352,6 +352,10 @@ CLASS_TARGET_ONLY: frozenset[tuple[StructuralAxis, str]] = frozenset({
     (StructuralAxis.CREDIT, "score_function"),
     (StructuralAxis.PLASTICITY, "temporal_psi"),
     (StructuralAxis.PLASTICITY, "conflict_adaptive"),
+    # `closed_form_ridge` fits a one-hot residual over the readout's class
+    # axis; a continuous target raises inside the law (measured 2026-12-07:
+    # nine regression cells died on `one_hot` needing a LongTensor).
+    (StructuralAxis.PLASTICITY, "closed_form_ridge"),
 })
 
 # Geometry rows that consume token ids and fold the sequence into their

@@ -321,6 +321,9 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
+"computronium/lab/store.py" = [
+    "hardcoded-sql-expression",  # the table and column list are module constants; every value is parameterized
+]
 "scripts/**" = [
     "assert",  # assert — demos exit 0 only when the demonstrated property holds
     "typing-only-first-party-import", # demos are scripts: runtime imports keep the dependency explicit

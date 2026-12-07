@@ -45,7 +45,7 @@ def test_a_star_run_writes_rows_and_a_report(
     assert "## Star contrasts" in text
     assert "## Pareto" in text
     assert "coordinate" in text or "claim" in text
-    assert "star:" in capsys.readouterr().out
+    assert "running" in capsys.readouterr().out
 
 
 @pytest.mark.timeout(300)

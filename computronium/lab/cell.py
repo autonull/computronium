@@ -2,7 +2,8 @@
 
 A cell is a value, not a process. :func:`run_cell` is the only body that
 touches the trainer; the pool runs it in a worker, so a cell cannot take the
-report down with it.
+report down with it. Every row carries its box, its ruler and a heartbeat —
+including a row that fails.
 """
 
 from __future__ import annotations
@@ -10,15 +11,19 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import threading
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
     from computronium.lab.space import Box
 
 type Status = Literal["ok", "error", "timeout", "crash"]
+#: The heartbeat interval: a long cell writes one line while it runs.
+HEARTBEAT_S = 15.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,6 +42,8 @@ class CellSpec:
     deterministic: bool = False
     timeout_s: float = 600.0
     threads: int = 1
+    gpu_fraction: float | None = None
+    heartbeat_path: str | None = None
     n_seeds: int = 1
 
     def key(self) -> str:
@@ -69,6 +76,8 @@ class CellSpec:
             "deterministic": self.deterministic,
             "timeout_s": self.timeout_s,
             "threads": self.threads,
+            "gpu_fraction": self.gpu_fraction,
+            "heartbeat_path": self.heartbeat_path,
             "n_seeds": self.n_seeds,
         }
 
@@ -93,6 +102,16 @@ class CellSpec:
             deterministic=bool(data.get("deterministic", False)),
             timeout_s=float(data.get("timeout_s", 600.0)),  # type: ignore[arg-type]
             threads=int(data.get("threads", 1)),  # type: ignore[arg-type]
+            gpu_fraction=(
+                None
+                if data.get("gpu_fraction") is None
+                else float(data["gpu_fraction"])  # type: ignore[arg-type]
+            ),
+            heartbeat_path=(
+                None
+                if data.get("heartbeat_path") is None
+                else str(data["heartbeat_path"])
+            ),
             n_seeds=int(data.get("n_seeds", 1)),  # type: ignore[arg-type]
         )
 
@@ -109,6 +128,12 @@ class CellResult:
     epochs: int = 0
     error: str | None = None
     exit_code: int | None = None
+    ruler: str = ""
+    direction: str = "maximize"
+    bar: float | None = None
+    nonfinite: tuple[str, ...] = ()
+    curve: tuple[dict[str, float], ...] = ()
+    heartbeat_age_s: float | None = None
     created: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
 
     def score(self, metric: str) -> float | None:
@@ -125,6 +150,12 @@ class CellResult:
             "epochs": self.epochs,
             "error": self.error,
             "exit_code": self.exit_code,
+            "ruler": self.ruler,
+            "direction": self.direction,
+            "bar": self.bar,
+            "nonfinite": list(self.nonfinite),
+            "curve": [dict(step) for step in self.curve],
+            "heartbeat_age_s": self.heartbeat_age_s,
             "created": self.created,
         }
 
@@ -139,6 +170,7 @@ class CellResult:
         if status not in {"ok", "error", "timeout", "crash"}:
             msg = f"unknown cell status {status!r}"
             raise ValueError(msg)
+        curve = data.get("curve") or ()
         return cls(
             spec=CellSpec.from_dict(spec),
             status=status,  # type: ignore[arg-type]
@@ -149,6 +181,16 @@ class CellResult:
             error=None if data.get("error") is None else str(data["error"]),
             exit_code=(
                 None if data.get("exit_code") is None else int(data["exit_code"])  # type: ignore[arg-type]
+            ),
+            ruler=str(data.get("ruler", "")),
+            direction=str(data.get("direction", "maximize")),
+            bar=None if data.get("bar") is None else float(data["bar"]),  # type: ignore[arg-type]
+            nonfinite=tuple(str(name) for name in data.get("nonfinite") or ()),  # type: ignore[union-attr]
+            curve=tuple(dict(step) for step in curve),  # type: ignore[arg-type]
+            heartbeat_age_s=(
+                None
+                if data.get("heartbeat_age_s") is None
+                else float(data["heartbeat_age_s"])  # type: ignore[arg-type]
             ),
             created=str(data.get("created") or datetime.now(UTC).isoformat()),
         )
@@ -178,6 +220,49 @@ def _schedule(spec: CellSpec):
     )
 
 
+def _ruler(task: str) -> tuple[str, str, float | None]:
+    """The task's primary metric, its direction and its bar."""
+    from computronium.experiment.registry.task_registry import (
+        get_task_registry,
+        primary_pass_bar,
+    )
+
+    bar = primary_pass_bar(get_task_registry().get(task))
+    if bar is None:
+        return "", "maximize", None
+    return bar.metric_key, bar.direction, bar.value
+
+
+def _start_heartbeat(path: str | None) -> threading.Event | None:
+    """Write a heartbeat while the cell runs; the parent reads its age."""
+    if not path:
+        return None
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    stop = threading.Event()
+
+    def _beat() -> None:
+        while not stop.wait(HEARTBEAT_S):
+            try:
+                target.write_text(datetime.now(UTC).isoformat(), encoding="utf-8")
+            except OSError:
+                return
+
+    target.write_text(datetime.now(UTC).isoformat(), encoding="utf-8")
+    threading.Thread(target=_beat, daemon=True).start()
+    return stop
+
+
+def _stop_heartbeat(stop: threading.Event | None, path: str | None) -> None:
+    if stop is None or not path:
+        return
+    stop.set()
+    try:
+        Path(path).unlink(missing_ok=True)
+    except OSError:
+        return
+
+
 def run_cell(spec: CellSpec) -> CellResult:
     """Train one cell and measure it; a failure is a row, not a traceback.
 
@@ -191,16 +276,32 @@ def run_cell(spec: CellSpec) -> CellResult:
     # A pool of workers must not each spawn every core: three cells at N
     # threads spin on the same tiny matmuls and take minutes, not seconds.
     torch.set_num_threads(max(1, int(spec.threads)))
+    if spec.gpu_fraction and torch.cuda.is_available():
+        torch.cuda.set_per_process_memory_fraction(min(1.0, spec.gpu_fraction))
+    ruler, direction, bar = _ruler(spec.task)
+    stop = _start_heartbeat(spec.heartbeat_path)
     try:
         evaluation = evaluate_cell(_coordinate(spec), _schedule(spec))
     except EvaluationError as exc:
-        return CellResult(spec=spec, status="error", error=str(exc))
+        return CellResult(
+            spec=spec,
+            status="error",
+            error=str(exc),
+            ruler=ruler,
+            direction=direction,
+            bar=bar,
+        )
     except Exception as exc:  # ruff: ignore[blind-except] - one cell must not kill the pool
         return CellResult(
             spec=spec,
             status="error",
             error=f"{type(exc).__name__}: {exc}",
+            ruler=ruler,
+            direction=direction,
+            bar=bar,
         )
+    finally:
+        _stop_heartbeat(stop, spec.heartbeat_path)
     metrics = {
         str(name): float(value)
         for name, value in evaluation.metrics.items()
@@ -213,4 +314,9 @@ def run_cell(spec: CellSpec) -> CellResult:
         param_count=evaluation.param_count,
         walltime_s=evaluation.walltime_s,
         epochs=evaluation.epochs_completed,
+        ruler=ruler,
+        direction=direction,
+        bar=bar,
+        nonfinite=evaluation.nonfinite_metrics,
+        curve=tuple(evaluation.convergence_curve or ()),
     )

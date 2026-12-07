@@ -39,6 +39,34 @@ verdict logic refuses to call a claim at two seeds, which is the point.
 | R10 3-worker `delayed_cue` crash | **superseded**: workers are spawned, each cell is isolated, and a death is a `crash` row with its exit code. Re-test `delayed_cue` under the lab before closing it |
 | R11 hero row ruler | **done**: the report reads the task's primary metric, never a guessed one |
 
+## The methodology is now enforced (2026-12-07, second turn)
+
+`AGENTS.experimenting.md` is implemented as rungs, not as prose. Every rule has
+a command and a test:
+
+| rule | command | lock |
+|---|---|---|
+| rung 0: is it wired | `comp preflight`, `comp probe` | `test_rungs.py` |
+| rung 1: does it train | `comp probe` | `test_triage.py` |
+| rung 2: the 3-point ladder | `comp ladder --knob K:lo:hi` | `test_triage.py::test_below_the_best_point_is_a_defect` |
+| rung 3: the pre-registered claim | `comp claim --registration R` | `test_registration.py` |
+| rung 4: competitiveness | `comp search` | `test_end_to_end.py` |
+| a low cell is a defect, not a verdict | `comp triage` | `test_triage.py` |
+| a defect names a mechanism, a probe, a test | `comp defects` | `test_defects.py` |
+| a registration is committed before the seed | `comp claim` | `test_registration.py` |
+| a watchdog is 2x a measured pilot | `comp pilot` | `test_pilot.py` |
+| the raw data is always analyzable | `comp report` | `test_report.py` |
+| **an unclean control claims nothing** | `comp report` | `test_report.py::test_an_unclean_control_claims_nothing` |
+| breadth: the thinnest task leads | `comp campaign` | `test_end_to_end.py` |
+
+**The first real run (2026-12-07)** found the flywheel's first defect: on
+`xor`, the plain feedforward gradient reference sits at chance (0.4975 against
+a 0.500 bar) across a 500x step-size ladder, while `attention`,
+`closed_form_ridge` and `adafactor` reach 1.0 on the same seeds and budget.
+The star's own guard refused the three apparent claims and named the cause.
+`TODO125.md` carries the handoff, the defect probe order and the remaining
+work.
+
 ## Remaining work
 
 1. **A real star run at five seeds** on a cheap digital task (`xor`, `digits`,

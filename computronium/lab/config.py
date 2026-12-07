@@ -35,8 +35,8 @@ class LabConfig(BaseModel):
     seed: int = 0
     seeds: PositiveInt = 3
     workers: PositiveInt = 3
-    epochs: PositiveInt = 1
     threads: PositiveInt = 1
+    epochs: PositiveInt = 1
     fidelity: str = "L0"
     batch_limit: NonNegativeInt = 0
     batch_size: PositiveInt = 32
@@ -45,10 +45,15 @@ class LabConfig(BaseModel):
     level_limit: NonNegativeInt = 0
     promote: NonNegativeInt = 4
     promotion_epochs: PositiveInt = 3
-    timeout_s: float = 600.0
+    timeout_s: float | None = None
     device: str = "auto"
     store: Path = Path("results/lab/lab.sqlite3")
     report: Path = Path("results/lab/report.md")
+    pilot: Path = Path("results/lab/pilot.json")
+    registration: Path | None = None
+    ladder_points: PositiveInt = 3
+    campaign_tasks: PositiveInt = 3
+    campaign_cells: PositiveInt = 60
 
 
 def load(path: Path) -> LabConfig:

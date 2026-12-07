@@ -1,15 +1,23 @@
-"""The lab's command line: ``star``, ``search``, ``report``, ``status``.
+"""The lab's command line: the SEC rungs, a star run and a report.
 
-python -m computronium.lab star --task xor --seeds 3 --workers 3
-python -m computronium.lab search --task xor --trials 24 --workers 3
+python -m computronium.lab preflight --task xor
+python -m computronium.lab probe --task xor
+python -m computronium.lab ladder --task xor --knob update.step_size:1e-4:1e-1
+python -m computronium.lab star --task xor --seeds 5
+python -m computronium.lab claim --registration configs/lab/xor.json
+python -m computronium.lab search --task xor --trials 24
+python -m computronium.lab pilot --task xor
+python -m computronium.lab triage --task xor
+python -m computronium.lab defects
+python -m computronium.lab campaign --tasks xor,digits
 python -m computronium.lab report --task xor
 python -m computronium.lab status
-python -m computronium.lab preflight --task xor
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -17,22 +25,38 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from computronium.lab.cell import CellResult
+    from computronium.lab.cell import CellResult, CellSpec
     from computronium.lab.config import LabConfig
     from computronium.lab.search import Knob
     from computronium.lab.space import Box
 
-__all__ = ["levels_for_task", "main"]
+__all__ = [
+    "COMMANDS",
+    "COMMAND_HELP",
+    "DEFAULT_CAMPAIGN",
+    "DEFAULT_KNOBS",
+    "levels_for_task",
+    "main",
+]
 
 DEFAULT_KNOBS = {"update.step_size": (1e-4, 1e-1, True)}
+#: The tasks a campaign walks when none is named, thinnest first.
+DEFAULT_CAMPAIGN = ("xor", "digits", "copy_task")
 
 #: The lab's commands and their one-line purpose, in parser order.
 COMMAND_HELP: dict[str, str] = {
-    "star": "run the reference and one-axis moves",
+    "preflight": "run rung 0 on the reference box and name what is missing",
+    "probe": "run rungs 0 and 1: wired, then trains above the bar",
+    "ladder": "run rung 2: a 3-point ladder on the primary knob",
+    "star": "run the reference and one-axis moves at matched seeds",
+    "claim": "run rung 3: the pre-registered paired claim",
     "search": "search the knobs with TPE, then promote the best",
+    "pilot": "measure one cell and price its watchdog",
+    "triage": "classify the stored cells and record the defects",
+    "defects": "list the open defects and their probes",
+    "campaign": "run the star on the thinnest tasks, in store order",
     "report": "render the stored cells",
     "status": "print the store's census",
-    "preflight": "run one smoke cell and name what is missing",
 }
 COMMANDS: tuple[str, ...] = tuple(COMMAND_HELP)
 
@@ -67,18 +91,21 @@ def _parser() -> argparse.ArgumentParser:
         command = commands.add_parser(name, help=help_text)
         command.add_argument("--config", type=Path, default=None)
         command.add_argument("--task", default=None)
+        command.add_argument("--tasks", default=None)
         command.add_argument("--store", type=Path, default=None)
         command.add_argument("--report", type=Path, default=None)
         command.add_argument("--workers", type=int, default=None)
+        command.add_argument("--threads", type=int, default=None)
         command.add_argument("--seeds", type=int, default=None)
         command.add_argument("--epochs", type=int, default=None)
         command.add_argument("--trials", type=int, default=None)
-        command.add_argument("--limit", type=int, default=0)
-        command.add_argument("--threads", type=int, default=None)
+        command.add_argument("--limit", type=int, default=None)
         command.add_argument("--timeout", type=float, default=None)
         command.add_argument("--device", default=None)
         command.add_argument("--seed", type=int, default=None)
         command.add_argument("--knob", action="append", default=None)
+        command.add_argument("--registration", type=Path, default=None)
+        command.add_argument("--key", default=None)
     return parser
 
 
@@ -92,14 +119,15 @@ def _config(args: argparse.Namespace) -> LabConfig:
         ("store", "store"),
         ("report", "report"),
         ("workers", "workers"),
+        ("threads", "threads"),
         ("seeds", "seeds"),
         ("epochs", "epochs"),
         ("trials", "trials"),
+        ("limit", "level_limit"),
         ("timeout", "timeout_s"),
         ("device", "device"),
         ("seed", "seed"),
-        ("threads", "threads"),
-        ("limit", "level_limit"),
+        ("registration", "registration"),
     ):
         value = getattr(args, attribute, None)
         if value is not None:
@@ -107,36 +135,648 @@ def _config(args: argparse.Namespace) -> LabConfig:
     return config.model_copy(update=updates)
 
 
-def _reference(config: LabConfig) -> Box:
+def _reference_file(config: LabConfig) -> Path:
+    return config.store.parent / "reference.json"
+
+
+def _measured_reference(config: LabConfig) -> Box | None:
+    """The tuned reference this store already recorded, if any."""
     from computronium.lab.space import Box
 
-    return Box.from_dict(config.reference) if config.reference else Box()
+    path = _reference_file(config)
+    if not path.exists():
+        return None
+    data = json.loads(path.read_text(encoding="utf-8"))
+    box = data.get(config.task)
+    return None if box is None else Box.from_dict(box)
 
 
-def _star_specs(config: LabConfig) -> list[object]:
-    from computronium.lab.cell import CellSpec
-    from computronium.lab.space import seed_plan, star
+def _reference(config: LabConfig) -> Box:
+    """The declared reference, else the tuned one this store measured.
 
-    levels = config.levels or levels_for_task(config.task, config.level_limit)
+    A declared box wins: an operator who names the control means it. Otherwise
+    the star's own ladder decided the control, and every later report reads
+    the same box (TODO124: an under-tuned control claimed three artifacts).
+    """
+    from computronium.lab.space import Box
+
+    if config.reference:
+        return Box.from_dict(config.reference)
+    measured = _measured_reference(config)
+    return Box() if measured is None else measured
+
+
+def _save_reference(config: LabConfig, box: Box) -> None:
+    path = _reference_file(config)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    data[config.task] = box.to_dict()
+    path.write_text(json.dumps(data, indent=2, sort_keys=True), encoding="utf-8")
+
+
+def _tune_reference(config: LabConfig, store) -> Box:
+    """The control at its own best declared point, from its primary knob.
+
+    Rungs 0-2 are mandatory before rung 3, and the control is a box too: a
+    star against an untuned reference compares a tuned arm with an untuned one
+    (measured 2026-12-07: xor's reference sat at chance while three moves
+    reached 1.0; the ladder found ``update.step_size=0.01``).
+    """
+    from computronium.lab.report import metric_for
+    from computronium.lab.space import seed_plan
+
     reference = _reference(config)
-    seeds = seed_plan(config.seed, config.seeds)
+    if reference.params_dict():
+        return reference
+    name, knob = next(iter(_knobs(argparse.Namespace(knob=None), config).items()))
+    values = _points((knob.lo, knob.hi, knob.log), config.ladder_points)
+    seed = seed_plan(config.seed, 1)[0]
+    boxes = [reference.with_(params={name: value}) for value in values]
+    _run(config, store, _specs(config, boxes, [seed], timeout_s=_timeout(config)))
+    ruler = config.metric or metric_for(config.task)
+    ranked = sorted(
+        (
+            result
+            for result in store.results(task=config.task)
+            if result.spec.box.key() in {box.key() for box in boxes}
+            and result.score(ruler) is not None
+        ),
+        key=lambda result: result.score(ruler) or 0.0,
+        reverse=_direction(config.task) == "maximize",
+    )
+    if not ranked:
+        return reference
+    best = ranked[0].spec.box
+    _save_reference(config, best)
+    print(
+        f"tuned reference: {name}={best.params_dict().get(name)} "
+        f"({ruler}={ranked[0].score(ruler):.4f})",
+        flush=True,
+    )
+    return best
+
+
+def _seeds(config: LabConfig, n: int | None = None) -> tuple[int, ...]:
+    from computronium.lab.space import seed_plan
+
+    return seed_plan(config.seed, n or config.seeds)
+
+
+def _heartbeat_dir(config: LabConfig) -> Path:
+    return config.store.parent / "heartbeat"
+
+
+def _specs(
+    config: LabConfig,
+    boxes: Sequence[Box],
+    seeds: Sequence[int],
+    *,
+    epochs: int | None = None,
+    timeout_s: float | None = None,
+) -> list[CellSpec]:
+    from computronium.lab.cell import CellSpec
+
+    run_epochs = config.epochs if epochs is None else epochs
+    watchdog = timeout_s or config.timeout_s or 600.0
+    heartbeats = _heartbeat_dir(config)
+    gpu = 1.0 / config.workers if config.device != "cpu" else None
     return [
         CellSpec(
             box=box,
             task=config.task,
             seed=seed,
-            epochs=config.epochs,
+            epochs=run_epochs,
             fidelity=config.fidelity,
             batch_limit=config.batch_limit,
             batch_size=config.batch_size,
             param_budget=config.param_budget,
             device=config.device,
-            timeout_s=config.timeout_s,
+            timeout_s=watchdog,
             threads=config.threads,
+            gpu_fraction=gpu,
+            heartbeat_path=str(heartbeats / f"{box.key()}_{seed}.hb"),
         )
-        for box in star(reference, levels)
+        for box in boxes
         for seed in seeds
     ]
+
+
+def _run(config: LabConfig, store, specs: Sequence[CellSpec]) -> list[CellResult]:
+    """Run the specs, append each row, and close the defects a green cell fixes."""
+    from computronium.lab.defects import resolve_box
+    from computronium.lab.pool import Pool
+
+    pending = store.pending(specs)
+    if not pending:
+        print(f"nothing to run: {len(specs)} declarations are measured", flush=True)
+        return []
+    print(
+        f"running {len(pending)}/{len(specs)} cells "
+        f"({config.workers} workers, {config.epochs} epochs, {config.task})",
+        flush=True,
+    )
+    pool = Pool(workers=config.workers, timeout_s=config.timeout_s or 600.0)
+    rows: list[CellResult] = []
+    for index, result in enumerate(pool.map(pending), start=1):
+        store.append(result)
+        rows.append(result)
+        print(
+            f"  [{index}/{len(pending)}] {result.spec.box.key()} "
+            f"{result.status} {_primary(result)}",
+            flush=True,
+        )
+    for box in {result.spec.box.key() for result in rows}:
+        spec = next(result.spec for result in rows if result.spec.box.key() == box)
+        closed = resolve_box(store, config.task, spec.box.to_dict())
+        if closed:
+            print(f"  resolved {closed} defect(s) for {box}", flush=True)
+    return rows
+
+
+def _primary(result: CellResult) -> str:
+    if not result.metrics:
+        return ""
+    for key in ("val_acc", "val_loss", "mean_reward", "accuracy"):
+        if key in result.metrics:
+            return f"{key}={result.metrics[key]:.4f}"
+    return ""
+
+
+def _price(config: LabConfig):
+    """The cell's measured price: one pilot per task and fidelity, cached."""
+    from computronium.lab import pilot
+
+    prices = pilot.load(config.pilot)
+    key = (config.task, config.fidelity)
+    if key not in prices:
+        measured = pilot.price(
+            config.task,
+            _reference(config),
+            epochs=config.epochs,
+            fidelity=config.fidelity,
+            device=config.device,
+            threads=config.threads,
+            batch_limit=config.batch_limit,
+            param_budget=config.param_budget,
+        )
+        prices[key] = measured
+        pilot.save(config.pilot, list(prices.values()))
+    return prices[key]
+
+
+def _timeout(config: LabConfig, epochs: int | None = None) -> float:
+    if config.timeout_s is not None:
+        return config.timeout_s
+    return _price(config).watchdog_for(epochs or config.epochs)
+
+
+def _write_report(config: LabConfig, store, task: str | None = None) -> str:
+    from computronium.lab.report import render
+
+    target = task or config.task
+    text = render(
+        store.results(task=target),
+        target,
+        _reference(config),
+        metric=config.metric,
+        store=store,
+    )
+    config.report.parent.mkdir(parents=True, exist_ok=True)
+    config.report.write_text(text, encoding="utf-8")
+    return text
+
+
+def _print_triage(rows: Sequence[CellResult], rung: int) -> None:
+    from computronium.lab.triage import triage
+
+    print("\n| box | status | triage | mechanism | probe |", flush=True)
+    print("|---|---|---|---|---|", flush=True)
+    for result in rows:
+        verdict = triage(result, rung=rung)
+        mechanism = verdict.mechanism or ""
+        probe = verdict.probe or ""
+        print(
+            f"| {result.spec.box.key()} | {result.status} | {verdict.kind} | "
+            f"{mechanism[:60]} | {probe[:60]} |",
+            flush=True,
+        )
+
+
+def _run_preflight(args: argparse.Namespace) -> int:
+    from computronium.lab.cell import CellSpec
+    from computronium.lab.rungs import wiring
+    from computronium.lab.space import seed_plan
+
+    config = _config(args)
+    failures: list[str] = []
+    try:
+        from computronium.experiment.registry.task_registry import get_task_registry
+
+        spec = get_task_registry().get(config.task)
+        if spec.primary_objective in {
+            objective.name for objective in spec.unmeasured_objectives()
+        }:
+            failures.append(
+                f"the primary objective {spec.primary_objective!r} is unmeasured"
+            )
+    except Exception as exc:  # ruff: ignore[blind-except] - the preflight names it
+        failures.append(f"task {config.task}: {exc}")
+    try:
+        config.store.parent.mkdir(parents=True, exist_ok=True)
+        probe = config.store.parent / ".lab_preflight"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink()
+    except OSError as exc:
+        failures.append(f"store {config.store}: {exc}")
+    if failures:
+        print("PREFLIGHT: REFUSED")
+        for failure in failures:
+            print(f"  {failure}")
+        return 1
+    cell = CellSpec(
+        box=_reference(config),
+        task=config.task,
+        seed=seed_plan(config.seed, 1)[0],
+        epochs=2,
+        fidelity=config.fidelity,
+        batch_limit=1,
+        param_budget=config.param_budget,
+        device=config.device,
+        threads=config.threads,
+        timeout_s=config.timeout_s or 300.0,
+    )
+    answer = wiring(cell)
+    print(f"PREFLIGHT: {'READY' if answer.wired else 'DEFECT'}")
+    print(f"  box: {cell.box.key()} task={config.task}")
+    print(f"  {_primary(answer.result) or answer.result.error or 'no metric'}")
+    for failure in answer.failures:
+        print(f"  defect: {failure}")
+    return 0 if answer.wired else 1
+
+
+def _run_probe(args: argparse.Namespace) -> int:
+    from computronium.lab.cell import CellSpec
+    from computronium.lab.defects import Defect, record
+    from computronium.lab.rungs import compatibility_rule, wiring
+    from computronium.lab.space import seed_plan
+    from computronium.lab.store import Store
+    from computronium.lab.triage import triage
+
+    config = _config(args)
+    store = Store(config.store)
+    reference = _reference(config)
+    seed = seed_plan(config.seed, 1)[0]
+    base = {
+        "box": reference,
+        "task": config.task,
+        "seed": seed,
+        "fidelity": config.fidelity,
+        "batch_limit": 1,
+        "param_budget": config.param_budget,
+        "device": config.device,
+        "threads": config.threads,
+        "timeout_s": config.timeout_s or 300.0,
+    }
+    refusal = compatibility_rule(CellSpec(**base, epochs=2))
+    if refusal is not None:
+        print(f"probe: the declared space refuses this box: {refusal}")
+        return 1
+    answer = wiring(CellSpec(**base, epochs=2))
+    store.append(answer.result)
+    print(f"rung 0: {'wired' if answer.wired else 'DEFECT'}")
+    for failure in answer.failures:
+        print(f"  defect: {failure}")
+    if not answer.wired:
+        verdict = triage(answer.result, rung=0, error_blind=answer.error_blind)
+        record(
+            store,
+            Defect(
+                task=config.task,
+                box=reference.to_dict(),
+                cause=answer.result.status,
+                mechanism=verdict.mechanism or "rung 0",
+                probe=verdict.probe or "",
+                test=verdict.test or "",
+            ),
+        )
+        return 1
+    train = CellSpec(**base, epochs=config.epochs)
+    result = _run(config, store, [train])
+    if result:
+        _print_triage(result, rung=1)
+    _write_report(config, store)
+    return 0
+
+
+def _points(knob: tuple[float, float, bool], n: int) -> list[float]:
+    """n points across the knob's range, geometric when the knob is log."""
+    lo, hi, log = knob
+    if n <= 1:
+        return [lo]
+    if log:
+        return [lo * (hi / lo) ** (index / (n - 1)) for index in range(n)]
+    return [lo + (hi - lo) * index / (n - 1) for index in range(n)]
+
+
+def _run_ladder(args: argparse.Namespace) -> int:
+    from computronium.lab.space import seed_plan
+    from computronium.lab.store import Store
+
+    config = _config(args)
+    store = Store(config.store)
+    knobs = _knobs(args, config)
+    name, knob = next(iter(knobs.items()))
+    values = _points((knob.lo, knob.hi, knob.log), config.ladder_points)
+    seed = seed_plan(config.seed, 1)[0]
+    boxes = [_reference(config).with_(params={name: value}) for value in values]
+    timeout = _timeout(config)
+    rows = _run(config, store, _specs(config, boxes, [seed], timeout_s=timeout))
+    if not rows:
+        rows = [
+            result
+            for result in store.results(task=config.task)
+            if result.spec.seed == seed
+            and result.spec.box.key() in {box.key() for box in boxes}
+        ]
+    from computronium.lab.report import metric_for
+
+    ruler = config.metric or metric_for(config.task)
+    ranked = sorted(
+        (row for row in rows if row.score(ruler) is not None),
+        key=lambda row: row.score(ruler) or 0.0,
+        reverse=_direction(config.task) == "maximize",
+    )
+    if not ranked:
+        print("ladder: no point measured; the ladder cannot decide")
+        return 1
+    best = ranked[0]
+    confirmation = seed_plan(config.seed, 1, confirmation=True)[0]
+    confirm_spec = _specs(config, [best.spec.box], [confirmation], timeout_s=timeout)[0]
+    _run(config, store, [confirm_spec])
+    print(
+        f"ladder: best {name}={best.spec.box.params_dict().get(name)} "
+        f"{ruler}={best.score(ruler):.4f} (confirm seed {confirmation})",
+        flush=True,
+    )
+    _print_triage([best], rung=2)
+    _write_report(config, store)
+    return 0
+
+
+def _direction(task: str) -> str:
+    from computronium.lab.report import direction_for
+
+    return direction_for(task)
+
+
+def _run_star(args: argparse.Namespace) -> int:
+    from computronium.lab.space import star
+    from computronium.lab.store import Store
+
+    config = _config(args)
+    store = Store(config.store)
+    reference = _tune_reference(config, store)
+    levels = config.levels or levels_for_task(config.task, config.level_limit)
+    boxes = star(reference, levels)
+    seeds = _seeds(config)
+    rows = _run(
+        config,
+        store,
+        _specs(config, boxes, seeds, timeout_s=_timeout(config)),
+    )
+    _print_triage(rows, rung=3)
+    print(_write_report(config, store))
+    return 0
+
+
+def _run_claim(args: argparse.Namespace) -> int:
+    from computronium.lab import registration
+    from computronium.lab.space import seed_plan
+    from computronium.lab.stats import floor_for, paired_contrast
+    from computronium.lab.store import Store
+
+    config = _config(args)
+    if config.registration is None:
+        print("claim: --registration names the committed pre-registration")
+        return 2
+    reg = registration.load(config.registration)
+    if reg.task != config.task:
+        print(f"claim: the registration is for {reg.task!r}, not {config.task!r}")
+        return 2
+    store = Store(config.store)
+    if registration.post_hoc(reg, store):
+        print(
+            "claim: REFUSED: a cell for these arms predates the registration; "
+            "a post-hoc margin cannot carry a claim"
+        )
+        return 1
+    seeds = seed_plan(config.seed, reg.n_max)
+    _run(
+        config,
+        store,
+        _specs(
+            config,
+            [reg.reference_box(), reg.treatment_box()],
+            seeds,
+            timeout_s=_timeout(config),
+        ),
+    )
+    stored = store.results(task=config.task)
+    ruler = reg.metric
+    control = {
+        result.spec.seed: result.score(ruler)
+        for result in stored
+        if result.spec.box.key() == reg.reference_box().key()
+    }
+    treatment = {
+        result.spec.seed: result.score(ruler)
+        for result in stored
+        if result.spec.box.key() == reg.treatment_box().key()
+    }
+    pairs: list[tuple[float, float]] = []
+    for seed in seeds:
+        arm = treatment.get(seed)
+        ruler_value = control.get(seed)
+        if arm is None or ruler_value is None:
+            continue
+        pairs.append((arm, ruler_value))
+    if not pairs:
+        print("claim: no paired seed measured both arms")
+        return 1
+    contrast = paired_contrast(
+        reg.claim,
+        [pair[0] for pair in pairs],
+        [pair[1] for pair in pairs],
+        margin=reg.margin,
+        alpha=reg.alpha,
+        floor=floor_for(config.task),
+    )
+    print(json.dumps(contrast.to_dict(), indent=2))
+    print(_write_report(config, store))
+    return 0 if contrast.verdict == "claim" else 1
+
+
+def _run_search(args: argparse.Namespace) -> int:
+    from computronium.lab.search import SearchPlan, search
+    from computronium.lab.store import Store
+
+    config = _config(args)
+    store = Store(config.store)
+    report = search(
+        config.task,
+        _reference(config),
+        _knobs(args, config),
+        SearchPlan(
+            trials=config.trials,
+            workers=config.workers,
+            epochs=config.epochs,
+            fidelity=config.fidelity,
+            seed=config.seed,
+            timeout_s=_timeout(config),
+            threads=config.threads,
+            batch_limit=config.batch_limit,
+            param_budget=config.param_budget,
+            metric=config.metric,
+            promote=config.promote,
+            promotion_epochs=config.promotion_epochs,
+        ),
+    )
+    store.append_many(report.results)
+    print(
+        f"search: {report.trials} trials, best {report.best_score} "
+        f"at {report.metric} ({report.direction})",
+        flush=True,
+    )
+    print(_write_report(config, store))
+    return 0
+
+
+def _run_pilot(args: argparse.Namespace) -> int:
+    from computronium.lab import pilot
+
+    config = _config(args)
+    measured = pilot.price(
+        config.task,
+        _reference(config),
+        epochs=config.epochs,
+        fidelity=config.fidelity,
+        device=config.device,
+        threads=config.threads,
+        batch_limit=config.batch_limit,
+        param_budget=config.param_budget,
+    )
+    pilot.save(config.pilot, [measured])
+    print(
+        f"pilot: startup {measured.startup_s:.2f} s + {measured.cell_s:.2f} s "
+        f"at {measured.epochs} epochs; watchdog "
+        f"{measured.watchdog_for(measured.epochs):.2f} s ({config.pilot})"
+    )
+    return 0
+
+
+def _run_triage(args: argparse.Namespace) -> int:
+    from computronium.lab.defects import Defect, record, resolve_box
+    from computronium.lab.store import Store
+    from computronium.lab.triage import triage
+
+    config = _config(args)
+    store = Store(config.store)
+    rows = store.results(task=config.task)
+    if not rows:
+        print(f"triage: no cells for {config.task!r}")
+        return 0
+    closed = 0
+    for box in {row.spec.box for row in rows if row.status == "ok"}:
+        closed += resolve_box(store, config.task, box.to_dict())
+    for result in rows:
+        verdict = triage(result, rung=3)
+        if not verdict.is_work:
+            continue
+        record(
+            store,
+            Defect(
+                task=config.task,
+                box=result.spec.box.to_dict(),
+                cause=result.status,
+                mechanism=verdict.mechanism or verdict.reason,
+                probe=verdict.probe or "",
+                test=verdict.test or "",
+            ),
+        )
+    _print_triage(rows, rung=3)
+    print(f"\ntriage: {closed} defect(s) resolved by a green re-run")
+    return 0
+
+
+def _run_defects(args: argparse.Namespace) -> int:
+    from computronium.lab.defects import open_defects
+    from computronium.lab.store import Store
+
+    config = _config(args)
+    defects = open_defects(Store(config.store), task=config.task)
+    if not defects:
+        print("no open defects")
+        return 0
+    print("| task | mechanism | probe | test |")
+    print("|---|---|---|---|")
+    for defect in defects:
+        print(
+            f"| {defect.task} | {defect.mechanism} | `{defect.probe}` | "
+            f"`{defect.test}` |"
+        )
+    return 0
+
+
+def _run_campaign(args: argparse.Namespace) -> int:
+    from computronium.lab.breadth import thin_tasks
+    from computronium.lab.space import star
+    from computronium.lab.store import Store
+
+    config = _config(args)
+    store = Store(config.store)
+    candidates = (
+        [name.strip() for name in args.tasks.split(",")]
+        if args.tasks
+        else list(DEFAULT_CAMPAIGN)
+    )
+    tasks = thin_tasks(store, candidates, limit=config.campaign_tasks)
+    print(f"campaign: {', '.join(tasks)} (thinnest first)", flush=True)
+    for task in tasks:
+        if len(store.results()) >= config.campaign_cells:
+            print(f"campaign: cell budget {config.campaign_cells} reached")
+            break
+        local = config.model_copy(update={"task": task})
+        reference = _tune_reference(local, store)
+        boxes = star(reference, local.levels or levels_for_task(task))
+        _run(
+            local,
+            store,
+            _specs(local, boxes, _seeds(local), timeout_s=_timeout(local)),
+        )
+        print(_write_report(local, store, task=task))
+    return 0
+
+
+def _run_report(args: argparse.Namespace) -> int:
+    from computronium.lab.store import Store
+
+    config = _config(args)
+    print(_write_report(config, Store(config.store)))
+    return 0
+
+
+def _run_status(args: argparse.Namespace) -> int:
+    from computronium.lab.report import census
+    from computronium.lab.store import Store
+
+    config = _config(args)
+    results = Store(config.store).results()
+    if not results:
+        print(f"store {config.store} is empty")
+        return 0
+    for task, counts in census(results).items():
+        print(f"{task}: {counts}")
+    return 0
 
 
 def _knobs(args: argparse.Namespace, config: LabConfig) -> dict[str, Knob]:
@@ -156,163 +796,19 @@ def _knobs(args: argparse.Namespace, config: LabConfig) -> dict[str, Knob]:
     return {name: Knob(lo, hi, log) for name, (lo, hi, log) in DEFAULT_KNOBS.items()}
 
 
-def _write_report(config: LabConfig, results: Sequence[CellResult]) -> str:
-    from computronium.lab.report import render
-
-    text = render(results, config.task, _reference(config), metric=config.metric)
-    config.report.parent.mkdir(parents=True, exist_ok=True)
-    config.report.write_text(text, encoding="utf-8")
-    return text
-
-
-def _run_star(args: argparse.Namespace) -> int:
-    from computronium.lab.pool import Pool
-    from computronium.lab.store import Store
-
-    config = _config(args)
-    store = Store(config.store)
-    declared = _star_specs(config)
-    pending = store.pending(declared)  # type: ignore[arg-type]
-    print(
-        f"star: {len(declared)} declared, {len(pending)} to run "
-        f"({config.workers} workers, {config.epochs} epochs, {config.task})",
-        flush=True,
-    )
-    pool = Pool(workers=config.workers, timeout_s=config.timeout_s)
-    for written, result in enumerate(pool.map(pending), start=1):
-        store.append(result)
-        key = result.spec.box.key()
-        score = _primary(result)
-        print(f"  [{written}/{len(pending)}] {key} {result.status} {score}", flush=True)
-    text = _write_report(config, store.results(task=config.task))
-    print(text)
-    return 0
-
-
-def _primary(result: object) -> str:
-    from computronium.lab.cell import CellResult
-
-    if not isinstance(result, CellResult) or not result.metrics:
-        return ""
-    keys = ("val_acc", "val_loss", "mean_reward", "accuracy")
-    for key in keys:
-        if key in result.metrics:
-            return f"{key}={result.metrics[key]:.4f}"
-    return ""
-
-
-def _run_search(args: argparse.Namespace) -> int:
-    from computronium.lab.search import SearchPlan, search
-    from computronium.lab.store import Store
-
-    config = _config(args)
-    store = Store(config.store)
-    report = search(
-        config.task,
-        _reference(config),
-        _knobs(args, config),
-        SearchPlan(
-            trials=config.trials,
-            workers=config.workers,
-            epochs=config.epochs,
-            fidelity=config.fidelity,
-            seed=config.seed,
-            timeout_s=config.timeout_s,
-            threads=config.threads,
-            batch_limit=config.batch_limit,
-            param_budget=config.param_budget,
-            metric=config.metric,
-            promote=config.promote,
-            promotion_epochs=config.promotion_epochs,
-        ),
-    )
-    store.append_many(report.results)
-    print(
-        f"search: {report.trials} trials, best {report.best_score} "
-        f"at {report.metric} ({report.direction})",
-        flush=True,
-    )
-    text = _write_report(config, list(store.results(task=config.task)))
-    print(text)
-    return 0
-
-
-def _run_report(args: argparse.Namespace) -> int:
-    from computronium.lab.report import render
-    from computronium.lab.store import Store
-
-    config = _config(args)
-    results = Store(config.store).results(task=config.task)
-    text = render(results, config.task, _reference(config), metric=config.metric)
-    config.report.parent.mkdir(parents=True, exist_ok=True)
-    config.report.write_text(text, encoding="utf-8")
-    print(text)
-    return 0
-
-
-def _run_status(args: argparse.Namespace) -> int:
-    from computronium.lab.report import census
-    from computronium.lab.store import Store
-
-    config = _config(args)
-    results = Store(config.store).results()
-    if not results:
-        print(f"store {config.store} is empty")
-        return 0
-    for task, counts in census(results).items():
-        print(f"{task}: {counts}")
-    return 0
-
-
-def _run_preflight(args: argparse.Namespace) -> int:
-    from computronium.lab.cell import CellSpec
-    from computronium.lab.pool import Pool
-    from computronium.lab.space import seed_plan
-
-    config = _config(args)
-    failures: list[str] = []
-    try:
-        from computronium.experiment.registry.task_registry import get_task_registry
-
-        get_task_registry().get(config.task)
-    except Exception as exc:  # ruff: ignore[blind-except] - the preflight names it
-        failures.append(f"task {config.task}: {exc}")
-    try:
-        config.store.parent.mkdir(parents=True, exist_ok=True)
-        probe = config.store.parent / ".lab_preflight"
-        probe.write_text("ok", encoding="utf-8")
-        probe.unlink()
-    except OSError as exc:
-        failures.append(f"store {config.store}: {exc}")
-    if failures:
-        print("PREFLIGHT: REFUSED")
-        for failure in failures:
-            print(f"  {failure}")
-        return 1
-    spec = CellSpec(
-        box=_reference(config),
-        task=config.task,
-        seed=seed_plan(config.seed, 1)[0],
-        epochs=1,
-        fidelity=config.fidelity,
-        batch_limit=1,
-        param_budget=config.param_budget,
-        device=config.device,
-        timeout_s=min(config.timeout_s, 300.0),
-    )
-    result = Pool(workers=1, timeout_s=spec.timeout_s).run(spec)
-    print(f"PREFLIGHT: {result.status.upper()}")
-    print(f"  box: {result.spec.box.key()} task={config.task}")
-    print(f"  {_primary(result) or result.error or 'no metric'}")
-    return 0 if result.status == "ok" else 1
-
-
 _COMMANDS = {
+    "preflight": _run_preflight,
+    "probe": _run_probe,
+    "ladder": _run_ladder,
     "star": _run_star,
+    "claim": _run_claim,
     "search": _run_search,
+    "pilot": _run_pilot,
+    "triage": _run_triage,
+    "defects": _run_defects,
+    "campaign": _run_campaign,
     "report": _run_report,
     "status": _run_status,
-    "preflight": _run_preflight,
 }
 
 

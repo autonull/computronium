@@ -37,6 +37,8 @@ class Contrast:
     p_value: float | None
     mde: float | None
     verdict: Literal["claim", "coordinate", "negative"]
+    floor: float | None = None
+    stop: Literal["verdict", "n_max"] = "n_max"
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -48,6 +50,8 @@ class Contrast:
             "p_value": self.p_value,
             "mde": self.mde,
             "verdict": self.verdict,
+            "floor": self.floor,
+            "stop": self.stop,
         }
 
 
@@ -59,16 +63,29 @@ def margin_for(task: str) -> float:
     return max(MARGIN, 1.0 / resolution) if resolution else MARGIN
 
 
+def floor_for(task: str) -> float | None:
+    """The task's chance/majority ruler: an effect is read above it."""
+    from computronium.experiment.registry.task_registry import (
+        get_task_registry,
+        primary_pass_bar,
+    )
+
+    bar = primary_pass_bar(get_task_registry().get(task))
+    return None if bar is None else float(bar.floor)
+
+
 def _verdict(
     n: int,
     lo: float | None,
     hi: float | None,
     mde: float | None,
     margin: float,
+    alpha: float,
+    p_value: float | None,
 ) -> Literal["claim", "coordinate", "negative"]:
     if n < MIN_SEEDS or lo is None or hi is None:
         return "coordinate"
-    if lo > margin:
+    if lo > margin and (p_value is None or p_value < alpha):
         return "claim"
     if mde is not None and mde <= margin and hi < margin:
         return "negative"
@@ -83,6 +100,7 @@ def paired_contrast(
     margin: float = MARGIN,
     alpha: float = 0.05,
     seed: int = 0,
+    floor: float | None = None,
 ) -> Contrast:
     """The treatment's paired effect against the control, at matched seeds.
 
@@ -93,6 +111,7 @@ def paired_contrast(
         margin: The smallest material effect at the task's ruler.
         alpha: The two-sided error rate.
         seed: The resampling seed.
+        floor: The task's chance/majority ruler, when the report knows it.
 
     Returns:
         A :class:`Contrast`; ``verdict`` is the only claim it licenses.
@@ -141,6 +160,7 @@ def paired_contrast(
         effect = float(np.mean(diffs))
         p_value = None
         mde = None
+    verdict = _verdict(n, lo, hi, mde, margin, alpha, p_value)
     return Contrast(
         label=label,
         n=n,
@@ -149,5 +169,7 @@ def paired_contrast(
         hi=hi,
         p_value=p_value,
         mde=mde,
-        verdict=_verdict(n, lo, hi, mde, margin),
+        verdict=verdict,
+        floor=floor,
+        stop="verdict" if verdict != "coordinate" else "n_max",
     )
