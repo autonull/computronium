@@ -824,6 +824,10 @@ TASK_ENRICHMENTS: dict[str, TaskSpecEnriched] = {
         input_shape=(21,),  # 10 source tokens + delimiter + up to 10 copied prefix
         output_dim=8,  # vocabulary; the delimiter (8) and pad (9) are never targets
         cost_class=CostClass.CHEAP,
+        # Measured 2026-12-07, feedforward/L1/lr 0.01: 0.225 at 5 epochs
+        # (bar 0.125), 0.446 at 10. Five is the floor: the control clears its
+        # bar by 1.8x and keeps 0.775 of headroom, which a 10-epoch cell spends.
+        learning_floor=5,
         primary_objective="validation_accuracy",
         objectives=(
             TaskObjective(
@@ -1185,6 +1189,11 @@ TASK_ENRICHMENTS: dict[str, TaskSpecEnriched] = {
         input_shape=(30,),
         output_dim=2,
         cost_class=CostClass.CHEAP,
+        # Measured 2026-12-07, feedforward/L1/lr 0.1: 0.632 at 1 epoch (the
+        # bar), 0.842 at 2, then 0.956/0.947/0.956 at 3 for seeds 0-2. Two is
+        # unstable (a ladder seed measured 0.6316 there), so three is the
+        # floor: the control is consistent and clears its bar by 0.32.
+        learning_floor=3,
         primary_objective="validation_accuracy",
         # Val split (114 rows): the majority class holds 72.
         pass_bar=0.6316,
@@ -1478,6 +1487,10 @@ class TaskRegistry:
     def get(self, name: str) -> TaskSpecEnriched:
         """Get enriched task spec."""
         return self._enrichments.get(name, self._default_enrichment(name))
+
+    def task_ids(self) -> tuple[str, ...]:
+        """Every registered task name, sorted: the census a launcher validates."""
+        return tuple(sorted(self._enrichments))
 
     def __contains__(self, name: str) -> bool:
         return name in self._enrichments

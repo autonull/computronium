@@ -1,0 +1,239 @@
+"""The health matrix: every primitive, every task, one honest cell each.
+
+A star measures the axes against a control; this measures the *ontology*:
+one cell per primitive per task at the task's own floor, classified against
+the task's bar. The output is the queue — a primitive that cannot clear its
+bar on any task is broken, and its row says which way it failed.
+
+A cell that is legal, composes and trains above the bar is healthy. Everything
+else is work, and the classification is the same triage the rest of the lab
+uses, so a health row and a defect row read the same way.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Literal
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Sequence
+
+    from computronium.lab.cell import CellResult
+
+__all__ = ["Health", "health", "render", "summarize"]
+
+HealthKind = Literal[
+    "healthy",  # ok and above the bar
+    "below_bar",  # ok, legal, and at or below the bar
+    "error",  # raised: illegal pairing or a real fault
+    "timeout",  # over its watchdog
+    "crash",  # the worker died
+]
+
+
+@dataclass(frozen=True, slots=True)
+class Health:
+    """One primitive's row: where it was measured and how it did."""
+
+    axis: str
+    primitive: str
+    task: str
+    status: str
+    kind: HealthKind
+    value: float | None
+    bar: float | None
+    error: str | None = None
+
+    @property
+    def is_work(self) -> bool:
+        """Whether this row names something to fix."""
+        return self.kind != "healthy"
+
+
+def health(
+    results: Iterable[CellResult],
+    *,
+    tasks: Sequence[str],
+    axes: Sequence[str] | None = None,
+) -> list[Health]:
+    """Classify the stored cells into one row per axis value per task.
+
+    Only the single-axis moves against a reference are read: a row is a
+    primitive's own health, so a cell that moved two axes is not counted. The
+    verdict is relative to the control, not to the chance bar: a rule that
+    moves its weights 1e-4 per step sits at the init model's accuracy, which
+    clears a chance bar and trains nothing (measured 2026-12-07: four update
+    rules read exactly 0.131 on digits against a 0.100 bar while the control
+    read 0.889).
+    """
+    from computronium.lab.space import AXES
+
+    wanted = tuple(axes or AXES)
+    stored = list(results)
+    controls = _controls(stored, tasks)
+    best: dict[tuple[str, str, str], Health] = {}
+    for result in stored:
+        if result.spec.task not in tasks:
+            continue
+        moved = [
+            axis
+            for axis in AXES
+            if axis in wanted and _moved_axis(result, axis) is not None
+        ]
+        if len(moved) != 1:
+            continue
+        axis = moved[0]
+        primitive = getattr(result.spec.box, axis)
+        value = result.score(result.ruler) if result.ruler else None
+        row = Health(
+            axis=axis,
+            primitive=primitive,
+            task=result.spec.task,
+            status=result.status,
+            kind=_kind(result, value, controls.get(result.spec.task)),
+            value=value,
+            bar=result.bar,
+            error=result.error,
+        )
+        # One row per primitive per task: the best declared point is the
+        # primitive's health (rung 2), not its first or its last cell.
+        key = (axis, primitive, result.spec.task)
+        held = best.get(key)
+        if held is None or _better(row, held, result.direction):
+            best[key] = row
+    return list(best.values())
+
+
+def _better(candidate: Health, held: Health, direction: str) -> bool:
+    """Whether ``candidate`` is the stronger row: a kind rank, then the value."""
+    rank = {"healthy": 0, "below_bar": 1, "error": 2, "timeout": 3, "crash": 4}
+    if rank[candidate.kind] != rank[held.kind]:
+        return rank[candidate.kind] < rank[held.kind]
+    if candidate.value is None or held.value is None:
+        return candidate.value is not None
+    return (
+        candidate.value > held.value
+        if direction == "maximize"
+        else candidate.value < held.value
+    )
+
+
+def _controls(results: Sequence[CellResult], tasks: Sequence[str]) -> dict[str, float]:
+    """Each task's control value: the best cell that moved no axis."""
+    from computronium.lab.space import AXES, Box
+
+    default = Box()
+    best: dict[str, float] = {}
+    for result in results:
+        if result.spec.task not in tasks:
+            continue
+        if any(
+            getattr(result.spec.box, axis) != getattr(default, axis) for axis in AXES
+        ):
+            continue
+        value = result.score(result.ruler) if result.ruler else None
+        if value is None:
+            continue
+        best[result.spec.task] = max(best.get(result.spec.task, value), value)
+    return best
+
+
+def _moved_axis(result: CellResult, axis: str) -> str | None:
+    """The value on ``axis`` when the box differs from the default there."""
+    from computronium.lab.space import Box
+
+    default = getattr(Box(), axis)
+    value = getattr(result.spec.box, axis)
+    return value if value != default else None
+
+
+def _kind(result: CellResult, value: float | None, control: float | None) -> HealthKind:
+    """Healthy means the cell trains, not merely that it beats chance.
+
+    The bar says "learned something a trivial predictor cannot"; the control
+    says "learned this task". A cell is healthy when it lands nearer the
+    control than chance — the midpoint is the ruler, so a rule that moves its
+    weights 1e-4 per step and sits at the init model's accuracy reads as
+    broken (measured 2026-12-07: four update rules read exactly 0.131 on
+    digits against a 0.100 bar and a 0.889 control). Without a control the
+    bar alone decides, and the task's margin is the tolerance.
+    """
+    from computronium.lab.stats import margin_for
+
+    if result.status in {"error", "timeout", "crash"}:
+        return result.status  # type: ignore[return-value]
+    if value is None or result.bar is None:
+        return "below_bar"
+    if control is None:
+        margin = margin_for(result.spec.task)
+        above = (
+            value > result.bar + margin
+            if result.direction == "maximize"
+            else value < result.bar - margin
+        )
+        return "healthy" if above else "below_bar"
+    midpoint = (result.bar + control) / 2.0
+    trains = value > midpoint if result.direction == "maximize" else value < midpoint
+    return "healthy" if trains else "below_bar"
+
+
+def summarize(rows: Sequence[Health], axes: Sequence[str]) -> dict[str, dict[str, int]]:
+    """Count each axis's primitives by kind: the one-line dashboard."""
+    out: dict[str, dict[str, int]] = {}
+    for axis in axes:
+        counts: dict[str, int] = {}
+        for row in rows:
+            if row.axis == axis:
+                counts[row.kind] = counts.get(row.kind, 0) + 1
+        out[axis] = counts
+    return out
+
+
+def render(rows: Sequence[Health], axes: Sequence[str], tasks: Sequence[str]) -> str:
+    """The matrix: one row per primitive, one column per task."""
+    lines = [
+        "# Primitive health",
+        "",
+        "- one cell per primitive per task, at the task's own learning floor",
+        "- `+` clears the bar, `-` is at or below it, `E` raised, `T` timed out,"
+        " `X` crashed, `.` not measured",
+        "",
+        "| axis | primitive | " + " | ".join(tasks) + " | verdict |",
+        "|---|---|" + "---|" * len(tasks) + "---|",
+    ]
+    keys = sorted({(row.axis, row.primitive) for row in rows})
+    for axis, primitive in keys:
+        cells: list[str] = []
+        kinds: list[HealthKind] = []
+        for task in tasks:
+            row = next(
+                (
+                    r
+                    for r in rows
+                    if r.axis == axis and r.primitive == primitive and r.task == task
+                ),
+                None,
+            )
+            if row is None:
+                cells.append(".")
+                continue
+            kinds.append(row.kind)
+            mark = {
+                "healthy": "+",
+                "below_bar": "-",
+                "error": "E",
+                "timeout": "T",
+                "crash": "X",
+            }[row.kind]
+            cells.append(f"{mark} {row.value:.3f}" if row.value is not None else mark)
+        verdict = (
+            "healthy"
+            if kinds and all(kind == "healthy" for kind in kinds)
+            else "broken on every task"
+            if kinds and all(kind != "healthy" for kind in kinds)
+            else "mixed"
+        )
+        lines.append(
+            f"| {axis} | {primitive} | " + " | ".join(cells) + f" | {verdict} |"
+        )
+    return "\n".join(lines) + "\n"

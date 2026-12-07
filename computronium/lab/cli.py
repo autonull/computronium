@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
     from computronium.lab.cell import CellResult, CellSpec
     from computronium.lab.config import LabConfig
@@ -56,6 +56,8 @@ COMMAND_HELP: dict[str, str] = {
     "defects": "list the open defects and their probes",
     "campaign": "run the star on the thinnest tasks, in store order",
     "report": "render the stored cells",
+    "patterns": "pool each axis move across tasks and test heterogeneity",
+    "health": "one cell per primitive per task: the ontology's health matrix",
     "status": "print the store's census",
 }
 COMMANDS: tuple[str, ...] = tuple(COMMAND_HELP)
@@ -81,6 +83,46 @@ def levels_for_task(task: str, limit: int = 0) -> dict[str, list[str]]:
     return levels
 
 
+def _check_tasks(tasks: Sequence[str]) -> list[str]:
+    """Refuse an unknown task by name, before a worker spends a cell on it."""
+    from computronium.experiment.registry.task_registry import get_task_registry
+
+    registry = get_task_registry()
+    unknown = [task for task in tasks if task not in registry]
+    if unknown:
+        msg = f"unknown task(s) {unknown}; registered: {list(registry.task_ids())}"
+        raise ValueError(msg)
+    return list(tasks)
+
+
+def _levels(config: LabConfig, task: str) -> dict[str, list[str]]:
+    """The design's levels: the full set, overridden per declared axis.
+
+    A named axis is restricted to its declared values; an axis the config does
+    not name keeps every available primitive. That makes a slice a slice —
+    ``{"substrate": ["digital"]}`` holds the other five axes — instead of
+    silently emptying them. Values are validated against the registry here, at
+    the I/O boundary, not inside a worker.
+    """
+    from computronium.experiment.schema.axis import AXES_REGISTRIES, StructuralAxis
+    from computronium.experiment.schema.seed_registries import seed_all_registries
+
+    seed_all_registries()
+    full = levels_for_task(task, config.level_limit)
+    known_axes = {axis.value for axis in StructuralAxis}
+    for axis, values in config.levels.items():
+        if axis not in known_axes:
+            msg = f"unknown axis {axis!r}; the axes are {sorted(known_axes)}"
+            raise ValueError(msg)
+        registered = set(AXES_REGISTRIES[StructuralAxis(axis)].keys())
+        unknown = [value for value in values if value not in registered]
+        if unknown:
+            msg = f"unknown {axis} value(s) {unknown}; registered: {sorted(registered)}"
+            raise ValueError(msg)
+        full[axis] = list(dict.fromkeys(values))
+    return full
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="lab",
@@ -104,6 +146,8 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("--device", default=None)
         command.add_argument("--seed", type=int, default=None)
         command.add_argument("--knob", action="append", default=None)
+        command.add_argument("--level", action="append", default=None)
+        command.add_argument("--axis", action="append", default=None)
         command.add_argument("--registration", type=Path, default=None)
         command.add_argument("--key", default=None)
     return parser
@@ -132,6 +176,21 @@ def _config(args: argparse.Namespace) -> LabConfig:
         value = getattr(args, attribute, None)
         if value is not None:
             updates[field] = value
+    if args.tasks:
+        updates["tasks"] = [
+            name.strip() for name in args.tasks.split(",") if name.strip()
+        ]
+    levels = {axis: list(values) for axis, values in config.levels.items()}
+    for declaration in args.level or ():
+        axis, _, value = declaration.partition(":")
+        if not axis or not value:
+            raise ValueError(
+                f"--level needs axis:value, got {declaration!r}; "
+                'for example "substrate:digital"'
+            )
+        levels.setdefault(axis, []).append(value)
+    if args.level:
+        updates["levels"] = levels
     return config.model_copy(update=updates)
 
 
@@ -222,7 +281,9 @@ def _tune_reference(config: LabConfig, store) -> Box:
     _run(
         config,
         store,
-        _specs(config, boxes, [seed], epochs=epochs, timeout_s=_timeout(config)),
+        _specs(
+            config, boxes, [seed], epochs=epochs, timeout_s=_timeout(config, epochs)
+        ),
     )
     ruler = config.metric or metric_for(config.task)
     ranked = sorted(
@@ -345,17 +406,155 @@ def _primary(result: CellResult) -> str:
     return ""
 
 
-def _price(config: LabConfig):
-    """The cell's measured price: one pilot per task and fidelity, cached."""
+def _ranked(config: LabConfig, store, boxes: Sequence[Box], ruler: str):
+    """The measured candidates, best first; an unmeasured box is absent."""
+    keys = {box.key() for box in boxes}
+    ranked = [
+        result
+        for result in store.results(task=config.task)
+        if result.spec.box.key() in keys and result.score(ruler) is not None
+    ]
+    ranked.sort(
+        key=lambda result: result.score(ruler) or 0.0,
+        reverse=_direction(config.task) == "maximize",
+    )
+    return ranked
+
+
+def _clears(config: LabConfig, score: float) -> bool:
+    """Whether a score clears the task's own bar."""
+    from computronium.experiment.registry.task_registry import (
+        get_task_registry,
+        primary_pass_bar,
+    )
+
+    bar = primary_pass_bar(get_task_registry().get(config.task))
+    if bar is None:
+        return True
+    return score > bar.value if bar.direction == "maximize" else score < bar.value
+
+
+def _best_arm(
+    config: LabConfig,
+    store,
+    box: Box,
+    knob: str,
+    *,
+    seed: int,
+    epochs: int,
+) -> tuple[Box, float] | None:
+    """One arm's rung 2: its own ladder, its best point above the bar.
+
+    The ladder is centred on the primitive's own declared value and spans two
+    decades each way. A declared default is a claim, not a measurement:
+    measured 2026-12-07 on digits, five update rules sat at chance at their
+    own default (0.01) and reached 0.69-0.88 at 1.0, so trusting the default
+    reported the rule as broken.
+    """
+    from computronium.lab.report import metric_for
+    from computronium.lab.space import declared_step_size
+
+    if knob.partition(".")[0] == "update":
+        centre = declared_step_size(getattr(box, "update"))
+        if centre:
+            values = _points(
+                (centre / 100.0, centre * 100.0, True), config.ladder_points
+            )
+        else:
+            values = [box.params_dict().get(knob) or 0.01]
+    else:
+        declared = _knobs(argparse.Namespace(knob=None), config)[knob]
+        values = _points(
+            (declared.lo, declared.hi, declared.log),  # type: ignore[attr-defined]
+            config.ladder_points,
+        )
+    candidates = [box.with_(params={knob: value}) for value in values]
+    _run(
+        config,
+        store,
+        _specs(
+            config,
+            candidates,
+            [seed],
+            epochs=epochs,
+            timeout_s=_timeout(config, epochs),
+        ),
+    )
+    ruler = config.metric or metric_for(config.task)
+    for result in _ranked(config, store, candidates, ruler):
+        if _clears(config, result.score(ruler) or 0.0):
+            return result.spec.box, result.score(ruler) or 0.0
+    return None
+
+
+def _tune_arms(  # ruff: ignore[too-many-arguments] - the design's own declaration
+    config: LabConfig,
+    store,
+    boxes: Sequence[Box],
+    knobs: Mapping[str, object],
+    *,
+    seed: int,
+    epochs: int,
+) -> list[Box]:
+    """Each move at its own best declared point before the contrast.
+
+    A star inherits the control's knobs, and a knob is not portable across
+    primitives: ``update.step_size`` is a gradient-relative lr for euclidean
+    and a per-element displacement for adafactor, so the control's 0.1 that
+    trains euclidean to 0.861 trains adafactor to 0.083 while adafactor's own
+    0.001 reaches 0.919 (measured 2026-12-07, digits/L1/10 epochs). Contrasting
+    them at one knob measures the mismatch, not the rule — rung 2 is mandatory
+    per arm, so the ladder runs here and the contrast uses each arm's best.
+    """
+    from computronium.lab.report import metric_for
+    from computronium.lab.space import AXES
+
+    reference = boxes[0]
+    ruler = config.metric or metric_for(config.task)
+    tuned: list[Box] = [reference]
+    for box in boxes[1:]:
+        moved = next(
+            (axis for axis in AXES if getattr(box, axis) != getattr(reference, axis)),
+            None,
+        )
+        knob = next((name for name in knobs if name.partition(".")[0] == moved), None)
+        if moved is None or knob is None:
+            tuned.append(box)
+            continue
+        best = _best_arm(config, store, box, knob, seed=seed, epochs=epochs)
+        if best is None:
+            tuned.append(box)
+            continue
+        tuned_box, score = best
+        tuned.append(tuned_box)
+        print(
+            f"arm {box.key()} -> {knob}={tuned_box.params_dict().get(knob)} "
+            f"({ruler}={score:.4f})",
+            flush=True,
+        )
+    return tuned
+
+
+def _price(config: LabConfig, epochs: int | None = None):
+    """The cell's measured price at the run's own size, cached.
+
+    The pilot is measured at the epoch count the run will spend, not at the
+    screening budget: extrapolating a per-epoch cost from a one-epoch cell
+    misreads a task whose first epoch carries the setup (measured 2026-12-07:
+    copy_task's attention geometry costs 19 s/epoch against a 2.4 s/epoch
+    feedforward cell, so a watchdog extrapolated from one epoch killed five
+    cells that would have finished).
+    """
     from computronium.lab import pilot
 
+    run_epochs = epochs or config.epochs
     prices = pilot.load(config.pilot)
-    key = (config.task, config.fidelity)
+    key = (config.task, config.fidelity, run_epochs)
     if key not in prices:
         measured = pilot.price(
             config.task,
             _reference(config),
-            epochs=config.epochs,
+            epochs=run_epochs,
             fidelity=config.fidelity,
             device=config.device,
             threads=config.threads,
@@ -370,7 +569,7 @@ def _price(config: LabConfig):
 def _timeout(config: LabConfig, epochs: int | None = None) -> float:
     if config.timeout_s is not None:
         return config.timeout_s
-    return _price(config).watchdog_for(epochs or config.epochs)
+    return _price(config, epochs).watchdog_for(epochs or config.epochs)
 
 
 def _write_report(config: LabConfig, store, task: str | None = None) -> str:
@@ -532,7 +731,7 @@ def _run_ladder(args: argparse.Namespace) -> int:
     values = _points((knob.lo, knob.hi, knob.log), config.ladder_points)
     seed = seed_plan(config.seed, 1)[0]
     boxes = [_reference(config).with_(params={name: value}) for value in values]
-    timeout = _timeout(config)
+    timeout = _timeout(config, config.epochs)
     rows = _run(config, store, _specs(config, boxes, [seed], timeout_s=timeout))
     if not rows:
         rows = [
@@ -579,9 +778,18 @@ def _run_star(args: argparse.Namespace) -> int:
     config = _config(args)
     store = Store(config.store)
     reference = _tune_reference(config, store)
-    levels = config.levels or levels_for_task(config.task, config.level_limit)
+    levels = _levels(config, config.task)
     boxes = star(reference, levels)
     seeds = _seeds(config)
+    epochs = _star_epochs(config)
+    boxes = _tune_arms(
+        config,
+        store,
+        boxes,
+        _knobs(argparse.Namespace(knob=None), config),
+        seed=seeds[0],
+        epochs=epochs,
+    )
     rows = _run(
         config,
         store,
@@ -589,8 +797,8 @@ def _run_star(args: argparse.Namespace) -> int:
             config,
             boxes,
             seeds,
-            epochs=_star_epochs(config),
-            timeout_s=_timeout(config),
+            epochs=epochs,
+            timeout_s=_timeout(config, epochs),
         ),
     )
     _print_triage(rows, rung=3)
@@ -627,7 +835,8 @@ def _run_claim(args: argparse.Namespace) -> int:
             config,
             [reg.reference_box(), reg.treatment_box()],
             seeds,
-            timeout_s=_timeout(config),
+            epochs=_star_epochs(config),
+            timeout_s=_timeout(config, _star_epochs(config)),
         ),
     )
     stored = store.results(task=config.task)
@@ -681,7 +890,7 @@ def _run_search(args: argparse.Namespace) -> int:
             epochs=config.epochs,
             fidelity=config.fidelity,
             seed=config.seed,
-            timeout_s=_timeout(config),
+            timeout_s=_timeout(config, config.epochs),
             threads=config.threads,
             batch_limit=config.batch_limit,
             param_budget=config.param_budget,
@@ -783,11 +992,7 @@ def _run_campaign(args: argparse.Namespace) -> int:
 
     config = _config(args)
     store = Store(config.store)
-    candidates = (
-        [name.strip() for name in args.tasks.split(",")]
-        if args.tasks
-        else list(DEFAULT_CAMPAIGN)
-    )
+    candidates = _check_tasks(config.tasks or list(DEFAULT_CAMPAIGN))
     tasks = thin_tasks(store, candidates, limit=config.campaign_tasks)
     print(f"campaign: {', '.join(tasks)} (thinnest first)", flush=True)
     for task in tasks:
@@ -796,11 +1001,27 @@ def _run_campaign(args: argparse.Namespace) -> int:
             break
         local = config.model_copy(update={"task": task})
         reference = _tune_reference(local, store)
-        boxes = star(reference, local.levels or levels_for_task(task))
+        boxes = star(reference, _levels(local, task))
+        epochs = _star_epochs(local)
+        seeds = _seeds(local)
+        boxes = _tune_arms(
+            local,
+            store,
+            boxes,
+            _knobs(argparse.Namespace(knob=None), local),
+            seed=seeds[0],
+            epochs=epochs,
+        )
         _run(
             local,
             store,
-            _specs(local, boxes, _seeds(local), timeout_s=_timeout(local)),
+            _specs(
+                local,
+                boxes,
+                seeds,
+                epochs=epochs,
+                timeout_s=_timeout(local, epochs),
+            ),
         )
         print(_write_report(local, store, task=task))
     return 0
@@ -811,6 +1032,97 @@ def _run_report(args: argparse.Namespace) -> int:
 
     config = _config(args)
     print(_write_report(config, Store(config.store)))
+    return 0
+
+
+def _run_patterns(args: argparse.Namespace) -> int:
+    from computronium.lab.patterns import patterns, render
+    from computronium.lab.report import metric_for
+    from computronium.lab.store import Store
+
+    config = _config(args)
+    results = Store(config.store).results()
+    if not results:
+        print("patterns: the store is empty")
+        return 1
+    tasks = _check_tasks(
+        config.tasks or sorted({result.spec.task for result in results})
+    )
+    metric = config.metric or metric_for(tasks[0])
+    references = {
+        task: _reference(config.model_copy(update={"task": task})) for task in tasks
+    }
+    found, skipped = patterns(results, tasks, references, metric)
+    text = render(found, metric, tasks, skipped)
+    print(text)
+    target = config.report.with_name("patterns.md")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text, encoding="utf-8")
+    return 0
+
+
+def _run_health(args: argparse.Namespace) -> int:  # ruff: ignore[too-many-locals]
+    from computronium.lab.health import health, render, summarize
+    from computronium.lab.space import AXES, arm
+    from computronium.lab.store import Store
+
+    config = _config(args)
+    store = Store(config.store)
+    tasks = _check_tasks(config.tasks or [config.task])
+    axes = tuple(args.axis or AXES)
+    knobs = _knobs(argparse.Namespace(knob=None), config)
+    for task in tasks:
+        local = config.model_copy(update={"task": task})
+        reference = _tune_reference(local, store)
+        epochs = _star_epochs(local)
+        # One box per primitive, at the control's own knobs: the sweep asks
+        # whether the primitive trains, not whether it likes the control's lr.
+        # The level cap is the star's, not the sweep's: a health row exists for
+        # every registered primitive, so the cap is lifted here.
+        full = local.model_copy(update={"level_limit": 0})
+        seed = _seeds(local, 1)[0]
+        boxes = [reference]
+        for axis in axes:
+            for value in _levels(full, task).get(axis, ()):
+                if value == getattr(reference, axis):
+                    continue
+                moved = arm(reference, axis, value)
+                knob = next(
+                    (name for name in knobs if name.partition(".")[0] == axis), None
+                )
+                if knob is None:
+                    boxes.append(moved)
+                    continue
+                # Rung 2 per primitive: a declared default is a claim, and
+                # five of eighteen update rules fail at their own default.
+                best = _best_arm(local, store, moved, knob, seed=seed, epochs=epochs)
+                boxes.append(moved if best is None else best[0])
+        _run(
+            local,
+            store,
+            _specs(
+                local,
+                boxes,
+                [seed],
+                epochs=epochs,
+                timeout_s=_timeout(local, epochs),
+            ),
+        )
+    rows = health(store.results(), tasks=tasks, axes=axes)
+    text = render(rows, axes, tasks)
+    print(text)
+    summary = summarize(rows, axes)
+    print(
+        "| axis | "
+        + " | ".join(sorted({k for c in summary.values() for k in c}))
+        + " |"
+    )
+    for axis, counts in summary.items():
+        kinds = sorted({k for c in summary.values() for k in c})
+        print(f"| {axis} | " + " | ".join(str(counts.get(k, 0)) for k in kinds) + " |")
+    target = config.report.with_name("health.md")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text, encoding="utf-8")
     return 0
 
 
@@ -857,6 +1169,8 @@ _COMMANDS = {
     "defects": _run_defects,
     "campaign": _run_campaign,
     "report": _run_report,
+    "health": _run_health,
+    "patterns": _run_patterns,
     "status": _run_status,
 }
 

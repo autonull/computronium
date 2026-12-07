@@ -96,6 +96,44 @@ class Box:
         return replace(self, **{axis: str(value)})
 
 
+def declared_step_size(primitive: str) -> float | None:
+    """The update rule's own declared step size, from its config factory.
+
+    ``step_size`` is not portable across step semantics: it is a
+    gradient-relative lr for euclidean and a per-element displacement for
+    adam, adafactor, lion and mean_norm. Measured 2026-12-07, digits/L1/10
+    epochs: adam reads 0.908 at 1e-3 and 0.083 at the control's 0.1; mean_norm
+    0.919 at 1e-3 and 0.083 at 0.1. The factory's default is that rule's own
+    declaration, so an arm starts there rather than at the control's value.
+    """
+    import inspect
+
+    from computronium.ontology.update import ParameterUpdateConfig
+
+    factory = getattr(ParameterUpdateConfig, primitive, None)
+    if not callable(factory):
+        return None
+    parameter = inspect.signature(factory).parameters.get("step_size")
+    if parameter is None or not isinstance(parameter.default, int | float):
+        return None
+    return float(parameter.default)
+
+
+def arm(reference: Box, axis: str, value: str) -> Box:
+    """One axis moved, at the moved primitive's own declared knobs.
+
+    A knob belongs to the primitive that declares it, not to the box it was
+    copied from. Moving the update axis therefore seeds the new rule's own
+    step size; every other axis keeps the reference's knobs, because those
+    names are shared by declaration.
+    """
+    box = reference.move(axis, value)
+    if axis != "update":
+        return box
+    step = declared_step_size(value)
+    return box if step is None else box.with_(params={"update.step_size": step})
+
+
 def star(reference: Box, levels: Mapping[str, Sequence[str]]) -> list[Box]:
     """The reference first, then one axis move per cell, all else held.
 
@@ -110,7 +148,7 @@ def star(reference: Box, levels: Mapping[str, Sequence[str]]) -> list[Box]:
         for value in levels.get(axis, ()):
             if str(value) == getattr(reference, axis):
                 continue
-            box = reference.move(axis, str(value))
+            box = arm(reference, axis, str(value))
             if box.key() not in seen:
                 seen.add(box.key())
                 boxes.append(box)

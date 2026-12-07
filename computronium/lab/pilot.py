@@ -134,10 +134,14 @@ def save(path: Path, prices: list[Price]) -> None:
     )
 
 
-def load(path: Path) -> dict[tuple[str, str], Price]:
-    """Read the prices, keyed by task and fidelity."""
+def load(path: Path) -> dict[tuple[str, str, int], Price]:
+    """Read the prices, keyed by task, fidelity and the epochs they measured.
+
+    The epoch count is part of the key: a price measured at the screening
+    budget does not answer for a run at the task's learning floor.
+    """
     if not path.exists():
         return {}
     data = json.loads(path.read_text(encoding="utf-8"))
     items = [Price.from_dict(row) for row in data]
-    return {(item.task, item.fidelity): item for item in items}
+    return {(item.task, item.fidelity, item.epochs): item for item in items}

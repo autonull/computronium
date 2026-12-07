@@ -265,6 +265,22 @@ def reference_clean(
     return mean > bar.value if bar.direction == "maximize" else mean < bar.value
 
 
+def paired_differences(
+    results: Iterable[CellResult], task: str, reference: Box, metric: str
+) -> dict[str, list[float]]:
+    """Per-seed treatment-minus-control differences, by one-axis move.
+
+    The cross-task pool reads differences, not intervals: a bootstrap CI
+    cannot be re-pooled without inventing its standard error, but the paired
+    values that produced it can be.
+    """
+    grouped = _paired_by_move(_ok(results, task), reference, metric)
+    return {
+        label: [treatment - control for treatment, control in pairs]
+        for label, pairs in grouped.items()
+    }
+
+
 def contrasts(
     results: Iterable[CellResult],
     task: str,

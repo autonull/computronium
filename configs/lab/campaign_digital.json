@@ -1,0 +1,16 @@
+{
+  "tasks": ["digits", "copy_task", "breast_cancer"],
+  "seeds": 5,
+  "workers": 3,
+  "threads": 2,
+  "epochs": 1,
+  "fidelity": "L1",
+  "level_limit": 1,
+  "levels": {"substrate": ["digital"]},
+  "ladder_points": 5,
+  "timeout_s": 180,
+  "campaign_tasks": 3,
+  "campaign_cells": 400,
+  "store": "results/lab/campaign2.sqlite3",
+  "report": "results/lab/campaign2.md"
+}

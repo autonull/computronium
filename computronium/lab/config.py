@@ -11,7 +11,15 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from pydantic import BaseModel, Field, NonNegativeInt, PositiveInt
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    NonNegativeInt,
+    PositiveInt,
+    field_validator,
+    model_validator,
+)
 
 __all__ = ["KnobConfig", "LabConfig", "load"]
 
@@ -25,9 +33,19 @@ class KnobConfig(BaseModel):
 
 
 class LabConfig(BaseModel):
-    """Everything one lab run declares, before it spends a cell."""
+    """Everything one lab run declares, before it spends a cell.
+
+    Unknown keys are refused: a declaration the model drops is a run that
+    measures something else (measured 2026-12-07: a campaign file's
+    ``"tasks"`` was silently ignored and the campaign ran its default list).
+    """
+
+    model_config = ConfigDict(extra="forbid")
 
     task: str = "xor"
+    #: The tasks a multi-task command spans; empty means "derive" — the
+    #: campaign's default list, or the store's own census for a report.
+    tasks: list[str] = Field(default_factory=list)
     metric: str | None = None
     reference: dict[str, Any] = Field(default_factory=dict)
     levels: dict[str, list[str]] = Field(default_factory=dict)
@@ -54,6 +72,36 @@ class LabConfig(BaseModel):
     ladder_points: PositiveInt = 3
     campaign_tasks: PositiveInt = 3
     campaign_cells: PositiveInt = 60
+
+    @field_validator("tasks", mode="before")
+    @classmethod
+    def _split_tasks(cls, value: object) -> object:
+        """Accept ``"a,b,c"`` as well as a list: the flag and the file agree."""
+        if isinstance(value, str):
+            return [name.strip() for name in value.split(",") if name.strip()]
+        return value
+
+    @model_validator(mode="after")
+    def _one_task_source(self) -> LabConfig:
+        """A named ``task`` must be one of ``tasks``: two sources cannot disagree.
+
+        ``task`` is the single-task subject (star, ladder, probe, claim,
+        search); ``tasks`` is the multi-task list (campaign, patterns). A file
+        that names both and disagrees would run one and report the other, so
+        the disagreement is refused here instead of measured. An omitted
+        ``task`` is not a second opinion: it follows the first subject.
+        """
+        if not self.tasks:
+            return self
+        if "task" not in self.model_fields_set:
+            object.__setattr__(self, "task", self.tasks[0])
+        elif self.task not in self.tasks:
+            msg = (
+                f"task {self.task!r} is not in tasks {self.tasks}; a multi-task "
+                "run names its subjects once"
+            )
+            raise ValueError(msg)
+        return self
 
 
 def load(path: Path) -> LabConfig:
