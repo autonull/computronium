@@ -82,6 +82,38 @@ A silent failure is not evidence; it is a blind spot with a cost.
   runner kills on a stale heartbeat as well as on its watchdog.
 - A failure names its `cause`, its `defect`, and the box it was running.
 
+## The raw data is always analyzable (binding, 2026-12-07)
+
+**A missing comparison is a missing instrument, not a missing result.** When
+the surface returned `0 contrasts`, the session first reported "nothing to learn".
+That was wrong: the same 144 cells answered four questions in one read of the
+raw records, and the answers were the most useful output of the hour.
+
+Before reporting that a store/run/experiment "cannot be compared" or "produced
+nothing", read the raw records and answer, in this order:
+
+1. **The outcome census.** Every cell's `status.cause` and `defect`, counted.
+   The 2026-12-07 hour: 79 timeout (55%), 27 unknown, 23 divergence, 13
+   runtime error, 2 numerical. That is the run's first finding.
+2. **Did the cell run at all?** `epochs_run`, `walltime_s`, the heartbeat.
+   36 of 144 completed an epoch — the experiment was measuring the clock.
+3. **The distribution per task.** Best, worst, median, and n, with the task's
+   own ruler. This found the two `0.000` rows that were really 0.431/1.331 and
+   0.067/0.516.
+4. **The clustering.** Group the outcome or the number by each axis value.
+   Timeouts were not uniform: `tile` 8/8, `conv` 4/4, `local_adam` 24/28,
+   `gradient` 0/3, `graph` 0/18. That is a mechanism with a shape.
+5. **The extreme cells, named.** The best and the worst cell in the store,
+   with their box. The 0.972 split-MNIST cell was n=1 and unreplicated; the
+   1.6×10¹⁰ divergence was two named credit×update pairs.
+6. **The gap that produced the "cannot".** Name the missing instrument, its
+   cost, and the cells it would unlock. Do not stop at the gap.
+
+**Never write "no results" before 1–5.** A store with records has findings: a
+distribution is a result, a failure census is a result, a divergence family is a
+result. "Cannot compare" is a statement about the instrument; report it beside
+the findings, never instead of them.
+
 ## The ruler belongs to the task (binding, 2026-12-07)
 
 **A task's number is read with the task's own primary metric and direction.**

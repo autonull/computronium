@@ -73,8 +73,8 @@ from computronium.experiment.registry.task_registry import get_task_registry
 from computronium.experiment.schema.axis import AXES_REGISTRIES, Domain, StructuralAxis
 from computronium.experiment.schema.coordinate import Coordinate
 from computronium.experiment.schema.metrics import (
-    UnmeasuredObjectiveError,
     UnknownObjectiveError,
+    UnmeasuredObjectiveError,
     measured_objectives,
     objective_metric,
 )
@@ -1268,16 +1268,15 @@ class LoopDriver:
         explore = kind == "explore"
         seed_ctx = SeedContext(master_seed)
 
+        # A matched box needs the same seed: the sequence belongs to the
+        # replicate index, not to the cell's position, so two boxes at
+        # replicate 0 are a pair (TODO124 R1).
         if explore:
-            # Exploration uses discovery seeds
-            seeds = seed_ctx.discovery_seeds(cycle, len(axes))
-            # Use first discovery seed as base, n_seeds from config
-            base_seed = seeds[0] if seeds else seed_ctx.cycle_seed(cycle)
+            seeds = seed_ctx.replicate_seeds(cfg.n_seeds)
+            base_seed = seeds[0]
         else:
-            # Exploitation uses confirmation seeds for L2 promotion
-            seeds = seed_ctx.confirmation_seeds(cycle, len(axes), cfg.n_seeds)
-            # Use first confirmation seed as base
-            base_seed = seeds[0][0] if seeds else seed_ctx.cycle_seed(cycle)
+            seeds = seed_ctx.confirmation_replicate_seeds(cfg.n_seeds)
+            base_seed = seeds[0]
 
         return RunSpec(
             profile=f"loop-{kind}",

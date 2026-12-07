@@ -102,6 +102,28 @@ class SeedContext:
             confirm_seeds.append(seeds)
         return confirm_seeds
 
+    def replicate_seeds(self, n_replicates: int) -> tuple[int, ...]:
+        """The seeds every box runs at: matched boxes share the sequence.
+
+        A seed derived from the cell's identity makes every box unique, so no
+        paired comparison exists (2026-12-07: 226 boxes over 29 seeds). The
+        seed belongs to the *replicate index*, not to the box, so box A at
+        replicate 0 and box B at replicate 0 are a matched pair (TODO124 R1).
+        """
+        base = self._derive_seed("replicate-base")
+        return tuple(
+            self._derive_from_base(base, f"replicate:{rep}")
+            for rep in range(n_replicates)
+        )
+
+    def confirmation_replicate_seeds(self, n_replicates: int) -> tuple[int, ...]:
+        """The confirmation seeds at a replicate index, disjoint from discovery."""
+        base = self._derive_seed("confirm-replicate-base")
+        return tuple(
+            self._derive_from_base(base, f"confirm-replicate:{rep}")
+            for rep in range(n_replicates)
+        )
+
     def _derive_seed(self, context: str) -> int:
         """Derive a deterministic seed from master_seed + context string."""
         combined = f"{self.master_seed}:{context}"

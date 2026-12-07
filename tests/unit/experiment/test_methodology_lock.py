@@ -45,6 +45,18 @@ def test_a_gpu_share_is_one_workers_share() -> None:
     assert free.gpu_memory_fraction is None
 
 
+def test_two_boxes_at_one_replicate_share_a_seed() -> None:
+    """A matched box needs the same seed: the sequence is the replicate's."""
+    from computronium.experiment.registry.seed import SeedContext
+
+    context = SeedContext(11)
+    first = context.replicate_seeds(3)
+    second = SeedContext(11).replicate_seeds(3)
+    assert first == second
+    assert len(set(first)) == 3
+    assert set(first) & set(context.confirmation_replicate_seeds(3)) == set()
+
+
 def test_an_unmeasured_hypothesis_is_a_finding(tmp_path: Path) -> None:
     driver = LoopDriver(
         LoopConfig(
