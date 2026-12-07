@@ -16,6 +16,7 @@ from __future__ import annotations
 import base64
 import json
 import sqlite3
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -260,9 +261,32 @@ def _fidelity_figure(claims: list[dict[str, Any]], path: Path) -> dict[str, Any]
     return {"before": before, "after": after, "margin": margin}
 
 
+def _frontier_task(rows: list[dict[str, Any]]) -> str | None:
+    """The one task the frontier reads: the task the pilot measured most.
+
+    A frontier that pools tasks reads two rulers on one axis: ``val_acc`` on
+    digits and on usps are not comparable, and the top across them is a cell
+    nobody measured (TODO124 R11).
+    """
+    measured = [
+        row for row in rows if row.get("val_acc") is not None and row.get("param_count")
+    ]
+    # The figure states a gradient reference: a task without one has no
+    # comparison to draw, so it is not the frontier's task.
+    referenced = {row["task"] for row in measured if row.get("credit") == "gradient"}
+    counts = Counter(row["task"] for row in measured if row["task"] in referenced)
+    return counts.most_common(1)[0][0] if counts else None
+
+
 def _frontier_figure(rows: list[dict[str, Any]], path: Path) -> dict[str, Any]:
-    # One ruler per axis: an accuracy frontier never mixes a loss into it.
-    points = [r for r in rows if r.get("val_acc") is not None and r["param_count"]]
+    # One ruler per axis and one task: an accuracy frontier never mixes a loss
+    # into it, and two tasks' accuracies are two rulers.
+    task = _frontier_task(rows)
+    points = [
+        r
+        for r in rows
+        if r.get("task") == task and r.get("val_acc") is not None and r["param_count"]
+    ]
     if not points:
         return {}
     fig, ax = plt.subplots(figsize=(6.8, 4.4), dpi=200)
@@ -325,7 +349,7 @@ def _frontier_figure(rows: list[dict[str, Any]], path: Path) -> dict[str, Any]:
     fig.text(
         0.01,
         0.01,
-        f"{len(points)} cells on digits, L1; the top cell is a coordinate, "
+        f"{len(points)} cells on {task}, L1; the top cell is a coordinate, "
         "not a pre-registered claim",
         fontsize=7,
         color=MUTED,
@@ -333,7 +357,7 @@ def _frontier_figure(rows: list[dict[str, Any]], path: Path) -> dict[str, Any]:
     fig.tight_layout(rect=(0, 0.03, 1, 1))
     fig.savefig(path, facecolor=PAPER)
     plt.close(fig)
-    return {"top": top, "gradient": gradient, "n": len(points)}
+    return {"top": top, "gradient": gradient, "n": len(points), "task": task}
 
 
 def _png(path: Path) -> str:
@@ -499,9 +523,11 @@ def _html(payload: dict[str, Any]) -> str:
     )
     figure_frontier = (
         f"<figure><img src='{figures['frontier']}' alt='the loop frontier'>"
-        "<figcaption>Every cell the pilot measured on the frontier task, by "
-        "credit rule. The top cell is backprop-free; the gradient reference is "
-        "the dashed comparison the campaign pre-registered against.</figcaption></figure>"
+        f"<figcaption>Every cell the pilot measured on "
+        f"{(payload.get('frontier') or {}).get('task', 'the frontier task')}, "
+        "by credit rule. The top cell is backprop-free; the gradient reference "
+        "is the dashed comparison the campaign pre-registered against."
+        "</figcaption></figure>"
         if figures.get("frontier")
         else ""
     )

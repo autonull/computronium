@@ -47,6 +47,8 @@ from computronium.experiment.execution.deadline import Deadline
 from computronium.experiment.execution.pipeline import PipelineConfig, PipelineRunner
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from computronium.experiment.execution.limits import ExecutionLimits
 from computronium.experiment.execution.policy import create_policy, policy_context
 from computronium.experiment.execution.statistical_promotion import (
@@ -167,6 +169,17 @@ class CycleResult:
     )  # hypothesis_id -> status
 
 
+def _is_reference(record: object, reference: Mapping[str, str]) -> bool:
+    """Whether a record sits at the star design's reference box (TODO124 R2).
+
+    The reference is the design's control: it is the box every treatment is
+    paired against, not a proposal competing with them.
+    """
+    return bool(reference) and all(
+        getattr(record, name, None) == value for name, value in reference.items()
+    )
+
+
 def _objectives_for(task: str) -> tuple[str, ...]:
     """The task's declared, measured objective set read from the registry.
 
@@ -204,8 +217,6 @@ class LoopDriver:
         self._legality = LegalityEngine()
         self._defect_registry = create_defect_registry(self._legality, config.state_dir)
         self._baseline_gate = BaselineGate(BaselineRegistry())
-        # Model registry for checkpoint tracking
-        self._model_registry: ModelRegistry | None = None
         # Phase 5: Hypothesis registry for governed claims
         hypothesis_registry_path = config.hypothesis_registry_path or (
             config.state_dir / "hypotheses.json"
@@ -595,13 +606,7 @@ class LoopDriver:
 
             records = store.query_records(run_id=run_id)
 
-            # Initialize model registry and register checkpoints for PASS records
-            if self._model_registry is None and store._conn is not None:
-                self._model_registry = ModelRegistry(
-                    store._conn, store._write_lock, store.artifacts
-                )
-            if self._model_registry is not None:
-                self._register_model_checkpoints(records, store)
+            self._register_model_checkpoints(store, records)
 
             budget = self._elapsed(deadline)
             registry.commit_cycle(budget)
@@ -710,13 +715,7 @@ class LoopDriver:
 
             records = store.query_records(run_id=run_id)
 
-            # Initialize model registry and register checkpoints for PASS records
-            if self._model_registry is None and store._conn is not None:
-                self._model_registry = ModelRegistry(
-                    store._conn, store._write_lock, store.artifacts
-                )
-            if self._model_registry is not None:
-                self._register_model_checkpoints(records, store)
+            self._register_model_checkpoints(store, records)
 
             budget = self._elapsed(deadline)
             registry.commit_cycle(budget)
@@ -746,10 +745,18 @@ class LoopDriver:
             duration_s=time.time() - started,
         )
 
-    def _register_model_checkpoints(self, records: list, store: RecordStore) -> None:
-        """Register model checkpoints for PASS records."""
-        if self._model_registry is None:
+    def _register_model_checkpoints(self, store: RecordStore, records: list) -> None:
+        """Register model checkpoints for PASS records.
+
+        The registry is built from this cycle's own store handle, inside the
+        store's context. A registry cached on the driver held the previous
+        cycle's connection, which the cycle had already closed: every cycle
+        after the first registered nothing and warned ``Connection already
+        closed`` (TODO124 R9).
+        """
+        if store._conn is None:
             return
+        registry = ModelRegistry(store._conn, store._write_lock, store.artifacts)
         for record in records:
             if (
                 record.status.gate_verdict is GateVerdict.PASS_
@@ -768,7 +775,7 @@ class LoopDriver:
                             f"{record.credit}_{record.update}"
                         )
                         version = f"v{record.seq}"
-                        self._model_registry.register_from_record(
+                        registry.register_from_record(
                             record,
                             model_id=model_id,
                             version=version,
@@ -1177,7 +1184,7 @@ class LoopDriver:
                 narrowed.append(selection)
                 continue
             primitives = tuple(
-                p for p in selection.primitives if p == self._config.substrate
+                p for p in (selection.primitives or ()) if p == self._config.substrate
             )
             if primitives:
                 narrowed.append(
@@ -1185,17 +1192,51 @@ class LoopDriver:
                 )
         return narrowed
 
+    def _reference_box(
+        self, task: str, axes: tuple[AxisSelection, ...]
+    ) -> dict[str, str]:
+        """The base box the star design pairs every move against (TODO124 R2).
+
+        ``sec_loop._base_axes`` declares the family's base; the campaign's
+        substrate is the one the loop walks, so the base's substrate yields to
+        it. A base primitive the cycle's axes do not declare is not a box the
+        run may spend, and the star is skipped by name rather than narrowed to
+        a reference the space never declared.
+        """
+        from computronium.experiment.sec_loop import _base_axes
+
+        base = dict(_base_axes(task))
+        if self._config.substrate:
+            base["substrate"] = self._config.substrate
+        permitted = {sel.axis.value: set(sel.primitives or ()) for sel in axes}
+        refused = sorted(
+            name for name, value in base.items() if value not in permitted.get(name, ())
+        )
+        if refused:
+            logger.warning(
+                "No reference box on %s: the base box's %s is not in the run's axes",
+                task,
+                refused,
+            )
+            return {}
+        return base
+
     def _exploit_axes(
         self,
         store: RecordStore,
         task: str,
     ) -> tuple[AxisSelection, ...]:
+        reference = self._reference_box(task, self._explore_axes())
         records = [
             r
             for r in store.query_records()
             if r.schedule.task_id == task
             and r.status.gate_verdict is GateVerdict.PASS_
             and not r.status.quarantine
+            # The reference is the design's control, not a proposal: a
+            # frontier that ranks it spends a slot on the ruler's own floor
+            # (TODO124 R2).
+            and not _is_reference(r, reference)
         ]
         if not records:
             return self._explore_axes()
@@ -1292,6 +1333,7 @@ class LoopDriver:
             param_budget=cfg.param_budget,
             policy=cfg.policy,
             axes=axes,
+            reference=self._reference_box(task, axes) if explore else {},
             hyperparameters=dict(cfg.hyperparameters),
             checkpoint_every_n=cfg.checkpoint_every_n,
             seed=base_seed,

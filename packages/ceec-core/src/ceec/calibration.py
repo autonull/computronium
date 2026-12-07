@@ -42,6 +42,14 @@ def record_experiment_outcome(
 def calibration_report(store: CEECStore) -> dict[str, Any]:
     records = store.calibration_records()
     scored = [r for r in records if r.brier_score is not None]
+    interval = [
+        r
+        for r in records
+        if r.predicted_probability is not None
+        and r.predicted_probability.point is None
+        and r.outcome_boolean is not None
+    ]
+    interval_supported = sum(1 for r in interval if r.outcome_boolean)
     predicted = [r for r in records if r.outcome_boolean is not None]
     observed_rate = (
         sum(1 for r in predicted if r.outcome_boolean) / len(predicted)
@@ -69,6 +77,9 @@ def calibration_report(store: CEECStore) -> dict[str, Any]:
         ]),
         "predicted_outcomes": len(predicted),
         "observed_success_rate": observed_rate,
+        "interval_records": len(interval),
+        "interval_supported": interval_supported,
+        "interval_coverage": (interval_supported / len(interval) if interval else None),
         "promotions": promotions,
         "promotion_reversal_rate": reversals / promotions if promotions else 0.0,
         "boundaries": boundaries,

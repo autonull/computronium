@@ -497,10 +497,22 @@ def _core_metric_keys(task_id: str) -> set[str]:
 
 
 class EvaluationError(RuntimeError):
-    """A cell could not be evaluated. Carries the taxonomy code."""
+    """A cell could not be evaluated. Carries the taxonomy code and context.
 
-    def __init__(self, cause: str, message: str) -> None:
+    ``context`` names what the evaluator knew that the writer cannot see from
+    outside: the phase that died and how many epochs ran. The box and the
+    fidelity travel from the writer, which holds the coordinate and schedule
+    (TODO124 R5).
+    """
+
+    def __init__(
+        self,
+        cause: str,
+        message: str,
+        context: Mapping[str, Any] | None = None,
+    ) -> None:
         self.cause = cause
+        self.context: dict[str, Any] = dict(context or {})
         super().__init__(message)
 
 
@@ -929,7 +941,11 @@ def _collect_all_metrics(
             from computronium.experiment.kernel.evaluate import EvaluationError
 
             msg = "run deadline expired before the first epoch completed"
-            raise EvaluationError("timeout", msg)
+            raise EvaluationError(
+                "timeout",
+                msg,
+                context={"phase": "train", "epochs_completed": 0},
+            )
     metrics = history_metrics(history)
     metrics.update(_collect_trainer_metrics(trainer))
     return metrics
@@ -1279,6 +1295,29 @@ def _build_status_with_procedures(
     )
 
 
+def _failed_payload(
+    exc: EvaluationError, coordinate: Coordinate, schedule: Schedule
+) -> dict[str, Any]:
+    """The payload a failed cell writes: its box, fidelity and the phase.
+
+    A failure without its box is a verdict nobody can read: the same timeout on
+    two boxes is two defects, and a row carrying only the cause sends the next
+    investigator after the wrong cell (TODO124 R5).
+    """
+    from computronium.experiment.schema.axis import StructuralAxis
+
+    return {
+        "status": "failed",
+        "cause": exc.cause,
+        "error": str(exc),
+        "task_id": schedule.task_id,
+        "fidelity": schedule.fidelity,
+        "seed": schedule.seed,
+        "box": {axis.value: getattr(coordinate, axis.value) for axis in StructuralAxis},
+        **exc.context,
+    }
+
+
 def cell_record(
     coordinate: Coordinate,
     schedule: Schedule,
@@ -1335,7 +1374,7 @@ def cell_record(
                 assessment_procedure_version=ASSESSMENT_PROCEDURE_VERSION,
                 ceec_link=None,
             ),
-            payload={"status": "failed", "cause": exc.cause, "error": str(exc)},
+            payload=_failed_payload(exc, coordinate, schedule),
         )
 
     return record_from_evaluation(

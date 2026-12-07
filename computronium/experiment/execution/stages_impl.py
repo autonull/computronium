@@ -388,10 +388,21 @@ class ScheduleStage:
             data_origins = _allocate_origins(total, allocation)
             design = _design_factors(ctx.search_space)
             if design:
+                # The design's control is the run's declared reference box, so
+                # a treated assignment is the reference with one axis moved
+                # (TODO124 R2). Defaulting the control to the first level
+                # would stamp ``ofat_*`` on a cell the reference never pairs.
+                reference = dict(ctx.run_spec.reference)
+                kind = ContrastDesignKind(contrast_design_kind)
                 contrast_design = create_contrast_design(
-                    ContrastDesignKind(contrast_design_kind),
+                    kind,
                     design,
                     seed=hash(ctx.run_id) % 2**32,
+                    **(
+                        {"base_levels": reference}
+                        if reference and kind is ContrastDesignKind.OFAT
+                        else {}
+                    ),
                 )
                 contrast_assignments = list(contrast_design.assignments)
             # The design decides which proposals carry a group, so it also

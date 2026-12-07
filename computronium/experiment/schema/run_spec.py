@@ -37,6 +37,9 @@ from computronium.experiment.schema.registries import validate_rate_value
 
 logger = logging.getLogger(__name__)
 
+#: The six axes every box names. A reference that omits one is not a box.
+_AXIS_NAMES: Final[frozenset[str]] = frozenset(axis.value for axis in StructuralAxis)
+
 RUN_SPEC_VERSION = 2
 
 # The ceiling the digits campaign measured (TODO46 sec.8 session 6). Sized to the
@@ -200,6 +203,11 @@ class RunSpec(BaseModel):
     param_budget: _NONNEG = 0
     policy: str | None = None
     axes: tuple[AxisSelection, ...] = ()
+    #: The base box a star design pairs against (TODO124 R2): one cell per task
+    #: at this box, then one axis moved per cell. Empty means the run walks its
+    #: whole space. The walk's first cell and the contrast design's control are
+    #: both this declaration, so the reference is named once.
+    reference: dict[str, str] = Field(default_factory=dict)
     hyperparameters: dict[str, Domain] = Field(default_factory=dict)
     operating_points: dict[str, Any] = Field(default_factory=dict)
     dataset: str = "unknown"
@@ -370,7 +378,38 @@ class RunSpec(BaseModel):
                 )
 
         _check_axes_distinct(self.axes)
+        self._check_reference()
         return self
+
+    def _check_reference(self) -> None:
+        """The reference box names all six axes, at primitives the run permits.
+
+        A reference that names an axis the run does not walk, or a primitive it
+        does not declare, is not a box the star design can spend: the walk would
+        pair against a cell the space refuses, so the declaration fails here by
+        name instead of at composition time inside a cell.
+        """
+        if not self.reference:
+            return
+        unknown = [name for name in self.reference if name not in _AXIS_NAMES]
+        if unknown:
+            msg = (
+                f"reference names unknown axis/axes {unknown}; "
+                f"expected {sorted(_AXIS_NAMES)}"
+            )
+            raise ValueError(msg)
+        missing = sorted(_AXIS_NAMES - set(self.reference))
+        if missing:
+            msg = f"reference omits axis/axes {missing}; a base box names all six"
+            raise ValueError(msg)
+        for name, primitive in self.reference.items():
+            axis = StructuralAxis(name)
+            if primitive not in self.selected_primitives(axis):
+                msg = (
+                    f"reference {name}={primitive!r} is not one of the run's "
+                    f"primitives on that axis: {list(self.selected_primitives(axis))}"
+                )
+                raise ValueError(msg)
 
     @staticmethod
     def _max_hidden_dim_for_budget(

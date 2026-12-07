@@ -32,21 +32,62 @@ R1 is necessary, not sufficient. R2 now carries both halves: a reference arm
 
 ## The remaining fixes (R1–R11)
 
+The table is the worklist, not the plan of record: the plan lives in the
+"Progress" section below, and a row marked **DONE** carries the test that holds
+it. Re-read the row's lock before reopening it; a lock that fails is a defect
+the fix reintroduced, not a test to update.
+
 | # | the fix | the design | the price | the lock |
 |---|---|---|---|---|
 | R1 | **a fixed seed set per box** | seeds belong to the replicate index, never the cell: `SeedContext.replicate_seeds(n)`; discovery and confirmation sequences stay disjoint | 0.5 h | **DONE** — `test_two_boxes_at_one_replicate_share_a_seed` |
-| R2 | **a reference arm, one axis at a time** | the search spends one cell per task at the base box (`gradient` + feedforward + instantaneous + null + the task's update), then moves **one axis per cell** from it; the reference is excluded from the Pareto. Measured 2026-12-07 (R1 done): 30 PASS cells, 7 seeds shared by ≥2 boxes, **0 single-axis pairs** — a random cross-product varies several axes at once, so shared seeds alone are not enough | 6 h | a surface lock: after N cells on a task, a single-axis matched pair exists |
-| R3 | **the promotion bridge** | a promoted loop cell writes a `tuned`-shaped row into its family map; `claim_candidates` reads it as a second source with the same row shape | 6 h | `test_a_promoted_cell_becomes_a_claim_candidate` |
-| R4 | **a cell watchdog** | `ExecutionLimits.cell_timeout_s`, injected into the cell; a cell over it is killed, recorded as `timeout`, its cycle salvaged | 4 h | `test_a_cell_over_its_watchdog_is_killed` |
-| R5 | **a timeout's box** | a timed-out cell records its box, its fidelity and the phase it died in (`_collect_all_metrics` has the trainer; the record writer is the gap) | 2 h | `test_a_timed_out_cell_carries_its_box` |
-| R6 | **the CEEC export's ledger** | the loop's export writes the repo ledger (`ceec/ceec.sqlite3`), not `packages/ceec-core` | 2 h | the export's row count |
-| R7 | **the calibration report** | interval predictions are read as intervals, not points (`mean_brier: null`) | 2 h | the 8/10 records are reported as 8/10 |
-| R8 | **the `one_hot` failure** | 9 cells: a classification task receives a float target; find the domain/credit pair and declare the label channel | 2 h | the 9 cells run |
-| R9 | **the checkpoint registry's closed connection** | the checkpoint callback uses a closed store handle; hold the store for the callback's life | 1 h | no `Connection already closed` |
-| R10 | **`delayed_cue` and the 3-worker crash** | a crash with no traceback in ~30 s at 3 workers; a single worker works. Bisect by worker count | 3 h | the task runs at 3 workers |
-| R11 | **the hero row's ruler** | the "search found" line is already ruler-named; the frontier must be **one ruler and one task**, not the top across tasks | 1 h | the figure states its ruler and its task |
+| R2 | **a reference arm, one axis at a time** | `RunSpec.reference` names the base box once; the search spends it first, then one axis per cell; the contrast design's control is that box, and the exploit Pareto drops it | 6 h | **DONE** — `test_star_design_lock.py` (first cell is the reference; every move is one axis; the design's control is the same box), `test_the_explore_spec_declares_the_reference_box`, `test_the_reference_is_not_a_frontier_proposal` |
+| R3 | **the promotion bridge** | a promoted loop cell writes a `tuned`-shaped row into its family map; `claim_candidates` reads it as a second source with the same row shape | 6 h | `test_a_promoted_cell_becomes_a_claim_candidate` — **open** |
+| R4 | **a cell watchdog** | `ExecutionLimits.cell_timeout_s`, injected into the cell; a cell over it is killed, recorded as `timeout`, its cycle salvaged | 4 h | `test_a_cell_over_its_watchdog_is_killed` — **open** |
+| R5 | **a timeout's box** | a failed cell records its box, its fidelity and the phase it died in; the evaluator carries the phase, the writer the box | 2 h | **DONE** — `test_a_failed_cell_names_its_box_fidelity_and_phase` |
+| R6 | **the CEEC export's ledger** | the export prefers `ceec/ceec.sqlite3` and never writes the package's ledger (verified; no `packages/` path is reachable) | 2 h | **DONE** — `test_the_loop_export_writes_the_repo_ledger` |
+| R7 | **the calibration report** | an interval prediction has no point, so Brier is null and the report reads its outcomes as interval outcomes | 2 h | **DONE** — `test_interval_predictions_are_read_as_intervals` (`interval_records`, `interval_supported`, `interval_coverage`; the ledger line prints `n/m`) |
+| R8 | **the `one_hot` failure** | 9 cells: a classification task receives a float target; find the domain/credit pair and declare the label channel | 2 h | the 9 cells run — **open** |
+| R9 | **the checkpoint registry's closed connection** | the registry is built from the cycle's own store, inside the store's context, never cached on the driver | 1 h | **DONE** — `test_a_checkpoint_registry_does_not_outlive_its_store` |
+| R10 | **`delayed_cue` and the 3-worker crash** | a crash with no traceback in ~30 s at 3 workers; a single worker works. Bisect by worker count | 3 h | the task runs at 3 workers — **open** |
+| R11 | **the hero row's ruler** | the frontier figure reads one task (the one with a gradient reference and the most measured cells) and names it in the title and the caption | 1 h | **DONE** — `test_the_frontier_reads_one_task_with_its_reference` |
+
+## Progress details (2026-12-07, the R2 session)
+
+| the fix | state |
+|---|---|
+| R1, R2 | **done**: the star design is the search. `RunSpec.reference` names the base box once; `_reference_walk` spends it first, then one axis per cell; the walk's params are the base box's (no sweep rides along). The contrast design's control is that same box, and a level equal to the base is skipped by value, not by position (the old `levels[1:]`). The exploit Pareto drops the reference, which is the ruler, not a proposal. |
+| R5, R6, R7, R9, R11 | **done**: the failed cell's payload names its box, fidelity, seed and phase (`EvaluationError` now carries the evaluator's context); the export prefers `ceec/ceec.sqlite3`; an interval prediction is reported as an interval outcome (`interval_records`, `interval_supported`, `interval_coverage`); the model registry is built per cycle, inside the store's context; the frontier figure reads one task — the one with a gradient reference and the most measured cells — and names it in the title, the caption and the footer. |
+| R3, R8, R10 | **open**: the promotion bridge, the `one_hot` domain/credit pair, and the 3-worker `delayed_cue` crash. Each needs a measured cell before its lock can be written (B3 for R3; the 9 `one_hot` cells for R8; a worker bisect for R10). |
+
+The new locks (run `uv run pytest tests/unit/experiment/test_star_design_lock.py
+tests/unit/experiment/test_methodology_lock.py tests/ceec/test_calibration.py`):
+
+- `tests/unit/experiment/test_star_design_lock.py` — the first cell is the
+  reference, every later cell moves one axis, no hyperparameter moves with it,
+  the design's control is the same box, and a reference the run does not
+  declare fails the spec.
+- `test_the_explore_spec_declares_the_reference_box` and
+  `test_the_reference_is_not_a_frontier_proposal` — the loop's wiring.
+- `test_a_failed_cell_names_its_box_fidelity_and_phase` (R5),
+  `test_the_loop_export_writes_the_repo_ledger` (R6),
+  `test_a_checkpoint_registry_does_not_outlive_its_store` (R9),
+  `test_the_frontier_reads_one_task_with_its_reference` (R11).
+- `tests/ceec/test_calibration.py::test_interval_predictions_are_read_as_intervals`
+  (R7).
+
+## The next session starts here
+
+1. **B0** lands first: the nine locks decide.
+2. **B2** now has the star: `--limit` spends the reference and its
+   one-axis moves before the grid, so the surface probe
+   (`scripts/probes/todo123_surface.py`) reads the pairs the seed set and
+   the star promise. Stop when a single-axis pair exists on ≥3 tasks.
+3. **B1** follows with the split-MNIST candidate at 5 seeds.
+4. **R8 and R10** are the two open defects; **R3 and R4** must land before
+   B3 and B4.
 
 ## The next batch (B0–B4)
+
 The batch runs in this order; each stops on its own rule, never on a clock.
 
 | # | the experiment | the command | the stop | the price |

@@ -95,3 +95,53 @@ class TestCalibration:
         report = calibration.calibration_report(store)
         flags = calibration.review_flags(report)
         assert "promotion_reversal_rate_high" in flags
+
+    def test_an_interval_prediction_is_read_as_an_interval(
+        self, store, predicted_experiment
+    ):
+        """TODO124 R7: no point, no Brier; the outcome is read as an interval."""
+        interval_experiment = store.get_experiment("X-PRED").model_copy(
+            update={
+                "id": "X-INT",
+                "status": "draft",
+                "prediction_probability": models.Probability(
+                    low=0.5, high=0.9, method="interval"
+                ),
+            }
+        )
+        store.pre_register_experiment(interval_experiment)
+        store.set_experiment_status("X-INT", "completed")
+        record = calibration.record_experiment_outcome(store, "X-INT", "improved", True)
+        assert record is not None
+        assert record.brier_score is None
+        report = calibration.calibration_report(store)
+        assert report["scored_records"] == 0
+        assert report["mean_brier"] is None
+        assert report["interval_records"] == 1
+        assert report["interval_supported"] == 1
+        assert report["interval_coverage"] == 1.0
+
+
+def test_interval_predictions_are_read_as_intervals(store, predicted_experiment):
+    """TODO124 R7: an interval has no point, so Brier is null; the report
+    reads its outcomes as interval outcomes, not as a missing score."""
+    experiment = store.get_experiment("X-PRED")
+    interval = experiment.model_copy(
+        update={
+            "prediction_probability": models.Probability(
+                low=0.4, high=0.8, method="interval"
+            ),
+            "id": "X-INT",
+            "status": "draft",
+        }
+    )
+    store.pre_register_experiment(interval)
+    store.set_experiment_status("X-INT", "completed")
+    calibration.record_experiment_outcome(store, "X-INT", "improved", True)
+
+    report = calibration.calibration_report(store)
+
+    assert report["mean_brier"] is None
+    assert report["interval_records"] == 1
+    assert report["interval_supported"] == 1
+    assert report["interval_coverage"] == 1.0

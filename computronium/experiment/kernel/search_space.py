@@ -9,9 +9,9 @@ cells from the space rather than choosing from a list handed to it
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from itertools import islice
+from itertools import chain, islice
 from typing import TYPE_CHECKING, Any, Final
 
 from computronium.experiment.schema.axis import (
@@ -1213,6 +1213,50 @@ def _diverse_permutation(total: int, seed: int) -> tuple[int, int]:
     return a, b
 
 
+def _reference_walk(
+    spec: RunSpec, space: SearchSpace, shape: ShapeResolver | None
+) -> Iterator[tuple[Coordinate, str]]:
+    """The declared reference box and its one-axis moves (TODO124 R2).
+
+    A factorial walk varies several axes per cell, so at one seed no two cells
+    differ in a single axis and the surface finds no matched pair (2026-12-07:
+    30 PASS cells, 7 seeds shared by two or more boxes, 0 pairs). The star
+    spends one cell at the reference and then moves one axis per cell from it,
+    so every treatment cell is a pair the surface can read. The params are the
+    base box's: a sweep would move a hyperparameter with the axis, and the
+    effect would be two knobs at once.
+
+    A reference the run's space refuses yields the grid alone: the space is what
+    the run may spend, and a box outside it is not a cell.
+    """
+    reference = spec.reference
+    if not reference:
+        return
+    if any(
+        reference[axis.value] not in space.primitives(axis) for axis in AXIS_KIND_ORDER
+    ):
+        return
+    from computronium.experiment.sec_loop import _params_for
+
+    for task in space.tasks:
+        task_shape = shape(task) if shape is not None else None
+        for selection in _star_selections(space, reference):
+            params = _params_for(selection, task_id=task, shape=task_shape)
+            yield Coordinate(**selection, params=params), task
+
+
+def _star_selections(
+    space: SearchSpace, reference: Mapping[str, str]
+) -> Iterator[dict[str, str]]:
+    """The reference box, then one axis moved per selection, in registry order."""
+    yield dict(reference)
+    for axis in AXIS_KIND_ORDER:
+        for primitive in space.primitives(axis):
+            if primitive == reference[axis.value]:
+                continue
+            yield {**reference, axis.value: primitive}
+
+
 def _walk(
     spec: RunSpec, space: SearchSpace, shape: ShapeResolver | None = None
 ) -> Iterator[tuple[Coordinate, str]]:
@@ -1339,7 +1383,11 @@ def iter_candidates(  # ruff: ignore[complex-structure]
 
     seen: set[str] = set()
     scanned = 0
-    for coordinate, task in _walk(spec, search_space, shape):
+    cells = chain(
+        _reference_walk(spec, search_space, shape),
+        _walk(spec, search_space, shape),
+    )
+    for coordinate, task in cells:
         if deadline is not None and deadline.soft_expired():
             return
         scanned += 1

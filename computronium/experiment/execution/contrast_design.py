@@ -179,7 +179,7 @@ def create_ofat_design(
     if not factors:
         raise ValueError("At least one factor required")
 
-    base = base_levels or {f.name: f.levels[0] for f in factors}
+    base = {f.name: f.levels[0] for f in factors} | dict(base_levels or {})
     assignments = []
 
     # Base condition (control)
@@ -199,7 +199,9 @@ def create_ofat_design(
     # an attribute of the assignment that no measurement ever received.
     idx = 1
     for factor in factors:
-        for level in factor.levels[1:]:  # Skip base level
+        for level in factor.levels:
+            if level == base[factor.name]:
+                continue
             assignment = base.copy()
             assignment[factor.name] = level
             assignments.append(

@@ -70,7 +70,9 @@ def render_ledger(
     lines.extend(["", "## Calibration", ""])
     lines.append(
         f"- records: {calibration['calibration_records']} "
-        f"(scored {calibration['scored_records']}), "
+        f"(scored {calibration['scored_records']}, "
+        f"interval outcomes {calibration['interval_supported']}/"
+        f"{calibration['interval_records']}), "
         f"mean Brier {calibration['mean_brier']}"
     )
     lines.append(
