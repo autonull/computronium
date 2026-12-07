@@ -57,9 +57,7 @@ def _reference(rows: list[Any]) -> Any | None:
     candidates = [
         record
         for record in rows
-        if record.credit == "gradient"
-        and (record.schedule.fidelity or "L0") == "L0"
-        and _val_acc(record) is not None
+        if record.credit == "gradient" and _val_acc(record) is not None
     ]
     return max(candidates, key=lambda row: _val_acc(row) or 0.0, default=None)
 

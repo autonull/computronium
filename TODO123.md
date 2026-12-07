@@ -47,6 +47,63 @@ Power from the claims' own intervals at 5 seeds: MDE **0.033**
 (`random_projections`, margin 0.010), **0.087** (`local_contrastive`),
 **0.111** (`thermodynamic_contrast`): the design resolves 3–11 pp against a
 1 pp margin, so a null today is unattributed, not negative.
+
+## The launch path (2026-12-07, the systemic fix)
+The campaign's seven defects were all startup and lifecycle, not science. They
+lived in a probe with no end-to-end test, so every session rediscovered them.
+
+| # | the defect | the fix | the lock |
+|---|---|---|---|
+| L1 | an orphan chunk held the store lock after its supervisor died | `run_campaign` owns its child: deadline, signal and exit all kill it | `test_a_hung_chunk_is_killed_and_does_not_survive` |
+| L2 | a second supervisor started over a live one | `CampaignLock`: one owner by pid; a stale pid is taken over | `test_a_second_owner_is_refused` |
+| L3 | a new campaign preflighted its own store away | an absent store checks its parent, only an existing one is read back | `--preflight` |
+| L4 | the chunk log defaulted to an archived run's path | the log lives beside the state | `test_a_campaign_keeps_its_tasks_and_its_log` |
+| L5 | the schedule re-resolved per chunk, so a resume could drift | the schedule is part of the state | same |
+| L6 | a chunk built its command from an empty state → "no tasks" in 6 s | the builder takes the campaign's schedule | same |
+| L7 | a chunk killed at its deadline re-hung the same cycle forever | a timeout counts, and its in-progress cycle is salvaged | `test_a_deadline_kill_skips_the_poisoned_cycle` |
+
+The supervisor is now `experiment/registry/campaign.py` (state, lock, child,
+budget); the probe is only the campaign's decisions (loop command, schedule,
+preflight). Nine locks run a whole campaign in a fraction of a second with a
+fake chunk.
+
+## What the hour's raw data says (2026-12-07, 144 cells)
+
+| outcome | cells | share |
+|---|---|---|
+| **timeout before the first epoch** | **79** | **55%** |
+| unknown | 27 | 19% |
+| divergence (below the bar) | 23 | 16% |
+| runtime error | 13 | 9% |
+| numerical | 2 | 1% |
+
+Only 36 cells ever completed an epoch. Of those, 27 cleared a bar. The hour
+measured the clock, not the algorithms: `tile` 8/8 and `conv` 4/4 timed out,
+`local_adam` 24/28, `pepita` 22/28, while `graph` 0/18 and `routing` 0/4 never
+did. The step-size hypothesis is dead: finished cells have median step
+1.1×10⁻³.
+
+Real findings that survive: `thermodynamic_contrast + ortho_adam/recurrent`
+**0.972** on split-MNIST, 13,122 params, 99.1 s, no gradient credit — n=1,
+unreplicated. Divergence is specific, not random: `forward_tangent + lion`
+(2 cells, 1.6×10¹⁰) and `score_function + schedule_free` (2 cells, 2×10³).
+
+## The defects of the 2026-12-07 turn
+
+Fixed: the objectives registry was unseeded, so `objective_metric` reported
+**every** objective unknown (`available: []`) — the root cause of the H4
+traceback (D11); an unmeasured hypothesis is recorded as `unmeasured`, not a
+traceback; the report reads the task's own primary metric and names its ruler
+(`pendulum_state` 0.000 was a `val_loss` task with 0.431 against a 1.331 bar);
+`gpu_memory_fraction` is clamped to one worker's share (3 × 0.4 → OOM); the
+campaign supervisor is a tested library (nine locks, `campaign.py`).
+Open: the reserved reference arm (0 contrasts from 27 PASS cells); a fixed seed
+set per box (226 boxes over 29 master seeds); the promotion bridge
+(`claim_candidates` reads ladder maps only); the CEEC export's package ledger;
+the calibration report's interval outcomes; `one_hot` LongTensor (9 cells); the
+checkpoint registry's closed connection; `delayed_cue` and the 3-worker crash.
+
+
 Open defects: the promotion bridge (`claim_candidates` must read promoted loop
 rows); a fixed seed set per box (paired cells); the CEEC export's package
 ledger; the calibration report's interval outcomes; the `delayed_cue` and

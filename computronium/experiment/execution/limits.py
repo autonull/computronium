@@ -65,12 +65,17 @@ class ExecutionLimits:
         queue_max_cpus = kwargs.get("queue_max_cpus")
         queue_max_memory_gb = kwargs.get("queue_max_memory_gb")
 
+        workers = cell_workers if cell_workers is not None else min(4, cpu_count)
+        fraction = kwargs.get("gpu_memory_fraction")
+        if fraction is not None and workers > 0:
+            # Every worker holds its fraction at once, so a sum above the
+            # device is an out-of-memory cell the run pays a cycle for: the
+            # ceiling is one worker's share.
+            fraction = min(float(fraction), 1.0 / workers)
         return cls(
-            cell_workers=cell_workers
-            if cell_workers is not None
-            else min(4, cpu_count),
+            cell_workers=workers,
             cpu_threads_per_cell=kwargs.get("cpu_threads_per_cell"),
-            gpu_memory_fraction=kwargs.get("gpu_memory_fraction"),
+            gpu_memory_fraction=fraction,
             queue_max_concurrent=queue_max_concurrent
             if queue_max_concurrent is not None
             else min(4, cpu_count),

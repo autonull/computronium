@@ -73,18 +73,42 @@ def _loop_rows() -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     for record in records:
         payload = record.payload or {}
+        task = record.schedule.task_id
+        ruler = _ruler(task)
         rows.append({
             "credit": record.credit,
             "geometry": record.geometry,
             "dynamics": record.dynamics,
             "update": record.update,
-            "task": record.schedule.task_id,
+            "task": task,
             "fidelity": record.schedule.fidelity,
+            "ruler": ruler,
+            "value": payload.get(_metric_key(ruler)),
             "val_acc": payload.get("val_acc"),
             "param_count": payload.get("param_count"),
             "walltime": payload.get("walltime_s") or payload.get("walltime_total"),
         })
     return rows
+
+
+def _ruler(task: str) -> str:
+    """The task's own primary objective: the ruler its number is read with."""
+    from computronium.experiment.registry.task_registry import TaskRegistry
+
+    return TaskRegistry().get(task).primary_objective
+
+
+def _metric_key(ruler: str) -> str:
+    """The payload key that satisfies a ruler, or ``val_acc`` for accuracy."""
+    from computronium.experiment.schema.metrics import (
+        ObjectiveResolutionError,
+        objective_metric,
+    )
+
+    try:
+        return objective_metric(ruler)
+    except ObjectiveResolutionError:
+        return "val_acc"
 
 
 def _ledger() -> dict[str, Any]:
@@ -237,7 +261,8 @@ def _fidelity_figure(claims: list[dict[str, Any]], path: Path) -> dict[str, Any]
 
 
 def _frontier_figure(rows: list[dict[str, Any]], path: Path) -> dict[str, Any]:
-    points = [r for r in rows if r["val_acc"] is not None and r["param_count"]]
+    # One ruler per axis: an accuracy frontier never mixes a loss into it.
+    points = [r for r in rows if r.get("val_acc") is not None and r["param_count"]]
     if not points:
         return {}
     fig, ax = plt.subplots(figsize=(6.8, 4.4), dpi=200)
@@ -248,7 +273,8 @@ def _frontier_figure(rows: list[dict[str, Any]], path: Path) -> dict[str, Any]:
     for spine in ("left", "bottom"):
         ax.spines[spine].set_color(GRID)
     credits = sorted({r["credit"] for r in points})
-    color_of = dict(zip(credits, plt.cm.tab20.colors, strict=False))
+    palette = plt.get_cmap("tab20")
+    color_of = {c: palette(i % 20) for i, c in enumerate(credits)}
     for credit in credits:
         subset = [r for r in points if r["credit"] == credit]
         ax.scatter(
@@ -517,8 +543,9 @@ def _html(payload: dict[str, Any]) -> str:
         "<div class=small>L1: " + after_text + "</div>",
         "</div>",
         "<div><div class=kicker>The search found, unconfirmed</div>",
-        f"<div class=big>{top.get('val_acc', 0):.3f}</div>",
-        f"<div class=small>{top_line} on {top.get('task', 'n/a')}, "
+        f"<div class=big>{top.get('value', 0):.3f}</div>",
+        f"<div class=small>{top_line} on {top.get('task', 'n/a')} "
+        f"({top.get('ruler', 'val_acc')}), "
         f"{top.get('param_count', 0):,} parameters</div>",
         f"<div class=small>the gradient reference: {gradient_line}</div>",
         f"<div class=small>{delta} on the same task at L1</div>",

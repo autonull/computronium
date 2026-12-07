@@ -72,7 +72,12 @@ from computronium.experiment.registry.seed import SeedContext
 from computronium.experiment.registry.task_registry import get_task_registry
 from computronium.experiment.schema.axis import AXES_REGISTRIES, Domain, StructuralAxis
 from computronium.experiment.schema.coordinate import Coordinate
-from computronium.experiment.schema.metrics import measured_objectives, objective_metric
+from computronium.experiment.schema.metrics import (
+    UnmeasuredObjectiveError,
+    UnknownObjectiveError,
+    measured_objectives,
+    objective_metric,
+)
 from computronium.experiment.schema.record import GateVerdict, Maturity, Record
 from computronium.experiment.schema.registries import REPLAY_METRIC_TOLERANCE
 from computronium.experiment.schema.run_spec import AxisSelection, Fidelity, RunSpec
@@ -843,7 +848,13 @@ class LoopDriver:
                 result.effect_size or -1,
                 result.power_achieved or -1,
             )
+        except (UnknownObjectiveError, UnmeasuredObjectiveError) as exc:
+            # A hypothesis is a pre-registration: an objective no measurement
+            # produces is a finding beside the results, not a traceback.
+            results[hyp_id] = "unmeasured"
+            logger.warning("Hypothesis %s is unmeasured: %s", hyp_id, exc)
         except Exception:  # ruff: ignore[blind-except] - continue evaluating other hypotheses
+            results[hyp_id] = "defect"
             logger.exception("Failed to evaluate hypothesis %s", hyp_id)
 
     def _filter_records_for_hypothesis(

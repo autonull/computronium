@@ -266,10 +266,27 @@ def objective_name(metric_key: str) -> str | None:
     return None
 
 
+def _seeded() -> None:
+    """Seed the registries before a reader names an objective.
+
+    A library consumer can reach this module before any CLI command runs, and an
+    unseeded registry reports every objective unknown (`available: []`): the
+    hypothesis path then failed on every cycle (TODO46 D11).
+    """
+    from computronium.experiment.schema.registries import OBJECTIVES_REGISTRY
+
+    if OBJECTIVES_REGISTRY:
+        return
+    from computronium.experiment.schema.seed_registries import seed_all_registries
+
+    seed_all_registries()
+
+
 def optimizes(name: str) -> bool:
     """Whether an objective is maximized (True) or minimized (False)."""
     from computronium.experiment.schema.registries import OBJECTIVES_REGISTRY
 
+    _seeded()
     return OBJECTIVES_REGISTRY[name].direction == "maximize"
 
 
@@ -288,6 +305,7 @@ def objective_metric(name: str) -> str:
     """
     from computronium.experiment.schema.registries import OBJECTIVES_REGISTRY
 
+    _seeded()
     if name not in OBJECTIVES_REGISTRY:
         msg = f"unknown objective {name!r}; available: {sorted(OBJECTIVES_REGISTRY.keys())}"
         raise UnknownObjectiveError(msg)
