@@ -352,6 +352,8 @@ def test_an_l1_claim_runs_every_cell_at_l1() -> None:
     l1 = claim_fidelity(schedule, "L1")
     assert claim_fidelity(schedule, "L0") == schedule
     assert (l1.fidelity, l1.epochs, l1.n_seeds) == ("L1", 3, 1)
+    l2 = claim_fidelity(schedule, "L2")
+    assert (l2.fidelity, l2.epochs, l2.n_seeds) == ("L2", 10, 1)
     registration = register_claim(candidate, l1)
     assert registration.box["fidelity"] == "L1"
     seen: set[tuple[str, int]] = set()

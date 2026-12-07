@@ -171,16 +171,19 @@ report. The eight-hour run and the L2 claim are the next session's turn.
 | P2 | **the claim that did not survive** | `local_contrastive`: L0 **+0.1990 [+0.1157, +0.2958]** claim → L1 **+0.0578 [+0.0036, +0.1124]** coordinate, pre-registered at L1 | the screen overstated the effect; the confirmation is the campaign's first row, and the L0 claim is not a finding |
 | P3 | **the search frontier** | `target_inversion + role_split` on digits at L1: **0.850** vs `gradient + euclidean` **0.739**, 49,642 vs 49,865 params, 0.77 s | a backprop-free cell leads the gradient on the same task by 11.1 points; it is a coordinate, and the L2 claim is the next row |
 | P4 | **the ledger** | audit **GREEN**, 5 recorded claims replay; CEEC 13/5/9/110/28/10; 8/10 interval calibrations supported | the ledger replays, and the belief gate refuses the L1 claims: it needs L2 |
-| P5 | **the defects** | no `char_ngram` baseline; the checkpoint registry reads `record.task`; cycle 3 stops the loop; the CEEC export writes the package ledger; the calibration report reads a point Brier; the L1 claim box declared `n_seeds=2` instead of 1 | six findings; the L1 box defect is fixed in this pilot, and each other is a session's fix |
+| P5 | **the defects** | no `char_ngram` baseline; the checkpoint registry reads `record.task`; cycle 3 stops the loop; the CEEC export writes the package ledger; the calibration report reads a point Brier; the L1 claim box declared `n_seeds=2` instead of 1; the claim's cells stay PENDING after a claim | seven findings; the L1 box and the achieved-seed export are fixed in this pilot, and each other is a session's fix |
+| P6 | **the belief-grade claim** | `random_projections` at L2: **+0.6629 [+0.6247, +0.6939]** p=0.0076, 441.3 s, 10 cells | the claim survives its L2 confirmation; the knob's effect is not a screen artifact |
+| P7 | **the export refused** | `export_claims_to_ceec` on the L2 claim's store: no claim-eligible record; the cells' gate verdict is PENDING, not PASS | the claim is not stamped on its records (X13); the belief gate cannot see the claim, so the CEEC ledger is unchanged |
 The plan's prices change with the measurement: an L1 claim is **149–301 s**
 (the pilot's three: 149.3, 234.3, 301.1 s; the two no-power rows: 0 s), not
 the estimated 200–400 s; the pilot's five claims were **~11 min** at three
 threads. The eight-hour budget stands; the pilot spent ~40 min of it.
 The pilot's own lessons: a screen is not a claim; the confirmation is the
 first row; the search frontier needs its own L2 claim before it is a finding.
-**The next session's first turn**: the L2 claim of the frontier (5 seeds,
-10 epochs, 2–3 h), the `char_ngram` baseline, and the five fixes — one
-per session. The eight-hour run follows the L2 claim.
+**The next session's first turn**: the claim's gate stamp (X13) so the CEEC
+export can see the L2 claim, then the frontier's L2 claim (5 seeds, 10
+epochs, 2–3 h), the `char_ngram` baseline, and the remaining fixes —
+one per session. The eight-hour run follows the frontier's L2 claim.
 ## The risks (each with its falsifier)
 | risk | the evidence | the fix | the falsifier |
 |---|---|---|---|

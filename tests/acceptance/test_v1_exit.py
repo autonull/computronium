@@ -291,6 +291,77 @@ class TestV1Exit:
             assert recorded, "The exported claim's ceec_link was not recorded"
 
     @pytest.mark.timeout(600)
+    def test_04b_claim_export_reads_the_achieved_seeds(self, tmp_path: Path) -> None:
+        """4b. A claim's achieved seeds, not its planned count, are evidence.
+
+        Five paired cells at ``n_seeds=1`` are five achieved seeds; an export
+        that reads the planned count refuses them (X12). Falsifiable: the
+        planned ``claim_eligible`` returns no eligible record and turns this
+        red.
+        """
+        from computronium.experiment.evidence.ceec_export import export_claims_to_ceec
+        from computronium.experiment.kernel import cell_record
+        from computronium.experiment.schema import (
+            Coordinate,
+            Provenance,
+            Schedule,
+        )
+
+        task = "digits"
+        n_seeds = 1
+        coordinate = Coordinate(
+            substrate="digital",
+            geometry="feedforward",
+            dynamics="energy_minimization",
+            plasticity="fast_weights",
+            credit="thermodynamic_contrast",
+            update="euclidean",
+            params={
+                "geometry.num_layers": 2,
+                "geometry.hidden_dim": 64,
+                "dynamics.step_size": 0.03162,
+            },
+        )
+
+        def measure(store: RecordStore, run_id: str, seed: int) -> None:
+            store.append(
+                cell_record(
+                    coordinate,
+                    Schedule(
+                        fidelity="L2",
+                        seed=seed,
+                        n_seeds=n_seeds,
+                        epochs=3,
+                        batch_limit=0,
+                        budget_id="exit-ceec",
+                        task_id=task,
+                        param_budget=MEASURED_PARAM_BUDGET,
+                    ),
+                    Provenance(
+                        env={"python": "3.14", "platform": "exit-test"},
+                        dataset=task,
+                        dataset_version="1.0",
+                        code_sha="exit-test",
+                        policy="exit-test",
+                        links={"run_id": run_id},
+                    ),
+                )
+            )
+
+        with RecordStore(StoreConfig(path=tmp_path / "achieved_store.duckdb")) as store:
+            run_spec = _make_run_spec(task)
+            run_id = store.create_run(spec=run_spec)
+            for seed in range(5):
+                measure(store, run_id, seed)
+            link = export_claims_to_ceec(
+                store,
+                run_id,
+                ceec_ledger_path=tmp_path / "ceec.sqlite3",
+                ceec_artifacts_dir=tmp_path / "ceec_artifacts",
+            )
+            assert link is not None, "the achieved five seeds should export"
+
+    @pytest.mark.timeout(600)
     def test_05_report_artifacts_complete(self, tmp_path: Path) -> None:
         """5. Report artifacts complete: per-domain objectives, baseline-relative Pareto,
         evidence + limitations, three-tier status, enumerated provenance, recorded defects."""

@@ -399,6 +399,7 @@ def _html(payload: dict[str, Any]) -> str:
     counts = ledger.get("counts") or {}
     audit = payload.get("audit") or {}
     hero = payload.get("hero")
+    l2 = (payload.get("l2") or [None])[0]
     figures = payload.get("figures") or {}
     rows = payload.get("rows") or []
     loop_report = payload.get("loop_report") or ""
@@ -487,6 +488,8 @@ def _html(payload: dict[str, Any]) -> str:
         f"<div class=small>{(hero or {}).get('candidate', {}).get('task')} at "
         f"L1 · {len((hero or {}).get('cells') or [])} cells · "
         f"{(hero or {}).get('walltime_s', 0):.1f}s</div>",
+        f"<div class=small>L2: {_effect_text((l2 or {}).get('effect'))} "
+        f"— a claim at both fidelities</div>",
         "</div>",
         "<div><div class=kicker>The claim that did not survive</div>",
         f"<div class='big coordinate'>{before_text.split(' ')[0]} → "
@@ -505,11 +508,11 @@ def _html(payload: dict[str, Any]) -> str:
         "</div></div>",
         "<p class=note>The first hero is a claim: the tuned knob was "
         "pre-registered before its first seed and its CI clears the margin by "
-        "far. It is a knob effect, not the component replacement. The second "
-        "hero is a coordinate: the confirmation box was pre-registered before "
-        "its first seed, and the paired CI no longer clears the margin. The "
-        "search's frontier is a coordinate too: it needs a pre-registered, "
-        "paired claim at L2.</p>",
+        "far at L1 and again at L2. It is a knob effect, not the component "
+        "replacement. The second hero is a coordinate: the confirmation box "
+        "was pre-registered before its first seed, and the paired CI no "
+        "longer clears the margin. The search's frontier is a coordinate too: "
+        "it needs a pre-registered, paired claim.</p>",
         "<h2>What we ran</h2>",
         "<div class=cols><div class=card><div class=label>the search</div>"
         f"<div class=num>{len(rows)}</div><div class=small>cells on the "
@@ -543,7 +546,9 @@ def _html(payload: dict[str, Any]) -> str:
         "<th>replayed</th><th>arms swapped</th></tr></thead><tbody>",
         audit_rows,
         "</tbody></table>",
-        "<p class=note>The audit is "
+        "<p class=note>The belief gate cannot see the L2 claim: its cells' "
+        "gate verdict is PENDING, not PASS (X13), so the CEEC export "
+        "refused and the ledger is unchanged. The audit is "
         + ("<b>GREEN</b>" if audit.get("green") else "<b>RED</b>")
         + f": {len(audit.get('replays') or [])} recorded claims replay at "
         "their registration's box; the arms swapped replay a coordinate. The "
@@ -581,11 +586,17 @@ def _html(payload: dict[str, Any]) -> str:
         "<td class=mono>packages/ceec-core/ceec/ceec.sqlite3: 0 rows</td>"
         "<td>write the repo ledger</td></tr>",
         "<tr><td>The calibration report reads point probabilities</td>"
-        "<td class=mono>mean_brier=null; 7/10 interval outcomes </td>"
+        "<td class=mono>mean_brier=null; 8/10 interval outcomes </td>"
         "<td>read the interval outcomes</td></tr>",
+        "<tr><td>The claim is not stamped on its cells</td>"
+        "<td class=mono>L2 claim: gate verdict PENDING</td>"
+        "<td>the claim writes PASS on its records (X13)</td></tr>",
         "</tbody></table>",
         "<h2>What next</h2>",
         "<ul>",
+        "<li><b>Stamp the claim's gate verdict.</b> The L2 claim's cells are "
+        "PENDING, so the CEEC export refuses; the claim writes PASS on its "
+        "records (X13).</li>",
         f"<li><b>Claim the frontier at L2.</b> Pre-register {top_line} with "
         "5 seeds and 10 epochs (2–3 hours); the CEEC gate then accepts it.</li>",
         "<li><b>Run the full eight hours.</b> Three threads, the cheap and "
@@ -623,6 +634,8 @@ def _markdown(payload: dict[str, Any]) -> str:
         "",
         f"- {((payload.get('hero') or {}).get('candidate') or {}).get('primitive')}: "
         f"{_effect_text((payload.get('hero') or {}).get('effect'))} — claim",
+        f"- at L2: {_effect_text(((payload.get('l2') or [None])[0] or {}).get('effect'))}"
+        " — a claim at both fidelities",
         "",
         "## The claim that did not survive",
         "",
@@ -663,6 +676,7 @@ def _markdown(payload: dict[str, Any]) -> str:
         "",
         "## What next",
         "",
+        "- stamp the claim's gate verdict; the L2 claim's cells are PENDING (X13);",
         "- claim the frontier at L2 (5 seeds, 10 epochs, 2–3 hours);",
         "- run the full eight hours, three threads;",
         "- fix the pilot's five defects, one per session.",
@@ -696,6 +710,7 @@ def main() -> int:
     }
     payload = {
         "claims": claims,
+        "l2": _claims(OUT / "claims_l2.json"),
         "rows": rows,
         "ledger": ledger,
         "audit": audit,

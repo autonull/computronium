@@ -260,15 +260,16 @@ def claim_fidelity(schedule: Schedule, fidelity: str) -> Schedule:
     """The claim's box at the fidelity it is pre-registered at.
 
     L0 is the map's screen; L1 is the claim's first confirmation (3 epochs
-    per cell; the 5 paired seeds are the cells, so ``n_seeds`` stays 1). The
-    registration carries the box, so the replay reads the same box the claim
-    was measured at (TODO123 P2).
+    per cell); L2 is the belief-grade claim (10 epochs per cell). The 5 paired
+    seeds are the cells, so ``n_seeds`` stays 1. The registration carries the
+    box, so the replay reads the same box the claim was measured at (P2).
     """
+    epochs = {"L0": None, "L1": 3, "L2": 10}
+    if fidelity not in epochs:
+        raise ValueError(f"unknown claim fidelity {fidelity!r}")
     if fidelity == "L0":
         return schedule
-    if fidelity != "L1":
-        raise ValueError(f"unknown claim fidelity {fidelity!r}")
-    return replace(schedule, fidelity="L1", epochs=3)
+    return replace(schedule, fidelity=fidelity, epochs=epochs[fidelity])
 
 
 def register_claim(
@@ -686,7 +687,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--fidelity",
-        choices=("L0", "L1"),
+        choices=("L0", "L1", "L2"),
         default="L0",
         help="Fidelity the claim is pre-registered and measured at",
     )

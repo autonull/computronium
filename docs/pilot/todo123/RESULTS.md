@@ -3,6 +3,7 @@
 ## The claim that survived
 
 - primitive.credit_assignment.random_projections: +0.666 [+0.632, +0.696] p=0.007 — claim
+- at L2: +0.663 [+0.625, +0.694] p=0.008 — a claim at both fidelities
 
 ## The claim that did not survive
 
@@ -32,6 +33,7 @@
 
 ## What next
 
+- stamp the claim's gate verdict; the L2 claim's cells are PENDING (X13);
 - claim the frontier at L2 (5 seeds, 10 epochs, 2–3 hours);
 - run the full eight hours, three threads;
 - fix the pilot's five defects, one per session.

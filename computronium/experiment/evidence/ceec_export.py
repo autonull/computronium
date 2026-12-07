@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from computronium.experiment.evidence.claims import (
-    claim_eligible,
+    claim_eligible_by_achieved_seeds,
     derive_claims,
 )
 
@@ -130,7 +130,13 @@ def export_claims_to_ceec(  # ruff: ignore[complex-structure, too-many-return-st
         try:
             # Get claim-eligible records
             records = store.query_records(run_id=run_id)
-            eligible_records = [r for r in records if claim_eligible(r)]
+            # The achieved seeds are the claim's evidence, not the planned
+            # count: five paired cells at n_seeds=1 are five seeds (X12).
+            eligible_records = [
+                r
+                for r in records
+                if claim_eligible_by_achieved_seeds(r, store, run_id=run_id)
+            ]
 
             if not eligible_records:
                 logger.info("No claim-eligible records for run %s", run_id)
