@@ -1,94 +1,58 @@
 # Fresh-session handoff — TODO123
 
-Everything a fresh session needs to begin. Read `TODO123.md` first (it
-starts with the report and the progress), then this, then the report itself.
+Read `TODO123.md` first (the report and progress), then this, then
+`AGENTS.experimenting.md` (the methodology, revised 2026-12-07).
 
 ## Repo state
-- `main` at the north-star turn (2026-12-07): the methodology north star,
-  the power gate, the atlas schedule, the exploratory surface, and the
-  `geometry.hidden_dim` defect fix. The plan is `TODO123.md`; the pilot's run
-  contract is `docs/pilot/todo123/RUNBOOK.md`; the report is
-  `docs/pilot/todo123/report.html` + `RESULTS.md`.
-- The experiment is **stopped** (`run8h2`: 5 chunks, 56 min of 480, cycles
-  2–6, 1 skipped). The first campaign (`run8h`) stays archived.
-- A breadth run is **running now**: `todo123_loop.py --atlas
-  results/coverage/atlas.json --limit 10 --hours 4 --cycles 12 --workers 3`
-  (PID 3056738, `results/todo123/breadth2/`). Stop by hand: `kill 3056738`;
-  the state dir is the resume. The first breadth run (`breadth/`) died on a
-  `Domain(8, 8)` crash in `dvs_gestures`; that is fixed.
+- `main` at `0d1553e1`: the methodology revision, the objectives-registry fix
+  (D11), the unmeasured-hypothesis finding, the ruler per task, the GPU-share
+  clamp, and the campaign supervisor as a tested library.
+- The experiment is **not running**: the 1-hour breadth run finished at 61/60 min
+  (9 chunks, 14 cycles, 0 failures). Stop by hand: `kill <supervisor>`.
+- Recorded evidence: `results/todo123/hour1/loop.duckdb` (144 cells, 6 tasks,
+  27 PASS, digital only), `surface.json`, `docs/pilot/todo123/report.html`.
 - One pre-existing untracked file: `experiments/loop/defect_constraints.json`.
   It is not the plan's.
 
-## The north star (binding, `AGENTS.experimenting.md` §Stance)
-A failure is a **defect or a hyperparameter, never a verdict**, until the box
-is clean (implemented, ran, box matches, audit replays) and the design could
-have seen the margin (`PairedComparison.mde <= margin`). Then a null is a
-`negative`, and the report names it. Breadth is a gate, not the goal: the
-claim path must span tasks (A3) and axes, and the schedule comes from the
-atlas, not a hand-kept tuple.
+## What the raw data taught (the hour is not a science result)
+- **55% of the cells (79/144) timed out before one epoch.** 36 ran; 27 cleared.
+- The clock, not the algorithms: `tile` 8/8, `conv` 4/4, `local_adam` 24/28,
+  `pepita` 22/28 timed out; `graph` 0/18 and `routing` 0/4 never did.
+- One real candidate: `thermodynamic_contrast + ortho_adam/recurrent` **0.972**
+  on split-MNIST, 13,122 params, 99 s, no gradient credit — **n=1**.
+- Divergence is specific: `forward_tangent + lion` (1.6×10¹⁰), and
+  `score_function + schedule_free` (2×10³).
+- The surface has **0 contrasts**: no reserved reference arm per task.
 
-## The results (measured)
-| what | the numbers | verdict |
-|---|---|---|
-| the claim | `random_projections` L1 **+0.6656 [+0.6316, +0.6961]**, L2 **+0.6629 [+0.6247, +0.6939]** | claim at both fidelities |
-| the low cell | `local_contrastive` **+0.1990** → **+0.0578** | coordinate; defect probe open |
-| the power | MDE from the claims' own intervals at 5 seeds: **0.033 / 0.087 / 0.111** against a 0.010 margin | the design resolves 3–11 pp; a null is unattributed |
-| the loop | 880 cells, **226 boxes, 29 seeds**, 596 PASS | no two boxes share a seed → no paired contrast |
-| the surface | 19 unpaired (Welch) contrasts, n=1–2 per value | exploratory; names rows, decides nothing |
-| the frontier | `target_inversion + muon` 1.000 on xor, 27,549 params | coordinate; the L2 claim is next |
-| the ledger | audit **GREEN**; CEEC **B-000014**, 14/38/26; 8/10 interval calibrations | the L2 claim is promoted |
-| the baseline | `language_adam_mlp` on char_ngram: val_ppl 6.52, val_acc 0.418, 5.1 s | the language ruler |
+## Fixed defects
+The objectives registry is seeded on first read (`available: []` was every
+objective); an unmeasured hypothesis records `unmeasured`, not a traceback; a
+report row carries the task's own ruler and the frontier names it; the GPU share
+is one worker's (`3 × 0.4` was an OOM); the campaign supervisor is a library
+with nine locks (one owner, an owned child, a new-store preflight, the log beside
+the state, the schedule in the state, a poisoned timeout, unbuffered output).
 
-## The defects
-Fixed: the L1 claim box (`n_seeds=2` → the achieved-seed export); the claim's
-gate stamp; `record.schedule.task_id`; the char_ngram baseline; the poisoned
-cycle salvage; a failed short chunk (a defect, not budget); the `--epochs`
-override (L0/3, L1/1); `Domain(8, 8)` (`geometry.hidden_dim` below the floor
-is not narrowed).
-Open:
-1. **The promotion bridge** — `claim_candidates` reads only `map.json`
-   ladders; a promoted loop row never becomes a claim. Highest value.
-2. **The paired design** — the loop's seeds are master-derived, so no two
-   boxes share one. A fixed seed set per box (0..n-1) gives paired cells.
-3. **The CEEC export's package ledger** — the loop writes
-   `packages/ceec-core/ceec/ceec.sqlite3`, not the repo ledger.
-4. **The calibration report** — intervals, not points (`mean_brier: null`).
-5. **The `delayed_cue` crash** and the **3-worker exploit/resume crash**.
-6. **The `breast_cancer`/`wine` baselines** — a finding, not a stop.
-
-## The report (first turn)
-- `uv run python scripts/probes/todo123_report.py` — reads the live store, or
-  the last `results/todo123/report.json` when a chunk holds the write lock.
-- Review `results/todo123/report.html` (published:
-  `docs/pilot/todo123/report.html`) and `RESULTS.md`.
-- Only `todo123_report.py` changes; every number is read from an artifact.
-
-## The run contract
-```
-uv run python scripts/probes/todo123_campaign.py --preflight
-uv run python scripts/probes/todo123_campaign.py --hours X --chunk-min 40 \
-    --workers 3 --threads 3 --state-dir results/todo123/<new>/state
-kill <supervisor>        # stop by hand; the chunk follows; the state stays
-```
-- The budget is the **completed chunks**; a restart resumes; three short
-  failures stop; a poisoned cycle is skipped and named. Preflight is the gate.
-
-## The traps
-- Do **not** call a low cell "refused", "did not survive", or an algorithm
-  verdict. It is a coordinate or a defect probe — first the bug hunt, then the
-  knob.
-- Do **not** treat a snapshot report as live: the footer says so when the store
-  is held.
-- Do **not** re-baseline the prices, the locks, or the atlas. Measured: L0
-  claim 67–235 s; L1 claim 149–301 s; L2 claim 441–469 s.
-- Do **not** add a command for the probe; `--epochs` is a one-line option.
-- Do **not** delete the state: the checkpoint is the resume.
+## Open defects (each with its next step)
+1. **The reserved reference arm** — the search draws 3 gradient cells in 144, so
+   a contrast cannot exist. Reserve one per task at its box; it decides whether
+   the surface is measurable at all.
+2. **A fixed seed set per box** — 226 boxes over 29 master seeds; pairing is
+   impossible. Use `0..n-1` per box.
+3. **The promotion bridge** — `claim_candidates` reads `map.json` ladders only;
+   a loop cell cannot become a claim.
+4. **The cell watchdog** — a `pendulum` cycle ran 7+ min at 99% CPU; the
+   deadline is checked between rounds, not inside a cell (`limits.py` has no
+   `cell_timeout_s`).
+5. The CEEC export's package ledger; the calibration report's intervals;
+   `one_hot` LongTensor (9 cells); the checkpoint registry's closed connection;
+   `delayed_cue` and the 3-worker crash.
 
 ## The first turns (in order)
-1. Check the breadth run (`ps`, the log, the state); stop it by hand when the
-   report has what it needs; let the store's lock release.
-2. Re-render the report on the released store; review the surface and the
-   breadth rows; iterate.
-3. Wire the promotion bridge (defect 1); then the fixed seed set (2).
-4. Claim the frontier at L2; run the L1-drop defect probe (L0/3, L1/1).
-5. Resume the loop from the checkpoint; run the budget in chunks.
+1. `uv run python scripts/probes/todo123_report.py` (the report reads the live
+   store, or the last snapshot when a chunk holds the lock).
+2. Replicate the split-MNIST cell: `--only thermodynamic_contrast --fidelity
+   L0 --epochs 3`, 3 seeds (~5 min). If it holds, that is the claim.
+3. Reserve the reference arm (defect 1) and fix the seed set (defect 2); then the
+   surface has contrasts for the first time.
+4. Wire the promotion bridge (defect 3); then a loop cell becomes a claim.
+5. Add the cell watchdog (defect 4) before the next long run.
