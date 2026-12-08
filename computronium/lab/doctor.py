@@ -27,10 +27,19 @@ __all__ = ["CORE_TOPS", "check", "source_refusals"]
 
 #: The only ``computronium`` top-level packages the lab may import: the
 #: experiment path's closure (lab, kernel under experiment, ontology, and
-#: the core/validation modules census measured in the lab's imports).
+#: the core/validation modules census measured in the lab's imports, plus
+#: primitives, which only the doctor-time capability freeze reads — never
+#: the cell path).
 #: Anything else — ``algorithms``, ``acceleration``, a family package — is
 #: outside the core and no ``comp`` command may pull it in (TODO128 R1).
-CORE_TOPS = frozenset({"core", "experiment", "lab", "ontology", "validation"})
+CORE_TOPS = frozenset({
+    "core",
+    "experiment",
+    "lab",
+    "ontology",
+    "primitives",
+    "validation",
+})
 
 _RESULTS_LITERAL = re.compile(r"""Path\(\s*["']results/""")
 
@@ -152,6 +161,29 @@ def _reference_refusal(config: LabConfig) -> str | None:
     return None
 
 
+def _freeze_refusal() -> str | None:
+    from computronium.lab import capability
+
+    path = capability.FREEZE_PATH
+    if not path.exists():
+        return (
+            f"freeze: no capability freeze at {path}; generate it with "
+            "`uv run python scripts/simplify/capability.py`"
+        )
+    try:
+        current = path.read_text(encoding="utf-8")
+        expected = capability.canonical(capability.build())
+    except Exception as exc:  # ruff: ignore[blind-except] - a doctor names the failure, never tracebacks
+        return f"freeze: cannot rebuild the freeze from the tree ({type(exc).__name__}: {exc})"
+    if current != expected:
+        return (
+            f"freeze: {path} differs from the tree's declared capability; "
+            "regenerate with `uv run python scripts/simplify/capability.py` "
+            "and name the change, or revert the regression"
+        )
+    return None
+
+
 def _device_refusal(config: LabConfig) -> str | None:
     if config.device == "cuda" and not _cuda_available():
         return (
@@ -221,6 +253,7 @@ def check(config: LabConfig, baseline: Path) -> list[str]:
         _foreign_refusal(config),
         _reference_refusal(config),
         _device_refusal(config),
+        _freeze_refusal(),
     ]
     refusals += source_refusals(Path(__file__).parent)
     return [refusal for refusal in refusals if refusal is not None]

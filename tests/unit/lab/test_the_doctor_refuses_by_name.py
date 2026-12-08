@@ -288,5 +288,23 @@ def test_config_alone_may_declare_the_results_default(tmp_path: Path) -> None:
     assert doctor_module.source_refusals(package) == []
 
 
+def test_a_stale_freeze_is_refused_by_name(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from computronium.lab import capability
+
+    stale = tmp_path / "capability.json"
+    stale.write_text("{}\n", encoding="utf-8")
+    monkeypatch.setattr(capability, "FREEZE_PATH", stale)
+
+    code, out = _doctor(tmp_path, capsys)
+
+    assert code == 1
+    assert "freeze:" in out
+    assert "differs from the tree" in out
+
+
 def test_the_lab_source_itself_is_inside_the_boundary() -> None:
     assert doctor_module.source_refusals(LAB_DIR) == []

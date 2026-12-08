@@ -12,6 +12,8 @@ import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from computronium.lab.health import KINDS
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -21,14 +23,9 @@ if TYPE_CHECKING:
 
 __all__ = ["Work", "queue", "record_defects", "render"]
 
-#: The kinds that name a mechanism, in the words the queue prints.
-MECHANISM = {
-    "below_bar": "does not train above the midpoint of the bar and the control",
-    "illegal": "the ontology refuses this box as declared",
-    "error": "raised inside the cell",
-    "timeout": "over its watchdog at the task's learning floor",
-    "crash": "the worker died",
-}
+# The queue's sentences per kind, derived from the one declaration
+# (health.KINDS): a kind that is work carries its mechanism there.
+MECHANISM = {kind: spec.mechanism for kind, spec in KINDS.items() if spec.work}
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,7 +87,7 @@ def queue(rows: Sequence[Health], defects: Sequence[Defect] = ()) -> list[Work]:
             row.task
             for row in rows
             if (row.axis, row.primitive) == (axis, primitive)
-            and row.kind != "instrument"
+            and KINDS[row.kind].measured
         }
         if measured != set(tasks):
             continue

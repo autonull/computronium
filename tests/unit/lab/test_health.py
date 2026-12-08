@@ -10,7 +10,7 @@ laddering its own range, took the update axis from 8 healthy to 15 of 17.
 from __future__ import annotations
 
 from computronium.lab.cell import CellResult, CellSpec
-from computronium.lab.health import health
+from computronium.lab.health import KINDS, HealthKind, health
 from computronium.lab.space import Box, arm, declared_step_size
 
 
@@ -65,6 +65,21 @@ def test_health_reads_the_best_point_not_the_first_cell() -> None:
     assert found[0].primitive == "adam"
     assert found[0].kind == "healthy"
     assert found[0].value == 0.94
+
+
+def test_each_kind_is_declared_once_with_its_flags() -> None:
+    from typing import get_args
+
+    assert set(KINDS) == set(get_args(HealthKind))
+    assert sorted(spec.rank for spec in KINDS.values()) == list(range(len(KINDS)))
+    assert len({spec.mark for spec in KINDS.values()}) == len(KINDS)
+    assert {k for k, s in KINDS.items() if s.work} == {
+        "below_bar",
+        "error",
+        "timeout",
+        "crash",
+    }
+    assert {k for k, s in KINDS.items() if not s.measured} == {"instrument"}
 
 
 def test_health_calls_a_chance_cell_broken() -> None:

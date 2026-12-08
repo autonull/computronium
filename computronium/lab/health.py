@@ -15,7 +15,8 @@ from __future__ import annotations
 import json
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, get_args
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
@@ -24,7 +25,9 @@ if TYPE_CHECKING:
 
 __all__ = [
     "BASELINE",
+    "KINDS",
     "Health",
+    "KindSpec",
     "Regression",
     "baseline",
     "check",
@@ -51,6 +54,74 @@ HealthKind = Literal[
     "timeout",  # over its watchdog
     "crash",  # the worker died
 ]
+
+
+@dataclass(frozen=True, slots=True)
+class KindSpec:
+    """One health kind's declaration: the one home every reader derives from.
+
+    ``work`` enters the queue, ``measured`` counts as a verdict row,
+    ``mark``/``legend`` render the matrix, ``rank`` picks the best row per
+    primitive, ``word`` is the per-primitive verdict when every measured
+    row carries this kind, and ``mechanism`` is the queue's sentence.
+    """
+
+    work: bool
+    measured: bool
+    mark: str
+    rank: int
+    word: str
+    legend: str
+    mechanism: str
+
+
+#: Every kind, once (TODO128 R2): matrix, queue and report derive their
+#: per-kind facts from here instead of re-listing the kinds.
+KINDS: MappingProxyType[HealthKind, KindSpec] = MappingProxyType({
+    "healthy": KindSpec(False, True, "+", 0, "healthy", "clears the bar", ""),
+    "below_bar": KindSpec(
+        True,
+        True,
+        "-",
+        1,
+        "broken on every task",
+        "is at or below it",
+        "does not train above the midpoint of the bar and the control",
+    ),
+    "illegal": KindSpec(
+        False,
+        True,
+        "I",
+        2,
+        "inapplicable",
+        "the box is illegal",
+        "the ontology refuses this box as declared",
+    ),
+    "error": KindSpec(
+        True,
+        True,
+        "E",
+        3,
+        "broken on every task",
+        "raised",
+        "raised inside the cell",
+    ),
+    "timeout": KindSpec(
+        True,
+        True,
+        "T",
+        4,
+        "broken on every task",
+        "timed out",
+        "over its watchdog at the task's learning floor",
+    ),
+    "crash": KindSpec(
+        True, True, "X", 5, "broken on every task", "crashed", "the worker died"
+    ),
+    "instrument": KindSpec(
+        False, False, "?", 6, "instrument", "the machine refused", ""
+    ),
+})
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,7 +156,7 @@ class Health:
         them as broken primitives was the largest source of false defects
         (TODO128 R0).
         """
-        return self.kind not in {"healthy", "illegal", "instrument"}
+        return KINDS[self.kind].work
 
     def to_dict(self) -> dict[str, object]:
         return asdict(self)
@@ -162,17 +233,8 @@ def health(
 
 def _better(candidate: Health, held: Health, direction: str) -> bool:
     """Whether ``candidate`` is the stronger row: a kind rank, then the value."""
-    rank = {
-        "healthy": 0,
-        "below_bar": 1,
-        "illegal": 2,
-        "error": 3,
-        "timeout": 4,
-        "crash": 5,
-        "instrument": 6,
-    }
-    if rank[candidate.kind] != rank[held.kind]:
-        return rank[candidate.kind] < rank[held.kind]
+    if KINDS[candidate.kind].rank != KINDS[held.kind].rank:
+        return KINDS[candidate.kind].rank < KINDS[held.kind].rank
     if candidate.value is None or held.value is None:
         return candidate.value is not None
     return (
@@ -273,14 +335,14 @@ def summarize(rows: Sequence[Health], axes: Sequence[str]) -> dict[str, dict[str
     return out
 
 
-def kind_counts(rows: Sequence[Health]) -> dict[str, int]:
+def kind_counts(rows: Sequence[Health]) -> dict[HealthKind, int]:
     """Every health kind's count: zero where no row carries the kind.
 
     The kinds are derived from ``HealthKind`` itself, so the count a witness
     prints (`comp status --json`) cannot drift from the kinds the matrix
     assigns (TODO128 R0b).
     """
-    counts = dict.fromkeys(get_args(HealthKind), 0)
+    counts = dict.fromkeys(KINDS, 0)
     for row in rows:
         counts[row.kind] = counts.get(row.kind, 0) + 1
     return counts
@@ -304,9 +366,9 @@ def render(rows: Sequence[Health], axes: Sequence[str], tasks: Sequence[str]) ->
         "# Primitive health",
         "",
         "- one cell per primitive per task, at the task's own learning floor",
-        "- `+` clears the bar, `-` is at or below it, `I` the box is illegal,"
-        " `E` raised, `T` timed out, `X` crashed, `?` the machine refused,"
-        " `.` not measured",
+        "- "
+        + ", ".join(f"`{spec.mark}` {spec.legend}" for spec in KINDS.values())
+        + ", `.` not measured",
         "",
         "| axis | primitive | " + " | ".join(tasks) + " | verdict |",
         "|---|---|" + "---|" * len(tasks) + "---|",
@@ -328,26 +390,17 @@ def render(rows: Sequence[Health], axes: Sequence[str], tasks: Sequence[str]) ->
                 cells.append(".")
                 continue
             kinds.append(row.kind)
-            mark = {
-                "healthy": "+",
-                "below_bar": "-",
-                "illegal": "I",
-                "error": "E",
-                "timeout": "T",
-                "crash": "X",
-                "instrument": "?",
-            }[row.kind]
+            mark = KINDS[row.kind].mark
             cells.append(f"{mark} {row.value:.3f}" if row.value is not None else mark)
-        measured = [kind for kind in kinds if kind != "instrument"]
+        measured: list[HealthKind] = [kind for kind in kinds if KINDS[kind].measured]
+        words = {KINDS[kind].word for kind in measured}
         verdict = (
             "instrument"
-            if kinds and not measured
-            else "healthy"
-            if measured and all(kind == "healthy" for kind in measured)
-            else "inapplicable"
-            if measured and all(kind == "illegal" for kind in measured)
+            if not measured
+            else next(iter(words))
+            if len(words) == 1 and words <= {"healthy", "inapplicable"}
             else "broken on every task"
-            if measured and all(kind != "healthy" for kind in measured)
+            if "healthy" not in words
             else "mixed"
         )
         lines.append(

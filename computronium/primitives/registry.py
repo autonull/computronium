@@ -49,7 +49,7 @@ _ONTOLOGY_CLASSES = {
     "primitive.geometry.recurrent": "computronium.ontology.geometry.RecurrentGeometry",
     "primitive.geometry.nca": "computronium.ontology.geometry.NcaGeometry",
     "primitive.geometry.tile": "computronium.ontology.geometry.TileGeometry",
-    "primitive.geometry.tile_mesh": "computronium.ontology.geometry.TileBlockGeometry",
+    "primitive.geometry.tile_mesh": "computronium.ontology.geometry.TileGeometry",
     "primitive.geometry.ntm": "computronium.ontology.geometry.NtmGeometry",
     "primitive.geometry.attention": "computronium.ontology.geometry.AttentionGeometry",
     "primitive.geometry.spatial_lattice": "computronium.ontology.geometry.SpatialLattice3DGeometry",
