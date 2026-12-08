@@ -157,24 +157,89 @@ uv run comp propose --top 3                     # registrations, ready to claim
 and `uv run comp health --check` fails if any of it regressed. No human names
 the defect; the defect names itself, carries its probe, and its fix is gated.
 
+## Architectural state (measured 2026-12-07, after the lab landed)
+
+The question this section answers: is the lab's shape right, and what should be
+deleted before it grows?
+
+| finding | evidence | consequence |
+|---|---|---|
+| **`computronium-lab` is a declared dependency whose every module is unimportable** | `import computronium_lab.synthesis` → `ModuleNotFoundError: computronium.experiment.execution.evaluate` (archived in TODO124); all 7 modules fail | a fresh session reads `pyproject.toml` and believes there are two labs; there is one working lab and 3,208 lines of dead weight |
+| **the lock that guards it cannot fail** | `tests/property/test_lab_boundary_lock.py` passes 3/3 **while the package is unimportable**: it parses ASTs and never imports | a gate with no falsifier. Same defect class as D1–D7: the check was never run against reality |
+| **its `synthesis` engine is the only existing "propose"** | `synthesis/predictor.py`: depth-matched viability model, decision tree + calibrated logistic, CV 0.892 over `data/icu_measurements.csv` | the discovery step TODO126 G1 asks for exists as **unreachable** code over a **static** corpus, not the store |
+| **its `catalog.py` is a second source of truth** | a hand-kept mechanism table with Pareto metadata, 595 lines, beside `AXES_REGISTRIES` | the exact defect `AGENTS.md` forbids: a second table re-deriving what the registry declares |
+| our lab is 4,687 lines; the dead one 3,208 | `wc -l` | the lab grew 2.6× past TODO124's 1,807-line budget while a dead lab sat beside it |
+
+**Verdict: the lab's design is right; its perimeter is not.** Box / cell /
+pool / store / report is measured and should stay. The architectural work is
+**deletion and falsification**, not restructuring:
+
+### A1 — a lock that imports every declared package
+
+```bash
+uv run pytest tests/property/test_declared_packages_import.py
+```
+
+Every workspace package in `pyproject.toml` must import. This one test would
+have caught the dead dependency on the day its module was archived, and it is
+the same rule as "a gate is a predicate the repository evaluates".
+
+### A2 — retire `computronium-lab`, or revive it deliberately
+
+Recommendation: **retire**. It cannot run, its catalog duplicates the
+registry, and its predictor reads a frozen CSV. Port only the idea: a
+viability model fitted over `store.results()` (the measured rows) is the G1
+proposal engine, and it must be fitted on data the lab itself produced.
+
+- Delete `packages/computronium-lab`, the workspace entry, the `scikit-learn`
+  hard dependency, and `test_lab_boundary_lock.py`.
+- Keep `data/icu_measurements.csv` if the predictor is ported; the port names
+  it as a historical corpus, not a live input.
+
+### A3 — take the pebble lesson literally in `patterns.py`
+
+`pool()` hand-rolls inverse-variance pooling, Cochran's Q and I². That is a
+solved problem: `statsmodels.stats.meta_analysis.combine_effects` is the
+reference implementation, exactly as `pebble` was for the process pool.
+
+- Add `statsmodels`, implement `pool()` as a thin adapter, and **verify it
+  against the hand-rolled version on the stored rows** before deleting the
+  latter (the falsifier, not the trust).
+- Lock: `test_the_pooled_effect_matches_the_reference_implementation`.
+
+### A4 — the store decision (surface, do not decide alone)
+
+`store.py` is hand-rolled SQLite; `duckdb` is already a dependency and the old
+layer used it for analytical queries over the corpus. The atlas is an
+analytical workload (group by axis × task × seed, pool, rank). Two options:
+keep SQLite for the append-only cell log and export to DuckDB for analysis, or
+move the store. **Do not change this before F1–F4 land**: the flywheel needs a
+store that is already proven, and the store is the one component with no
+measured defect.
+
 ## Ordered work
 
-1. **F1 `comp sweep`** — the matrix, resumable, priced. *Unblocks everything
+1. **A1** — the import lock. Cheapest, and it is the guard for everything else.
+2. **F1 `comp sweep`** — the matrix, resumable, priced. *Unblocks everything
    else: the queue has no input without it.*
-2. **F2 `comp queue`** — health rows → ranked open defects.
-3. **F3 `comp health --check` + baseline** — the regression gate.
-4. **Sweep the remaining four axes** on digits (`plasticity`, `credit`,
+3. **F2 `comp queue`** — health rows → ranked open defects.
+4. **F3 `comp health --check` + baseline** — the regression gate.
+5. **A2** — retire the dead lab (do it before the sweep, so the census counts
+   one lab).
+6. **Sweep the remaining four axes** on digits (`plasticity`, `credit`,
    `geometry`, `dynamics`) — the 73-primitive census, then repeat on
    `copy_task` for the cross-task column.
-5. **The two known broken rules**: `cascade_synapse` (ladder its own knobs
+7. **The two known broken rules**: `cascade_synapse` (ladder its own knobs
    `cascade_up`/`cascade_down`/`cascade_levels`, not only the step) and
    `natural_gradient` (profile one cell; a 240 s timeout is a cost defect).
-6. **F4 `comp record`** — the number into the identity card.
-7. **G1 `comp propose`** — the interaction generator, with the
-   pre-registration rule.
-8. **G2 the replication gate** — `comp claim` records the second task.
-9. **Then** the attention claim: consistent on three tasks, I²=0.00. Claim the
-   *interaction* (`attention × substrate`), not attention alone.
+8. **A3** — the reference implementation for the pooling.
+9. **F4 `comp record`** — the number into the identity card.
+10. **G1 `comp propose`** — the interaction generator, with the
+    pre-registration rule, fitted over the store (A2's port).
+11. **G2 the replication gate** — `comp claim` records the second task.
+12. **Then** the attention claim: consistent on three tasks, I²=0.00. Claim the
+    *interaction* (`attention × substrate`), not attention alone.
+13. **A4** — the store decision, after F1–F4.
 
 ## What I got wrong, so it is not repeated
 
