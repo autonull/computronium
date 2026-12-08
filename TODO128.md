@@ -82,7 +82,9 @@ factory's keyword signature, each axis's declared knob (range, scale), each
 task's ruler, bar and learning floor, and the flags **each** `comp` command
 actually reads. Every round regenerates it. A diff is either a named,
 intended change in that round's page, or a capability regression — and the
-round stops.
+round stops. **Landed 2026-12-08 (B3)**: `lab/capability.py` builds it,
+`scripts/simplify/capability.py --check` verifies it byte-for-byte, and
+`comp doctor` refuses a stale freeze.
 
 ## Ordered rounds (by what makes an experiment unauditable)
 
@@ -211,7 +213,7 @@ outside are **not experiment surface**; nothing in `comp` may import them.
   registry-vs-freeze check joins this one list in B3, when the freeze
   exists. The lock is `tests/unit/lab/test_the_doctor_refuses_by_name.py`.
 
-### R2 — registries are derived, not transcribed
+### R2 — registries are derived, not transcribed — partially landed
 
 Delete the 777-row `primitives/registry.py` transcript and the 3207-line
 `seed_registries.py`; discover primitives from the module tree and each spec
@@ -222,13 +224,34 @@ signature; availability from its own `hyperparameters()` predicate).
   transcript is deleted; the capability freeze is byte-identical after.
 - Done when: no module-level table of primitive names exists, and legality has
   one home left to consolidate (R3).
+- **Partially landed 2026-12-08**: the capability freeze exists and both
+  derivations answer to it. The derived factory map equals
+  `_CONFIG_FACTORIES` on all 75 registry ids by resolved identity (plus the
+  transcript's one alias row, `photonic -> optical`); the derived ontology
+  map equals `_ONTOLOGY_CLASSES` on the discovered axes (dynamics,
+  geometry, update — via `ImplementationRegistry`), and that derivation
+  caught `tile_mesh` naming the `TileBlockGeometry` protocol instead of
+  the built `TileGeometry`: transcript corrected. The health kind is
+  declared once (`health.KINDS`: work, measured, mark, rank, verdict word,
+  legend, mechanism); matrix, queue (incl. its `MECHANISM` sentences) and
+  render derive from it. Locks:
+  `tests/unit/lab/test_the_capability_freeze_is_current.py`,
+  `test_health.py::test_each_kind_is_declared_once_with_its_flags`.
+- **Owed, with census**: deleting `primitives/registry.py`'s remaining
+  authored dicts (summaries, invariants, kernel rungs, compatibility — no
+  class owns them), the credit/substrate/plasticity ontology maps (no
+  discovery registry), and `seed_registries.py` — its axis seeding is
+  half-derived from `hyperparameters()`, but it also seeds stages,
+  policies, capabilities, constraints, objectives and priors, none of
+  which has a deriving class (116 seed consumers). The freeze is the lock
+  that deletion must keep byte-identical; it joins B5.
 - **Also**: one health kind is declared once with its `work` flag, mark, rank
   and verdict, and the matrix, triage, queue and report derive from it. R0
   needed seven edits for one kind (`HealthKind`, `is_work`, rank, legend,
   mark, verdict, the `Triage` literal, `queue.measured`, the pool's signal
   set) — the duplicate this plan deletes, one level down.
 
-### R3 — legality has one evaluator
+### R3 — legality has one evaluator — partially landed
 
 Collapse `SystemConfig.validate`, the legality DSL's engines and the constraint
 registry onto one evaluator over declared constraints, with
@@ -238,6 +261,17 @@ registry onto one evaluator over declared constraints, with
   capability freeze answers the same verdict before and after.
 - Done when: one function answers "may this coordinate compose", and no
   `_INCOMPATIBILITY` table remains.
+- **Partially landed 2026-12-08**: every two-axis pairing's verdict is
+  probed through `SystemConfig.validate` into the freeze — 2284 pairings,
+  1616 ok / 668 illegal / 0 errors, measured 2026-12-08 — and the freeze
+  lock fails if any verdict moves.
+- **Owed, with census**: the collapse itself. `SystemConfig.validate`
+  (~30 named rules over the `ontology/system.py` frozensets, numeric
+  checks included) is the cell path's evaluator; the legality DSL and
+  `CONSTRAINTS_REGISTRY`, seeded from the same constants, evaluate the
+  search space and availability predicates over params. Overlapping scope,
+  different inputs: one evaluator means deriving one home from the other
+  and deleting the seeded copy, with the freeze pairings as the lock.
 
 ### R4 — artifacts and references belong to their owner — landed
 
@@ -328,7 +362,7 @@ and the only GPU sweep is one run that serves every round.
 |---|---|---|---|---|
 | B1 | R0b + R0c | done 2026-12-08 | `status --json` prints every kind and `instrument : verdict`, equal to a hand count; `BASELINE` = 4129, and 4130 fails | ~30 min, CPU |
 | B2 | R1 + R4 | done 2026-12-08 | doctor READY or a named refusal; a scratch store writes nothing outside its own directory | ~90 min, CPU |
-| B3 | R2 + R3 | queued | the derived registry equals the 777-row transcript; one kind declared once; every pairing answers the same verdict | ~90 min, CPU |
+| B3 | R2 + R3 | partial 2026-12-08 | the derived registry equals the 777-row transcript; one kind declared once; every pairing answers the same verdict | ~90 min, CPU |
 | B4 | R5 + R8 | queued | each command's accepted flags equal its declared actions; median `startup_s` ≤ 2 s | ~90 min, CPU |
 | B5 | R6 + R7 | queued | `comp`'s closure stays in the 204-module core; pooled rows identical to the hand-rolled ones | ~90 min, CPU |
 | B6 | R0's numbers | owed | 0 instrument rows as `error`; the 205-row re-read keeps 8 and drops 14 | ~1 h, one GPU lane |
