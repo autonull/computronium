@@ -20,6 +20,7 @@ from typing import (
 import torch
 from torch import Tensor, nn
 
+from computronium.core.exceptions import StructuralVoidError
 from computronium.ontology.credit import (
     CreditAssignment,
     CreditAssignmentConfig,
@@ -535,7 +536,9 @@ class SystemConfig:
         """Cross-axis validation (hard constraints only).
 
         Raises:
-            ValueError: If configuration violates hard compatibility constraints.
+            StructuralVoidError: If the declared axes cannot compose (a
+                pairing ``validate`` forbids, or a topology the cell does not
+                supply); it is a refusal, not a broken primitive.
         """
         # Geometry-Dynamics compatibility
         self._validate_recurrent_geometry_dynamics()
@@ -593,10 +596,10 @@ class SystemConfig:
         actual_value: str,
         context: str = "",
     ) -> None:
-        """Raise ValueError if condition is true and actual_value not in allowed_values."""
+        """Refuse the declaration if condition is true and actual_value not in allowed_values."""
         if condition and actual_value not in allowed_values:
             ctx = f" ({context})" if context else ""
-            raise ValueError(
+            raise StructuralVoidError(
                 f"{axis_name}={actual_value!r} requires one of {sorted(allowed_values)!r}{ctx}"
             )
 
@@ -608,10 +611,12 @@ class SystemConfig:
         actual_value: str,
         context: str = "",
     ) -> None:
-        """Raise ValueError if condition is true and actual_value in forbidden_values."""
+        """Refuse the declaration if condition is true and actual_value in forbidden_values."""
         if condition and actual_value in forbidden_values:
             ctx = f" ({context})" if context else ""
-            raise ValueError(f"{axis_name}={actual_value!r} is incompatible{ctx}")
+            raise StructuralVoidError(
+                f"{axis_name}={actual_value!r} is incompatible{ctx}"
+            )
 
     def _require_all_when(
         self,
@@ -619,7 +624,7 @@ class SystemConfig:
         requirements: dict[str, set[str]],
         context: str = "",
     ) -> None:
-        """Raise ValueError if condition is true and any requirement not met.
+        """Refuse the declaration if condition is true and any requirement not met.
 
         requirements maps axis_name -> allowed_values for that axis.
         """
@@ -640,7 +645,7 @@ class SystemConfig:
         forbidden: dict[str, set[str]],
         context: str = "",
     ) -> None:
-        """Raise ValueError if condition is true and any forbidden value is present."""
+        """Refuse the declaration if condition is true and any forbidden value is present."""
         if not condition:
             return
         for axis_name, forbidden_vals in forbidden.items():
@@ -707,7 +712,7 @@ class SystemConfig:
                 "(geometry.sequence=True) unrolls a second time axis, which "
                 "the Langevin interaction energy cannot read"
             )
-            raise ValueError(msg)
+            raise StructuralVoidError(msg)
 
     def _validate_spike_integration_credit(self) -> None:
         """Spike integration dynamics requires temporal trace or target inversion credit."""
@@ -748,7 +753,7 @@ class SystemConfig:
         )
         gain = self.dynamics.step_size * (1.0 + self.dynamics.rho)
         if self.dynamics.dynamics_type == "pc_alm" and gain >= PC_ALM_GAIN_CEILING:
-            raise ValueError(
+            raise StructuralVoidError(
                 f"PC-ALM dynamics with step_size={self.dynamics.step_size:g} and "
                 f"rho={self.dynamics.rho:g} has gain step_size*(1+rho)={gain:g}, "
                 f"at or above the settle's stability bound "
@@ -765,7 +770,7 @@ class SystemConfig:
                 continue
             if value < ceiling:
                 continue
-            raise ValueError(
+            raise StructuralVoidError(
                 f"{self.dynamics.dynamics_type} dynamics with {knob}={value:g} is "
                 f"at or above the measured stability ceiling {ceiling:g}: the "
                 f"settle diverges above it, so name a {knob} below the ceiling"
@@ -777,7 +782,7 @@ class SystemConfig:
             getattr(self.geometry, "residual", False)
             and self.geometry.topology_type != "feedforward"
         ):
-            raise ValueError(
+            raise StructuralVoidError(
                 f"Residual connections (residual=True) require feedforward geometry, "
                 f"got topology_type={self.geometry.topology_type!r}"
             )
@@ -789,7 +794,7 @@ class SystemConfig:
             and self.dynamics.dynamics_type == "instantaneous"
             and self.credit.credit_type in NCA_CELL_MODE_CREDITS
         ):
-            raise ValueError(
+            raise StructuralVoidError(
                 "NCA geometry with instantaneous dynamics incompatible with "
                 f"{self.credit.credit_type} credit (cell-mode activations)"
             )
@@ -845,7 +850,7 @@ class SystemConfig:
             return
         if abs(self.dynamics.beta - self.credit.beta) <= 1e-6:
             return
-        raise ValueError(
+        raise StructuralVoidError(
             f"PC-ALM dual scale is declared twice: dynamics.beta="
             f"{self.dynamics.beta:g} != credit.beta={self.credit.beta:g}. "
             "Name only dynamics.beta; the credit takes its scale from it."
@@ -861,7 +866,7 @@ class SystemConfig:
                 "energy_minimization",
                 "diffusion",
             }:
-                raise ValueError(
+                raise StructuralVoidError(
                     f"Neuromorphic substrate requires temporal dynamics "
                     f"(spike_integration, energy_minimization, or diffusion), "
                     f"got {self.dynamics.dynamics_type!r}"
@@ -902,7 +907,7 @@ class SystemConfig:
         """Quantum substrate requires compatible dynamics and beta matching."""
         if self.substrate.precision == "complex64":
             if self.dynamics.dynamics_type not in QUANTUM_DYNAMICS:
-                raise ValueError(
+                raise StructuralVoidError(
                     f"Quantum substrate requires energy_minimization, instantaneous, "
                     f"or diffusion dynamics, got {self.dynamics.dynamics_type!r}"
                 )
@@ -976,7 +981,7 @@ class SystemConfig:
             return
         geom_type = getattr(self.geometry, "config", self.geometry).topology_type
         if geom_type != "feedforward":
-            raise ValueError(
+            raise StructuralVoidError(
                 f"HybridCredit (credit_type='hybrid') requires a feedforward "
                 f"layer stack with split_layer at a Linear, got {geom_type!r}"
             )
@@ -1028,7 +1033,7 @@ class SystemConfig:
             return
         if self.geometry.topology_type == "recurrent" and self.geometry.sequence:
             return
-        raise ValueError(
+        raise StructuralVoidError(
             f"{self.credit.credit_type!r} credit reads a sequence "
             "(time, batch, input); a recurrent geometry with sequence=True "
             f"owns that axis, got geometry={self.geometry.topology_type!r} "
@@ -1073,7 +1078,7 @@ class SystemConfig:
             self.credit.credit_type in {"gradient", "backprop"}
             and self.credit.beta >= 1.0
         ):
-            raise ValueError(
+            raise StructuralVoidError(
                 f"credit_type={self.credit.credit_type!r} with beta={self.credit.beta} "
                 f"has an exactly-zero pseudo-gradient (the nudged output is fully "
                 f"clamped to the target); use beta < 1.0."

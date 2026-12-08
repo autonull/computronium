@@ -41,9 +41,11 @@ def _cell() -> CellSpec:
 
 
 def test_a_refused_box_records_its_cause(monkeypatch: pytest.MonkeyPatch) -> None:
+    from computronium.core.exceptions import StructuralVoidError
+
     def _refuse(*args: object, **kwargs: object) -> None:
         msg = "credit.credit_type='gradient' is incompatible"
-        raise ValueError(msg)
+        raise StructuralVoidError(msg)
 
     monkeypatch.setattr(evaluate, "compose_cell_system", _refuse)
     from computronium.experiment.kernel.evaluate import EvaluationError

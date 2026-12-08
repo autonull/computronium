@@ -12,6 +12,7 @@ from typing import Any, Literal
 
 import torch
 
+from computronium.core.exceptions import StructuralVoidError
 from computronium.experiment.schema.geometry_keys import (
     TOPOLOGY_KEYS,
     allowed_geometry_keys,
@@ -222,7 +223,7 @@ def _auto_size_geometry(  # ruff: ignore[complex-structure]
 
 def _validate_topology(topology: str) -> None:
     if topology not in TOPOLOGY_KEYS:
-        raise ValueError(
+        raise StructuralVoidError(
             f"Unknown topology {topology!r}; allowed: {sorted(TOPOLOGY_KEYS)}"
         )
 
@@ -243,7 +244,7 @@ def _check_geometry_input_compat(
 
     if required_input == "token" and len(input_shape) != 1:
         # Token-only geometries require 1D sequence input (seq_len)
-        raise ValueError(
+        raise StructuralVoidError(
             f"Geometry '{topology}' requires token input (integer token IDs), "
             f"but task provides input with shape {input_shape} (expected 1D sequence)"
         )
@@ -264,7 +265,7 @@ def _derive_init_params(
 ) -> tuple[Literal["default", "mupc", "innocenti"], float]:
     init_scheme = str(geometry.get("init_scheme", "default"))
     if init_scheme not in {"default", "mupc", "innocenti"}:
-        raise ValueError(
+        raise StructuralVoidError(
             f"init_scheme must be 'default', 'mupc', or 'innocenti', got {init_scheme!r}"
         )
     init_scale = _as_float(geometry.get("init_scale"), 0.1)
@@ -593,7 +594,7 @@ def build_spatial_lattice_config(
 ) -> GeometryConfig:
     lattice_dims = _as_int_tuple(geometry.get("lattice_dims"), None)
     if lattice_dims is None:
-        raise ValueError(
+        raise StructuralVoidError(
             "spatial_lattice topology requires lattice_dims: (depth, height, width)"
         )
     constrained_hidden_dims = (hidden,) * depth
@@ -718,7 +719,7 @@ def _as_pooling(value: object) -> PoolingMode:
         return "mean"
     if value in {"mean", "sum"}:
         return value  # type: ignore[return-value]
-    raise ValueError(f"graph pooling must be 'mean' or 'sum', got {value!r}")
+    raise StructuralVoidError(f"graph pooling must be 'mean' or 'sum', got {value!r}")
 
 
 def _as_edge_index(value: object) -> list[list[int]]:
@@ -735,7 +736,7 @@ def _as_edge_index(value: object) -> list[list[int]]:
             isinstance(e, list) and all(isinstance(v, int) for v in e) for e in value
         )
     ):
-        raise ValueError("graph topology requires edge_index: list[list[int]]")
+        raise StructuralVoidError("graph topology requires edge_index: list[list[int]]")
     return value
 
 
@@ -1017,4 +1018,4 @@ def build_geometry_config_dispatch(  # ruff: ignore[complex-structure, too-many-
                 geometry=geometry,
             )
         case _:
-            raise ValueError(f"Unknown topology {topology!r}")
+            raise StructuralVoidError(f"Unknown topology {topology!r}")

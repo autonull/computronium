@@ -835,7 +835,13 @@ def _compose_cell(
             the cause and records the row as inapplicable instead of opening a
             defect for a primitive the registry already knows cannot compose
             this way (TODO127 D17).
+
+            The refusal is a type, so a plain ``ValueError`` stays an ordinary
+            ``error`` row: a typo'd parameter is work, and reading it as "the
+            ontology refuses this box" ranked it as design (TODO127 I1).
     """
+    from computronium.core.exceptions import StructuralVoidError
+
     try:
         return compose_cell_system(
             coordinate=coordinate,
@@ -845,7 +851,7 @@ def _compose_cell(
             param_budget=param_budget,
             task=task,
         )
-    except ValueError as exc:
+    except StructuralVoidError as exc:
         from computronium.experiment.schema.record import FailureCause
 
         raise EvaluationError(FailureCause.ILLEGAL, str(exc)) from exc

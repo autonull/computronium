@@ -117,13 +117,21 @@ class TrainingError(BioplausibleError):
     """A training step or epoch failed to execute."""
 
 
-class StructuralVoidError(BioplausibleError):
+class StructuralVoidError(IncompatibilityError, ValueError):
     """A cell rejected by the dry-run gate due to structural incompatibility.
 
     This represents an ontology boundary — a coordinate combination that is
     fundamentally incompatible (e.g., LocalContrastiveCredit on non-feedforward
     geometry, attention geometry with PEPITA credit). These are not bugs but
     valid exclusions from the search space.
+
+    The refusal is this type, not a message: the evaluator catches it and
+    records an ``illegal`` row, and a plain ``ValueError`` from anywhere else
+    stays an ordinary ``error`` row. Measured 2026-12-08, ``_compose_cell``
+    caught every ``ValueError``, so a typo'd parameter read as "the ontology
+    refuses this box" and the queue ranked it as design work (TODO127 I1).
+    Its ``ValueError`` base is what makes "cannot compose" a configuration
+    error at the call sites that ask *whether a cell can exist*.
     """
 
 
