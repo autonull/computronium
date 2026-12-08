@@ -269,21 +269,44 @@ pure import. Two causes are measurable and both are removable:
   pays.
 - Done when: the same matrix re-reads with a measured startup row per box.
 
-## Progress
+## The batches (the rounds, consolidated)
 
-| round | state | the lock that closed it |
-|---|---|---|
-| R0 | in place, sweep owed | `tests/unit/lab/test_an_instrument_failure_is_not_a_defect.py` |
-| R0b | next | `status --json` prints every kind and `instrument : verdict`, equal to a hand count |
-| R0c | next, same batch | `BASELINE` equals the measured 4129, and 4130 fails |
-| R1 | queued | `comp lab doctor` reads READY on a fresh clone, or names its refusal |
-| R2 | queued | the derived registry equals the 777-row transcript; one kind is declared once |
-| R3 | queued | every pairing in the freeze answers the same verdict |
-| R4 | queued | a scratch store writes nothing outside its own directory |
-| R5 | queued | each command's accepted flags equal its declared actions |
-| R6 | queued | `comp`'s closure stays within the 204-module core |
-| R7 | queued | pooled rows identical to the hand-rolled ones before deletion |
-| R8 | queued | the median `startup_s` in `pilot.json` is ≤ 2 s |
+Nine rounds are six batches, ordered by information per minute: nothing
+downstream can close until the number is printed, so the witness goes first,
+and the only GPU sweep is one run that serves every round.
+
+| batch | rounds | state | the gate that closes it | cost |
+|---|---|---|---|---|
+| B1 | R0b + R0c | next | `status --json` prints every kind and `instrument : verdict`, equal to a hand count; `BASELINE` = 4129, and 4130 fails | ~30 min, CPU |
+| B2 | R1 + R4 | queued | doctor READY or a named refusal; a scratch store writes nothing outside its own directory | ~90 min, CPU |
+| B3 | R2 + R3 | queued | the derived registry equals the 777-row transcript; one kind declared once; every pairing answers the same verdict | ~90 min, CPU |
+| B4 | R5 + R8 | queued | each command's accepted flags equal its declared actions; median `startup_s` ≤ 2 s | ~90 min, CPU |
+| B5 | R6 + R7 | queued | `comp`'s closure stays in the 204-module core; pooled rows identical to the hand-rolled ones | ~90 min, CPU |
+| B6 | R0's numbers | owed | 0 instrument rows as `error`; the 205-row re-read keeps 8 and drops 14 | ~1 h, one GPU lane |
+
+R0 is in place
+(`tests/unit/lab/test_an_instrument_failure_is_not_a_defect.py`).
+
+**One GPU lane, five CPU batches.** B1–B5 need no device and can run in
+parallel worktrees; B6 is the only sweep, and a round that needs a sweep
+waits for it instead of starting its own.
+
+**Test discipline (the tired-of-re-running rule).** A batch declares its gate
+before it starts and runs it once, at close:
+
+```text
+while editing     node ids of the touched lock only (seconds)
+after a failure   `--lf` on the touched file, never the whole suite
+at close          the batch's gate, once
+never             an already-red suite as evidence: 44 property tests and
+                  4129 ruff findings fail at HEAD, so re-running them
+                  measures the tree, not the change
+```
+
+Measured 2026-12-08 in R0: ~40 min of suite time, of which ~7 min carried
+the evidence (the property replay against `53809259`) and ~30 min confirmed
+what was already known. The star runs are B4's own subject: until `startup_s`
+is measured they are a nightly row, not a per-commit gate.
 
 **Where R0 stopped.** The classification is in place and three locks hold
 it; what it has not yet moved is the plan's own number, because a sweep is
