@@ -1,241 +1,270 @@
-# TODO128 — Simplification: one fact, one place
+# TODO128 — Simplification: make one experiment path reliable
 
 **The single source of truth for simplification.** It continues `TODO127`
-(whose measurements and queue stay valid); it is a plan of *deletion and
-derivation*, not of new instruments. Its subject is not the ontology — the
-six axes are the science — but the lab's foundation: the places where one
-fact is written down twice.
+(whose measurements and queue stay valid). It is a plan of **deletion,
+derivation and one hard boundary** — not of new instruments. It breaks the
+design where breaking it buys reliability. No backwards compatibility is kept:
+old flags, old tables, old aliases and old artifact paths are deleted, not
+deprecated.
 
-## Why (measured, not felt)
+Its subject is not the ontology — the six axes are the science. Its subject
+is what stands between a session and a page.
 
-Every defect closed in `TODO127` was the same defect:
+## The two numbers this plan exists to move
+
+```text
+today    a 3-task sweep produced 205 rows, of which 37 of 43 `error` rows
+         were GPU-memory failures read as broken primitives; the usable
+         verdicts were 8 genuine differences out of 22
+target   a 3-task sweep produces 0 instrument-classified rows, and every
+         row it keeps is a verdict about a primitive
+```
+
+If a round does not move that first line, it is not this plan's work.
+
+## Why the foundation fails (measured, not felt)
+
+Every defect closed in `TODO127` was one defect: **a fact with two homes.**
 
 | # | the duplicated fact | its symptom |
 |---|---|---|
-| D18 | a knob's range, in a lab table *and* in `hyperparameters()` | 40 cells measured the box they started at |
+| D18 | a knob's range, in a lab table and in `hyperparameters()` | 40 cells measured the box they started at |
 | I2 | the axis's declaration, unioned twice | a split that could never fire |
-| D20/I4 | the matrix's rows, from a slice *and* from the store | a run shrank another run's matrix |
+| D20/I4 | the matrix rows, from a slice and from the store | a run shrank another run's matrix |
 | I15 | the reference control, in one shared file | a tuned control silently lost |
-| I17 | an artifact's path, from the report *and* from the store | a 3-row probe overwrote a 205-row matrix |
-| 2f | a verdict's cause, from a message *and* from a type | a typo read as "the ontology refuses this box" |
+| I17 | an artifact's path, from report and from store | a 3-row probe overwrote a 205-row matrix |
+| 2f | a verdict's cause, from a message and from a type | a typo read as a design refusal |
 
-Six instances, one class: **a fact written twice drifts, and the drift
-reads as a verdict.** A rewrite would reproduce the class, because the class
-is architectural — it lives in the *addresses* and *tables*, not in the
-maths. The repair is derivation: one home per fact, and a lock that fails
-when a second home appears.
-
-The measured size of that drift:
+The size of that duplication, measured:
 
 ```text
-777 rows   "primitive.*" transcribed in primitives/registry.py
-3207 lines experiment/schema/seed_registries.py — the same specs, transcribed
- 84        @classmethod factories, each declaring its accepted names
-  7        hyperparameters() definitions, 18 axis constants
- 45        CLI flags declared for every subcommand, whether it reads them
- 8         Path("results/...") literals outside the config
-625        ruff: ignore comments (sanctioned debt, unmeasured as a class)
- 18        modules with no importer
+ 777   rows  "primitive.*" transcribed in primitives/registry.py
+3207   lines experiment/schema/seed_registries.py — the same specs, again
+  84   @classmethod factories, each declaring its accepted names
+  45   CLI flags declared for every subcommand, read or not
+   8   Path("results/...") literals outside the config
+  18   modules with no importer
+ 625   ruff: ignore comments (sanctioned debt, unmeasured as a class)
 ```
 
-The 777 rows are the one that matters: they are the *same* 777 facts that
-`AXES_REGISTRIES`, the primitive modules and the factories each hold. That
-is why legality kept drifting: three homes, one fact.
+And the boundary that makes deletion safe to argue, measured from the import
+graph at `computronium.lab` + the kernel + the ontology:
 
-## The plan's four principles
+```text
+ 204 of 584 modules are the experiment path's closure
+ 380 modules (81,870 LOC) are never imported by that closure — not one
+  6.1 s  of import is paid by every single cell (median startup, all tasks)
+```
 
-1. **One fact, one place.** A fact is derived from its owner or deleted; it
-   is never transcribed. A second home is a defect, not a fallback.
-2. **Address by owner.** Every artifact, path and row is named by the store
-   or run that owns it. No artifact has a global default path.
-3. **No capability lost means a lock proves it.** A simplification lands
-   only with a lock that failed *before* the deletion, comparing the old
-   answer to the derived one on every row, axis and task.
-4. **A fix that adds a second copy is not a fix.** When a defect's cause is
-   a duplicate, the repair deletes one copy. A new table, constant, path or
+So: experiments use 35% of the code, and the other 65% is not on the path.
+The 6.1 s import is paid ~68 boxes × 5 points per task — about 35 minutes of
+pure import per task matrix, on one core, before any measurement.
+
+## Five principles
+
+1. **One fact, one place.** Derive it or delete it; never transcribe it.
+2. **Address by owner.** An artifact, a path, a row and a reference are named
+   by the store or run that owns them. No global default path, ever.
+3. **A capability is derived from the class that implements it** — legality,
+   accepted names, knob ranges — not written down again.
+4. **No loss without a lock.** A simplification lands only with a lock that
+   failed *before* the deletion, comparing the old answer to the derived one
+   over every row, axis and task.
+5. **A repair that adds a second copy is not a repair.** When the cause is a
+   duplicate, the fix deletes one copy. A new table, constant, path or
    registry entry is a defect by construction.
 
-## The capability freeze (how "no capability lost" is checked)
+## The capability freeze
 
-Before any deletion, generate and commit `configs/lab/capability.json` —
-derived, never hand-written:
+Commit `configs/lab/capability.json`, generated, never hand-written: the six
+axes and each registered primitive, each primitive's `accepted_params`, every
+factory's keyword signature, each axis's declared knob (range, scale), each
+task's ruler, bar and learning floor, and the flags **each** `comp` command
+actually reads. Every round regenerates it. A diff is either a named,
+intended change in that round's page, or a capability regression — and the
+round stops.
 
-| key | what it freezes |
-|---|---|
-| axes | six axes, their registered primitives, each one's `accepted_params` |
-| configs | every factory classmethod's name and keyword signature |
-| knobs | each axis's declared knob, range and scale, from `hyperparameters()` |
-| tasks | each task's ruler, bar, learning floor, input shape |
-| surface | the `comp` commands and the flags each one actually reads |
-
-Every simplification round compares the regenerated file to the committed one.
-A difference is either an intended, named change in the round's page, or a
-capability regression — and then the round stops.
-
-**The equivalence lock** (per round, planted): regenerate from the *old* code,
-commit the output as the fixture, then swap the implementation and assert
-the new one reproduces it row for row. The deletion happens only after that
-lock passes with the old code gone.
-
-## Ordered rounds
+## Ordered rounds (by what makes an experiment unauditable)
 
 Each round is one batch under `TODO127`'s rules (plan before spend, ≤ 90 min,
-two commits, one page). Rounds are ordered by *leverage per risk*: the
-biggest duplication first, the acceleration layer last.
+two commits, one page). `refactor:` commits run beside the queue; they never
+displace a Class I/II batch.
 
-### S1 — the census (no code change)
+### R0 — instrument failures become a type (the one that unblocks everything)
 
-Generate `results/simplify/census.md` from the source: every fact with more
-than one home, each site cited, each proposed single source, each owner.
-
-- Done when: every entry in the table above is located and named, plus the
-  duplicate `hyperparameters()` readers, the 18 axis constants, the 8 literal
-  paths, and the 18 orphan modules (with their import count).
-- **Not** a fix round: the census writes no code, so it cannot regress one.
-
-### S2 — the registries are derived
-
-Delete the 777-row `primitives/registry.py` transcript and the 3207-line
-`seed_registries.py` table; discover primitives from the module tree and
-each spec from the class that owns it (`accepted_params` from the config
-classmethod's own signature, availability from its own `hyperparameters()`
-predicate).
-
-- Lock: the derived table equals the transcript on **every** row (777) before
-  the transcript is deleted; the capability freeze is byte-identical.
-- Done when: no module-level table of primitive names remains, and the
-  capability freeze is unchanged.
-- This is the round that makes legality have one home.
-
-### S3 — legality has one evaluator
-
-Collapse `SystemConfig.validate`, the legality DSL's engines and the
-constraint registry onto one evaluator over declared constraints; keep
-`StructuralVoidError` as the one refusal type.
-
-- Lock: a planted divergence between any two homes fails; every existing
-  pairing in the capability freeze resolves the same verdict.
-- Done when: one function answers "may this coordinate compose", and `grep`
-  finds no second `_INCOMPATIBILITY` table.
-
-### S4 — artifacts are addressed by their owner
-
-Finish I17's rule everywhere: matrix, reference, pilot, report, patterns,
-round pages and jobs all derive from the store (or run) that owns them;
-`--pilot`/`--report` remain explicit overrides only.
-
-- Lock: `test_an_artifact_belongs_to_its_store` extended to every artifact,
-  with a plant per artifact; a scratch store's run writes nothing outside
-  its own directory.
-- Done when: no `Path("results/...")` literal exists outside
-  `config.py`, and the scan fails on a planted literal.
-- Also closes **I15**: references are per store, derived from its own rows.
-
-### S5 — one command, one verb
-
-Every `comp` subcommand declares the flags it reads (45 shared flags become
-per-command declarations), `--json` everywhere, and no flag that a command
-ignores. The shared parser is the reason every command accepted `--seeds`,
-`--trials` and `--class` whether or not it read them.
-
-- Lock: a table test asserting each command's accepted flags equals its
-  declared argparse actions; a planted extra flag fails.
-- Done when: `comp <cmd> --help` lists only what the command reads.
-
-### S6 — statistics has one implementation
-
-Adopt `statsmodels.combine_effects` (I12), verify it against the stored
-rows of the hand-rolled pooling, then delete the hand-rolled version; the
-report reads one function.
-
-- Lock: the pooled numbers on the stored rows are identical before deletion,
-  to the last digit, or the difference is recorded as a defect first.
-- Done when: one pooling function exists and `hybrid_update` /
-  `memory_frontier` compute nothing twice.
-
-### S7 — instrument hygiene (the "doctor")
-
-One command, `comp lab doctor`, answers *"can this environment produce
-auditable rows?"* before any spend:
+Today a GPU-memory failure, an OOM, or a kill under load is recorded as
+`status=error, cause=runtime_error` and read as a broken primitive. Give it a
+cause of its own and make the health matrix read it as an instrument row:
 
 ```text
-baseline exists and is older than the fixes that touch it
-every artifact path is owned by the store (S4)
-the pilot prices the boxes in the plan (no fallback watchdogs silently)
-the store's matrix matches its rows (no slice shrank it)
-references are per store, and no reference was lost (I15)
-registry == capability freeze (S2), legality == one evaluator (S3)
-peak memory and worker count fit the box (I10), GPU free before a wide round
+cell.run_cell        classify CUBLAS/OOM/kill-under-load as cause="instrument"
+health/triage        kind="instrument": never work, never a defect, never a bar
+pool                 a lost worker under load is "instrument", not "crash"
+lab doctor           refuse to start a lane whose measured memory cannot fit
 ```
 
-- Done when: a fresh directory fails doctor for each missing precondition,
-  with the reason named, and a prepared directory passes.
-- This is the direct answer to "reliably run experiments": a run refuses to
-  spend when its rows would be unauditable, instead of discovering that
-  afterwards.
+- **Lock**: a planted `CUBLAS_STATUS_ALLOC_FAILED` row reads `instrument`,
+  is not work, and opens no defect; a genuine `RuntimeError` stays `error`.
+- **Also relied on**: `pilot.Price` already carries `measured`/fallback; the
+  doctor refuses to price a lane it cannot fit (`I10`).
+- Done when: the next 3-task sweep reports **0** CUBLAS/OOM rows as `error`,
+  and today's 205-row matrix keeps its 8 genuine differences and drops 14
+  contaminated ones at re-read.
 
-### S8 — the acceleration layer, last
+### R1 — `comp lab doctor`, and one hard boundary
 
-`acceleration/` is 16952 LOC, the largest area, and it is *capability* (speed),
-not duplication: a Triton kernel and its torch fallback are two
-implementations of one law, and that pair is legitimate. The round is limited
-to what the census proves is a transcript:
+`comp lab doctor` answers one question before any spend: *can this environment
+produce auditable rows?* — baseline older than its fixes, artifacts owned by
+their store, pilots priced (no silent fallbacks), matrix equal to its rows,
+references per store, registry equal to the capability freeze, memory fits.
 
-- drop kernels whose fallback is never reached *and* whose measured speedup is
-  under a stated bar (measured per kernel, not assumed);
-- one dispatch table, derived (no per-backend hand-written branch lists);
-- no kernel added without a measured speedup row and a parity lock.
+And the boundary is made executable: an import lock asserts that
+`computronium.lab`'s closure imports only the 204-module core. The 380 modules
+outside are **not experiment surface**; nothing in `comp` may import them.
 
-- Done when: each retained kernel has a parity lock and a measured speedup
-  row; each deleted kernel has the row that showed it earned nothing.
+- **Lock**: a planted import of `computronium.algorithms` from the lab fails;
+  `comp lab doctor` fails by name for a missing baseline, a foreign artifact
+  path, a stale matrix and an unpriced box.
+- Done when: a fresh clone runs `comp preflight && comp lab doctor` and reads
+  READY, or a named refusal with the reason.
 
-## What this plan refuses to simplify (and why)
+### R2 — registries are derived, not transcribed
+
+Delete the 777-row `primitives/registry.py` transcript and the 3207-line
+`seed_registries.py`; discover primitives from the module tree and each spec
+from the class that owns it (`accepted_params` from the factory's own
+signature; availability from its own `hyperparameters()` predicate).
+
+- **Lock**: the derived table equals the transcript on all 777 rows before the
+  transcript is deleted; the capability freeze is byte-identical after.
+- Done when: no module-level table of primitive names exists, and legality has
+  one home left to consolidate (R3).
+
+### R3 — legality has one evaluator
+
+Collapse `SystemConfig.validate`, the legality DSL's engines and the constraint
+registry onto one evaluator over declared constraints, with
+`StructuralVoidError` as the one refusal type.
+
+- **Lock**: two homes disagreeing on one pairing fails; every pairing in the
+  capability freeze answers the same verdict before and after.
+- Done when: one function answers "may this coordinate compose", and no
+  `_INCOMPATIBILITY` table remains.
+
+### R4 — artifacts and references belong to their owner
+
+Finish `I17`'s rule for every artifact, and close `I15`: matrix, reference,
+pilot, report, patterns, round pages and job records all derive from the store
+or run that owns them; references are derived from each store's own rows.
+
+- **Lock**: a scratch store's run writes nothing outside its own directory (one
+  plant per artifact); a store with a foreign report still writes beside
+  itself; a reference file is never shared across stores.
+- Done when: no `Path("results/...")` literal exists outside `config.py`, and a
+  scan fails on a planted literal.
+
+### R5 — one command, one verb
+
+Every `comp` subcommand declares exactly the flags it reads; the shared
+45-flag parser is deleted. Ignored flags are deleted with it (`--trials` where
+the command has no search, `--class` where there is no fix lane).
+
+- **Lock**: each command's accepted flags equal its declared argparse actions;
+  a planted extra flag fails.
+- Done when: `comp <cmd> --help` lists only what `<cmd>` reads.
+
+### R6 — delete what the experiment path never imports
+
+Three sweeps, each with a measured list on the page, no exceptions:
+
+1. **Orphans** (zero importers anywhere, including tests): delete the module
+   and its tests.
+2. **Duplicate experiment runners** outside the closure (`graph_trainer`,
+   `rl_trainer`, `composite_adapter`, `deep_hebbian_native`,
+   `diffusion_eqprop_native`, `lemma_native`, `momentum_eqprop_native`,
+   `multiseed`, `research_native`, `rungbench`): delete where the lab's
+   `sweep`/`round`/`campaign` is the supported path — the lab is what
+   produces rows.
+3. **Unreachable library surface** with no test and no importer: delete.
+
+- **Lock**: an import scan asserts `comp`'s closure stays within the core,
+  and the suite's collection is green after the deletion.
+- Done when: 380 → only the modules the freeze names remain, and the suite is
+  green with no skipped module tests.
+
+### R7 — one statistics implementation
+
+Adopt `statsmodels.combine_effects` (I12), verify against the stored rows of
+the hand-rolled pooling, then delete the hand-rolled version; `patterns` and
+`report` read one function.
+
+- **Lock**: pooled numbers on the stored rows are identical to the last digit
+  before deletion, or the difference is recorded as a defect first.
+- Done when: one pooling function exists; `hybrid_update`/`memory_frontier`
+  compute no statistic twice.
+
+### R8 — the cell pays 6.1 s of import; make it ≤ 2 s
+
+Measured: every cell pays a median **6.1 s** of startup before its first
+epoch (all four tasks), and a 68-box × 5-point matrix pays ~35 minutes of
+pure import. Two causes are measurable and both are removable:
+
+- `comp`'s imports pull the whole kernel/ontology at argument-parse time;
+  parse first, import after the command is known (only that command's imports).
+- `run_cell` imports torch and the world regardless of what the cell needs;
+  import the trainer's own path only, and reuse a warm worker for a lane.
+
+- **Lock**: the measured median `startup_s` in `pilot.json` is ≤ 2 s on this
+  machine, and a lane's walltime falls by at least the startup it no longer
+  pays.
+- Done when: the same matrix re-reads with a measured startup row per box.
+
+## What this plan refuses to simplify (each with the row that proves it)
 
 | kept | because removing it changed a verdict |
 |---|---|
-| six axes and their legality | illegal-vs-broken is a real distinction: 10 of 15 `error` rows were refusals (D17) |
-| per-task reference control | a shared control read `attention × substrate` as task-dependent (+0.0961, I²=0.86) where its own control pools consistent (+0.0395, I²=0.00) |
-| preregistration before seeds | a post-hoc margin claimed; the gate exists because a claim was made |
+| six axes and their legality | `illegal` is a real distinction: 10 of 15 `error` rows were refusals (D17) |
+| per-task reference control | a shared control read `attention × substrate` as task-dependent (+0.0961, I²=0.86); its own control pools consistent (+0.0395, I²=0.00) |
+| preregistration before seeds | a post-hoc margin claimed |
 | five paired seeds + CI + p | a two-seed contrast claimed in `TODO124` |
-| planted locks (25 AST scans, 384 test files) | they are the *safety net* of every deletion above; a lock that cannot fail is not a lock |
-| the pilot per box | a cap priced from the control's price killed healthy cells (D4) |
-| the six-axis atlas itself | it is the deliverable |
+| planted locks | they are the safety net for every deletion above |
+| the pilot per box | a cap priced from the control killed healthy cells (D4) |
+| the six-axis atlas | it is the deliverable |
 
-The order matters: **locks first, deletion second.** Every round above
-deletes only what its lock can prove equal, and adds no new instrument
-except S7's doctor — which replaces a class of accidental discovery with a
-named refusal.
+## Bans (enforced by scan, not by intention)
 
-## Bans (the defects this plan exists to prevent)
-
-- Do not add a second table, constant, path or registry entry for a fact that
-  already has a home: delete the older home or derive it.
-- Do not copy `results/lab/...` into a module: an artifact's path comes from
-  its owner.
-- Do not hand-write a registry row, a capability list or a flag list: derive
-  it, or freeze it in `capability.json`.
-- Do not land a simplification without its equivalence lock failing first.
-- Do not delete a module without its import count and its row.
-- Do not "fix" a duplicate by making the two copies agree in a test: two
-  homes agreeing today drift tomorrow.
-- Do not simplify the measurement rules to make a number look better; that is
-  the one simplification that loses capability.
+- No second table, constant, path or registry entry for a fact that has a home.
+- No `Path("results/...")` outside `config.py`.
+- No `command.add_argument` outside a command's own parser.
+- No module-level `{name: "primitive.<axis>.<name>"}` mapping.
+- No `except ValueError`/message matching where a type exists.
+- No `comp` import outside the 204-module core.
+- No "fix" that makes two copies agree in a test: delete one copy.
+- No simplifying a measurement rule to make a number look better.
 
 ## Definition of done
 
 ```text
-uv run comp lab doctor            # READY on a fresh clone after `comp preflight`
+uv run comp preflight && uv run comp lab doctor     # READY on a fresh clone
 uv run comp sweep --tasks digits,copy_task,breast_cancer --workers 1
-                                  # 0 instrument-contaminated rows
-uv run pytest tests/property tests/unit/lab   # green, locks unchanged
-uv run python scripts/simplify/capability.py --check
-                                  # capability freeze byte-identical
+                                                    # 0 instrument rows, ~1 h
+uv run python scripts/simplify/capability.py --check   # freeze byte-identical
+uv run pytest tests/property tests/unit/lab          # green, locks unchanged
+uv run comp status --json | jq .census               # rows, no orphans
 ```
 
-and a fresh session runs one experiment end to end — plan, run, close, page —
-without a `fix:` commit in the round unless a measurement produced it.
+and one fresh session runs an experiment end to end — plan, run, close, page —
+producing its report without a `fix:` commit the round did not earn.
 
-**The measure of success is not fewer lines.** It is the ratio of rounds that
-spend on measurement to rounds that repair an instrument. The repair rounds
-exist because a fact had two homes; this plan deletes the second home, one
-class at a time, each proven by the lock that failed before it.
+## The success metric
+
+Not fewer lines. Two ratios, reported on every page:
+
+```text
+rounds that spend on measurement : rounds that repair an instrument
+rows classified `instrument`     : rows classified `verdict`   (target 0)
+```
+
+Today the second ratio is 37:8 in the sweep and the first was 1:1 across three
+sessions. This plan is finished when a week of rounds contains no instrument
+repair at all — because the instrument names itself before it spends.

@@ -5,7 +5,9 @@ stub; its measurements and its open rows are merged below). `TODO124.md` holds
 what the lab was built from and why. `TODO128.md` is the simplification plan:
 it deletes the duplicates this plan's defects kept finding (D18, I2, I15, I17),
 and its rounds run *beside* this queue — a `refactor:` commit is not a page, so
-it never displaces a Class I/II batch.
+it never displaces a Class I/II batch. Its R0 is this plan's own next batch: an
+instrument failure is a type, not a broken primitive (today's 37 of 43 `error`
+rows in the 3-task matrix were CUBLAS/OOM at 3 workers).
 
 ## The loop, stated once
 
@@ -43,6 +45,7 @@ what made the iteration granularity too fine.
 | defect queue | digits alone: 17 work items (`comp queue`); the P3 sweep grows it to three tasks, then round 4 finishes it by class — queue completion outranks discovery |
 | health floor | `configs/lab/health_baseline.json`: 67 rows, 10 refusals, written alone |
 | batch cost | a laddered pass: **68 cells in 25 min** at 3 workers; a full re-read: 0 cells in 6 min |
+| three-task atlas | sweep126: **205 rows** — digits 40/12/10/5, copy_task 26/13/9/19, breast_cancer 32/7/9/19, xor 4 update; **37 of 43 `error` rows carry a GPU-memory cell** (P3 recorded, TODO128 R0 owns the class) |
 | publishable now | **three pages in hand** (P0); P2's two-task numbers measured; P1 claimed on copy_task (gate `replicated`), coordinate on digits (round 2 page) |
 
 ## Round 1 (closed 2026-12-08): the integrity batch
