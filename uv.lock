@@ -12,7 +12,6 @@ resolution-markers = [
 members = [
     "ceec-core",
     "computronium",
-    "computronium-lab",
     "local-feedback",
     "psi-peft",
     "stability",
@@ -481,7 +480,6 @@ version = "1.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "ceec-core" },
-    { name = "computronium-lab" },
     { name = "duckdb" },
     { name = "local-feedback" },
     { name = "numpy" },
@@ -676,7 +674,6 @@ requires-dist = [
     { name = "botorch", marker = "extra == 'knowledgebase'" },
     { name = "ceec-core", editable = "packages/ceec-core" },
     { name = "computronium", extras = ["core", "search", "gpu", "dashboard", "vision", "lm", "rl", "spiking", "lightning", "analysis", "ml", "plot", "console", "deploy", "export", "p2p", "monitoring", "knowledgebase", "graphs", "llm", "nn"], marker = "extra == 'full'", editable = "." },
-    { name = "computronium-lab", editable = "packages/computronium-lab" },
     { name = "cupy-cuda13x", marker = "extra == 'spiking'", specifier = ">=14.1.1" },
     { name = "datasets", marker = "extra == 'lm'" },
     { name = "duckdb", specifier = ">=1.5.6" },
@@ -785,31 +782,6 @@ test-full = [
     { name = "torch-geometric", specifier = ">=2.8.0.post1" },
     { name = "torchvision", specifier = ">=0.29.0" },
     { name = "transformers" },
-]
-
-[[package]]
-name = "computronium-lab"
-version = "0.1.0"
-source = { editable = "packages/computronium-lab" }
-dependencies = [
-    { name = "ceec-core" },
-    { name = "computronium" },
-    { name = "local-feedback" },
-    { name = "psi-peft" },
-    { name = "scikit-learn" },
-    { name = "stability" },
-    { name = "torch" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "ceec-core", editable = "packages/ceec-core" },
-    { name = "computronium", editable = "." },
-    { name = "local-feedback", editable = "packages/local-feedback" },
-    { name = "psi-peft", editable = "packages/psi-peft" },
-    { name = "scikit-learn", specifier = ">=1.4" },
-    { name = "stability", editable = "packages/stability" },
-    { name = "torch", specifier = ">=2.0" },
 ]
 
 [[package]]
