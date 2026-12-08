@@ -195,6 +195,19 @@ class HarvestedSchema:
         """Hyperparameter specs keyed by the canonical ``"{axis}.{name}"``."""
         return {qualified_name(h.axis_name, h.name): h for h in self.hyperparameters}
 
+    def primary(self, axis: StructuralAxis) -> HyperparameterSpec | None:
+        """The axis's declared primary knob, or ``None`` when it declares none.
+
+        The declaration is a choice with a measured consequence: an axis whose
+        every knob is integer or categorical declares none, because a ladder of
+        fractions is not a point (TODO126 2b). A deserialized schema keeps no
+        per-axis index, so the rows are the fallback, not a second table.
+        """
+        specs = self.by_axis_specs.get(axis) or tuple(
+            spec for spec in self.hyperparameters if spec.axis_name == axis.value
+        )
+        return next((spec for spec in specs if spec.primary), None)
+
     def active(self, coordinate: Coordinate) -> ActiveSpace:
         """Resolve the active space for a coordinate's primitive selection.
 
@@ -261,6 +274,7 @@ class HarvestedSchema:
                     "prior": t.prior,
                     "override_scope": t.override_scope,
                     "default": None if t.default is NO_DEFAULT else t.default,
+                    "primary": t.primary,
                 }
                 for t in self.hyperparameters
             ],
@@ -285,6 +299,7 @@ class HarvestedSchema:
                         hi=t["domain"]["hi"],
                         scale=Scale(t["domain"]["scale"]),
                     ),
+                    primary=bool(t.get("primary")),
                     availability=None,  # String representation only for serialization
                     prior=t.get("prior"),
                     override_scope=t.get("override_scope", "coordinate"),
@@ -482,6 +497,7 @@ def _from_dict(name: str, spec: dict[str, Any], axis_name: str) -> Hyperparamete
         prior=spec.get("prior"),
         override_scope=spec.get("override_scope", "coordinate"),
         default=spec.get("default", NO_DEFAULT),
+        primary=bool(spec.get("primary")),
     )
 
 

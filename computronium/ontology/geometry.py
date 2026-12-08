@@ -780,7 +780,12 @@ class GeometryConfig:
             },
             "hidden_dim": {"domain": (8, 4096, "log_int"), "prior": "hidden_width"},
             "num_layers": {"domain": (1, 12, "int"), "prior": "hidden_depth"},
-            "init_scale": {"domain": (1e-3, 10.0, "log")},
+            "init_scale": {
+                "domain": (1e-3, 10.0, "log"),
+                # The axis's ladder: the weight scale every geometry accepts,
+                # from the shape's own initialisation rather than its depth.
+                "primary": True,
+            },
             "init_scheme": {"domain": ["default", "mupc", "innocenti"]},
             "residual": {"domain": [True, False]},
             "num_experts": {

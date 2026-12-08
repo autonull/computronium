@@ -34,13 +34,11 @@ __all__ = [
     "COMMANDS",
     "COMMAND_HELP",
     "DEFAULT_CAMPAIGN",
-    "DEFAULT_KNOBS",
     "FALLBACK_WATCHDOG_S",
     "levels_for_task",
     "main",
 ]
 
-DEFAULT_KNOBS = {"update.step_size": (1e-4, 1e-1, True)}
 #: The watchdog a box gets when its own pilot cannot complete: a safety cap,
 #: never a budget, so the cell records its own failure instead of the run dying.
 FALLBACK_WATCHDOG_S = 600.0
@@ -292,7 +290,9 @@ def _tune_reference(config: LabConfig, store) -> Box:
     reference = _reference(config)
     if reference.params_dict():
         return reference
-    name, knob = next(iter(_knobs(argparse.Namespace(knob=None), config).items()))
+    name, knob = _one_knob(
+        _knobs(argparse.Namespace(knob=None), config, axes=("update",)), "update"
+    )
     values = _points((knob.lo, knob.hi, knob.log), config.ladder_points)
     seed = seed_plan(config.seed, 1)[0]
     epochs = _star_epochs(config)
@@ -481,7 +481,8 @@ def _best_arm(
     config: LabConfig,
     store,
     box: Box,
-    knob: str,
+    key: str,
+    knob: Knob,
     *,
     seed: int,
     epochs: int,
@@ -489,30 +490,29 @@ def _best_arm(
 ) -> tuple[Box, float] | None:
     """One arm's rung 2: its own ladder, its best point above the bar.
 
-    The ladder is centred on the primitive's own declared value and spans two
-    decades each way. A declared default is a claim, not a measurement:
-    measured 2026-12-07 on digits, five update rules sat at chance at their
-    own default (0.01) and reached 0.69-0.88 at 1.0, so trusting the default
-    reported the rule as broken.
+    The update axis is centred on the rule's own declared value, two decades
+    each way; every other axis walks the range its declaration names. Both are
+    clamped to the declared range, because a point the declaration refuses is
+    not a measurement of the primitive (TODO126 D19). A declared default is a
+    claim, not a measurement: measured 2026-12-07 on digits, five update rules
+    sat at chance at their own default (0.01) and reached 0.69-0.88 at 1.0, so
+    trusting the default reported the rule as broken.
     """
+    from computronium.lab.knobs import clamp
     from computronium.lab.report import metric_for
     from computronium.lab.space import declared_step_size
 
-    if knob.partition(".")[0] == "update":
+    if key.partition(".")[0] == "update":
         centre = declared_step_size(getattr(box, "update"))
         if centre:
-            values = _points(
-                (centre / 100.0, centre * 100.0, True), config.ladder_points
-            )
+            lo, hi = clamp(key, centre / 100.0, centre * 100.0)
+            values = _points((lo, hi, True), config.ladder_points)
         else:
-            values = [box.params_dict().get(knob) or 0.01]
+            values = [box.params_dict().get(key) or 0.01]
     else:
-        declared = _knobs(argparse.Namespace(knob=None), config)[knob]
-        values = _points(
-            (declared.lo, declared.hi, declared.log),  # type: ignore[attr-defined]
-            config.ladder_points,
-        )
-    candidates = [box.with_(params={knob: value}) for value in values]
+        lo, hi = clamp(key, knob.lo, knob.hi)
+        values = _points((lo, hi, knob.log), config.ladder_points)
+    candidates = [box.with_(params={key: value}) for value in values]
     _run(
         config,
         store,
@@ -530,7 +530,7 @@ def _tune_arms(  # ruff: ignore[too-many-arguments] - the design's own declarati
     config: LabConfig,
     store,
     boxes: Sequence[Box],
-    knobs: Mapping[str, object],
+    knobs: Mapping[str, Knob],
     *,
     seed: int,
     epochs: int,
@@ -545,6 +545,7 @@ def _tune_arms(  # ruff: ignore[too-many-arguments] - the design's own declarati
     them at one knob measures the mismatch, not the rule — rung 2 is mandatory
     per arm, so the ladder runs here and the contrast uses each arm's best.
     """
+    from computronium.lab.knobs import reads
     from computronium.lab.report import metric_for
     from computronium.lab.space import AXES
 
@@ -556,18 +557,18 @@ def _tune_arms(  # ruff: ignore[too-many-arguments] - the design's own declarati
             (axis for axis in AXES if getattr(box, axis) != getattr(reference, axis)),
             None,
         )
-        knob = next((name for name in knobs if name.partition(".")[0] == moved), None)
-        if moved is None or knob is None:
+        key = next((name for name in knobs if name.partition(".")[0] == moved), None)
+        if moved is None or key is None or not reads(key, box):
             tuned.append(box)
             continue
-        best = _best_arm(config, store, box, knob, seed=seed, epochs=epochs)
+        best = _best_arm(config, store, box, key, knobs[key], seed=seed, epochs=epochs)
         if best is None:
             tuned.append(box)
             continue
         tuned_box, score = best
         tuned.append(tuned_box)
         print(
-            f"arm {box.key()} -> {knob}={tuned_box.params_dict().get(knob)} "
+            f"arm {box.key()} -> {key}={tuned_box.params_dict().get(key)} "
             f"({ruler}={score:.4f})",
             flush=True,
         )
@@ -793,8 +794,7 @@ def _run_ladder(args: argparse.Namespace) -> int:
 
     config = _config(args)
     store = Store(config.store)
-    knobs = _knobs(args, config)
-    name, knob = next(iter(knobs.items()))
+    name, knob = _one_knob(_knobs(args, config, axes=("update",)), "update")
     values = _points((knob.lo, knob.hi, knob.log), config.ladder_points)
     seed = seed_plan(config.seed, 1)[0]
     boxes = [_reference(config).with_(params={name: value}) for value in values]
@@ -856,7 +856,7 @@ def _run_star(args: argparse.Namespace) -> int:
         config,
         store,
         boxes,
-        _knobs(argparse.Namespace(knob=None), config),
+        _knobs(argparse.Namespace(knob=None), config, axes=("update",)),
         seed=seeds[0],
         epochs=epochs,
     )
@@ -952,7 +952,7 @@ def _run_search(args: argparse.Namespace) -> int:
     report = search(
         config.task,
         _reference(config),
-        _knobs(args, config),
+        _knobs(args, config, axes=("update",)),
         SearchPlan(
             trials=config.trials,
             workers=config.workers,
@@ -1077,7 +1077,7 @@ def _run_campaign(args: argparse.Namespace) -> int:
             local,
             store,
             boxes,
-            _knobs(argparse.Namespace(knob=None), local),
+            _knobs(argparse.Namespace(knob=None), local, axes=("update",)),
             seed=seeds[0],
             epochs=epochs,
         )
@@ -1174,10 +1174,13 @@ def _sweep_rows(  # ruff: ignore[too-many-arguments] - the matrix's own declarat
 
     A health row is the primitive's best declared point (rung 2), not its
     default: a declared default is a claim, and five of eighteen update rules
-    fail at their own (D7). The store's keys make the walk resumable, so a
-    second invocation measures only the declarations that are missing.
+    fail at their own (D7). Each axis walks the knob it declares, so the
+    matrix ladders six axes and not only the update rule (TODO126 2b). The
+    store's keys make the walk resumable, so a second invocation measures
+    only the declarations that are missing.
     """
     from computronium.lab.health import health
+    from computronium.lab.knobs import declared, key_for, reads
     from computronium.lab.space import arm
 
     for task in tasks:
@@ -1186,6 +1189,7 @@ def _sweep_rows(  # ruff: ignore[too-many-arguments] - the matrix's own declarat
         epochs = _star_epochs(local)
         full = local.model_copy(update={"level_limit": 0})
         boxes = [reference]
+        table = declared()
         for axis in axes:
             for value in _levels(full, task).get(axis, ()):
                 if primitive is not None and value != primitive:
@@ -1193,15 +1197,12 @@ def _sweep_rows(  # ruff: ignore[too-many-arguments] - the matrix's own declarat
                 if value == getattr(reference, axis):
                     continue
                 moved = arm(reference, axis, value)
-                knob = next(
-                    (
-                        name
-                        for name in _knobs(argparse.Namespace(knob=None), local)
-                        if name.partition(".")[0] == axis
-                    ),
-                    None,
-                )
-                if knob is None:
+                key = key_for(axis)
+                # A knob is read by the primitive that declares it: the schema
+                # names the axis's primary, and the primitive's row says which
+                # names it takes, so a knob either side excludes is not
+                # laddered (TODO126 D18: 40 cells measured their start).
+                if key is None or not reads(key, moved):
                     boxes.append(moved)
                     continue
                 # Rung 2 per primitive: a declared default is a claim.
@@ -1209,7 +1210,8 @@ def _sweep_rows(  # ruff: ignore[too-many-arguments] - the matrix's own declarat
                     local,
                     store,
                     moved,
-                    knob,
+                    key,
+                    table[key],
                     seed=seeds[0],
                     epochs=epochs,
                     refresh=refresh,
@@ -1382,7 +1384,17 @@ def _run_propose(args: argparse.Namespace) -> int:
     return 0 if written else 1
 
 
-def _knobs(args: argparse.Namespace, config: LabConfig) -> dict[str, Knob]:
+def _knobs(
+    args: argparse.Namespace, config: LabConfig, axes: Sequence[str] | None = None
+) -> dict[str, Knob]:
+    """The knob each axis declares, or the run's own override of it.
+
+    The range is the schema's: a second table of ranges is a second source of
+    truth, and the last one declared ``update.step_size`` 1e-4..1e-1 while the
+    rules' working point was 1.0 (TODO126 D18). ``axes`` narrows the
+    declaration to the axes a command walks, so a star keeps its subject.
+    """
+    from computronium.lab.knobs import declared
     from computronium.lab.search import Knob
 
     if args.knob:
@@ -1391,12 +1403,25 @@ def _knobs(args: argparse.Namespace, config: LabConfig) -> dict[str, Knob]:
             name, lo, hi = declaration.split(":", 2)
             knobs[name] = Knob(float(lo), float(hi))
         return knobs
-    if config.knobs:
-        return {
-            name: Knob(knob.lo, knob.hi, knob.log)
-            for name, knob in config.knobs.items()
+    table = declared()
+    if axes is not None:
+        table = {
+            key: knob for key, knob in table.items() if key.partition(".")[0] in axes
         }
-    return {name: Knob(lo, hi, log) for name, (lo, hi, log) in DEFAULT_KNOBS.items()}
+    table.update({
+        name: Knob(knob.lo, knob.hi, knob.log) for name, knob in config.knobs.items()
+    })
+    return table
+
+
+def _one_knob(knobs: Mapping[str, Knob], axis: str) -> tuple[str, Knob]:
+    """The knob a single-knob command walks: the named axis's, else the first.
+
+    Rung 2 walks one axis, and the axis is named, not the position: the last
+    update rule's own step is what ``comp ladder`` and the control's tune move.
+    """
+    key = next((name for name in knobs if name.partition(".")[0] == axis), None)
+    return (key, knobs[key]) if key is not None else next(iter(knobs.items()))
 
 
 _COMMANDS = {

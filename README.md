@@ -105,7 +105,7 @@ built lives in [Status and scope](#status-and-scope).
 | Layer | What it is | What you get |
 |---|---|---|
 | **ML library** (`computronium` core) | Composable 6-axis learning systems behind one training API | Any coordinate of Substrate × Geometry × StateDynamics × Plasticity × CreditAssignment × ParameterUpdate (5-D systems are `P = NullPlasticity`); Backprop, EqProp, FA, DFA, Forward-Forward, PEPITA, Target Prop, Predictive Coding, Hebbian/STDP, SNN, TileNet and 6-D joint rules under one `SystemTrainer`; digital, memristive, neuromorphic, optical and quantum substrates; spectral-radius, Lyapunov, settling-time, basin-stability and free-energy analysis; frozen-θ ψ lifecycles and a credit-swap demo |
-| **Experiment lab** (`computronium.lab`) | Box → `CellSpec` → worker pool → SQLite → paired report | A reference and one-axis moves at matched seeds, or a TPE search with one promotion pass; 1 searched knob and 63 objectives (54 measured); one append-only row per cell, a watchdog and a crash row per cell; a report that names every ruler, box and n |
+| **Experiment lab** (`computronium.lab`) | Box → `CellSpec` → worker pool → SQLite → paired report | A reference and one-axis moves at matched seeds, or a TPE search with one promotion pass; 6 searched knobs and 63 objectives (54 measured); one append-only row per cell, a watchdog and a crash row per cell; a report that names every ruler, box and n |
 | **Scientific program** (hypotheses + governance) | Motivating hypotheses on locality, plasticity, stability and physical constraints; standalone CEEC governance ledger | Labeled empirical investigation — every claim carries a verification level; a fairness contract, pre-registered thresholds, generated identity cards, a corrections log, and three findings that survived audit ([findings this project owns](docs/FINDINGS.md)). The motivating hypothesis is an *agenda*, not a result |
 
 **Claim-strength discipline.** Every claim in this README is labeled by its verification level: (1) analytical, (2) machine-checked, (3) certified numerical, (4) sampled numerical, (5) empirical. Levels are defined in `computronium.verification` and enforced against banned overclaim phrases.
@@ -220,14 +220,14 @@ Entry Points → Tasks & Data → Experiment Kernel → 6-Axis Ontology → Syst
 
 | Panel | Key Contents |
 |-------|--------------|
-| **🚪 Entry Points** | 5 subcommands, 148 Python API symbols, 6 demos + 21 gallery figures |
+| **🚪 Entry Points** | 18 subcommands, 148 Python API symbols, 6 demos + 21 gallery figures |
 | **🎯 Tasks & Data** | 11 domains, 35 tasks |
-| **🧪 Experiment Lab** | `star` and `search` over the six-axis space; 1 searched knobs, 63 objectives (54 measured); one SQLite row per cell, one watchdog and one crash row per cell |
+| **🧪 Experiment Lab** | `star` and `search` over the six-axis space; 6 searched knobs, 63 objectives (54 measured); one SQLite row per cell, one watchdog and one crash row per cell |
 | **🧬 6-Axis Ontology** | 10 substrates, 12 geometries, 8 dynamics, 6 plasticities, 19 credits, 18 updates = 73 primitives |
 | **🏗️ System & Composition** | 6-axis config × SystemTrainerConfig (34 fields), `compose_joint_system` factory |
 | **⚡ Training Loop** | Epoch history: train_acc, train_energy, train_loss, val_acc, val_loss + evaluator adds param_count, walltime_s |
 | **💾 Evidence Store** | DuckDB, single-writer, 12 RecordStore methods, schema v3 with 19 fields, 3-tier claim status |
-| **📊 Surface & Governance** | 5 verification levels (L1–L5), 5 workspace packages, `comp report/export/conformance/status` |
+| **📊 Surface & Governance** | 5 verification levels (L1–L5), 4 workspace packages, `comp report/export/conformance/status` |
 
 ### Artifacts
 
@@ -705,17 +705,35 @@ Box ──► CellSpec ──► Pool (spawned workers) ──► SQLite row ─
 
 | Knob | Range | Scale |
 |---|---|---|
-| `update.step_size` | 0.0001 – 0.1 | log |
+| `substrate.noise_level` | 0 – 1 | linear |
+| `geometry.init_scale` | 0.001 – 10 | log |
+| `dynamics.convergence_threshold` | 1e-06 – 0.01 | log |
+| `plasticity.trace_decay` | 0.5 – 1 | linear |
+| `credit.feedback_scale` | 0.001 – 10 | log |
+| `update.step_size` | 1e-05 – 1 | log |
 
 **The command surface.** `python -m computronium.lab <command>`:
 
 | Command | Purpose |
 |---|---|
-| `star` | run the reference and one-axis moves |
+| `preflight` | run rung 0 on the reference box and name what is missing |
+| `probe` | run rungs 0 and 1: wired, then trains above the bar |
+| `ladder` | run rung 2: a 3-point ladder on the primary knob |
+| `star` | run the reference and one-axis moves at matched seeds |
+| `claim` | run rung 3: the pre-registered paired claim |
 | `search` | search the knobs with TPE, then promote the best |
+| `pilot` | measure one cell and price its watchdog |
+| `triage` | classify the stored cells and record the defects |
+| `defects` | list the open defects and their probes |
+| `campaign` | run the star on the thinnest tasks, in store order |
 | `report` | render the stored cells |
+| `patterns` | pool each axis move across tasks and test heterogeneity |
+| `health` | one cell per primitive per task: the ontology's health matrix |
+| `sweep` | walk the whole matrix unattended and write health.json |
+| `queue` | rank the broken primitives by leverage, with probes and locks |
+| `record` | write a measured number into its identity card's patch site |
+| `propose` | pre-register the highest-value two-axis interaction |
 | `status` | print the store's census |
-| `preflight` | run one smoke cell and name what is missing |
 
 **What the lab keeps from the kernel.** `schema/` (the six axes, their
 registries, `Coordinate` and `Schedule`), `kernel/` (compose, train, measure),
@@ -734,11 +752,24 @@ the margin and did not. Every number carries its ruler, its box and its n.
 
 | Command | Purpose |
 |---|---|
-| `star` | run the reference and one-axis moves |
+| `preflight` | run rung 0 on the reference box and name what is missing |
+| `probe` | run rungs 0 and 1: wired, then trains above the bar |
+| `ladder` | run rung 2: a 3-point ladder on the primary knob |
+| `star` | run the reference and one-axis moves at matched seeds |
+| `claim` | run rung 3: the pre-registered paired claim |
 | `search` | search the knobs with TPE, then promote the best |
+| `pilot` | measure one cell and price its watchdog |
+| `triage` | classify the stored cells and record the defects |
+| `defects` | list the open defects and their probes |
+| `campaign` | run the star on the thinnest tasks, in store order |
 | `report` | render the stored cells |
+| `patterns` | pool each axis move across tasks and test heterogeneity |
+| `health` | one cell per primitive per task: the ontology's health matrix |
+| `sweep` | walk the whole matrix unattended and write health.json |
+| `queue` | rank the broken primitives by leverage, with probes and locks |
+| `record` | write a measured number into its identity card's patch site |
+| `propose` | pre-register the highest-value two-axis interaction |
 | `status` | print the store's census |
-| `preflight` | run one smoke cell and name what is missing |
 
 The lab writes one append-only SQLite row per cell; a rerun measures only
 what is missing. A cell runs in its own spawned process with a watchdog, so
@@ -1427,7 +1458,7 @@ uv run python -m pytest tests/property/test_kernel_isolation_lock.py \
 6. whitelist the new `dynamics_type` in every `SystemConfig.validate()` credit/substrate branch;
 7. if shipping a demo, add one `DEMOS` row in `computronium/visualization/gallery.py` and re-pin `docs/figures/manifest.json`.
 
-**Adding a searched knob** — add one `Knob(lo, hi, log)` to `DEFAULT_KNOBS` in `computronium/lab/cli.py` (or a `knobs` row in the lab config); the TPE search and the report pick it up with no protocol and no registry.
+**Adding a searched knob** — declare it once in its axis's `hyperparameters()` (a `domain` and, for the knob its axis ladders, `primary: True`); the ladder, the TPE search and the report read that row, so no table is kept beside the schema.
 
 **Good first additions** (designed, not built): `capabilities` command · per-stage timing fields · silent-drop detector · C12 ruler-geometry fallback · `defect revoke` re-probe · policy-aware compatibility sampling. Each is a named row in [Status and scope](#status-and-scope), not a silent absence.
 

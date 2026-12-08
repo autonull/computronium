@@ -35,7 +35,7 @@ uv run python -m pytest tests/property/test_kernel_isolation_lock.py \
 6. whitelist the new `dynamics_type` in every `SystemConfig.validate()` credit/substrate branch;
 7. if shipping a demo, add one `DEMOS` row in `computronium/visualization/gallery.py` and re-pin `docs/figures/manifest.json`.
 
-**Adding a searched knob** — add one `Knob(lo, hi, log)` to `DEFAULT_KNOBS` in `computronium/lab/cli.py` (or a `knobs` row in the lab config); the TPE search and the report pick it up with no protocol and no registry.
+**Adding a searched knob** — declare it once in its axis's `hyperparameters()` (a `domain` and, for the knob its axis ladders, `primary: True`); the ladder, the TPE search and the report read that row, so no table is kept beside the schema.
 
 **Good first additions** (designed, not built): `capabilities` command · per-stage timing fields · silent-drop detector · C12 ruler-geometry fallback · `defect revoke` re-probe · policy-aware compatibility sampling. Each is a named row in [Status and scope](#status-and-scope), not a silent absence.
 

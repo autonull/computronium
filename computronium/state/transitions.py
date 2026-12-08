@@ -159,6 +159,12 @@ class PlasticityConfig:
             },
             "trace_decay": {
                 "domain": (0.5, 1.0, "linear"),
+                # The axis's ladder: the one continuous knob the plasticity
+                # axis declares. ``conflict_adaptive`` and ``temporal_psi`` are
+                # its only readers, and both read at chance for a reason the
+                # step cannot fix (no gradient reaches their indices), so the
+                # ladder moves a knob before it calls the rule broken (D17).
+                "primary": True,
                 "availability": expr_from_string(
                     'plasticity in ["temporal_psi", "conflict_adaptive"]'
                 ),

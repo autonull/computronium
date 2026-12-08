@@ -272,7 +272,10 @@ class SubstrateConfig:
             primitive_name: The specific substrate primitive name for availability predicates.
         """
         return {
-            "noise_level": {"domain": (0.0, 1.0, "log")},
+            # The axis's ladder: the substrate's own noise, from none (the
+            # digital reference) to full. Linear, because a log ladder from 0
+            # emits five zeros and optuna refuses ``log=True`` at lo=0.
+            "noise_level": {"domain": (0.0, 1.0, "linear"), "primary": True},
             "sparsity": {"domain": (0.0, 0.99, "linear")},
             "precision": {"domain": ["float32", "float16", "bfloat16", "int8", "int4"]},
             # Structural: the run chooses its device, not the search.

@@ -835,7 +835,13 @@ class CreditAssignmentConfig:
                     'credit in ["thermodynamic_contrast", "pc_alm"]'
                 ),
             },
-            "feedback_scale": {"domain": (1e-3, 10.0, "log")},
+            # The axis's ladder: declared by every credit primitive's row but
+            # accepted by seven, measured 2026-12-07 -- ``beta`` was the same
+            # shape of choice and was inactive for six (30 illegal rows), and
+            # ``gamma`` was not a parameter at all (10 inert cells), so the
+            # axis declares the one knob it ladders instead of taking a first
+            # float (TODO126 D18).
+            "feedback_scale": {"domain": (1e-3, 10.0, "log"), "primary": True},
             "credit_norm": {
                 "domain": ["none", "relative", "rms", "beta_adaptive", "spectral"]
             },

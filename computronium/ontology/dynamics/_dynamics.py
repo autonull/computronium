@@ -622,6 +622,10 @@ class StateDynamicsConfig:
             },
             "convergence_threshold": {
                 "domain": (1e-6, 1e-2, "log"),
+                # The axis's ladder: measured 2026-12-07, ``lazy`` reads 0.083
+                # at its declared default and 0.336 at the loose end, so the
+                # settle tolerance is the knob the dynamics axis moves.
+                "primary": True,
                 "availability": None,
                 "prior": None,
                 "override_scope": "coordinate",

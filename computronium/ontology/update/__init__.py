@@ -675,21 +675,15 @@ class ParameterUpdateConfig:
         """
         from computronium.experiment.legality.dsl import expr_from_string
 
-        # EWC/SI/cascade/VON need wider step_size domain: they reach 0.1x at 0.3
-        step_domain = (
-            (1e-5, 1.0, "log")
-            if _primitive_name
-            in {
-                "elastic_consolidation",
-                "synaptic_intelligence",
-                "cascade_synapse",
-                "bayesian_online",
-            }
-            else (1e-5, 0.1, "log")
-        )
-
+        # The axis's ladder, and one range for all eighteen rules: measured
+        # 2026-12-07, five rules read 0.80-0.88 at 1.0 and read at chance at
+        # their own defaults, so the earlier per-primitive split named four of
+        # them and put ``spectral_constrained`` outside its own declared range.
+        # The split could never fire either: harvest passes the axis name
+        # (``"update"``), not a primitive, so every rule was declared
+        # 1e-5..0.1 and read its working point out of domain (D18, D19).
         return {
-            "step_size": {"domain": step_domain},
+            "step_size": {"domain": (1e-5, 1.0, "log"), "primary": True},
             "momentum": {"domain": (0.0, 0.99, "linear")},
             "ortho_steps": {
                 "domain": (0, 10, "int"),

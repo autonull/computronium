@@ -106,12 +106,13 @@ def _cli_table() -> str:
 
 
 def _policy_table() -> str:
-    """The searched knobs and their declared ranges."""
-    from computronium.lab.cli import DEFAULT_KNOBS
+    """The knob each axis declares, and the range its ladder walks."""
+    from computronium.lab.knobs import declared
 
     rows = ["| Knob | Range | Scale |", "|---|---|---|"]
-    for name, (lo, hi, log) in DEFAULT_KNOBS.items():
-        rows.append(f"| `{name}` | {lo:g} – {hi:g} | {'log' if log else 'linear'} |")
+    for name, knob in declared().items():
+        scale = "log" if knob.log else "linear"
+        rows.append(f"| `{name}` | {knob.lo:g} – {knob.hi:g} | {scale} |")
     return "\n".join(rows)
 
 
@@ -164,9 +165,9 @@ def _stage_count() -> str:
 
 
 def _policy_count() -> str:
-    from computronium.lab.cli import DEFAULT_KNOBS
+    from computronium.lab.knobs import declared
 
-    return str(len(DEFAULT_KNOBS))
+    return str(len(declared()))
 
 
 def _ensure_seed_registries() -> None:

@@ -15,6 +15,37 @@ tested, but `cli._timeout` never passed `workers`, so every pooled cell ran on
 a solo-priced watchdog (D16). With that wired, no cell timed out in a 3-worker
 pool.
 
+Measured state, 2026-12-08 (fifth session): **every axis now declares the knob
+it ladders**, and the lab reads that declaration instead of keeping a table.
+
+- **D18's decision is a declaration, not a reflection.** Each axis marks one
+  primary knob in its `hyperparameters()` row, with the range its ladder
+  walks; the update axis declares **one** range, `step_size` 1e-5..1.0, after
+  five rules read 0.80–0.88 at 1.0. The old per-primitive split named four of
+  them and could never fire: harvest passes the axis name (`"update"`), not a
+  primitive, so every rule was declared 1e-5..0.1 and read its working point
+  out of its own declared range (D19's class).
+- **The whole matrix was re-walked with the declarations** (`comp sweep
+  --tasks digits`, 68 new cells, 439 stored): the verdicts did not move —
+  **40 healthy / 12 below bar / 10 illegal / 5 error** — but two axes now
+  have a ladder where they had one cell: the geometry ladder took
+  `recurrent` 0.644 → 0.792 and `tile` 0.814 → 0.822, and the clamped
+  update ladder reads `muon` 0.925 (was 0.761), `ortho_adam` 0.986,
+  `adam` 0.953.
+- **The dynamics ladder crashed one worker** (D21): `lazy` at
+  `convergence_threshold=1e-06`, the tight end of its declared range, ended
+  the process (``Abnormal termination``, exit −9) and the pool recorded a
+  `crash` row. The row is readable — the instrument's part worked — so the
+  defect is the declaration's floor, not the settle loop's report.
+- **The credit axis was re-walked, and its declared knob was refuted.**
+  `credit.feedback_scale` (1e-3..10, five points, the seven primitives whose
+  row accepts it) moved nothing above noise: `local_goodness` 0.0805 → 0.086,
+  `homeostatic` 0.1028 → 0.108, `target_inversion` 0.131 → 0.131,
+  `forward_tangent` 0.272, `local_supervision` 0.467 — 0 above the bar. The
+  credit axis's working knobs are categorical (`credit_norm`,
+  `readout_error`), so the ladder it can walk is not the knob that explains
+  it: the next move is a **categorical ladder**, not a wider range.
+
 The matrix then named one instrument defect and refuted one proposed fix:
 
 - **D17 is fixed.** 10 of the 15 `error` rows are boxes the ontology refuses
@@ -152,6 +183,16 @@ uv run comp sweep --tasks digits,copy_task,breast_cancer --seeds 5
   failed; a second invocation measures zero cells. Measured 2026-12-07: digits
   walked all six axes (145 cells) and a second invocation measured zero
   (1 min 15 s, pilots cached). copy_task and breast_cancer are not walked.
+- **One declared knob per axis** (2b): every axis names its primary knob and
+  the range its ladder walks in `hyperparameters()`; `lab/knobs.py` reads that
+  row, ladders only a knob the primitive's row accepts, and clamps the span to
+  the declared range. No table of ranges lives in the lab: the last one
+  declared `update.step_size` 1e-4..1e-1 while the rules' working point was
+  1.0 (D18), and a partial sweep no longer widens a ladder past its
+  declaration (D19).
+- **Lock**: `test_declared_knob.py` (5 tests: one knob per axis, no degenerate
+  log ladder, `1.0` inside `update.step_size`'s range, a knob is read only by a
+  row that accepts it, an out-of-domain span is clamped).
 - **Lock**: `test_a_sweep_resumes_from_the_store`.
 
 ### F2 — `comp queue`: the ranked work list — **done**
@@ -316,7 +357,11 @@ ladder points all completed; the three `timeout` rows were a solo-priced cap,
 not the rule's cost.
 
 **Full digits matrix** (`comp sweep --tasks digits --seeds 1`, all six axes,
-145 cells, 3 workers): 40 healthy / 12 below bar / 15 error.
+145 cells, 3 workers): 40 healthy / 12 below bar / 15 error. **Re-walked
+2026-12-08 with one declared ladder per axis** (68 new cells, 439 stored):
+**40 healthy / 12 below bar / 10 illegal / 5 error**, and the values moved
+where a ladder now exists — `recurrent` 0.644 → 0.792, `tile` 0.814 → 0.822,
+`muon` 0.761 → 0.925, `ortho_adam` 0.983 → 0.986.
 
 | axis | healthy | below bar | error | notes |
 |---|---:|---:|---:|---|
@@ -364,7 +409,28 @@ A task is **not pooled** when its control sits at the ceiling: `xor`'s control
 reaches 1.0000 at its floor, so all six moves measure 0.0000 there. The report
 says so under "Tasks not pooled" instead of biasing every move downward.
 
-## Progress (2026-12-07, sessions two through four)
+**The credit axis re-walked at its declared knob** (`comp sweep --tasks digits
+--axis credit`, `credit.feedback_scale` 1e-3..10, five points, 1 seed, 3
+workers, 10 epochs):
+
+| credit | before | after | above bar |
+|---|---:|---:|---|
+| `local_goodness` | 0.0806 | **0.0861** | no |
+| `homeostatic` | 0.1028 | **0.1083** | no |
+| `target_inversion` | 0.1306 | **0.1306** | no |
+| `forward_tangent` | 0.2722 | **0.2722** | no |
+| `random_projections` | 0.1306 | **0.1306** | no |
+| `temporal_trace` | 0.1306 | **0.1306** | no |
+| `thermodynamic_contrast` | illegal | illegal | — (D17 refusal) |
+
+Seven primitives accept the name and six of them do not read it: `reads()`
+declares `feedback_scale` for `target_inversion` alone. So the axis's declared
+numeric knob is inert by construction, and the re-walk measured it: **0 rows
+changed verdict**. The credit axis's working knobs are categorical
+(`credit_norm` 3 readers, `readout_error` 1), and a categorical ladder is the
+next instrument, not a wider range.
+
+## Progress (2026-12-07/08, sessions two through five)
 
 Steps 1–5, 6 and 10–12 of the work list landed; the loop has its commands and
 its locks, and a fresh session runs `sweep` → `queue` → `propose` today. The
@@ -384,11 +450,12 @@ could not be trusted while `primitives/cases.py` could not build a case.
 | **Fix the queue** | done for both known rules | `cascade_synapse` 0.131 → **0.564**, `natural_gradient` timeout → **0.928**, both on digits/L1/10 epochs (see D10–D11); `spectral_constrained` is open |
 | **Item 8: dead lazy references** | done | 74 → **0**; `tests/property/test_deferred_imports_lock.py` fails on the next one. Two archived subsystems were ported rather than deleted: the micro-case builder (`primitives/cases.py`, now reading `Coordinate.from_axes`) and the parity probe (`_ProbeDriver`, the lab's own `run_cell`). The port also repaired the primitive contract suite: **42 failing → 0** |
 | **Item 0: `spectral_constrained`** | done | 0.208 → **0.783 healthy** in a 3-worker pool; the cause was D16 (the watchdog's worker charge was never passed at the call site), not a superlinear cost |
-| **Item 1: digits matrix** | done (1 of 3 tasks) | all six axes, 145 cells, 67 health rows, 40 healthy / 12 below bar / 15 error; a second invocation measured zero cells in 1 min 15 s |
+| **Item 1: digits matrix** | done (1 of 3 tasks) | all six axes, 145 cells, 67 health rows, 40 healthy / 12 below bar / 15 error; re-walked 2026-12-08 at one declared ladder per axis: 439 stored cells, 68 new, 40 / 12 / 10 illegal / 5 error; a second invocation measured zero cells in 1 min 15 s |
 | **Item 2: the queue** | done for digits | 17 work items: 14 credit (no declared ladder), 1 dynamics (`lazy` 0.336), 2 plasticity; D17's 10 refusals are not work |
 | **D16: the watchdog's worker charge** | done | `cli._timeout` now passes `config.workers`; a fallback cap is not inflated (`Price.measured`); `test_the_cell_timeout_charges_the_run_worker_count` |
 | **D17: a refusal is not a defect** | done | `_compose_cell` raises `EvaluationError(FailureCause.ILLEGAL)`, `CellResult.cause` is stored, `Health.kind="illegal"`, the queue skips it; **27 → 17 work items**; 4 locks in `test_illegal_box.py` |
-| **D18: a ladder per axis** | measured, refuted | 205 cells: the factory's first float is inactive (30 illegal rows) or not a schema parameter (silently dropped, 10 inert cells); the schema's domains are too narrow (step_size 0.1 vs the measured 1.0). Reverted; the decision is recorded under "Ordered work" |
+| **D18: a ladder per axis** | measured, refuted, then declared | 205 cells: the factory's first float is inactive (30 illegal rows) or not a schema parameter (silently dropped, 10 inert cells); the schema's domains are too narrow (step_size 0.1 against the measured 1.0). Reverted; the decision landed as 2b below |
+| **2b: each axis declares the knob it ladders** | done | one `primary` row per axis in `hyperparameters()`; `lab/knobs.py` reads the declaration (no table of ranges), ladders only a knob the primitive's row accepts, and clamps the span to the declared range; `update.step_size` is one range, 1e-5..1.0, and the per-primitive split that could never fire is deleted; **credit axis re-walked: 0 rows changed verdict** (`feedback_scale` is read by one of the seven primitives that accept it) |
 
 Running the sweep, the two fixes and the hygiene pass produced eight more
 defects. Six were the same class — a claim nobody measured, deciding a cell's
@@ -408,11 +475,13 @@ fate — and two were the same class as A1: a lock that could not fail.
 | D17 | **an illegal or inapplicable cell reads as a broken primitive**: `Health.kind` has no `illegal`/`not_applicable`, so a single-axis move that the ontology refuses opens a defect | digits: 5 dynamics + `neuromorphic` substrate + `thermodynamic_contrast` are pairing refusals; `eligibility_prop`/`rtrl_reference`/`unbiased_rtrl` read a sequence (registry declares them `sequence`/`rl`) | open — the health cell needs a declared companion axis for a primitive whose legality depends on another axis, and the queue must not open a defect for a refusal | — (recorded; the next session's first item) |
 | D18 | **the matrix calls a primitive broken from one cell on every axis without a declared ladder**: `_knobs` declares only `update.step_size`, so `_best_arm` ladders update rules and nothing else | digits: 16 credit work rows, 15 of them one cell at the inherited knobs; the same rule "ladder its own range first" is enforced for update and skipped for credit/dynamics/plasticity/substrate | **measured and refuted**: the factory's first float is inactive (`beta`, 30 illegal rows) or not a schema parameter (`gamma`, silently dropped, 10 inert cells); the schema's domains are too narrow (`step_size` 1e-5..0.1 against a measured 1.0). Code reverted | — (the decision is item 2b) |
 | D19 | **a ladder point outside the primitive's declared range manufactures a defect**: `sparse.sparsity` is declared 0..0.99 and the two-decade ladder reached 5.0 and 50.0; both compose, then fail inside training (`GradientCredit: no gradient reached`) as `runtime_error` | digits: 2 rows on `sparse` at sparsity 5/50, blamed on the substrate | open — clamp the ladder to a declared domain, and refuse an out-of-domain point at compose as `illegal` | — (recorded) |
+| D20 | **a partial sweep rewrites the whole matrix**: `_run_sweep` writes `health.json` from the rows it just walked, not from the store's matrix | `comp sweep --axis credit` wrote **18 rows** over a **67-row** matrix, and the file is the artifact every later reader opens | open — write the store's matrix (its tasks and axes), so a slice narrows the run and not the report | — (recorded; the next session's item 2e) |
+| D21 | **a declared tolerance's tight end crashes the worker**: `lazy` at `dynamics.convergence_threshold=1e-06` ends the process (exit −9, `Abnormal termination`), and the pool records a readable `crash` row | 1 of 5 ladder points; the cell never settles inside its own declared range | open — the settle loop bounds its own step count and records a `timeout` row, or the declared floor is the tolerance the loop can reach (measured: 1e-5 settles, 1e-6 aborts) | — (recorded; item 3's evidence) |
 
 **Not done, in the plan's order:** the remaining two tasks of the matrix
-(digits is walked: 6 axes × 73 primitives, 67 rows), the instrument defects the
-matrix exposed (D17, D18), the crashes under load, A3, A4 and the `evidence/`
-decision. `statsmodels` is not installed, so A3 needs a dependency decision
+(digits is walked: 6 axes × 73 primitives, 67 rows), D19's refusal at compose,
+the categorical ladder (2d), D20's partial-sweep write, the crashes under load,
+A3, A4 and the `evidence/` decision. `statsmodels` is not installed, so A3 needs a dependency decision
 before it can be adopted. The committed health baseline
 (`configs/lab/health_baseline.json`) is still absent: F3's code and lock exist,
 but no baseline was ever written. It must be written from the digits matrix
@@ -439,12 +508,14 @@ What remains, in dependency order. Each item is a command or a test; none is
 | # | item | why here | done when |
 |---|---|---|---|
 | 0 | **`spectral_constrained`** — **done** | its open row was D16, not a superlinear law: the watchdog never charged the workers | healthy in a pooled sweep: **0.783**, no timeout (digits, 3 workers) |
-| 1 | **The full sweep** — **digits done; copy_task and breast_cancer remain** (`--tasks copy_task,breast_cancer --seeds 5`, all six axes) | F1's acceptance is the whole matrix; everything downstream reads it | `health.json` covers 6 axes × 73 primitives × 3 tasks, and a second invocation measures zero cells |
+| 1 | **The full sweep** — **digits done; copy_task and breast_cancer remain** (`--tasks copy_task,breast_cancer --seeds 5`, all six axes) | F1's acceptance is the whole matrix; everything downstream reads it. A laddered pass measured 68 cells in 25 min at 3 workers, so each remaining task is one pass at that size | `health.json` covers 6 axes × 73 primitives × 3 tasks, and a second invocation measures zero cells |
 | 2 | **Read the queue it produces** — **done for digits**: 27 defects | the first unattended FIND at full scope; it named D17/D18, which the partial matrix could not | every ranked entry has a mechanism, a probe and a lock, and the top entry is claimed |
 | 2a | **D17: classify a refusal, not a defect** — **done** | 10 of the 15 digits errors were boxes the ontology refuses; the queue called them broken | `FailureCause.ILLEGAL` → `CellResult.cause` → `Health.kind="illegal"`; 27 → 17 work items; `test_illegal_box.py` |
-| 2b | **D18: a declared knob *and* a declared range** — the factory's first float and the schema's domain were both refuted; decide one declaration that names the primary knob and a range containing the measured working point | 14 credit work rows are one cell; the matrix breaks its own "ladder its own range first" rule; `update.step_size` is declared 1e-5..0.1 against a measured 1.0 | a declared knob per axis, a declared range that contains the working point, and a re-walked credit axis |
-| 2c | **D19: a ladder point outside the declared range** — `sparse.sparsity=5.0` composes and fails inside training (`GradientCredit: no gradient reached`) | the ladder, not the substrate, is broken; the row lands as `runtime_error` | a knob's domain clamps its ladder, and an invalid point is refused at compose (`illegal`) |
-| 3 | **Crashes under load** — 4 `crash` rows, exit −9, at 3 workers × 2 threads on 31 GB | memory, not the law; blocks any unattended sweep | `Pool` charges the cell's measured peak and refuses a worker count that cannot fit |
+| 2b | **D18: a declared knob *and* a declared range** — **done** | 14 credit work rows were one cell; the matrix broke its own "ladder its own range first" rule; `update.step_size` was declared 1e-5..0.1 against a measured 1.0 | `primary: True` on one row per axis, `lab/knobs.py` reads it (no table of ranges), `update.step_size` is one 1e-5..1.0 range, and the credit axis was re-walked: 0 rows changed verdict (`test_declared_knob.py`) |
+| 2c | **D19: a ladder point outside the declared range** — **half done**: the clamp landed with 2b, the refusal at compose has not | `sparse.sparsity=5.0` composes and fails inside training (`GradientCredit: no gradient reached`); the row lands as `runtime_error` | a knob's domain clamps its ladder (**done**: `knobs.clamp`), and an out-of-domain point is refused at compose as `illegal` |
+| 2d | **A categorical ladder** — `credit_norm`'s five members, `readout_error`, `plasticity.trace_decay_schedule` | the credit axis's declared numeric knob is inert (2b's re-walk: 0 verdicts); its working knobs are categorical | `credit_norm` is walked over its five members and moves at least one credit rule above the bar |
+| 2e | **D20: a partial sweep rewrites the whole matrix** — `comp sweep --axis credit` wrote 18 `health.json` rows where the matrix held 67 | the artifact is the store's matrix, not the slice the run walked; the next reader sees a smaller atlas with no row saying so | `health.json` holds every task and axis the store holds after any `--axis` run (`test_a_slice_does_not_shrink_the_matrix`) |
+| 3 | **Crashes under load** — 4 `crash` rows, exit −9, at 3 workers × 2 threads on 31 GB, plus D21's 1 `crash` row from a ladder point | memory and a declared floor, not the law; blocks any unattended sweep | `Pool` charges the cell's measured peak and refuses a worker count that cannot fit; a settle loop past its declared tolerance records a `timeout`, not a `crash` |
 | 4 | **`delayed_cue` under the lab** (old R10) | a death should be a readable `crash` row now | the 3-worker crash reproduces as a row, or does not occur |
 | 5 | **A3** statsmodels pooling — **needs a dependency decision first**: `statsmodels` is not installed and is not a declared dependency | deletes hand-rolled statistics; verified against stored rows before deleting | pooled effect matches `combine_effects` on the stored rows |
 | 6 | **The attention claim** — pre-register `attention × substrate` on digits, replicate on copy_task | consistent on three tasks, I²=0.00; the first discovery the loop can license; needs two tasks in one store | `comp propose` writes it, `comp claim` reads `replicated` on both tasks |
@@ -468,15 +539,22 @@ the defect; the defect names itself, carries its probe, and its fix is gated.
 
 ```
 uv run pytest tests/unit/lab tests/property/test_declared_packages_import.py
-                                      # 91 passed, ~5 min (90 lab + the import lock)
+                                      # 96 passed, ~5 min (95 lab + the import lock)
 uv run comp preflight --task xor      # PREFLIGHT: READY
 uv run comp sweep --tasks digits --seeds 1 --workers 3 --threads 2 \
   --store results/lab/sweep126.sqlite3
-                                      # 145 cells, 67 rows: 40 healthy / 12 below / 15 error
+                                      # 439 cells, 67 rows: 40 healthy / 12 below
+                                      # / 10 illegal / 5 error, 1 crash (D21)
 uv run comp queue --store results/lab/sweep126.sqlite3
                                       # 17 ranked entries (was 27 before D17)
+uv run comp sweep --tasks digits --axis credit --seeds 1 --workers 3 \
+  --store results/lab/sweep126.sqlite3
+                                      # 7 primitives laddered at feedback_scale,
+                                      # 0 verdicts changed (D18's knob is inert)
 uv run pytest tests/property/test_deferred_imports_lock.py
                                       # 0 dead deferred imports (was 74)
+uv run pytest tests/unit/lab/test_declared_knob.py
+                                      # 5 locks: one declared knob per axis
 uv run pytest tests/primitives        # 39 primitive contract tests, 0 failures
 uv run comp record --task digits --axis update --primitive adam
                                       # sentence + patch site, citing the row
@@ -520,6 +598,15 @@ uv run pyright computronium/lab       # 0 errors
 - **A lock narrower than the failure.** "Every declared package imports" passed
   while 74 deferred imports pointed at archived modules. An import is a
   module *and* a name; the lock checked the first half.
+- **A name a factory accepts is not a knob the rule reads.** The credit row
+  for `feedback_scale` accepts it on seven primitives and `reads()` declares
+  it on one (`target_inversion`); laddering all seven cost 35 cells and moved
+  no verdict. The declaration says a name is taken, the rule says it is used,
+  and only the second one is a knob.
+- **A slice wrote the whole report.** `comp sweep --axis credit` wrote 18
+  `health.json` rows over the 67-row matrix (D20). The artifact is the
+  store's matrix; a slice narrows the run, not the file.
+
 
 ## Do not
 
@@ -554,3 +641,9 @@ uv run pyright computronium/lab       # 0 errors
   declared ladder (D18): the matrix ladders update and nothing else.
 - Do not call a pairing refusal a broken primitive (D17): an illegal cell is
   work for the design, not for the primitive.
+- Do not read a factory's `accepted_params` as the knobs a rule reads: it says
+  which names the call takes, and `reads()` says which knobs the rule uses.
+- Do not write the matrix from the slice a run walked: the store holds the
+  matrix, and `--axis` narrows the run (D20).
+- Do not keep a range table beside the schema: one declaration names the
+  knob and its range, and the lab reads it (2b).
