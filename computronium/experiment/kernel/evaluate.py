@@ -825,15 +825,30 @@ def _compose_cell(
     param_budget: int,
     task: Any,
 ) -> ComposedCell:
-    """Compose a cell system from coordinate and task shape."""
-    return compose_cell_system(
-        coordinate=coordinate,
-        geometry=dict(geometry or {}),
-        input_shape=shape.input_shape,
-        output_dim=shape.output_dim,
-        param_budget=param_budget,
-        task=task,
-    )
+    """Compose a cell system from coordinate and task shape.
+
+    Raises:
+        EvaluationError: ``cause="illegal"`` when the ontology refuses the box
+            as declared — a pairing ``SystemConfig.validate`` forbids, or a
+            topology whose parameters the cell does not supply. That is a
+            property of the box, not of the primitive: the health matrix reads
+            the cause and records the row as inapplicable instead of opening a
+            defect for a primitive the registry already knows cannot compose
+            this way (TODO126 D17).
+    """
+    try:
+        return compose_cell_system(
+            coordinate=coordinate,
+            geometry=dict(geometry or {}),
+            input_shape=shape.input_shape,
+            output_dim=shape.output_dim,
+            param_budget=param_budget,
+            task=task,
+        )
+    except ValueError as exc:
+        from computronium.experiment.schema.record import FailureCause
+
+        raise EvaluationError(FailureCause.ILLEGAL, str(exc)) from exc
 
 
 def _needs_stability(params: Mapping[str, Any] | None) -> bool:

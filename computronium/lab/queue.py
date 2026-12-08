@@ -24,6 +24,7 @@ __all__ = ["Work", "queue", "record_defects", "render"]
 #: The kinds that name a mechanism, in the words the queue prints.
 MECHANISM = {
     "below_bar": "does not train above the midpoint of the bar and the control",
+    "illegal": "the ontology refuses this box as declared",
     "error": "raised inside the cell",
     "timeout": "over its watchdog at the task's learning floor",
     "crash": "the worker died",

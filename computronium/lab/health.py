@@ -42,7 +42,8 @@ BASELINE = Path("configs/lab/health_baseline.json")
 HealthKind = Literal[
     "healthy",  # ok and above the bar
     "below_bar",  # ok, legal, and at or below the bar
-    "error",  # raised: illegal pairing or a real fault
+    "illegal",  # the ontology refuses this box as declared: not the primitive
+    "error",  # raised inside the cell: a fault to triage
     "timeout",  # over its watchdog
     "crash",  # the worker died
 ]
@@ -65,8 +66,15 @@ class Health:
 
     @property
     def is_work(self) -> bool:
-        """Whether this row names something to fix."""
-        return self.kind != "healthy"
+        """Whether this row names something to fix.
+
+        An ``illegal`` row is not work: the ontology refused the box as
+        declared — a pairing ``validate`` forbids, or a topology the cell does
+        not supply. That is a defect in the design, not in the primitive, and
+        a queue entry for it would ask the next session to fix a rule the
+        registry already knows cannot compose this way (TODO126 D17).
+        """
+        return self.kind not in {"healthy", "illegal"}
 
     def to_dict(self) -> dict[str, object]:
         return asdict(self)
@@ -143,7 +151,14 @@ def health(
 
 def _better(candidate: Health, held: Health, direction: str) -> bool:
     """Whether ``candidate`` is the stronger row: a kind rank, then the value."""
-    rank = {"healthy": 0, "below_bar": 1, "error": 2, "timeout": 3, "crash": 4}
+    rank = {
+        "healthy": 0,
+        "below_bar": 1,
+        "illegal": 2,
+        "error": 3,
+        "timeout": 4,
+        "crash": 5,
+    }
     if rank[candidate.kind] != rank[held.kind]:
         return rank[candidate.kind] < rank[held.kind]
     if candidate.value is None or held.value is None:
@@ -195,8 +210,11 @@ def _kind(result: CellResult, value: float | None, control: float | None) -> Hea
     digits against a 0.100 bar and a 0.889 control). Without a control the
     bar alone decides, and the task's margin is the tolerance.
     """
+    from computronium.experiment.schema.record import FailureCause
     from computronium.lab.stats import margin_for
 
+    if result.cause == FailureCause.ILLEGAL:
+        return "illegal"
     if result.status in {"error", "timeout", "crash"}:
         return result.status  # type: ignore[return-value]
     if value is None or result.bar is None:
@@ -232,8 +250,8 @@ def render(rows: Sequence[Health], axes: Sequence[str], tasks: Sequence[str]) ->
         "# Primitive health",
         "",
         "- one cell per primitive per task, at the task's own learning floor",
-        "- `+` clears the bar, `-` is at or below it, `E` raised, `T` timed out,"
-        " `X` crashed, `.` not measured",
+        "- `+` clears the bar, `-` is at or below it, `I` the box is illegal,"
+        " `E` raised, `T` timed out, `X` crashed, `.` not measured",
         "",
         "| axis | primitive | " + " | ".join(tasks) + " | verdict |",
         "|---|---|" + "---|" * len(tasks) + "---|",
@@ -258,6 +276,7 @@ def render(rows: Sequence[Health], axes: Sequence[str], tasks: Sequence[str]) ->
             mark = {
                 "healthy": "+",
                 "below_bar": "-",
+                "illegal": "I",
                 "error": "E",
                 "timeout": "T",
                 "crash": "X",
@@ -266,6 +285,8 @@ def render(rows: Sequence[Health], axes: Sequence[str], tasks: Sequence[str]) ->
         verdict = (
             "healthy"
             if kinds and all(kind == "healthy" for kind in kinds)
+            else "inapplicable"
+            if kinds and all(kind == "illegal" for kind in kinds)
             else "broken on every task"
             if kinds and all(kind != "healthy" for kind in kinds)
             else "mixed"

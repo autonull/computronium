@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS cells (
     walltime_s      REAL NOT NULL,
     epochs          INTEGER NOT NULL,
     error           TEXT,
+    cause           TEXT,
     exit_code       INTEGER,
     created         TEXT NOT NULL,
     ruler           TEXT NOT NULL DEFAULT '',
@@ -53,15 +54,16 @@ _EXTRA = {
     "nonfinite": "TEXT NOT NULL DEFAULT '[]'",
     "curve": "TEXT NOT NULL DEFAULT '[]'",
     "heartbeat_age_s": "REAL",
+    "cause": "TEXT",
 }
 
 _COLUMNS = (
     "key, spec, task, status, metrics, param_count, walltime_s, epochs, "
-    "error, exit_code, created, ruler, direction, bar, nonfinite, curve, "
-    "heartbeat_age_s"
+    "error, cause, exit_code, created, ruler, direction, bar, nonfinite, "
+    "curve, heartbeat_age_s"
 )
 
-_VALUES = ", ".join("?" for _ in range(17))
+_VALUES = ", ".join("?" for _ in range(18))
 INSERT = f"""
 INSERT OR REPLACE INTO cells ({_COLUMNS})
 VALUES ({_VALUES})
@@ -104,6 +106,7 @@ class Store:
             result.walltime_s,
             result.epochs,
             result.error,
+            result.cause,
             result.exit_code,
             result.created,
             result.ruler,
@@ -168,14 +171,15 @@ class Store:
                 "walltime_s": row[6],
                 "epochs": row[7],
                 "error": row[8],
-                "exit_code": row[9],
-                "created": row[10],
-                "ruler": row[11],
-                "direction": row[12],
-                "bar": row[13],
-                "nonfinite": json.loads(row[14]),
-                "curve": json.loads(row[15]),
-                "heartbeat_age_s": row[16],
+                "cause": row[9],
+                "exit_code": row[10],
+                "created": row[11],
+                "ruler": row[12],
+                "direction": row[13],
+                "bar": row[14],
+                "nonfinite": json.loads(row[15]),
+                "curve": json.loads(row[16]),
+                "heartbeat_age_s": row[17],
             })
             for row in rows
         ]

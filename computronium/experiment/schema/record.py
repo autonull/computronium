@@ -37,6 +37,9 @@ class FailureCause(StrEnum):
     TIMEOUT = "timeout"
     OOM = "oom"
     INVALID_CONFIG = "invalid_config"
+    #: The ontology refuses the box as declared: a forbidden pairing, or a
+    #: topology whose parameters the cell does not supply. Not the primitive.
+    ILLEGAL = "illegal"
     RUNTIME_ERROR = "runtime_error"
     CONSTRAINT_VIOLATION = "constraint_violation"
     DIVERGENCE = "divergence"

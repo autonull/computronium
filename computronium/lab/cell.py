@@ -127,6 +127,8 @@ class CellResult:
     walltime_s: float = 0.0
     epochs: int = 0
     error: str | None = None
+    #: The evaluator's taxonomy code: ``illegal`` when the box cannot compose.
+    cause: str | None = None
     exit_code: int | None = None
     ruler: str = ""
     direction: str = "maximize"
@@ -149,6 +151,7 @@ class CellResult:
             "walltime_s": self.walltime_s,
             "epochs": self.epochs,
             "error": self.error,
+            "cause": self.cause,
             "exit_code": self.exit_code,
             "ruler": self.ruler,
             "direction": self.direction,
@@ -179,6 +182,7 @@ class CellResult:
             walltime_s=float(data.get("walltime_s", 0.0)),  # type: ignore[arg-type]
             epochs=int(data.get("epochs", 0)),  # type: ignore[arg-type]
             error=None if data.get("error") is None else str(data["error"]),
+            cause=None if data.get("cause") is None else str(data["cause"]),
             exit_code=(
                 None if data.get("exit_code") is None else int(data["exit_code"])  # type: ignore[arg-type]
             ),
@@ -287,6 +291,7 @@ def run_cell(spec: CellSpec) -> CellResult:
             spec=spec,
             status="error",
             error=str(exc),
+            cause=exc.cause,
             ruler=ruler,
             direction=direction,
             bar=bar,
