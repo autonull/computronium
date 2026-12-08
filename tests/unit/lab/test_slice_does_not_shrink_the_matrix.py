@@ -87,3 +87,32 @@ def test_a_narrowed_run_writes_the_store_matrix(
     written = health.read(report.with_name("health.json"))
     assert {row.axis for row in written} == set(AXES)
     assert len(written) == len(Store(store).results()) == len(AXES)
+
+
+def test_a_check_reads_the_matrix_and_spends_no_cell(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Measured 2026-12-08: `--check` measured 63 xor cells into a store."""
+    store = tmp_path / "lab.sqlite3"
+    report = tmp_path / "report.md"
+    results = [_cell(axis, _primitive(axis), "digits") for axis in AXES]
+    matrix = health.health(results, tasks=["digits"])
+    health.write(report.with_name("health.json"), matrix)
+
+    def _sweep(*_args, **_kwargs):
+        raise AssertionError("a check must never spend a cell")
+
+    monkeypatch.setattr(cli, "_sweep_rows", _sweep)
+    code = cli.main([
+        "health",
+        "--task",
+        "digits",
+        "--check",
+        "--store",
+        str(store),
+        "--report",
+        str(report),
+    ])
+
+    assert code == 0
+    assert health.read(report.with_name("health.json")) == matrix

@@ -1158,15 +1158,28 @@ def _run_health(args: argparse.Namespace) -> int:  # ruff: ignore[too-many-local
     store = Store(config.store)
     tasks = _check_tasks(config.tasks or [config.task])
     axes = tuple(args.axis or AXES)
-    rows = _sweep_rows(
-        config,
-        store,
-        tasks,
-        axes=axes,
-        seeds=_seeds(config, 1),
-        primitive=args.primitive,
-        refresh=args.refresh,
-    )
+    if args.check:
+        # A check reads the matrix that exists; it never spends a cell.
+        # Measured 2026-12-08: `--check` walked the default task's whole
+        # matrix and measured 63 xor cells into another store (TODO128 R0).
+        target = _health_file(config)
+        rows = health.read(target) if target.exists() else []
+        if not rows:
+            print(
+                f"health --check: no matrix at {target}; "
+                "run `comp sweep` first - a check never spends a cell"
+            )
+            return 2
+    else:
+        rows = _sweep_rows(
+            config,
+            store,
+            tasks,
+            axes=axes,
+            seeds=_seeds(config, 1),
+            primitive=args.primitive,
+            refresh=args.refresh,
+        )
     text = health.render(rows, axes, tasks)
     print(text)
     summary = health.summarize(rows, axes)
@@ -1178,6 +1191,8 @@ def _run_health(args: argparse.Namespace) -> int:  # ruff: ignore[too-many-local
     for axis, counts in summary.items():
         kinds = sorted({k for c in summary.values() for k in c})
         print(f"| {axis} | " + " | ".join(str(counts.get(k, 0)) for k in kinds) + " |")
+    if args.check:
+        return _health_verdict(args, rows)
     written = _write_matrix(config, store.results())
     return _health_verdict(args, written)
 
