@@ -10,10 +10,11 @@ from __future__ import annotations
 import json
 import time
 from dataclasses import asdict, dataclass
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from computronium.lab.pool import Pool
     from computronium.lab.space import Box
 
@@ -23,7 +24,6 @@ __all__ = ["Price", "load", "price", "save"]
 BOOTSTRAP_S = 300.0
 #: The watchdog multiple: a safety cap above the measured price.
 WATCHDOG_MULTIPLE = 2.0
-DEFAULT_PATH = Path("results/lab/pilot.json")
 
 
 @dataclass(frozen=True, slots=True)

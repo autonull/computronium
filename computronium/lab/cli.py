@@ -12,6 +12,7 @@ python -m computronium.lab defects
 python -m computronium.lab campaign --tasks xor,digits
 python -m computronium.lab report --task xor
 python -m computronium.lab status
+python -m computronium.lab doctor
 """
 
 from __future__ import annotations
@@ -70,6 +71,7 @@ COMMAND_HELP: dict[str, str] = {
     "round": "declare, run and close one batch: one plan, one run, one page",
     "node": "serve or direct a Computronium node over HTTP: status, jobs, artifacts, merge",
     "status": "print the store's census",
+    "doctor": "answer before any spend whether this environment can produce auditable rows",
 }
 COMMANDS: tuple[str, ...] = tuple(COMMAND_HELP)
 
@@ -1381,6 +1383,19 @@ def _run_status(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_doctor(args: argparse.Namespace) -> int:
+    import computronium.lab.doctor as doctor  # ruff: ignore[manual-from-import] - the root surface checker reads the full module path; lab/__init__ deliberately does not define doctor
+
+    config = _config(args)
+    refusals = doctor.check(config, _baseline_file(args))
+    for refusal in refusals:
+        print(f"doctor: REFUSED: {refusal}")
+    if refusals:
+        return 1
+    print(f"doctor: READY (store {config.store}, baseline {_baseline_file(args)})")
+    return 0
+
+
 def _run_queue(args: argparse.Namespace) -> int:
     from computronium.lab import health
     from computronium.lab.defects import open_defects
@@ -1891,6 +1906,7 @@ _COMMANDS = {
     "node": _run_node,
     "patterns": _run_patterns,
     "status": _run_status,
+    "doctor": _run_doctor,
 }
 
 
