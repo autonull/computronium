@@ -66,8 +66,11 @@ class LabConfig(BaseModel):
     timeout_s: float | None = None
     device: str = "auto"
     store: Path = Path("results/lab/lab.sqlite3")
-    report: Path = Path("results/lab/report.md")
-    pilot: Path = Path("results/lab/pilot.json")
+    #: Artifacts follow their store unless the operator names them: a
+    #: scratch store wrote its three rows over the shared matrix because
+    #: the file came from the report's path (TODO127 I17, measured).
+    report: Path | None = None
+    pilot: Path | None = None
     registration: Path | None = None
     #: Points on a primitive's own step ladder. Five is one decade per step
     #: across the two decades each way the ladder spans: three points jump two
@@ -107,6 +110,16 @@ class LabConfig(BaseModel):
             )
             raise ValueError(msg)
         return self
+
+    @property
+    def report_path(self) -> Path:
+        """The report's file: the operator's, else beside the store."""
+        return self.report or self.store.with_name("report.md")
+
+    @property
+    def pilot_path(self) -> Path:
+        """The pilot's file: the operator's, else beside the store."""
+        return self.pilot or self.store.with_name("pilot.json")
 
 
 def load(path: Path) -> LabConfig:

@@ -620,7 +620,7 @@ def _price(config: LabConfig, epochs: int | None = None, box: Box | None = None)
 
     run_epochs = epochs or config.epochs
     cell = box or _reference(config)
-    prices = pilot.load(config.pilot)
+    prices = pilot.load(config.pilot_path)
     key = (config.task, config.fidelity, run_epochs, cell.key())
     if key in prices:
         return prices[key]
@@ -651,7 +651,7 @@ def _price(config: LabConfig, epochs: int | None = None, box: Box | None = None)
             measured=False,
         )
     prices[key] = measured
-    pilot.save(config.pilot, list(prices.values()))
+    pilot.save(config.pilot_path, list(prices.values()))
     return measured
 
 
@@ -676,8 +676,8 @@ def _write_report(config: LabConfig, store, task: str | None = None) -> str:
         metric=config.metric,
         store=store,
     )
-    config.report.parent.mkdir(parents=True, exist_ok=True)
-    config.report.write_text(text, encoding="utf-8")
+    config.report_path.parent.mkdir(parents=True, exist_ok=True)
+    config.report_path.write_text(text, encoding="utf-8")
     return text
 
 
@@ -1017,7 +1017,7 @@ def _run_pilot(args: argparse.Namespace) -> int:
         batch_limit=config.batch_limit,
         param_budget=config.param_budget,
     )
-    pilot.save(config.pilot, [*pilot.load(config.pilot).values(), measured])
+    pilot.save(config.pilot_path, [*pilot.load(config.pilot_path).values(), measured])
     print(
         f"pilot: startup {measured.startup_s:.2f} s + {measured.cell_s:.2f} s "
         f"at {measured.epochs} epochs; watchdog "
@@ -1143,7 +1143,7 @@ def _run_patterns(args: argparse.Namespace) -> int:
     found, skipped = patterns(results, tasks, references, metric)
     text = render(found, metric, tasks, skipped)
     print(text)
-    target = config.report.with_name("patterns.md")
+    target = config.store.with_name("patterns.md")
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(text, encoding="utf-8")
     return 0
@@ -1249,7 +1249,16 @@ def _sweep_rows(  # ruff: ignore[too-many-arguments] - the matrix's own declarat
 
 
 def _health_file(config: LabConfig) -> Path:
-    return config.report.with_name("health.json")
+    """The matrix file belongs to the store, not to the report directory.
+
+    Measured 2026-12-08 (round 3d): a probe with ``--store
+    /tmp/.../i10probe/s.sqlite3`` and the default report wrote its three
+    rows over the shared ``results/lab/health.json`` — the matrix file was
+    derived from the report's path, so a scratch store overwrote another
+    store's matrix. Same class as D20, one level out: the rows were the
+    store's, the file was not (TODO127 I17).
+    """
+    return config.store.with_name("health.json")
 
 
 def _write_matrix(config: LabConfig, stored) -> list[Health]:
@@ -1474,7 +1483,7 @@ def _one_knob(knobs: Mapping[str, Knob], axis: str) -> tuple[str, Knob]:
 
 
 def _round_path(config: LabConfig) -> Path:
-    return config.report.with_name("round.md")
+    return config.store.with_name("round.md")
 
 
 def _snapshot(store) -> dict[str, str]:
@@ -1633,7 +1642,7 @@ def _round_plan(args: argparse.Namespace, config: LabConfig) -> int:
             fidelity=config.fidelity,
             prices={
                 **_store_prices(store, boxes_by_task, epochs_by_task, config.fidelity),
-                **pilot.load(config.pilot),
+                **pilot.load(config.pilot_path),
             },
             illegal=illegal,
             workers=config.workers,
@@ -1765,8 +1774,8 @@ def _run_node(args: argparse.Namespace) -> int:
                 host_id=args.host_id or socket.gethostname(),
                 root=config.store.parent,
                 store=config.store,
-                pilot=config.pilot,
-                report=config.report,
+                pilot=config.pilot_path,
+                report=config.report_path,
                 token=token,
             )
             if args.mcp:
@@ -1805,7 +1814,7 @@ def _run_node(args: argparse.Namespace) -> int:
             targets,
             config.tasks or [config.task],
             config.store,
-            pilot_path=config.pilot,
+            pilot_path=config.pilot_path,
             workers=config.workers,
             threads=config.threads,
             seeds=config.seeds,

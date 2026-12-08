@@ -2,7 +2,10 @@
 
 **The single source of truth for development.** Supersedes `TODO126.md` (now a
 stub; its measurements and its open rows are merged below). `TODO124.md` holds
-what the lab was built from and why.
+what the lab was built from and why. `TODO128.md` is the simplification plan:
+it deletes the duplicates this plan's defects kept finding (D18, I2, I15, I17),
+and its rounds run *beside* this queue — a `refactor:` commit is not a page, so
+it never displaces a Class I/II batch.
 
 ## The loop, stated once
 
