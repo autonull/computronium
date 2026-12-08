@@ -33,6 +33,7 @@ from computronium.ontology.dynamics import (
 )
 from computronium.ontology.geometry import FeedforwardGeometry, Geometry, GeometryConfig
 from computronium.ontology.substrate import (
+    SPARSITY_DOMAIN,
     AnalogSubstrate,
     DigitalSubstrate,
     MemristiveSubstrate,
@@ -922,7 +923,18 @@ class SystemConfig:
                     )
 
     def _validate_sparse_substrate_update(self) -> None:
-        """Sparse substrate warns on RiemannianOrthogonalUpdate."""
+        """Refuse an out-of-domain sparsity; warn on RiemannianOrthogonalUpdate."""
+        # ``SPARSITY_DOMAIN`` is the one declaration: ``hyperparameters()``
+        # reads it for the ladder, this refusal reads it for legality — a
+        # point outside it is refused at compose instead of training into a
+        # ``runtime_error`` row (TODO127 D19/I9: sparsity 5.0 and 50.0 pruned
+        # every weight and died inside GradientCredit).
+        lo, hi = SPARSITY_DOMAIN
+        if not lo <= self.substrate.sparsity <= hi:
+            raise StructuralVoidError(
+                f"sparsity={self.substrate.sparsity!r} is outside the declared "
+                f"substrate.sparsity domain [{lo}, {hi}]"
+            )
         if self.substrate.sparsity > 0.5:
             if self.update.update_type == "riemannian_orthogonal":
                 logger.debug(

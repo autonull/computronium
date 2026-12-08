@@ -5,7 +5,7 @@ from __future__ import annotations
 from abc import abstractmethod
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import TYPE_CHECKING, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Final, Protocol, runtime_checkable
 
 import torch
 from torch import Tensor
@@ -48,6 +48,12 @@ class SubstrateType(StrEnum):
     OPTICAL = "optical"
     QUANTUM = "quantum"
     NOISY = "noisy"
+
+
+#: The declared ``sparsity`` domain. One tuple: ``hyperparameters()`` reads it
+#: for the ladder and ``SystemConfig.validate`` reads it for the refusal, so
+#: the range and its enforcement cannot drift apart.
+SPARSITY_DOMAIN: Final[tuple[float, float]] = (0.0, 0.99)
 
 
 @dataclass(frozen=True, slots=True)
@@ -276,7 +282,7 @@ class SubstrateConfig:
             # digital reference) to full. Linear, because a log ladder from 0
             # emits five zeros and optuna refuses ``log=True`` at lo=0.
             "noise_level": {"domain": (0.0, 1.0, "linear"), "primary": True},
-            "sparsity": {"domain": (0.0, 0.99, "linear")},
+            "sparsity": {"domain": (*SPARSITY_DOMAIN, "linear")},
             "precision": {"domain": ["float32", "float16", "bfloat16", "int8", "int4"]},
             # Structural: the run chooses its device, not the search.
             "device": {"domain": ["cpu", "cuda", "mps", "fpga"], "kind": "structural"},

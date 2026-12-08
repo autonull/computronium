@@ -1,6 +1,7 @@
 """Layer 1: Substrate — Physical State Space Constraints."""
 
 from computronium.ontology.substrate._substrate import (
+    SPARSITY_DOMAIN,
     AnalogSubstrate,
     ComplexSubstrate,
     DigitalSubstrate,
@@ -29,6 +30,7 @@ from computronium.ontology.substrate.spec import (
 )
 
 __all__ = [
+    "SPARSITY_DOMAIN",
     "AnalogSubstrate",
     "ComplexSubstrate",
     "ConstraintConfig",
