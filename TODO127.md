@@ -27,7 +27,7 @@ what made the iteration granularity too fine.
 | update axis | **17/17 healthy**: `ortho_adam` 0.986, `adam` 0.953, `muon` 0.925, `cascade_synapse` 0.564 |
 | credit axis | 2 healthy (`local_contrastive` 0.528, `pepita` 0.767), 11 below bar |
 | lab locks | 116 tests (117 with the import lock); `tests/primitives` 128 passed, 132 skipped (round 1's count) |
-| defects | 21 recorded, 16 closed; open: D19's refusal (I9), D21's crash (I7) |
+| defects | 21 recorded, 16 closed; open: D19's refusal (I9); D21 re-scoped to I10 (I7 page below) |
 | health floor | `configs/lab/health_baseline.json`: 67 rows, 10 refusals, written alone |
 | batch cost | a laddered pass: **68 cells in 25 min** at 3 workers; a full re-read: 0 cells in 6 min |
 | publishable now | **three pages in hand** (P0); P2's two-task numbers measured (round 2); P1 blocked on copy_task's 5 attention timeout rows, re-measured next |
@@ -91,6 +91,31 @@ baseline check disabled (R1 refusal test fails), `refresh=True` in the
 run lane (R2's call log fails), a second next-batch section (R3's count
 fails), and `propose` reading the shared default reference for every
 task (I6's test fails). All restored; no plant remains.
+
+## Round 3a (partially closed 2026-12-08): past tolerance is a timeout, not a crash
+
+The page: I7's premise did not survive measurement, and its classification
+gap is fixed and locked. `lazy` at tolerance 1e-6 is not lethal: the
+settle exhausts its 30 steps at every ladder tolerance on digits (the
+protocol's normal termination), in ordinary time and memory. The recorded
+worker died by SIGKILL a fifth of the way into its budget under
+shared-machine load — I10's mechanism, not the settle's.
+
+| # | verdict | the row it cites | the number it carries |
+|---|---|---|---|
+| **I7** | past tolerance reads `timeout`; inside budget stays `crash` | `lab/pool.py:_expired_row`; `scripts/probes/lazy_tolerance.py` | digits/L0, 10 epochs: 1e-4 → ok 105.5 s, 1772 MB; 1e-6 → ok 108.8 s, 1794 MB; both 30/30 steps, converged=0; the exact ladder batch through the pool: all ok in 283 s; the recorded crash died ~121 s of its 577 s budget |
+
+**What proved the lock.** The elapsed branch disabled (`if False:`), the
+past-budget test fails; restored, 3 passed. The integration half — a
+never-converging lazy settle (tolerance 1e-12) under a 1 s watchdog —
+reads `timeout` through the real pool.
+
+**What round 3a did not do.** No sweep ran, and I9 is untouched:
+the next batch is round 2's remaining spend (copy_task's 5 attention
+cells at their pilot watchdog → `propose` → `claim`), ahead of round 3's
+I9 + three-task sweep by the plan's own order.
+
+Two commits: the classification fix with its lock and probe, and this page.
 
 ## The round (R1–R3)
 
@@ -174,7 +199,7 @@ single-task pattern is publishable as a **scope statement**, never as a claim.
 |---|---|---|---|---|
 | — | — | **round 1 closed I1–I5** (page above); the queue keeps only what is open | — | — |
 | — | — | **I6 closed 2026-12-08** (round 2 page): `propose` reads each task's own reference; copy_task's reference at 0.1 measured (5 cells, mean 0.1816 — its tuned 0.0032 box reads 0.2402, so the stored treatments pair against the weaker control; the record that lost that box is I15) | — | — |
-| **I7** | I | **D21: a declared floor crashes the worker**: `lazy` at `convergence_threshold=1e-6` ends the process (exit −9) and the pool records a `crash` | S | a crash-free round |
+| — | — | **I7 closed-re-scoped 2026-12-08** (round 3a page): the settle already bounds its steps (protocol rule 1; 30/30 at 1e-4 and 1e-6 alike, ~110 s and 1.8 GB); the recorded death was an external SIGKILL at ~121 s of 577 s — the memory mechanism is I10. Landed here: a worker lost past its budget reads `timeout` | — | — |
 | **I8** | IV | **a categorical ladder**: `Knob` carries members, `_points` walks them, `credit_norm` and `readout_error` are laddered | M | P4, the 11 credit rows |
 | **I9** | IV | **D19's refusal**: an out-of-domain point is `illegal` at compose, not a `runtime_error` inside training (the clamp landed) | S | clean `sparsity` rows |
 | **I10** | V | **crashes under load**: measure peak RSS once per primitive into `pilot.json`, and `Pool` refuses a worker count whose measured sum cannot fit | S (was L) | unattended wide rounds |
@@ -199,7 +224,7 @@ uv run pytest tests/unit/lab/test_a_round_closes_with_one_next_batch.py  # R3
 |---|---|---|---|
 | **1** | **closed 2026-12-08**: the integrity batch, I1–I5 (the type, the lock + the write, the baseline alone, the page) | every later number is read through these three verdicts; I3 must be its own commit (never beside a fix) | `illegal` is a type; the one-declaration lock fails on a duplicated range; `health --check` has a baseline; `health.json` holds 67 rows after an `--axis` run |
 | **2** | **publish batch**: the three `round` commands (written before the spend), then I6 (5 cells) → `propose` → `claim` → **P1** and **P2** pages | two pages are in hand when 5 cells land; no instrument work in the batch | `comp claim` prints `replicated` on both tasks; the two pages cite their rows. **Status 2026-12-08: commands + I6 landed (round 2 page); the remaining spend is copy_task's 5 attention cells at their pilot watchdog → `propose` → `claim` — P2's numbers already measured** |
-| **3** | **scope batch**: I7, I9, then `comp sweep --tasks copy_task,breast_cancer` (unattended, 3–8 h) | the atlas is the coverage claim; a crash-free pass is a precondition | `health.json` covers 3 tasks and 6 axes; the round's page is **P3** |
+| **3** | **scope batch**: I7, I9, then `comp sweep --tasks copy_task,breast_cancer` (unattended, 3–8 h) | the atlas is the coverage claim; a crash-free pass is a precondition | `health.json` covers 3 tasks and 6 axes; the round's page is **P3**. **Status 2026-12-08: I7 landed re-scoped (round 3a page); remaining is I9 + the sweep, after round 2's attention cells → `claim`** |
 | **4** | **categorical batch**: I8, then a credit claim | the credit axis's declared numeric knob moved 0 verdicts; its working knobs are categorical | one credit rule above the bar at `credit_norm`, and a claim over two tasks |
 | **5** | **cost batch**: I10, I11, then a wide unattended round (6 axes × 3 tasks × 5 seeds) | only when a timeout or a crash is measured; the peak is priced per primitive | a wide round completes with no `crash` row and no inflated watchdog |
 | **6** | **decisions**: I12, I13, I14 | they close the plan's own open decisions; none changes a number | one named choice per decision, with its row |
@@ -242,6 +267,7 @@ uv run pytest tests/unit/lab/test_a_round_closes_with_one_next_batch.py  # R3
 | a round measures only the missing cells; a budget stops the lane between jobs | `round.run` | `test_a_round_measures_only_the_missing_cells.py` |
 | a round closes with one page and exactly one next batch | `round.close_page`, `round.next_batch` | `test_a_round_closes_with_one_next_batch.py` |
 | a proposal reads each task's own reference control | `propose.propose(references=)` | `test_propose.py` |
+| a worker lost past its budget reads `timeout`, inside it `crash` | `pool._expired_row` | `test_a_settle_past_its_tolerance_times_out.py` |
 | every deferred import resolves | `tests/property` | `test_deferred_imports_lock.py` |
 | **each axis declares the knob its ladder walks** | `lab/knobs.py`, `hyperparameters()` | `test_declared_knob.py` |
 
@@ -249,7 +275,7 @@ uv run pytest tests/unit/lab/test_a_round_closes_with_one_next_batch.py  # R3
 
 The numbers are the atlas; the defects are what each run cost to learn them.
 Twenty-one defects are recorded and sixteen are closed; the open
-instrument rows are I7's crash and I9's refusal half. The record's shape, in
+instrument row is I9's refusal half (D21's death re-scoped to I10). The record's shape, in
 one table:
 
 | class | defects | what it taught | state |
@@ -259,7 +285,7 @@ one table:
 | a declaration narrower than the working point | D18, D19 | the ladder reads a declared range, and a point outside it is not a measurement | D18 closed, D19's refusal open (I9) |
 | an artifact written from the slice | D20 | the file is the store's matrix, not the run's rows | closed (I4) |
 | a cost model decides the run | D4, D8, D9, D13, D16 | a price belongs to the box that paid it; a cap never aborts a run | closed |
-| a declared floor crashes the worker | D21 | the settle loop bounds its steps and records a `timeout` | open (I7) |
+| a declared floor crashes the worker | D21 | steps were already bounded (protocol rule 1); a worker lost past budget reads `timeout`, and the SIGKILL itself is memory under load | closed-re-scoped (I7; mechanism to I10) |
 | a refusal has no reason | 2f | a refusal names the cause `patterns` already computed | closed (I5) |
 
 ## Definition of done (the loop turns unattended)
@@ -334,6 +360,10 @@ uv run comp round --run --workers 2 --threads 2 --store /tmp/opencode/round-e2e/
 uv run comp round --close --store /tmp/opencode/round-e2e/lab.sqlite3 \
   --report /tmp/opencode/round-e2e/report.md
                                        # one page, one next batch (conflict_adaptive)
+uv run pytest tests/unit/lab/test_a_settle_past_its_tolerance_times_out.py \
+  tests/unit/lab/test_pool.py        # 6 passed (I7; plant: elapsed branch off fails)
+uv run python scripts/probes/lazy_tolerance.py
+                                       # 1e-4/1e-6 both ok ~110 s, 30/30 steps, converged=0
 ```
 
 ## What I got wrong, so it is not repeated
@@ -388,6 +418,11 @@ uv run comp round --close --store /tmp/opencode/round-e2e/lab.sqlite3 \
 - **A probe over the whole matrix is a walltime.** Composing 73 boxes at
   plan time took the CLI lock tests over the 5 s discovery wall; the probe
   is mocked in the command tests and kept real in one direct test.
+- **A crash row is not a settle diagnosis.** D21 read for a session as "the
+  declared floor crashes the worker"; measured, the cell is ordinary
+  (~110 s, 1.8 GB at both tolerances, steps bounded by protocol) and died
+  by external SIGKILL at a fifth of its budget under shared load. Read the
+  timeline against the siblings before blaming the law.
 
 ## Do not
 
