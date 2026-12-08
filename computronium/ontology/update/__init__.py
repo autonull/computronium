@@ -1550,11 +1550,10 @@ class NaturalGradientUpdate:
                 self._momentum[name].mul_(self.config.momentum).add_(nat_grad)
                 nat_grad = self._momentum[name]
 
-            # Gradient clipping (global norm)
+            # Gradient clipping (per-tensor norm; vector_norm is one kernel,
+            # not one op per element — the element loop cost 240 s per cell)
             if self.config.grad_clip and self.config.grad_clip > 0:
-                total_norm = torch.norm(
-                    torch.stack([torch.norm(g) for g in nat_grad.flatten()])
-                )
+                total_norm = torch.linalg.vector_norm(nat_grad)
                 if total_norm > self.config.grad_clip:
                     nat_grad.mul_(self.config.grad_clip / (total_norm + 1e-8))
 
@@ -1944,7 +1943,7 @@ class _ParameterView:
 class CascadeSynapseUpdate(BufferManager, ClippingMixin, StateSnapshotMixin):
     """Benna–Fusi cascade: a metaplastic multi-level state per parameter.
 
-    ``Δθ = −lr·g·(1 + c)``, then the cascade moves: ``c ← min(levels, c + up)``
+    ``Δθ = −lr·g/(1 + c)``, then the cascade moves: ``c ← min(levels, c + up)``
     when the step's sign disagrees with the stored sign, else
     ``c ← c·(1 − down)``. The levels are the synapse's history, so a
     parameter that keeps changing direction becomes harder to move.
@@ -1961,8 +1960,8 @@ class CascadeSynapseUpdate(BufferManager, ClippingMixin, StateSnapshotMixin):
             "spiking network",
             "the step's sign uses the pseudo-gradient, not a spike pair",
         ),
-        objective_function="Δθ = −lr·g·(1 + c)",
-        pseudo_gradient_def="ΔW = −lr·g·(1 + c); c ← c + up on a sign flip",
+        objective_function="Δθ = −lr·g/(1 + c)",
+        pseudo_gradient_def="ΔW = −lr·g/(1 + c); c ← c + up on a sign flip",
         symmetry_requirements=("none",),
         approximation_parameters=(
             "cascade_levels",
@@ -1973,6 +1972,9 @@ class CascadeSynapseUpdate(BufferManager, ClippingMixin, StateSnapshotMixin):
         validated_limits=(
             "the cascade saturates at its level count",
             "a repeated direction decays the cascade by (1 − down)",
+            "a flipped direction divides the next step by (1 + c); measured "
+            "2026-12-07: reading it as a gain put the rule at 0.131 on digits "
+            "against a 0.889 control",
         ),
     )
 
@@ -2004,7 +2006,7 @@ class CascadeSynapseUpdate(BufferManager, ClippingMixin, StateSnapshotMixin):
             cascade *= 1 - self.config.cascade_down * (~flipped).to(cascade.dtype)
             cascade.clamp_(0.0, float(self.config.cascade_levels))
             sign.copy_(torch.sign(grad))
-            params[name] = param - self.config.step_size * grad * (1 + cascade)
+            params[name] = param - self.config.step_size * grad / (1 + cascade)
         return params
 
     def state_tensors(self) -> dict[str, Tensor]:
