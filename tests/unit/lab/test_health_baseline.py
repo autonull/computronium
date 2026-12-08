@@ -2,15 +2,14 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from pathlib import Path
-
 import argparse
+from pathlib import Path
 
+from computronium.lab import health
 from computronium.lab.cli import _health_verdict
 from computronium.lab.health import Health, check, render_regressions, write
+
+ROOT = Path(__file__).resolve().parents[3]
 
 
 def _row(kind: str, value: float, box: str) -> Health:
@@ -42,3 +41,11 @@ def test_a_regressed_primitive_fails_the_check(tmp_path: Path) -> None:
     args = argparse.Namespace(write_baseline=False, check=True, baseline=path)
     assert _health_verdict(args, current) == 1
     assert _health_verdict(args, baseline) == 0
+
+
+def test_the_committed_baseline_is_a_floor() -> None:
+    """A gate with no floor passes everything: F3 needs a written baseline."""
+    rows = health.read(ROOT / health.BASELINE)
+
+    assert rows
+    assert any(row.kind == "healthy" for row in rows)
