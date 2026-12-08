@@ -5,11 +5,20 @@ terminated and recorded as ``timeout``; a worker that dies is recorded as
 ``crash`` with its exit code; either way the pool replaces the worker and the
 campaign continues. The pool yields rows as they finish, so a killed run
 keeps everything it measured.
+
+A worker lost *after* its budget was consumed reads ``timeout``, not
+``crash``: from the lab's side the cell spent its whole wall budget (queue
+wait included, and named in the row) without a result, which is a budget
+outcome — a settle past its tolerance included. A worker lost inside its
+budget is a ``crash``: D21's digits cell (`lazy`, tolerance 1e-6) died by
+SIGKILL ~121 s into a 577 s budget under shared-machine load, and that row
+honestly stays a crash (measured 2026-12-08, `scripts/probes/lazy_tolerance.py`).
 """
 
 from __future__ import annotations
 
 import multiprocessing as mp
+import time
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -18,6 +27,29 @@ if TYPE_CHECKING:
     from computronium.lab.cell import CellResult, CellSpec
 
 __all__ = ["Pool"]
+
+
+def _expired_row(
+    spec: CellSpec, elapsed_s: float, timeout_s: float, exc: Exception
+) -> CellResult:
+    """One row for a lost worker: budget consumed reads timeout, else crash."""
+    from computronium.lab.cell import CellResult
+
+    if elapsed_s >= timeout_s:
+        return CellResult(
+            spec=spec,
+            status="timeout",
+            error=(
+                f"no result within {timeout_s:g} s (worker lost after {elapsed_s:.0f}s)"
+            ),
+        )
+    code = getattr(exc, "exitcode", None)
+    return CellResult(
+        spec=spec,
+        status="crash",
+        error=str(exc),
+        exit_code=code if isinstance(code, int) else None,
+    )
 
 
 class Pool:
@@ -51,18 +83,19 @@ class Pool:
         context = mp.get_context("spawn")
         workers = min(self._workers, len(specs))
         with ProcessPool(max_workers=workers, context=context) as pool:
-            scheduled = [
-                (
+            scheduled = []
+            submitted: list[float] = []
+            for spec in specs:
+                submitted.append(time.monotonic())
+                scheduled.append((
                     pool.schedule(
                         run_cell,
                         args=(spec,),
                         timeout=spec.timeout_s or self._timeout_s,
                     ),
                     spec,
-                )
-                for spec in specs
-            ]
-            for future, spec in scheduled:
+                ))
+            for index, (future, spec) in enumerate(scheduled):
                 try:
                     yield future.result()
                 except FutureTimeout:
@@ -72,11 +105,11 @@ class Pool:
                         error=f"no result within {spec.timeout_s:g} s",
                     )
                 except ProcessExpired as exc:
-                    yield CellResult(
-                        spec=spec,
-                        status="crash",
-                        error=str(exc),
-                        exit_code=exc.exitcode,
+                    yield _expired_row(
+                        spec,
+                        time.monotonic() - submitted[index],
+                        spec.timeout_s or self._timeout_s,
+                        exc,
                     )
                 except Exception as exc:  # ruff: ignore[blind-except] - a cell row, not a campaign
                     yield CellResult(
