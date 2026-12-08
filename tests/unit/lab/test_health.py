@@ -49,8 +49,14 @@ def test_health_reads_the_best_point_not_the_first_cell() -> None:
     reference = Box(params=(("update.step_size", 0.1),))
     rows = [
         _cell(reference, 0.90),
-        _cell(arm(reference, "update", "adam").with_(params={"update.step_size": 1e-5}), 0.13),
-        _cell(arm(reference, "update", "adam").with_(params={"update.step_size": 1e-3}), 0.94),
+        _cell(
+            arm(reference, "update", "adam").with_(params={"update.step_size": 1e-5}),
+            0.13,
+        ),
+        _cell(
+            arm(reference, "update", "adam").with_(params={"update.step_size": 1e-3}),
+            0.94,
+        ),
     ]
 
     found = health(rows, tasks=["digits"], axes=["update"])

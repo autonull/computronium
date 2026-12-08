@@ -42,6 +42,8 @@ class Price:
     epochs: int
     startup_s: float
     cell_s: float
+    #: The box the price belongs to: a cost belongs to a cell, not a task.
+    box: str = ""
 
     @property
     def walltime_s(self) -> float:
@@ -72,6 +74,7 @@ class Price:
             epochs=int(data["epochs"]),  # type: ignore[arg-type]
             startup_s=float(data["startup_s"]),  # type: ignore[arg-type]
             cell_s=float(data["cell_s"]),  # type: ignore[arg-type]
+            box=str(data.get("box", "")),
         )
 
 
@@ -122,6 +125,7 @@ def price(  # ruff: ignore[too-many-arguments] - the cell's own declaration
         epochs=epochs,
         startup_s=max(total - cell, 0.05),
         cell_s=cell,
+        box=box.key(),
     )
 
 
@@ -134,14 +138,16 @@ def save(path: Path, prices: list[Price]) -> None:
     )
 
 
-def load(path: Path) -> dict[tuple[str, str, int], Price]:
-    """Read the prices, keyed by task, fidelity and the epochs they measured.
+def load(path: Path) -> dict[tuple[str, str, int, str], Price]:
+    """Read the prices, keyed by task, fidelity, epochs and the priced box.
 
     The epoch count is part of the key: a price measured at the screening
-    budget does not answer for a run at the task's learning floor.
+    budget does not answer for a run at the task's learning floor. The box is
+    part of it for the same reason: a geometry that costs 21 s/epoch cannot
+    inherit the reference's 4 s/epoch watchdog (measured 2026-12-07 on digits).
     """
     if not path.exists():
         return {}
     data = json.loads(path.read_text(encoding="utf-8"))
     items = [Price.from_dict(row) for row in data]
-    return {(item.task, item.fidelity, item.epochs): item for item in items}
+    return {(item.task, item.fidelity, item.epochs, item.box): item for item in items}

@@ -35,11 +35,15 @@ __all__ = [
     "COMMAND_HELP",
     "DEFAULT_CAMPAIGN",
     "DEFAULT_KNOBS",
+    "FALLBACK_WATCHDOG_S",
     "levels_for_task",
     "main",
 ]
 
 DEFAULT_KNOBS = {"update.step_size": (1e-4, 1e-1, True)}
+#: The watchdog a box gets when its own pilot cannot complete: a safety cap,
+#: never a budget, so the cell records its own failure instead of the run dying.
+FALLBACK_WATCHDOG_S = 600.0
 #: The tasks a campaign walks when none is named, thinnest first.
 DEFAULT_CAMPAIGN = ("xor", "digits", "copy_task")
 
@@ -58,6 +62,10 @@ COMMAND_HELP: dict[str, str] = {
     "report": "render the stored cells",
     "patterns": "pool each axis move across tasks and test heterogeneity",
     "health": "one cell per primitive per task: the ontology's health matrix",
+    "sweep": "walk the whole matrix unattended and write health.json",
+    "queue": "rank the broken primitives by leverage, with probes and locks",
+    "record": "write a measured number into its identity card's patch site",
+    "propose": "pre-register the highest-value two-axis interaction",
     "status": "print the store's census",
 }
 COMMANDS: tuple[str, ...] = tuple(COMMAND_HELP)
@@ -150,6 +158,13 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("--axis", action="append", default=None)
         command.add_argument("--registration", type=Path, default=None)
         command.add_argument("--key", default=None)
+        command.add_argument("--primitive", default=None)
+        command.add_argument("--baseline", type=Path, default=None)
+        command.add_argument("--top", type=int, default=None)
+        command.add_argument("--refresh", action="store_true")
+        command.add_argument("--check", action="store_true")
+        command.add_argument("--write-baseline", action="store_true")
+        command.add_argument("--json", action="store_true")
     return parser
 
 
@@ -365,18 +380,25 @@ def _specs(
     ]
 
 
-def _run(config: LabConfig, store, specs: Sequence[CellSpec]) -> list[CellResult]:
+def _run(
+    config: LabConfig,
+    store,
+    specs: Sequence[CellSpec],
+    *,
+    refresh: bool = False,
+) -> list[CellResult]:
     """Run the specs, append each row, and close the defects a green cell fixes."""
     from computronium.lab.defects import resolve_box
     from computronium.lab.pool import Pool
 
-    pending = store.pending(specs)
+    pending = list(specs) if refresh else store.pending(specs)
     if not pending:
         print(f"nothing to run: {len(specs)} declarations are measured", flush=True)
         return []
     print(
         f"running {len(pending)}/{len(specs)} cells "
-        f"({config.workers} workers, {config.epochs} epochs, {config.task})",
+        f"({config.workers} workers, {max(spec.epochs for spec in pending)} epochs, "
+        f"{config.task})",
         flush=True,
     )
     pool = Pool(workers=config.workers, timeout_s=config.timeout_s or 600.0)
@@ -442,6 +464,7 @@ def _best_arm(
     *,
     seed: int,
     epochs: int,
+    refresh: bool = False,
 ) -> tuple[Box, float] | None:
     """One arm's rung 2: its own ladder, its best point above the bar.
 
@@ -479,6 +502,7 @@ def _best_arm(
             epochs=epochs,
             timeout_s=_timeout(config, epochs),
         ),
+        refresh=refresh,
     )
     ruler = config.metric or metric_for(config.task)
     for result in _ranked(config, store, candidates, ruler):
@@ -535,25 +559,34 @@ def _tune_arms(  # ruff: ignore[too-many-arguments] - the design's own declarati
     return tuned
 
 
-def _price(config: LabConfig, epochs: int | None = None):
-    """The cell's measured price at the run's own size, cached.
+def _price(config: LabConfig, epochs: int | None = None, box: Box | None = None):
+    """The cell's measured price at the run's own size and box, cached.
 
     The pilot is measured at the epoch count the run will spend, not at the
     screening budget: extrapolating a per-epoch cost from a one-epoch cell
     misreads a task whose first epoch carries the setup (measured 2026-12-07:
     copy_task's attention geometry costs 19 s/epoch against a 2.4 s/epoch
     feedforward cell, so a watchdog extrapolated from one epoch killed five
-    cells that would have finished).
+    cells that would have finished). The box is part of the key for the same
+    reason: attention on digits costs 21 s where the reference costs 4 s, and
+    a 2x reference cap kills it at 19 s.
+
+    A box whose pilot cannot complete is a cell to measure, not a reason to
+    abort the sweep: an unattended walk records the error row and lets triage
+    name the mechanism. Only a completed pilot is cached as a price.
     """
     from computronium.lab import pilot
 
     run_epochs = epochs or config.epochs
+    cell = box or _reference(config)
     prices = pilot.load(config.pilot)
-    key = (config.task, config.fidelity, run_epochs)
-    if key not in prices:
+    key = (config.task, config.fidelity, run_epochs, cell.key())
+    if key in prices:
+        return prices[key]
+    try:
         measured = pilot.price(
             config.task,
-            _reference(config),
+            cell,
             epochs=run_epochs,
             fidelity=config.fidelity,
             device=config.device,
@@ -561,15 +594,31 @@ def _price(config: LabConfig, epochs: int | None = None):
             batch_limit=config.batch_limit,
             param_budget=config.param_budget,
         )
-        prices[key] = measured
-        pilot.save(config.pilot, list(prices.values()))
-    return prices[key]
+    except ValueError as exc:
+        print(
+            f"pilot {cell.key()}: {exc}; the cell runs at the fallback "
+            f"watchdog {FALLBACK_WATCHDOG_S:g} s and records its own row",
+            flush=True,
+        )
+        return pilot.Price(
+            task=config.task,
+            fidelity=config.fidelity,
+            epochs=run_epochs,
+            startup_s=0.0,
+            cell_s=FALLBACK_WATCHDOG_S / pilot.WATCHDOG_MULTIPLE,
+            box=cell.key(),
+        )
+    prices[key] = measured
+    pilot.save(config.pilot, list(prices.values()))
+    return measured
 
 
-def _timeout(config: LabConfig, epochs: int | None = None) -> float:
+def _timeout(
+    config: LabConfig, epochs: int | None = None, box: Box | None = None
+) -> float:
     if config.timeout_s is not None:
         return config.timeout_s
-    return _price(config, epochs).watchdog_for(epochs or config.epochs)
+    return _price(config, epochs, box).watchdog_for(epochs or config.epochs)
 
 
 def _write_report(config: LabConfig, store, task: str | None = None) -> str:
@@ -817,11 +866,15 @@ def _run_claim(args: argparse.Namespace) -> int:
         print("claim: --registration names the committed pre-registration")
         return 2
     reg = registration.load(config.registration)
-    if reg.task != config.task:
-        print(f"claim: the registration is for {reg.task!r}, not {config.task!r}")
+    if config.task not in {reg.task, reg.replicate}:
+        print(
+            f"claim: the registration is for {reg.task!r} "
+            f"(replicate {reg.replicate!r}), not {config.task!r}"
+        )
         return 2
+    local = config.model_copy(update={"task": config.task})
     store = Store(config.store)
-    if registration.post_hoc(reg, store):
+    if registration.post_hoc(reg, store, task=config.task):
         print(
             "claim: REFUSED: a cell for these arms predates the registration; "
             "a post-hoc margin cannot carry a claim"
@@ -829,14 +882,14 @@ def _run_claim(args: argparse.Namespace) -> int:
         return 1
     seeds = seed_plan(config.seed, reg.n_max)
     _run(
-        config,
+        local,
         store,
         _specs(
-            config,
+            local,
             [reg.reference_box(), reg.treatment_box()],
             seeds,
-            epochs=_star_epochs(config),
-            timeout_s=_timeout(config, _star_epochs(config)),
+            epochs=_star_epochs(local),
+            timeout_s=_timeout(local, _star_epochs(local)),
         ),
     )
     stored = store.results(task=config.task)
@@ -870,7 +923,9 @@ def _run_claim(args: argparse.Namespace) -> int:
         floor=floor_for(config.task),
     )
     print(json.dumps(contrast.to_dict(), indent=2))
-    print(_write_report(config, store))
+    gate = registration.gate(reg, config.task)
+    print(f"claim: {gate} on {config.task}")
+    print(_write_report(local, store))
     return 0 if contrast.verdict == "claim" else 1
 
 
@@ -923,7 +978,7 @@ def _run_pilot(args: argparse.Namespace) -> int:
         batch_limit=config.batch_limit,
         param_budget=config.param_budget,
     )
-    pilot.save(config.pilot, [measured])
+    pilot.save(config.pilot, [*pilot.load(config.pilot).values(), measured])
     print(
         f"pilot: startup {measured.startup_s:.2f} s + {measured.cell_s:.2f} s "
         f"at {measured.epochs} epochs; watchdog "
@@ -1062,56 +1117,26 @@ def _run_patterns(args: argparse.Namespace) -> int:
 
 
 def _run_health(args: argparse.Namespace) -> int:  # ruff: ignore[too-many-locals]
-    from computronium.lab.health import health, render, summarize
-    from computronium.lab.space import AXES, arm
+    from computronium.lab import health
+    from computronium.lab.space import AXES
     from computronium.lab.store import Store
 
     config = _config(args)
     store = Store(config.store)
     tasks = _check_tasks(config.tasks or [config.task])
     axes = tuple(args.axis or AXES)
-    knobs = _knobs(argparse.Namespace(knob=None), config)
-    for task in tasks:
-        local = config.model_copy(update={"task": task})
-        reference = _tune_reference(local, store)
-        epochs = _star_epochs(local)
-        # One box per primitive, at the control's own knobs: the sweep asks
-        # whether the primitive trains, not whether it likes the control's lr.
-        # The level cap is the star's, not the sweep's: a health row exists for
-        # every registered primitive, so the cap is lifted here.
-        full = local.model_copy(update={"level_limit": 0})
-        seed = _seeds(local, 1)[0]
-        boxes = [reference]
-        for axis in axes:
-            for value in _levels(full, task).get(axis, ()):
-                if value == getattr(reference, axis):
-                    continue
-                moved = arm(reference, axis, value)
-                knob = next(
-                    (name for name in knobs if name.partition(".")[0] == axis), None
-                )
-                if knob is None:
-                    boxes.append(moved)
-                    continue
-                # Rung 2 per primitive: a declared default is a claim, and
-                # five of eighteen update rules fail at their own default.
-                best = _best_arm(local, store, moved, knob, seed=seed, epochs=epochs)
-                boxes.append(moved if best is None else best[0])
-        _run(
-            local,
-            store,
-            _specs(
-                local,
-                boxes,
-                [seed],
-                epochs=epochs,
-                timeout_s=_timeout(local, epochs),
-            ),
-        )
-    rows = health(store.results(), tasks=tasks, axes=axes)
-    text = render(rows, axes, tasks)
+    rows = _sweep_rows(
+        config,
+        store,
+        tasks,
+        axes=axes,
+        seeds=_seeds(config, 1),
+        primitive=args.primitive,
+        refresh=args.refresh,
+    )
+    text = health.render(rows, axes, tasks)
     print(text)
-    summary = summarize(rows, axes)
+    summary = health.summarize(rows, axes)
     print(
         "| axis | "
         + " | ".join(sorted({k for c in summary.values() for k in c}))
@@ -1123,7 +1148,134 @@ def _run_health(args: argparse.Namespace) -> int:  # ruff: ignore[too-many-local
     target = config.report.with_name("health.md")
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(text, encoding="utf-8")
-    return 0
+    health.write(_health_file(config), rows)
+    return _health_verdict(args, rows)
+
+
+def _sweep_rows(  # ruff: ignore[too-many-arguments] - the matrix's own declaration
+    config: LabConfig,
+    store,
+    tasks: Sequence[str],
+    *,
+    axes: Sequence[str],
+    seeds: Sequence[int],
+    primitive: str | None = None,
+    refresh: bool = False,
+):
+    """Walk one laddered cell per primitive per task, then read the matrix.
+
+    A health row is the primitive's best declared point (rung 2), not its
+    default: a declared default is a claim, and five of eighteen update rules
+    fail at their own (D7). The store's keys make the walk resumable, so a
+    second invocation measures only the declarations that are missing.
+    """
+    from computronium.lab.health import health
+    from computronium.lab.space import arm
+
+    for task in tasks:
+        local = config.model_copy(update={"task": task})
+        reference = _tune_reference(local, store)
+        epochs = _star_epochs(local)
+        full = local.model_copy(update={"level_limit": 0})
+        boxes = [reference]
+        for axis in axes:
+            for value in _levels(full, task).get(axis, ()):
+                if primitive is not None and value != primitive:
+                    continue
+                if value == getattr(reference, axis):
+                    continue
+                moved = arm(reference, axis, value)
+                knob = next(
+                    (
+                        name
+                        for name in _knobs(argparse.Namespace(knob=None), local)
+                        if name.partition(".")[0] == axis
+                    ),
+                    None,
+                )
+                if knob is None:
+                    boxes.append(moved)
+                    continue
+                # Rung 2 per primitive: a declared default is a claim.
+                best = _best_arm(
+                    local,
+                    store,
+                    moved,
+                    knob,
+                    seed=seeds[0],
+                    epochs=epochs,
+                    refresh=refresh,
+                )
+                boxes.append(moved if best is None else best[0])
+        specs = [
+            spec
+            for box in boxes
+            for spec in _specs(
+                local,
+                [box],
+                seeds,
+                epochs=epochs,
+                timeout_s=_timeout(local, epochs, box),
+            )
+        ]
+        _run(local, store, specs, refresh=refresh)
+    return health(store.results(), tasks=tasks, axes=axes)
+
+
+def _health_file(config: LabConfig) -> Path:
+    return config.report.with_name("health.json")
+
+
+def _baseline_file(args: argparse.Namespace) -> Path:
+    from computronium.lab.health import BASELINE
+
+    return args.baseline or BASELINE
+
+
+def _health_verdict(args: argparse.Namespace, rows) -> int:
+    """Write or check the committed baseline; a regression is exit 1."""
+    from computronium.lab.health import baseline, check, read, render_regressions, write
+
+    path = _baseline_file(args)
+    if args.write_baseline:
+        write(path, baseline(rows))
+        print(f"baseline written: {path} ({len(rows)} rows)")
+    if not args.check:
+        return 0
+    stored = read(path)
+    if not stored:
+        print(f"health --check: no baseline at {path}; write one first")
+        return 2
+    regressions = check(rows, stored)
+    print(render_regressions(regressions), end="")
+    return 1 if regressions else 0
+
+
+def _run_sweep(args: argparse.Namespace) -> int:
+    from computronium.lab import health
+    from computronium.lab.space import AXES
+    from computronium.lab.store import Store
+
+    config = _config(args)
+    store = Store(config.store)
+    tasks = _check_tasks(config.tasks or [config.task])
+    axes = tuple(args.axis or AXES)
+    seeds = _seeds(config)
+    rows = _sweep_rows(
+        config,
+        store,
+        tasks,
+        axes=axes,
+        seeds=seeds,
+        primitive=args.primitive,
+        refresh=args.refresh,
+    )
+    text = health.render(rows, axes, tasks)
+    print(text)
+    target = _health_file(config)
+    health.write(target, rows)
+    print(f"sweep: {len(rows)} rows -> {target}")
+    return _health_verdict(args, rows)
 
 
 def _run_status(args: argparse.Namespace) -> int:
@@ -1138,6 +1290,92 @@ def _run_status(args: argparse.Namespace) -> int:
     for task, counts in census(results).items():
         print(f"{task}: {counts}")
     return 0
+
+
+def _run_queue(args: argparse.Namespace) -> int:
+    from computronium.lab import health
+    from computronium.lab.defects import open_defects
+    from computronium.lab.queue import dump, queue, record_defects, render
+    from computronium.lab.store import Store
+
+    config = _config(args)
+    rows = health.read(_health_file(config))
+    if not rows:
+        print(f"queue: no matrix at {_health_file(config)}; run `comp sweep` first")
+        return 2
+    store = Store(config.store)
+    opened = record_defects(store, rows)
+    work = queue(rows, open_defects(store))
+    print(dump(work) if args.json else render(work), end="")
+    print(f"queue: {opened} new defect(s) opened, {len(work)} work item(s)")
+    return 0
+
+
+def _run_record(args: argparse.Namespace) -> int:
+    from computronium.lab import record
+    from computronium.lab.report import metric_for
+    from computronium.lab.store import Store
+
+    config = _config(args)
+    axis = (args.axis or ["update"])[0]
+    if not args.primitive:
+        print("record: --primitive names the mechanism to record")
+        return 2
+    metric = config.metric or metric_for(config.task)
+    measured = record.measure(
+        Store(config.store).results(), axis, args.primitive, config.task, metric
+    )
+    if measured is None:
+        print(
+            f"record: no stored row for {axis}={args.primitive} against a "
+            f"control on {config.task}; a number needs the row that produced it"
+        )
+        return 1
+    print(record.render(measured), end="")
+    return 0
+
+
+def _run_propose(args: argparse.Namespace) -> int:
+    from computronium.lab import registration
+    from computronium.lab.patterns import patterns
+    from computronium.lab.propose import propose
+    from computronium.lab.report import metric_for
+    from computronium.lab.store import Store
+
+    config = _config(args)
+    results = Store(config.store).results()
+    if not results:
+        print("propose: the store is empty; a proposal is fitted over rows")
+        return 2
+    tasks = _check_tasks(
+        config.tasks or sorted({result.spec.task for result in results})
+    )
+    metric = config.metric or metric_for(tasks[0])
+    references = {
+        task: _reference(config.model_copy(update={"task": task})) for task in tasks
+    }
+    found, _ = patterns(results, tasks, references, metric)
+    if not found:
+        print(
+            "propose: no cross-task pattern in the store; a pattern needs the "
+            "seed floor (>=2 paired seeds per task), so run `comp sweep --seeds 5`"
+        )
+        return 1
+    proposals, refusals = propose(results, found, tasks, metric, top=args.top or 3)
+    for reason in refusals:
+        print(f"propose: refused: {reason}")
+    written = 0
+    for proposal in proposals:
+        print(f"\n{proposal.rationale}")
+        try:
+            path = registration.register(proposal.registration)
+        except ValueError as exc:
+            print(f"propose: not written: {exc}")
+            continue
+        written += 1
+        print(f"registration: {path}")
+        print(f"  task={proposal.task} replicate={proposal.replicate}")
+    return 0 if written else 1
 
 
 def _knobs(args: argparse.Namespace, config: LabConfig) -> dict[str, Knob]:
@@ -1170,6 +1408,10 @@ _COMMANDS = {
     "campaign": _run_campaign,
     "report": _run_report,
     "health": _run_health,
+    "sweep": _run_sweep,
+    "queue": _run_queue,
+    "record": _run_record,
+    "propose": _run_propose,
     "patterns": _run_patterns,
     "status": _run_status,
 }

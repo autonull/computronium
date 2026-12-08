@@ -20,6 +20,7 @@ if TYPE_CHECKING:
 __all__ = [
     "DEFAULT_ROOT",
     "Registration",
+    "gate",
     "load",
     "path_for",
     "post_hoc",
@@ -46,6 +47,8 @@ class Registration:
     reference: dict[str, object]
     treatment: dict[str, object]
     created: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
+    #: The second task family the registration must be replicated on (G2).
+    replicate: str | None = None
 
     def reference_box(self) -> Box:
         from computronium.lab.space import Box
@@ -161,7 +164,17 @@ def load(path: Path) -> Registration:
     return Registration.from_dict(data)
 
 
-def post_hoc(reg: Registration, store: object) -> bool:
+def gate(reg: Registration, task: str) -> Literal["replicated", "single-task"]:
+    """Whether a run on ``task`` replicates the registration or discovers it.
+
+    A one-task effect is a coordinate; the atlas entry is the pair. The claim
+    names its own second task, so the verdict is read from the registration
+    rather than from whichever task the operator happened to name.
+    """
+    return "replicated" if task == reg.replicate else "single-task"
+
+
+def post_hoc(reg: Registration, store: object, task: str | None = None) -> bool:
     """Whether a cell for either arm predates the registration."""
     from computronium.lab.store import Store
 
@@ -170,7 +183,7 @@ def post_hoc(reg: Registration, store: object) -> bool:
         raise TypeError(msg)
     reference = reg.reference_box().key()
     treatment = reg.treatment_box().key()
-    for result in store.results(task=reg.task):
+    for result in store.results(task=task or reg.task):
         if result.spec.box.key() not in {reference, treatment}:
             continue
         if result.created < reg.created:

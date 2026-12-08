@@ -12,7 +12,9 @@ uses, so a health row and a defect row read the same way.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import json
+from dataclasses import asdict, dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
@@ -20,7 +22,22 @@ if TYPE_CHECKING:
 
     from computronium.lab.cell import CellResult
 
-__all__ = ["Health", "health", "render", "summarize"]
+__all__ = [
+    "BASELINE",
+    "Health",
+    "Regression",
+    "baseline",
+    "check",
+    "health",
+    "read",
+    "render",
+    "render_regressions",
+    "summarize",
+    "write",
+]
+
+#: The committed baseline: the values a later run must not regress.
+BASELINE = Path("configs/lab/health_baseline.json")
 
 HealthKind = Literal[
     "healthy",  # ok and above the bar
@@ -43,11 +60,30 @@ class Health:
     value: float | None
     bar: float | None
     error: str | None = None
+    #: The box that produced the row: a value without its box is a claim.
+    box: str = ""
 
     @property
     def is_work(self) -> bool:
         """Whether this row names something to fix."""
         return self.kind != "healthy"
+
+    def to_dict(self) -> dict[str, object]:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, object]) -> Health:
+        return cls(
+            axis=str(data["axis"]),
+            primitive=str(data["primitive"]),
+            task=str(data["task"]),
+            status=str(data["status"]),
+            kind=str(data["kind"]),  # type: ignore[arg-type]
+            value=None if data.get("value") is None else float(data["value"]),  # type: ignore[arg-type]
+            bar=None if data.get("bar") is None else float(data["bar"]),  # type: ignore[arg-type]
+            error=None if data.get("error") is None else str(data["error"]),
+            box=str(data.get("box", "")),
+        )
 
 
 def health(
@@ -94,6 +130,7 @@ def health(
             value=value,
             bar=result.bar,
             error=result.error,
+            box=result.spec.box.key(),
         )
         # One row per primitive per task: the best declared point is the
         # primitive's health (rung 2), not its first or its last cell.
@@ -235,5 +272,102 @@ def render(rows: Sequence[Health], axes: Sequence[str], tasks: Sequence[str]) ->
         )
         lines.append(
             f"| {axis} | {primitive} | " + " | ".join(cells) + f" | {verdict} |"
+        )
+    return "\n".join(lines) + "\n"
+
+
+def write(path: Path, rows: Sequence[Health]) -> None:
+    """Persist the matrix where the queue and the next session read it."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps([row.to_dict() for row in rows], indent=2, sort_keys=True),
+        encoding="utf-8",
+    )
+
+
+def read(path: Path) -> list[Health]:
+    """Read a stored matrix; an absent file is an empty matrix, not an error."""
+    if not path.exists():
+        return []
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return [Health.from_dict(row) for row in data]
+
+
+def baseline(rows: Sequence[Health]) -> list[Health]:
+    """The committed baseline: every row, with its box and value."""
+    return list(rows)
+
+
+@dataclass(frozen=True, slots=True)
+class Regression:
+    """A primitive that was healthy in the baseline and is not now."""
+
+    axis: str
+    primitive: str
+    task: str
+    old_kind: str
+    old_value: float | None
+    old_box: str
+    new_kind: str
+    new_value: float | None
+    new_box: str
+
+
+def check(rows: Sequence[Health], baseline_rows: Sequence[Health]) -> list[Regression]:
+    """The baseline's healthy rows that the current matrix no longer holds.
+
+    A row is compared only when the current run measured it: ``--check`` on a
+    slice must not call the axes it did not walk regressions. A measured row
+    that fell from ``healthy`` to any other kind is the regression, and the
+    report names both values and both boxes.
+    """
+    current = {(row.axis, row.primitive, row.task): row for row in rows}
+    regressions: list[Regression] = []
+    for old in baseline_rows:
+        if old.kind != "healthy":
+            continue
+        new = current.get((old.axis, old.primitive, old.task))
+        if new is None or new.kind == "healthy":
+            continue
+        regressions.append(
+            Regression(
+                axis=old.axis,
+                primitive=old.primitive,
+                task=old.task,
+                old_kind=old.kind,
+                old_value=old.value,
+                old_box=old.box,
+                new_kind=new.kind,
+                new_value=new.value,
+                new_box=new.box,
+            )
+        )
+    return regressions
+
+
+def render_regressions(regressions: Sequence[Regression]) -> str:
+    """One line per regression, naming the old value, the new one and both boxes."""
+    if not regressions:
+        return "health --check: no regression against the baseline\n"
+    lines = [
+        f"health --check: {len(regressions)} regression(s)",
+        "",
+        "| axis | primitive | task | was | now | box (was -> now) |",
+        "|---|---|---|---|---|---|",
+    ]
+    for row in regressions:
+        was = (
+            f"{row.old_kind} {row.old_value:.4f}"
+            if row.old_value is not None
+            else row.old_kind
+        )
+        now = (
+            f"{row.new_kind} {row.new_value:.4f}"
+            if row.new_value is not None
+            else row.new_kind
+        )
+        lines.append(
+            f"| {row.axis} | {row.primitive} | {row.task} | {was} | {now} | "
+            f"`{row.old_box}` -> `{row.new_box}` |"
         )
     return "\n".join(lines) + "\n"
