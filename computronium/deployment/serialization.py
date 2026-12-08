@@ -145,6 +145,7 @@ class ModelExporter:
 
         if "config" in formats:
             path = self._export_config(
+                model,
                 model_name,
                 model_params,
                 optimizer_name,
@@ -242,6 +243,7 @@ class ModelExporter:
 
     def _export_config(
         self,
+        model: nn.Module,
         model_name: str,
         model_params: dict[str, object],
         optimizer_name: str | None,
@@ -256,6 +258,9 @@ class ModelExporter:
 
         config = {
             "model_name": model_name,
+            # The class's own address: a loader cannot resolve a bare name,
+            # and the registry that once did was archived (TODO124).
+            "model_module": f"{type(model).__module__}.{type(model).__qualname__}",
             "model_params": model_params,
             "optimizer_name": optimizer_name,
             "optimizer_params": optimizer_params,
@@ -403,15 +408,12 @@ class ModelLoader:
         Returns:
             Tuple of (model, config dict).
         """
-        from computronium.experiment.param_estimator import resolve_native_model
-
         with Path(config_path).open(encoding="utf-8") as f:
             config = json.load(f)
 
         model_name = config["model_name"]
         model_params = config["model_params"]
-
-        model_cls = resolve_native_model(model_name)
+        model_cls = self._resolve_class(config)
         model = self._construct(model_cls, model_params, model_name)  # type: ignore[arg-type]
         model = model.to(self.device)
 
@@ -421,6 +423,21 @@ class ModelLoader:
             load_checkpoint_into_model(state_path, model, map_location=self.device)
 
         return model, config
+
+    @staticmethod
+    def _resolve_class(config: dict[str, object]) -> type:
+        """The exported model's class, from the module path the export wrote."""
+        from importlib import import_module
+
+        dotted = config.get("model_module")
+        if not isinstance(dotted, str) or "." not in dotted:
+            msg = (
+                f"config names no model_module; cannot resolve {config.get('model_name')!r} "
+                "without the archived name registry"
+            )
+            raise ValueError(msg)
+        module_path, _, qualname = dotted.rpartition(".")
+        return getattr(import_module(module_path), qualname)
 
     def _construct(
         self,

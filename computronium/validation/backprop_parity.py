@@ -20,10 +20,9 @@ Per §15.4 the tier classification lives on the **Primary** contract; the other
 two contracts are reported as additional comparison rows so the reader can
 reconcile accuracy wins against compute and capacity.
 
-Each probe runs through :class:`CoreTrainerDriver` — the same training path as
-the broad sweep and the experiment campaign layer — so the metrics (final
-accuracy, epoch time, peak memory, FLOPs, param count) are directly
-comparable with the sweep reports.
+Each probe runs through :class:`_ProbeDriver`, the lab's own cell runner, so the
+metrics (final accuracy, epoch time, peak memory, FLOPs, param count) are the
+lab's and directly comparable with its reports.
 
 Reports: JSON per comparison plus a markdown summary with per-family
 confidence intervals (bootstrap), effect sizes (Cohen's d, Cliff's δ),
@@ -270,17 +269,9 @@ def _match_width(
     Raises:
         ValueError: If no registered model matches ``model``.
     """
-    from computronium.experiment.param_estimator import estimate_param_count
-
     best: tuple[int, int] | None = None
     for width in target_widths:
-        cfg: dict[str, object] = {"hidden_dim": width, "num_layers": depth}
-        count = estimate_param_count(
-            model,
-            cfg,
-            input_dim=_task_input_dim(task),
-            output_dim=_task_output_dim(task),
-        )
+        count = _param_count(model, width, depth, task)
         if best is None or abs(count - target_params) < abs(best[1] - target_params):
             best = (width, count)
         if abs(count - target_params) < target_params * PARAM_TOLERANCE:
@@ -288,6 +279,77 @@ def _match_width(
     if best is None:  # pragma: no cover - candidate widths always non-empty
         raise RuntimeError(f"no candidate width resolved for {model}")
     return best
+
+
+def _param_count(model: str, hidden_dim: int, depth: int, task: str) -> int:
+    """Learnable parameters the geometry builds, at the task's own shape.
+
+    The composer counts what it constructs (``geometry_param_count``); an
+    estimator beside it was the thing that had already been wrong, and it went
+    with the archived SEC loop (TODO124).
+    """
+    from computronium.experiment.kernel.compose import geometry_param_count
+    from computronium.ontology.geometry import GeometryConfig
+
+    return geometry_param_count(
+        GeometryConfig.feedforward(
+            input_dim=_task_input_dim(task),
+            output_dim=_task_output_dim(task),
+            hidden_dims=(hidden_dim,) * depth,
+        )
+    )
+
+
+class _ProbeDriver:
+    """One probe, trained through the lab's cell runner.
+
+    ``CoreTrainerDriver`` was archived with the SEC loop; the lab's
+    ``run_cell`` is the live training path, so a parity probe and a lab cell
+    are the same computation. The metric names are the report's contract.
+    """
+
+    def __init__(self, *, batch_size: int) -> None:
+        self._batch_size = batch_size
+
+    def train(
+        self,
+        *,
+        model: str,
+        task: str,
+        config: dict[str, object],
+        seed: int,
+        epochs: int,
+        device: str,
+        propagator: str | None = None,
+    ) -> dict[str, float]:
+        from computronium.lab.cell import CellSpec, run_cell
+        from computronium.lab.report import metric_for
+        from computronium.lab.space import Box
+
+        box = Box() if propagator is None else Box(credit=propagator)
+        result = run_cell(
+            CellSpec(
+                box=box,
+                task=task,
+                seed=seed,
+                epochs=epochs,
+                batch_size=self._batch_size,
+                device=device,
+                timeout_s=3600.0,
+            )
+        )
+        if result.status != "ok":
+            msg = f"probe {model}/{task}: {result.status}: {result.error}"
+            raise RuntimeError(msg)
+        ruler = result.ruler or metric_for(task)
+        return {
+            "final_acc": float(result.metrics.get(ruler, 0.0)),
+            "final_train_loss": float(result.metrics.get("train_loss", 0.0)),
+            "epoch_time_s": result.walltime_s / max(1, epochs),
+            "peak_memory_mb": float(result.metrics.get("peak_memory_mb", 0.0)),
+            "forward_flops": float(result.metrics.get("forward_flops", 0.0)),
+            "backward_flops": float(result.metrics.get("backward_flops", 0.0)),
+        }
 
 
 def _task_input_dim(task: str) -> int:
@@ -358,16 +420,7 @@ def backprop_baseline(  # baseline signature is the report contract
     seed produces a valid run (the parity report must not silently show a dead
     baseline).
     """
-    from computronium.experiment.probe import CoreTrainerDriver
-
-    driver = CoreTrainerDriver(
-        num_workers=0,
-        batch_size=batch_size,
-        track_energy=False,
-        track_flops=True,
-        track_memory=True,
-        record_results=False,
-    )
+    driver = _ProbeDriver(batch_size=batch_size)
     probes: list[dict[str, float]] = []
     metrics: ProbeMetrics = ProbeMetrics(
         final_acc=0.0,
@@ -860,8 +913,6 @@ def run_parity(  # campaign signature; per-depth baseline + cells accumulate loc
     Raises:
         ValueError: On an unknown family.
     """
-    from computronium.experiment.probe import CoreTrainerDriver
-
     wanted = families or tuple(_COMPUTE_MATCHED_PORTFOLIO)
     unknown = [f for f in wanted if f not in _COMPUTE_MATCHED_PORTFOLIO]
     if unknown:
@@ -871,14 +922,7 @@ def run_parity(  # campaign signature; per-depth baseline + cells accumulate loc
 
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    driver = CoreTrainerDriver(
-        num_workers=0,
-        batch_size=batch_size,
-        track_energy=False,
-        track_flops=True,
-        track_memory=True,
-        record_results=False,
-    )
+    driver = _ProbeDriver(batch_size=batch_size)
 
     models: dict[str, ModelEntry] = {}
     comparisons: list[ComparisonEntry] = []
@@ -982,14 +1026,8 @@ def run_parity(  # campaign signature; per-depth baseline + cells accumulate loc
 
 
 def _estimate_params(model: str, hidden_dim: int, depth: int, task: str) -> int:
-    from computronium.experiment.param_estimator import estimate_param_count
-
-    return estimate_param_count(
-        model,
-        {"hidden_dim": hidden_dim, "num_layers": depth},
-        input_dim=_task_input_dim(task),
-        output_dim=_task_output_dim(task),
-    )
+    """The cell's learnable parameters, counted from the geometry it builds."""
+    return _param_count(model, hidden_dim, depth, task)
 
 
 def build_report(

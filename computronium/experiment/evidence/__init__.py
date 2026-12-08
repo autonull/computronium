@@ -1,7 +1,7 @@
-"""Experiment evidence package — lazy loading.
+"""Lazy surface: only the names that resolve.
 
-This module uses lazy loading to avoid eager imports of heavy submodules.
-Submodules and symbols are imported on first access via __getattr__.
+The re-exports whose modules were archived with the SEC loop (TODO124)
+are gone; a name here is one an importer can actually reach.
 """
 
 from __future__ import annotations
@@ -11,18 +11,6 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from types import ModuleType
 
-    from computronium.experiment.evidence import (
-        artifacts,
-        claims,
-        failure,
-        limitations,
-        procedures,
-        protocol,
-        significance,
-        statistics,
-        status,
-        store,
-    )
     from computronium.experiment.evidence.artifacts import (
         Artifact,
         ArtifactInput,
@@ -31,10 +19,6 @@ if TYPE_CHECKING:
         ArtifactStore,
         ExternalStore,
         FilesystemExternalStore,
-    )
-    from computronium.experiment.evidence.ceec_export import (
-        export_claims_to_ceec,
-        export_statistical_result_to_ceec,
     )
     from computronium.experiment.evidence.claims import (
         DEFAULT_MIN_SEEDS,
@@ -77,25 +61,6 @@ if TYPE_CHECKING:
         training_data_allowed,
         valid_comparison,
     )
-    from computronium.experiment.evidence.failure import (
-        FailureCluster,
-        FailureEvent,
-        FailurePattern,
-        FixLinkage,
-        FixLinkageStore,
-        Reproducer,
-        analyze_store_failures,
-        cluster_failures,
-        detect_failure_patterns,
-        emit_reproducer,
-        save_reproducer,
-    )
-    from computronium.experiment.evidence.limitations import (
-        Limitation,
-        LimitationKind,
-        derive_limitations,
-        replication_keys_of,
-    )
     from computronium.experiment.evidence.procedures import (
         ASSESSMENT_PROCEDURES,
         get_assessment_procedure,
@@ -114,19 +79,6 @@ if TYPE_CHECKING:
         compute_effect_size,
         create_synthetic_fixture,
         wilcoxon_paired,
-    )
-    from computronium.experiment.evidence.significance import (
-        DEFAULT_ALPHA,
-        MIN_SHARED_CELLS,
-        SIGNIFICANCE_TEST,
-        Resampling,
-        Significance,
-        paired_significance,
-    )
-    from computronium.experiment.evidence.statistics import (
-        bootstrap_percentile_ci,
-        cohens_dz,
-        permutation_test_p,
     )
     from computronium.experiment.evidence.status import (
         AssessmentProcedure,
@@ -157,13 +109,9 @@ if TYPE_CHECKING:
         format_replication_key,
     )
 
-# Define all public symbols for static analysis and tab completion
 __all__ = [
     "ASSESSMENT_PROCEDURES",
-    "DEFAULT_ALPHA",
     "DEFAULT_MIN_SEEDS",
-    "MIN_SHARED_CELLS",
-    "SIGNIFICANCE_TEST",
     "SYNTHETIC_FIXTURE",
     "Alert",
     "Artifact",
@@ -185,24 +133,14 @@ __all__ = [
     "DuplicateMeasurementError",
     "EffectSizeResult",
     "ExternalStore",
-    "FailureCluster",
-    "FailureEvent",
-    "FailurePattern",
     "FilesystemExternalStore",
-    "FixLinkage",
-    "FixLinkageStore",
-    "Limitation",
-    "LimitationKind",
     "Observations",
     "ProvenanceModel",
     "RecordInputModel",
     "RecordOutputModel",
     "RecordStore",
-    "Reproducer",
-    "Resampling",
     "RunInfo",
     "ScheduleModel",
-    "Significance",
     "StatusBundle",
     "StatusLegacy",
     "StatusModel",
@@ -217,10 +155,8 @@ __all__ = [
     "alert_on_divergence",
     "alert_on_resource_exhaustion",
     "alert_on_stagnation",
-    "analyze_store_failures",
     "artifacts",
     "beats_baseline",
-    "bootstrap_percentile_ci",
     "build_assessments_from_legacy",
     "build_legacy_from_assessments",
     "cell_metrics_by_axis_value",
@@ -229,20 +165,12 @@ __all__ = [
     "claim_eligible",
     "claim_eligible_by_achieved_seeds",
     "claims",
-    "cluster_failures",
     "cohens_d_paired",
-    "cohens_dz",
     "compare_matched_cost",
     "compute_effect_size",
     "create_synthetic_fixture",
     "derive_claims",
-    "derive_limitations",
-    "detect_failure_patterns",
-    "emit_reproducer",
     "evaluation_data_allowed",
-    "export_claims_to_ceec",
-    "export_statistical_result_to_ceec",
-    "failure",
     "filter_by_data_origin",
     "filter_by_maturity",
     "filter_claim_eligible",
@@ -257,61 +185,84 @@ __all__ = [
     "is_exploration_data",
     "is_policy_selected_data",
     "is_test_data",
-    "limitations",
     "list_assessment_procedures",
     "matured",
-    "paired_significance",
+    "mirror",
+    "model_registry",
     "pairing_key",
-    "permutation_test_p",
     "procedures",
     "promoted",
     "protocol",
     "register_assessment_procedure",
     "replication_key",
-    "replication_keys_of",
     "robust",
     "same_hardware_class",
-    "save_reproducer",
-    "significance",
-    "statistics",
+    "serializers",
     "status",
-    "store",
     "strongest_axis",
     "training_data_allowed",
     "valid_comparison",
     "wilcoxon_paired",
 ]
 
-# Lazy submodule cache
-_lazy_submodules: dict[str, ModuleType] = {}
-
-# Symbol to submodule mapping
 _symbol_to_module: dict[str, str] = {
-    # artifacts
+    "ASSESSMENT_PROCEDURES": "procedures",
+    "Alert": "claims",
     "Artifact": "artifacts",
     "ArtifactInput": "artifacts",
     "ArtifactRole": "artifacts",
     "ArtifactStorage": "artifacts",
     "ArtifactStore": "artifacts",
-    "ExternalStore": "artifacts",
-    "FilesystemExternalStore": "artifacts",
-    # claims
-    "DEFAULT_MIN_SEEDS": "claims",
-    "Alert": "claims",
+    "AssessmentProcedure": "status",
+    "AssessmentProcedureKind": "status",
+    "Assessments": "status",
     "AxisImpact": "claims",
     "CellMetrics": "claims",
     "Claim": "claims",
+    "ComparisonError": "protocol",
+    "ComparisonGuard": "protocol",
+    "CostBudget": "protocol",
+    "CostBudgetKind": "protocol",
+    "DEFAULT_MIN_SEEDS": "claims",
+    "DerivedClaims": "status",
+    "DuplicateMeasurementError": "store",
+    "EffectSizeResult": "protocol",
+    "ExternalStore": "artifacts",
+    "FilesystemExternalStore": "artifacts",
+    "Observations": "status",
+    "ProvenanceModel": "store",
+    "RecordInputModel": "store",
+    "RecordOutputModel": "store",
+    "RecordStore": "store",
+    "RunInfo": "store",
+    "SYNTHETIC_FIXTURE": "protocol",
+    "ScheduleModel": "store",
+    "StatusBundle": "status",
+    "StatusLegacy": "status",
+    "StatusModel": "store",
+    "StoreConfig": "store",
+    "StoreError": "store",
+    "SyntheticGroundTruth": "protocol",
+    "TableName": "store",
+    "TableSlice": "store",
+    "UnsupportedSchemaVersionError": "store",
+    "_canonical_json": "status",
     "alert_on_constraint_violation": "claims",
     "alert_on_divergence": "claims",
     "alert_on_resource_exhaustion": "claims",
     "alert_on_stagnation": "claims",
     "beats_baseline": "claims",
+    "build_assessments_from_legacy": "status",
+    "build_legacy_from_assessments": "status",
     "cell_metrics_by_axis_value": "claims",
     "check_all_alerts": "claims",
     "check_leakage": "claims",
     "claim_eligible": "claims",
     "claim_eligible_by_achieved_seeds": "claims",
+    "cohens_d_paired": "protocol",
     "compare_matched_cost": "claims",
+    "compute_effect_size": "protocol",
+    "create_synthetic_fixture": "protocol",
     "derive_claims": "claims",
     "evaluation_data_allowed": "claims",
     "filter_by_data_origin": "claims",
@@ -319,97 +270,41 @@ _symbol_to_module: dict[str, str] = {
     "filter_claim_eligible": "claims",
     "filter_matured": "claims",
     "filter_promoted": "claims",
+    "format_replication_key": "store",
     "generalizes": "claims",
+    "get_assessment_procedure": "procedures",
     "group_by_cell_key": "claims",
     "group_by_replication_key": "claims",
     "is_calibration_data": "claims",
     "is_exploration_data": "claims",
     "is_policy_selected_data": "claims",
     "is_test_data": "claims",
+    "list_assessment_procedures": "procedures",
     "matured": "claims",
     "pairing_key": "claims",
     "promoted": "claims",
+    "register_assessment_procedure": "procedures",
     "replication_key": "claims",
     "robust": "claims",
     "same_hardware_class": "claims",
     "strongest_axis": "claims",
     "training_data_allowed": "claims",
     "valid_comparison": "claims",
-    # failure
-    "FailureCluster": "failure",
-    "FailureEvent": "failure",
-    "FailurePattern": "failure",
-    "FixLinkage": "failure",
-    "FixLinkageStore": "failure",
-    "Reproducer": "failure",
-    "analyze_store_failures": "failure",
-    "cluster_failures": "failure",
-    "detect_failure_patterns": "failure",
-    "emit_reproducer": "failure",
-    "save_reproducer": "failure",
-    # limitations
-    "Limitation": "limitations",
-    "LimitationKind": "limitations",
-    "derive_limitations": "limitations",
-    "replication_keys_of": "limitations",
-    # procedures
-    "ASSESSMENT_PROCEDURES": "procedures",
-    "get_assessment_procedure": "procedures",
-    "list_assessment_procedures": "procedures",
-    "register_assessment_procedure": "procedures",
-    # protocol
-    "SYNTHETIC_FIXTURE": "protocol",
-    "ComparisonError": "protocol",
-    "ComparisonGuard": "protocol",
-    "CostBudget": "protocol",
-    "CostBudgetKind": "protocol",
-    "EffectSizeResult": "protocol",
-    "SyntheticGroundTruth": "protocol",
-    "cohens_d_paired": "protocol",
-    "compute_effect_size": "protocol",
-    "create_synthetic_fixture": "protocol",
     "wilcoxon_paired": "protocol",
-    # significance
-    "DEFAULT_ALPHA": "significance",
-    "MIN_SHARED_CELLS": "significance",
-    "SIGNIFICANCE_TEST": "significance",
-    "Resampling": "significance",
-    "Significance": "significance",
-    "paired_significance": "significance",
-    # statistics
-    "bootstrap_percentile_ci": "statistics",
-    "cohens_dz": "statistics",
-    "permutation_test_p": "statistics",
-    # status
-    "AssessmentProcedure": "status",
-    "AssessmentProcedureKind": "status",
-    "Assessments": "status",
-    "DerivedClaims": "status",
-    "Observations": "status",
-    "StatusBundle": "status",
-    "StatusLegacy": "status",
-    "_canonical_json": "status",
-    "build_assessments_from_legacy": "status",
-    "build_legacy_from_assessments": "status",
-    # store
-    "DuplicateMeasurementError": "store",
-    "ProvenanceModel": "store",
-    "RecordInputModel": "store",
-    "RecordOutputModel": "store",
-    "RecordStore": "store",
-    "RunInfo": "store",
-    "ScheduleModel": "store",
-    "StatusModel": "store",
-    "StoreConfig": "store",
-    "StoreError": "store",
-    "TableName": "store",
-    "TableSlice": "store",
-    "UnsupportedSchemaVersionError": "store",
-    "format_replication_key": "store",
-    # ceec_export
-    "export_claims_to_ceec": "ceec_export",
-    "export_statistical_result_to_ceec": "ceec_export",
 }
+
+_SUBMODULES = frozenset({
+    "status",
+    "procedures",
+    "claims",
+    "model_registry",
+    "artifacts",
+    "serializers",
+    "mirror",
+    "protocol",
+})
+
+_lazy_submodules: dict[str, ModuleType] = {}
 
 
 def _get_submodule(full_name: str) -> ModuleType:
@@ -421,27 +316,18 @@ def _get_submodule(full_name: str) -> ModuleType:
 
 def __getattr__(name: str) -> Any:
     """Lazy load submodules and symbols on first access."""
-    # Submodules
-    if name in {
-        "artifacts",
-        "claims",
-        "failure",
-        "limitations",
-        "procedures",
-        "protocol",
-        "significance",
-        "statistics",
-        "status",
-        "store",
-    }:
+    if name in _SUBMODULES:
         return _get_submodule(f"computronium.experiment.evidence.{name}")
-
-    # Symbols from specific submodules
     if name in _symbol_to_module:
-        submodule_name = _symbol_to_module[name]
-        submodule = _get_submodule(f"computronium.experiment.evidence.{submodule_name}")
-        return getattr(submodule, name)
-
+        module = _symbol_to_module[name]
+        full_name = (
+            f"computronium.experiment.{module}"
+            if module.startswith("kernel.")
+            else module
+            if module.startswith("computronium.")
+            else f"computronium.experiment.evidence.{module}"
+        )
+        return getattr(_get_submodule(full_name), name)
     raise AttributeError(
         f"module 'computronium.experiment.evidence' has no attribute '{name}'"
     )

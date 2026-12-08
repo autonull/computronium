@@ -115,16 +115,18 @@ def run_microbench(
 
     step_func, module_path = _import_step_func(spec, backend_name)
     if spec.kind == "primitive":
-        from computronium.primitives.cases import build_case
-        from computronium.primitives.registry import get_primitive_spec
-
-        primitive_spec = get_primitive_spec(spec.id)
-        if primitive_spec is None:
-            raise ValueError(f"Primitive spec not found for id: {spec.id}")
-        case = build_case(primitive_spec, device=device, seed=seed)
-    else:
-        cases_module = _import_cases_module(module_path)
-        case = _create_case(cases_module, device, dtype, seed)
+        # A primitive's case is built by the harness (``make_*_case``) from
+        # factories the ontology derives; ``primitives.cases.build_case`` was
+        # archived with the old primitive layer (TODO124), so this module has no
+        # way to build one. Microbenching a primitive needs that port, and no
+        # caller asks for it.
+        msg = (
+            f"microbench cannot build a case for primitive {spec.id!r}: the "
+            "harness case builders are not wired here; benchmark an algorithm"
+        )
+        raise NotImplementedError(msg)
+    cases_module = _import_cases_module(module_path)
+    case = _create_case(cases_module, device, dtype, seed)
 
     _run_warmup(step_func, case, warmup)
 

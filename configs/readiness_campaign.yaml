@@ -21,7 +21,6 @@ batch_limit: 5
 seed: 0
 param_budget: 10000
 budget_seconds: 600
-policy: round_robin_grid
 device: cpu
 
 axes:

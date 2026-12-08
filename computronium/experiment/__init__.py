@@ -15,7 +15,6 @@ if TYPE_CHECKING:
         evidence,
         execution,
         schema,
-        surface,
     )
     from computronium.experiment.schema.axis import (
         AXES_REGISTRIES,
@@ -94,7 +93,6 @@ __all__ = [
     "list_axis_specs",
     "register_axis_spec",
     "schema",
-    "surface",
 ]
 
 # Lazy submodule cache - maps submodule name to module
@@ -153,7 +151,7 @@ def _get_submodule(full_name: str) -> ModuleType:
 def __getattr__(name: str) -> Any:
     """Lazy load submodules and symbols on first access."""
     # Submodules
-    if name in {"evidence", "execution", "schema", "surface"}:
+    if name in {"evidence", "execution", "schema"}:
         return _get_submodule(f"computronium.experiment.{name}")
 
     # Symbols from specific submodules

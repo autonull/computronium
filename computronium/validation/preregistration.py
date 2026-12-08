@@ -231,10 +231,15 @@ MIN_EFFECT_SIZE_BY_FAMILY: dict[str, float] = {
 
 
 def _family_from_task(task_id: str) -> str:
-    """Map task_id to its family for effect size lookup."""
-    from computronium.experiment.sec_pilot import task_families
+    """The task's own declared family, else ``vision``.
 
-    families = task_families(task_id)
+    The registry's row is the one source: ``sec_pilot``'s domain lookup was
+    archived with the SEC loop, and a second table would disagree with the
+    row it screens (TODO126 item 8).
+    """
+    from computronium.experiment.registry.task_registry import get_task_registry
+
+    families = get_task_registry().get(task_id).task_families
     return families[0] if families else "vision"
 
 

@@ -1527,56 +1527,6 @@ class TaskRegistry:
         return report
 
 
-def normalize_per_task_baseline(
-    raw_values: dict[str, float],
-    task_name: str,
-    baseline_values: dict[str, float] | None = None,
-) -> dict[str, float]:
-    """Normalize raw values per task against baseline (ruler-relative).
-
-    This implements F0b: raw values across vision/language/RL/graph are not
-    comparable, so normalize against that task's online baseline.
-
-    Args:
-        raw_values: Raw objective values {objective_name: value}
-        task_name: Task name for task-specific normalization
-        baseline_values: Baseline values for the same objectives
-
-    Returns:
-        Normalized values where 0 = baseline, <0 = better than baseline
-    """
-    from computronium.experiment.optimization.multi_objective import (
-        normalize_value,
-    )
-    from computronium.experiment.registry.task_registry import TaskRegistry
-
-    registry = TaskRegistry()
-    task_spec = registry.get(task_name)
-    objectives = task_spec.measured_objectives()
-
-    normalized = {}
-    for obj in objectives:
-        raw = raw_values.get(obj.name)
-        if raw is None:
-            continue
-
-        baseline = baseline_values.get(obj.name) if baseline_values else None
-
-        if baseline is not None:
-            # Ruler-relative: (value - baseline) / baseline for ratios, or value - baseline for differences
-            if obj.direction == "maximize":
-                # For accuracy: (value - baseline) / baseline
-                normalized[obj.name] = (raw - baseline) / max(abs(baseline), 1e-12)
-            else:
-                # For loss/perplexity/time: (baseline - value) / baseline
-                normalized[obj.name] = (baseline - raw) / max(abs(baseline), 1e-12)
-        else:
-            # Fallback: use minmax normalization
-            normalized[obj.name] = normalize_value(raw, obj.normalizer, obj.direction)
-
-    return normalized
-
-
 def get_task_registry() -> TaskRegistry:
     """Get the global task registry."""
     return TaskRegistry()
@@ -1591,6 +1541,5 @@ __all__ = [
     "TaskRegistry",
     "TaskSpecEnriched",
     "get_task_registry",
-    "normalize_per_task_baseline",
     "primary_pass_bar",
 ]

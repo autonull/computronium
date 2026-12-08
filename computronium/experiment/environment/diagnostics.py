@@ -229,18 +229,26 @@ def check_computronium_imports() -> tuple[bool, str, list[str]]:
 
 
 def check_dry_run(device: str = "cpu", hours: float = 0.001) -> tuple[bool, str, int]:
-    """Run a minimal dry-run to verify the experiment pipeline works."""
-    try:
-        from computronium.experiment.simple_survey import run_simple_survey
+    """Run one 2-epoch cell to verify the pipeline composes and moves its loss.
 
-        result = run_simple_survey(hours, fidelity="L0", dry_run=True, device=device)
-    except Exception as e:
-        return False, f"dry-run failed: {e}", 0
-    else:
-        n_cells = result.get("n", 0)
-        if n_cells == 0:
-            return False, "dry-run generated 0 cells - search space empty", 0
-        return True, f"dry-run generated {n_cells} cells", n_cells
+    The archived ``simple_survey`` counted cells a search space would generate;
+    the live instrument is the lab's rung 0, which spends a real cell and says
+    whether it wired (TODO126 A2 retired the survey with the SEC loop).
+    """
+    from computronium.lab.cell import CellSpec
+    from computronium.lab.rungs import wiring
+    from computronium.lab.space import Box
+
+    cell = CellSpec(
+        box=Box(), task="xor", seed=0, epochs=2, device=device, timeout_s=300.0
+    )
+    try:
+        answer = wiring(cell)
+    except Exception as exc:  # ruff: ignore[blind-except] - a diagnostic reports it
+        return False, f"dry-run failed: {exc}", 0
+    if not answer.wired:
+        return False, f"dry-run did not wire: {'; '.join(answer.failures)}", 0
+    return True, f"dry-run composed and trained {cell.task} for {cell.epochs} epochs", 1
 
 
 def run_diagnostics(

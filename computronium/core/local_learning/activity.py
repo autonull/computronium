@@ -15,7 +15,7 @@ from torch import Tensor
 from computronium.core.tile.kernels import compute_activity_update
 
 if TYPE_CHECKING:
-    from computronium.core.local_learning.protocols import TileState
+    from computronium.core.tile import TileState
 
 
 def ep_activity_update(  # dynamics contract

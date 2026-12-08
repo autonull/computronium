@@ -19,20 +19,11 @@ from __future__ import annotations
 import hashlib
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from computronium.experiment.evidence.store import RecordStore
-    from computronium.experiment.execution.allocator import EvidenceDrivenAllocator
-    from computronium.experiment.execution.backends import ExecutionBackend
-    from computronium.experiment.execution.deadline import Deadline, DeadlineEnforcer
-    from computronium.experiment.execution.policy import Policy
-    from computronium.experiment.execution.stream import CellStream
-    from computronium.experiment.execution.sysctx import SystemContext
-    from computronium.experiment.kernel.search_space import SearchSpace
     from computronium.experiment.schema.coordinate import Coordinate, Schedule
     from computronium.experiment.schema.record import Record
-    from computronium.experiment.schema.run_spec import RunSpec
 
 
 class StageId(StrEnum):
@@ -106,55 +97,6 @@ class Fragment:
         default_factory=dict
     )  # R19 rejection classification
     decisions: list = field(default_factory=list)  # Decision objects from S10
-
-
-@dataclass(slots=True)
-class StageContext:
-    """Context passed to each stage during execution."""
-
-    run_id: str
-    run_spec: RunSpec
-    stage_id: StageId
-    store: RecordStore
-    deadline: Deadline | None
-    deadline_enforcer: DeadlineEnforcer | None
-    policy: Policy
-    allocator: EvidenceDrivenAllocator | None
-    backend: ExecutionBackend
-    search_space: SearchSpace
-    completed_keys: set[str]
-    pending_proposals: list[Proposal]
-    in_progress: list[tuple[Coordinate, Schedule]]
-    stage_params: dict[str, Any]
-    provenance: Any  # Provenance
-    system_context: SystemContext
-    batch_sizer: Any = None  # BatchSizer for budget-aware n_propose
-    cell_stream: CellStream | None = None
-    allocator_promotions: list[tuple[Coordinate, Schedule]] = field(
-        default_factory=list
-    )
-
-
-@runtime_checkable
-class Stage(Protocol):
-    """Protocol for pipeline stages.
-
-    Each stage implements a `run` method that takes a context and returns a Fragment.
-    Stages are swappable and never change the record schema (R40).
-    """
-
-    stage_id: StageId
-
-    async def run(self, ctx: StageContext) -> Fragment:
-        """Execute the stage and return a fragment.
-
-        Args:
-            ctx: Stage execution context containing run state, store, etc.
-
-        Returns:
-            Fragment with records, proposals, metadata, coverage, classification.
-        """
-        ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -409,10 +351,6 @@ __all__ = [
     "S11_REPORT",
     "STAGE_REGISTRY",
     "STAGE_SPECS",
-    "Fragment",
-    "Proposal",
-    "Stage",
-    "StageContext",
     "StageGate",
     "StageId",
     "StageSpec",

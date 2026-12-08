@@ -1236,8 +1236,6 @@ def _reference_walk(
         reference[axis.value] not in space.primitives(axis) for axis in AXIS_KIND_ORDER
     ):
         return
-    from computronium.experiment.sec_loop import _params_for
-
     for task in space.tasks:
         task_shape = shape(task) if shape is not None else None
         for selection in _star_selections(space, reference):
@@ -1295,6 +1293,179 @@ def _walk(
         yield Coordinate(**selection, params=params), task
 
 
+def _task_spatial(shape: TaskShape | None) -> tuple[int, tuple[int, int]] | None:
+    """A task's channel count and pixel grid, or ``None`` when it declares none.
+
+    The task's shape is the one source of these facts (``channel_count`` and
+    ``spatial_extent`` read it); a base box contributes axes, never another
+    task's extent (TODO104 A10).
+    """
+    from computronium.experiment.kernel._geometry_builders import (
+        channel_count,
+        spatial_extent,
+    )
+
+    if shape is None or not shape.input_shape or len(shape.input_shape) < 2:
+        return None
+    return channel_count(shape.input_shape), spatial_extent(shape.input_shape)
+
+
+def _apply_task_spatial(
+    params: dict[str, Any], geometry: str, shape: TaskShape | None
+) -> dict[str, Any]:
+    """Override the base box's pixel grid with the task's own.
+
+    A base box describes its own task (vision is mnist); a usps cell must carry
+    usps' 16x16 grid, not the base box's 28x28 (TODO104 A10).
+    """
+    spatial = _task_spatial(shape)
+    if spatial is None:
+        return params
+    channels, extent = spatial
+    params["geometry.input_hw"] = extent
+    params["geometry.in_channels"] = channels
+    match geometry:
+        case "causal_transformer":
+            params["geometry.image_hw"] = extent
+        case "nca":
+            params["geometry.grid_hw"] = extent
+            params["geometry.channels"] = channels
+        case "spatial_lattice":
+            # The extent is (depth, height, width); a 2-D task declares none.
+            if shape is not None and len(shape.input_shape) >= 3:
+                params["geometry.lattice_dims"] = tuple(
+                    int(v) for v in shape.input_shape[-3:]
+                )
+    return params
+
+
+#: The hidden width every walk's base box starts at, and its depth.
+P0_HIDDEN_DIM = 64
+P0_DEPTH = 2
+#: The axes a base-box key may be prefixed by.
+_PARAM_AXES: Final = frozenset(axis.value for axis in StructuralAxis)
+
+
+def _params_for(
+    axes: Mapping[str, str],
+    task_id: str | None = None,
+    shape: TaskShape | None = None,
+) -> dict[str, Any]:
+    """The structural params a coordinate needs to compose for its task.
+
+    The walk composes through this, so a cell it yields is a cell the screen
+    can write (TODO119 T2: a record that omitted ``update.lr`` and
+    ``geometry.depth`` had a key the cell never had). Every default is declared
+    once, by the axis that reads it; the task contributes its own pixel grid
+    and nothing else's (TODO104 A10).
+
+    The archived ``sec_loop`` held this plus a per-family base-box table; the
+    table went with the SEC loop, so the defaults below are the one declaration
+    of a family base.
+    """
+    params: dict[str, Any] = {
+        key: value
+        for key, value in axes.items()
+        if isinstance(key, str) and "." in key and key.partition(".")[0] in _PARAM_AXES
+    }
+    params.setdefault("update.step_size", 0.01)
+    geometry = axes["geometry"]
+    # A task's pixel grid is the task's own (TODO104 A10): a usps cell must
+    # not inherit its family's base box (mnist) at 28x28.
+    params = _apply_task_spatial(params, geometry, shape)
+    params.update(_geometry_defaults(geometry, params))
+    params.update(_dynamics_defaults(axes["dynamics"]))
+    if axes["credit"] in _FEEDBACK_SCALED_CREDITS:
+        params["credit.feedback_scale"] = 0.01
+    return _readable_geometry_keys(params, geometry)
+
+
+#: The credits that read a feedback scale; the composer's own declaration.
+_FEEDBACK_SCALED_CREDITS: Final = frozenset({
+    "local_supervision",
+    "local_goodness",
+    "local_contrastive",
+    "thermodynamic_contrast",
+    "random_projections",
+    "target_inversion",
+    "pepita",
+    "pc_alm",
+    "forward_tangent",
+    "score_function",
+    "zeroth_order",
+    "surrogate",
+})
+
+
+def _geometry_defaults(geometry: str, params: Mapping[str, Any]) -> dict[str, Any]:
+    """The geometry's own structural defaults, at the P0 box."""
+    if geometry == "causal_transformer":
+        # The factory names are the composer's names for three of them, and
+        # ``vocab_size`` is the task's output_dim, never a geometry key.
+        renamed = {
+            "geometry.hidden_dim": params.get("geometry.d_model"),
+            "geometry.num_layers": params.get("geometry.n_layers"),
+            "geometry.num_heads": params.get("geometry.n_heads"),
+        }
+        return {key: value for key, value in renamed.items() if value is not None}
+    if geometry in {
+        "feedforward",
+        "recurrent",
+        "graph",
+        "causal_transformer",
+        "attention",
+    }:
+        return {
+            "geometry.hidden_dim": params.get("geometry.hidden_dim", P0_HIDDEN_DIM),
+            "geometry.num_layers": params.get("geometry.num_layers", P0_DEPTH),
+        }
+    if geometry in {"tile", "tile_mesh"}:
+        return {"geometry.neurons_per_tile": 8, "geometry.tiles_per_layer": 2}
+    if geometry == "routing":
+        return {
+            "geometry.hidden_dim": P0_HIDDEN_DIM,
+            "geometry.depth": P0_DEPTH,
+            "geometry.num_experts": 8,
+            "geometry.top_k": 2,
+        }
+    # A graph topology's connectivity is the task's data (TODO104 B5): the
+    # builder refuses a cell that declares no edge_index, so none is invented.
+    return {}
+
+
+def _dynamics_defaults(dynamics: str) -> dict[str, Any]:
+    """The settling dynamics' own step schedule."""
+    if dynamics in {
+        "energy_minimization",
+        "predictive_settling",
+        "error_predictive_coding",
+        "pc_alm",
+    }:
+        return {"dynamics.max_steps": 10, "dynamics.step_size": 0.1}
+    if dynamics == "spike_integration":
+        return {"dynamics.tau": 20.0, "dynamics.dt": 1.0}
+    if dynamics == "diffusion":
+        return {"dynamics.step_size": 0.01, "dynamics.num_steps": 10}
+    return {}
+
+
+def _readable_geometry_keys(params: Mapping[str, Any], geometry: str) -> dict[str, Any]:
+    """Drop the geometry keys this topology cannot read.
+
+    The composer's vocabulary is the one source: a base box may carry a key
+    another topology cannot (vision's ``input_hw`` on feedforward), and passing
+    it is the composer's "unknown geometry keys" refusal.
+    """
+    from computronium.experiment.schema.geometry_keys import allowed_geometry_keys
+
+    allowed = allowed_geometry_keys(geometry)
+    return {
+        key: value
+        for key, value in params.items()
+        if not key.startswith("geometry.") or key.partition(".")[2] in allowed
+    }
+
+
 def _candidate_params(
     selection: dict[str, str],
     task: str,
@@ -1311,16 +1482,9 @@ def _candidate_params(
     and ``geometry.depth``, so its cell key differed from the cell's).
     """
     swept = _cell_params(Coordinate(**selection, params={}), schema, ladders, step)
-    from computronium.experiment.sec_loop import _params_for
-
-    try:
-        base = _params_for(
-            dict(selection),
-            task_id=task,
-            shape=shape(task) if shape is not None else None,
-        )
-    except Exception:  # ruff: ignore[blind-except] - an uncomposable base is refused at the gate
-        base = {}
+    base = _params_for(
+        selection, task_id=task, shape=shape(task) if shape is not None else None
+    )
     return {**base, **swept}
 
 

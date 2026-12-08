@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from computronium.core.system_trainer.config import SystemTrainerConfig
-    from computronium.core.system_trainer.trainer import _DataProvider
+    from computronium.core.system_trainer.protocol import _DataProvider
     from computronium.ontology import System
 
 

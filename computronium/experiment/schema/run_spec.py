@@ -179,7 +179,7 @@ class RunSpec(BaseModel):
 
     Versioned, diffable, and reproducible: a run's records are only as
     reproducible as this object, so it names its task, objectives, stage
-    sequence, fidelity, seed plan, budget, policy, and the axis subsets and
+    sequence, fidelity, seed plan, budget, and the axis subsets and
     hyperparameter domains to search (``axes=()`` means the whole registry), and
     the parameter ceiling its cells are sized under.
     """
@@ -201,7 +201,6 @@ class RunSpec(BaseModel):
     # A parameter ceiling for derived geometry sizing; 0 is unconstrained. It
     # travels on the Schedule, because it changes what is trained.
     param_budget: _NONNEG = 0
-    policy: str | None = None
     axes: tuple[AxisSelection, ...] = ()
     #: The base box a star design pairs against (TODO124 R2): one cell per task
     #: at this box, then one axis moved per cell. Empty means the run walks its
@@ -248,7 +247,6 @@ class RunSpec(BaseModel):
     @model_validator(mode="after")
     def _check(self) -> Self:  # ruff: ignore[too-many-statements, too-many-branches, complex-structure]
         from computronium.domains.registry import SUPPORTED_TASKS
-        from computronium.experiment.execution.policy import POLICY_CATALOG
         from computronium.experiment.execution.stage import StageId
         from computronium.experiment.schema.registries import OBJECTIVES_REGISTRY
 
@@ -286,9 +284,6 @@ class RunSpec(BaseModel):
             if unknown:
                 msg = f"unknown stage(s) {unknown}; available: {list(known)}"
                 raise ValueError(msg)
-        if self.policy is not None and self.policy not in POLICY_CATALOG:
-            msg = f"unknown policy {self.policy!r}; available: {sorted(POLICY_CATALOG)}"
-            raise ValueError(msg)
         if self.device not in {"cpu", "cuda", "auto"}:
             msg = f"invalid device {self.device!r}; expected 'cpu', 'cuda', or 'auto'"
             raise ValueError(msg)

@@ -18,7 +18,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from computronium.primitives import cases
 from computronium.primitives.registry import REGISTRY
 
 if TYPE_CHECKING:
@@ -60,7 +59,20 @@ def _acceleration(name: str) -> None:
 
 
 def _step(primitive_id: str, case: PrimitiveCase) -> StepResult:
-    """Run the primitive's law through the axis step it declares."""
+    """Run the primitive's law through the axis step it declares.
+
+    The micro-case builder (``primitives.cases``) went with the SEC loop
+    (TODO124), so the fallback names that gap instead of failing at import.
+    """
+    try:
+        from computronium.primitives import cases
+    except ImportError as exc:
+        msg = (
+            f"{primitive_id}: the micro-case builder is archived with the SEC "
+            "loop (TODO124); this rung needs its acceleration module, not the "
+            "reference fallback"
+        )
+        raise RuntimeError(msg) from exc
     return cases.step(REGISTRY[primitive_id], case)
 
 

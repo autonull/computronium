@@ -9,9 +9,22 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Final, Literal
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from computronium.experiment.schema.record import Record
 
 from computronium.experiment.schema.registries import validate_rate_value
+
+#: The box every axis starts from: the default a family base overrides. One
+#: declaration, read by the walk, the micro-case builder and the lab's ``Box``.
+DEFAULT_AXES: Final[Mapping[str, str]] = {
+    "substrate": "digital",
+    "geometry": "feedforward",
+    "dynamics": "instantaneous",
+    "plasticity": "null",
+    "credit": "gradient",
+    "update": "euclidean",
+}
 
 
 def _canonical_json(obj: Any) -> str:
@@ -132,6 +145,22 @@ class Coordinate:
             credit=data["credit"],
             update=data["update"],
             params=data.get("params", {}),
+        )
+
+    @classmethod
+    def from_axes(cls, axes: Mapping[str, str]) -> Coordinate:
+        """A coordinate from a six-axis selection, at the base box's params.
+
+        The params are the base box's, not empty: a cell whose structural
+        params were never derived is a cell the screen cannot write (TODO119
+        T2). The derivation is the walk's own (``search_space._params_for``),
+        so a micro-case and a candidate cell are the same box.
+        """
+        from computronium.experiment.kernel.search_space import _params_for
+
+        return cls(
+            **{axis: str(axes[axis]) for axis in DEFAULT_AXES},
+            params=_params_for(axes),
         )
 
     def __hash__(self) -> int:

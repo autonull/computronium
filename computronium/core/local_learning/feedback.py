@@ -11,11 +11,8 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from torch import Tensor
 
-    from computronium.core.local_learning.protocols import (
-        TileGraph,
-        TileState,
-        WeightLookup,
-    )
+    from computronium.core.local_learning.protocols import WeightLookup
+    from computronium.core.tile import TileGraph, TileState
 
 
 def symmetric_feedback(tile: TileState, graph: TileGraph, lookup: WeightLookup) -> list:
