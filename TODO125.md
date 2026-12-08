@@ -1,5 +1,11 @@
 # TODO125 — The first real run, the defects it found, and the ontology sweep
 
+**Continued in [`TODO126.md`](TODO126.md).** That file answers the question
+this one raises: seven defects, all found by a human reading a report. The
+flywheel needs `comp sweep` → `comp queue` → `comp health --check` →
+`comp record`, and `comp propose` for the discovery half. The measurements
+below stay as the record; the structure is in `TODO126`.
+
 **Opened 2026-12-07, after the lab's first 5-seed run.** `TODO124.md` holds
 what was built and why; this file holds the handoff: the measured results, the
 defects they exposed, and the exact next commands.
