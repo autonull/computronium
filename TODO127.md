@@ -21,15 +21,46 @@ what made the iteration granularity too fine.
 
 | | state |
 |---|---|
-| machine steps | `sweep`, `queue`, `health --check`, `record`, `propose`, `claim` — exist and are locked |
-| declarations | one primary knob per axis, read from the schema (`lab/knobs.py`); no range table in the lab |
-| digits atlas | **439 cells, 67 rows: 40 healthy / 12 below bar / 10 illegal / 5 error** |
+| machine steps | `sweep`, `queue`, `health --check`, `record`, `propose`, `claim` exist and are locked; `round --plan/--run/--close` do not exist yet, so rounds are hand-run |
+| declarations | one primary knob per axis, read from the schema (`lab/knobs.py`); no range table in the lab, and one union (`harvest_schema`) |
+| digits atlas | **439 cells, 67 rows: 40 healthy / 12 below bar / 10 illegal / 5 error** — stored before the refusal had a type, so a re-read classifies by type (7 of the store's 15 `error` cells are refusals) |
 | update axis | **17/17 healthy**: `ortho_adam` 0.986, `adam` 0.953, `muon` 0.925, `cascade_synapse` 0.564 |
 | credit axis | 2 healthy (`local_contrastive` 0.528, `pepita` 0.767), 11 below bar |
-| lab locks | 95 tests (96 with the import lock); `tests/primitives` 128 passed, 132 skipped |
-| defects | 21 recorded, 14 closed; open: D19's refusal, D20's write, D21's crash, 2f's reason |
+| lab locks | 100 tests (101 with the import lock); `tests/primitives` 128 passed, 132 skipped |
+| defects | 21 recorded, 16 closed; open: D19's refusal (I9), D21's crash (I7) |
+| health floor | `configs/lab/health_baseline.json`: 67 rows, 10 refusals, written alone |
 | batch cost | a laddered pass: **68 cells in 25 min** at 3 workers; a full re-read: 0 cells in 6 min |
 | publishable now | **three pages in hand** (P0); no claim yet: P1/P2 lack 5 reference cells |
+
+## Round 1 (closed 2026-12-08): the integrity batch
+
+The page: five rows closed, four by a lock and one by an artifact, and two
+instrument rows left open.
+
+| # | verdict | the row it cites | the number it carries |
+|---|---|---|---|
+| **I1** | a refusal is a type | `StructuralVoidError`; `_compose_cell` catches it, `SystemConfig.validate` and the geometry builders raise it | D17's 7 of 15 `error` rows are refusals; a typo stays an `error` row, which is work |
+| **I2** | one declaration per knob | `test_one_declaration_lock`: a range outside `hyperparameters()`, a split on a primitive name, a second union | the second union (`acceleration.coordinate.sweep_hyperparameters`) deleted; 3 scans fail on a planted module |
+| **I3** | the baseline is a floor | `configs/lab/health_baseline.json` + `test_the_committed_baseline_is_a_floor` | 67 rows, 10 refusals; `health --check` names no regression |
+| **I4** | the matrix is the store's | `health.matrix`, `test_slice_does_not_shrink_the_matrix` | 67 rows over six axes, one task; a six-axis store writes six axes from a one-axis run |
+| **I5** | a refusal names the cause | `propose._cause`, `test_a_refusal_names_its_cause` | `copy_task: no paired treatment against its reference` reaches `comp propose` |
+| **I7, I9** | open | D21's crash; D19's refusal half (the clamp landed, the classification is round 3's) | — |
+
+Four commits: the type, the lock + the write, the baseline alone, and this
+page. The baseline could not ride with the fix (a floor moved under the batch
+it verifies), and the page is not a fix.
+
+**What round 1 did not walk.** The 67-row `health.json` was already the
+store's matrix (checked against `sweep126.sqlite3`: the same 67 keys, the
+same values), so no `--axis` run re-wrote it; the lock plants a one-axis
+slice over a six-axis store instead. A measured `--axis` run of the credit
+ladder is round 4's first cell, not this round's.
+
+**What proved each lock.** Every scan was planted once and watched to fail:
+a range outside `hyperparameters()`, a split inside one, a second union, a
+one-axis slice written over a six-axis store, and a refusal that repeats the
+verdict instead of the cause. A lock that passes today is not proven; it is
+proven by the defect it rejects.
 
 ## The round (R1–R3)
 
@@ -111,11 +142,7 @@ single-task pattern is publishable as a **scope statement**, never as a claim.
 
 | # | class | item | size | blocks |
 |---|---|---|---|---|
-| **I1** | II | **a refusal is a type, not a message**: `_compose_cell` catches every `ValueError` as `ILLEGAL` (`experiment/kernel/evaluate.py:848`), so a typo'd param reads as "the ontology refuses this box" | M | the queue's ranking, every `illegal` row |
-| **I2** | II | **one-declaration lock**: AST scan for a numeric knob range outside `hyperparameters()`, `if <name> in {` inside an ontology config, and a second hyperparameter union (`acceleration/coordinate.sweep_hyperparameters`) | S | the second-source class (D18, `DEFAULT_KNOBS`) |
-| **I3** | III | **the baseline**: `configs/lab/health_baseline.json` was never written; F3's gate has no floor | S | `health --check` |
-| **I4** | III | **D20: a slice writes the matrix**: `health.json` came from 18 of 67 rows; write the store's tasks and axes | S | trust in the artifact |
-| **I5** | III | **2f: a refusal names the shape, not the cause**: `propose` prints "single-task" where `patterns` names "no paired treatment against its reference" | S | the next batch's first job |
+| — | — | **round 1 closed I1–I5** (page above); the queue keeps only what is open | — | — |
 | **I6** | III | **one reference per task**: copy_task's 6 boxes carry digits' `update.step_size=0.0032`, so its reference at 0.1 was never measured (5 cells) | S | P1, P2 |
 | **I7** | I | **D21: a declared floor crashes the worker**: `lazy` at `convergence_threshold=1e-6` ends the process (exit −9) and the pool records a `crash` | S | a crash-free round |
 | **I8** | IV | **a categorical ladder**: `Knob` carries members, `_points` walks them, `credit_norm` and `readout_error` are laddered | M | P4, the 11 credit rows |
@@ -129,10 +156,6 @@ single-task pattern is publishable as a **scope statement**, never as a claim.
 **Locks this queue adds**, each failing on the next one:
 
 ```bash
-uv run pytest tests/property/test_one_declaration_lock.py      # I2
-uv run pytest tests/property/test_illegal_is_a_type.py           # I1
-uv run pytest tests/unit/lab/test_slice_does_not_shrink_the_matrix.py  # I4
-uv run pytest tests/unit/lab/test_a_refusal_names_its_cause.py   # I5
 uv run pytest tests/unit/lab/test_a_settle_past_its_tolerance_times_out.py  # I7
 uv run pytest tests/unit/lab/test_a_round_declares_its_batch.py  # R1
 uv run pytest tests/unit/lab/test_a_round_measures_only_the_missing_cells.py  # R2
@@ -143,8 +166,8 @@ uv run pytest tests/unit/lab/test_a_round_closes_with_one_next_batch.py  # R3
 
 | round | batch | why here | done when |
 |---|---|---|---|
-| **1** | **integrity batch**: I1, I2, I3, I4, I5 (three commits at most: the type, the lock + the write, the baseline alone) | every later number is read through these three verdicts; I3 must be its own commit (never beside a fix) | `illegal` is a type; the one-declaration lock fails on a duplicated range; `health --check` has a baseline; `health.json` holds 67 rows after an `--axis` run |
-| **2** | **publish batch**: I6 (5 cells) → `propose` → `claim` → **P1** and **P2** pages | two pages are in hand when 5 cells land; no instrument work in the batch | `comp claim` prints `replicated` on both tasks; the two pages cite their rows |
+| **1** | **closed 2026-12-08**: the integrity batch, I1–I5 (the type, the lock + the write, the baseline alone, the page) | every later number is read through these three verdicts; I3 must be its own commit (never beside a fix) | `illegal` is a type; the one-declaration lock fails on a duplicated range; `health --check` has a baseline; `health.json` holds 67 rows after an `--axis` run |
+| **2** | **publish batch**: the three `round` commands (written before the spend), then I6 (5 cells) → `propose` → `claim` → **P1** and **P2** pages | two pages are in hand when 5 cells land; no instrument work in the batch | `comp claim` prints `replicated` on both tasks; the two pages cite their rows |
 | **3** | **scope batch**: I7, I9, then `comp sweep --tasks copy_task,breast_cancer` (unattended, 3–8 h) | the atlas is the coverage claim; a crash-free pass is a precondition | `health.json` covers 3 tasks and 6 axes; the round's page is **P3** |
 | **4** | **categorical batch**: I8, then a credit claim | the credit axis's declared numeric knob moved 0 verdicts; its working knobs are categorical | one credit rule above the bar at `credit_norm`, and a claim over two tasks |
 | **5** | **cost batch**: I10, I11, then a wide unattended round (6 axes × 3 tasks × 5 seeds) | only when a timeout or a crash is measured; the peak is priced per primitive | a wide round completes with no `crash` row and no inflated watchdog |
@@ -190,8 +213,8 @@ uv run pytest tests/unit/lab/test_a_round_closes_with_one_next_batch.py  # R3
 ## The measurement record (what the runs found)
 
 The numbers are the atlas; the defects are what each run cost to learn them.
-Twenty-one defects are recorded and fourteen are closed; the four open
-instrument rows are I4, I5, I7 and I9's refusal half. The record's shape, in
+Twenty-one defects are recorded and sixteen are closed; the open
+instrument rows are I7's crash and I9's refusal half. The record's shape, in
 one table:
 
 | class | defects | what it taught | state |
@@ -199,10 +222,10 @@ one table:
 | a primitive does not train on its declared default | D1–D7 | a declared default is a claim: seven laws read at chance at their own value | closed |
 | a capability pairing is refused, not broken | D17 | 10 of 15 errors were refusals; the queue 27 → 17 work items | closed |
 | a declaration narrower than the working point | D18, D19 | the ladder reads a declared range, and a point outside it is not a measurement | D18 closed, D19's refusal open (I9) |
-| an artifact written from the slice | D20 | the file is the store's matrix, not the run's rows | open (I4) |
+| an artifact written from the slice | D20 | the file is the store's matrix, not the run's rows | closed (I4) |
 | a cost model decides the run | D4, D8, D9, D13, D16 | a price belongs to the box that paid it; a cap never aborts a run | closed |
 | a declared floor crashes the worker | D21 | the settle loop bounds its steps and records a `timeout` | open (I7) |
-| a refusal has no reason | 2f | a refusal names the cause `patterns` already computed | open (I5) |
+| a refusal has no reason | 2f | a refusal names the cause `patterns` already computed | closed (I5) |
 
 ## Definition of done (the loop turns unattended)
 
@@ -223,7 +246,10 @@ round that cannot name its page is not a round.
 
 ```
 uv run pytest tests/unit/lab tests/property/test_declared_packages_import.py
-                                      # 96 passed, ~5 min (95 lab + the import lock)
+                                      # 101 passed, ~5 min (100 lab + the import lock)
+uv run pytest tests/unit/lab tests/property/test_illegal_is_a_type.py \
+  tests/property/test_one_declaration_lock.py
+                                      # 105 passed, 5:08 (round 1's batch)
 uv run comp preflight --task xor      # PREFLIGHT: READY
 uv run comp sweep --tasks digits --seeds 1 --workers 3 --threads 2 \
   --store results/lab/sweep126.sqlite3
@@ -237,6 +263,15 @@ uv run comp queue --store results/lab/sweep126.sqlite3
 uv run comp patterns --tasks digits,copy_task --store results/lab/campaign.sqlite3
                                       # attention +0.0444; copy_task "no paired
                                       # treatment against its reference" (I6)
+uv run pytest tests/property/test_illegal_is_a_type.py          # 3 passed (I1)
+uv run pytest tests/property/test_one_declaration_lock.py       # 3 passed (I2)
+uv run pytest tests/unit/lab/test_slice_does_not_shrink_the_matrix.py  # 2 passed (I4)
+uv run pytest tests/unit/lab/test_a_refusal_names_its_cause.py  # 2 passed (I5)
+uv run pytest tests/unit/lab/test_health_baseline.py            # 2 passed: the floor (I3)
+uv run python -c "from pathlib import Path; from computronium.lab import health; \
+print(len(health.check(health.read(Path('results/lab/health.json')), \
+health.read(health.BASELINE))))"
+                                      # 0: no regression against the 67-row floor
 uv run pytest tests/property/test_deferred_imports_lock.py   # 0 dead deferred imports
 uv run pytest tests/unit/lab/test_declared_knob.py           # 5 declared-knob locks
 uv run pytest tests/primitives        # 128 passed, 132 skipped
@@ -248,6 +283,18 @@ uv run pyright computronium/lab       # 0 errors
 
 ## What I got wrong, so it is not repeated
 
+- **A lock that passes is not proven.** The three one-declaration scans pass
+  on today's tree; each was planted once (a range outside `hyperparameters()`,
+  a split inside one, a second union) and watched to fail before it landed.
+- **A baseline is not a fix's passenger.** Its whole value is being older
+  than the fix it verifies, so the commit that writes it holds no fix.
+- **A round of one class is still four commits when one is a floor.** The
+  type, the lock + the write, the baseline, the page: the two-commit
+  aspiration is for rounds that do not move a floor.
+- **A catch on a message is a verdict on a message.** `_compose_cell` caught
+  `ValueError`, which read a typo as "the ontology refuses this box"; the
+  class stayed invisible until 7 of the store's 15 `error` rows were read by
+  hand (D17).
 - **Instruments per defect instead of one sweep.** D1–D7 are seven instances
   of one class; one matrix would have listed all seven on the first run.
 - **Trusting declarations.** A kernel parity "passed" at one step, a step size
@@ -307,6 +354,10 @@ uv run pyright computronium/lab       # 0 errors
 - Do not fix a single row when the class is one call away: batch it.
 - Do not mix a fix batch with a measure batch in one round.
 - Do not spend on a round that cannot name its page.
+- Do not prove a lock by passing it: plant the defect once and watch it fail.
+- Do not land a baseline in the commit of the fix it verifies.
+- Do not read `except ValueError` around a compose as a refusal: the refusal
+  is a type, and a typo is work.
 
 ## Open decisions (each needs one named choice)
 
