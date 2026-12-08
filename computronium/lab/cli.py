@@ -27,6 +27,7 @@ if TYPE_CHECKING:
 
     from computronium.lab.cell import CellResult, CellSpec
     from computronium.lab.config import LabConfig
+    from computronium.lab.health import Health
     from computronium.lab.search import Knob
     from computronium.lab.space import Box
 
@@ -1153,11 +1154,8 @@ def _run_health(args: argparse.Namespace) -> int:  # ruff: ignore[too-many-local
     for axis, counts in summary.items():
         kinds = sorted({k for c in summary.values() for k in c})
         print(f"| {axis} | " + " | ".join(str(counts.get(k, 0)) for k in kinds) + " |")
-    target = config.report.with_name("health.md")
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(text, encoding="utf-8")
-    health.write(_health_file(config), rows)
-    return _health_verdict(args, rows)
+    written = _write_matrix(config, store.results())
+    return _health_verdict(args, written)
 
 
 def _sweep_rows(  # ruff: ignore[too-many-arguments] - the matrix's own declaration
@@ -1230,6 +1228,25 @@ def _health_file(config: LabConfig) -> Path:
     return config.report.with_name("health.json")
 
 
+def _write_matrix(config: LabConfig, stored) -> list[Health]:
+    """Write the whole matrix the store holds, not the slice a run walked.
+
+    ``comp health --axis credit`` wrote 18 of the store's 67 rows over the
+    file the queue and the next session read (TODO127 D20): the file is the
+    store's, so a narrowed run cannot shrink it.
+    """
+    from computronium.lab import health
+    from computronium.lab.space import AXES
+
+    target = _health_file(config)
+    rows = health.matrix(stored, axes=AXES)
+    health.write(target, rows)
+    target.with_suffix(".md").write_text(
+        health.render(rows, AXES, sorted({row.task for row in rows})), encoding="utf-8"
+    )
+    return rows
+
+
 def _baseline_file(args: argparse.Namespace) -> Path:
     from computronium.lab.health import BASELINE
 
@@ -1276,12 +1293,12 @@ def _run_sweep(args: argparse.Namespace) -> int:
     )
     text = health.render(rows, axes, tasks)
     print(text)
-    target = _health_file(config)
-    health.write(target, rows)
-    matrix = target.with_suffix(".md")
-    matrix.write_text(text, encoding="utf-8")
-    print(f"sweep: {len(rows)} rows -> {target} and {matrix}")
-    return _health_verdict(args, rows)
+    written = _write_matrix(config, store.results())
+    print(
+        f"sweep: {len(rows)} rows in the slice, {len(written)} in the matrix -> "
+        f"{_health_file(config)}"
+    )
+    return _health_verdict(args, written)
 
 
 def _run_status(args: argparse.Namespace) -> int:
@@ -1360,14 +1377,16 @@ def _run_propose(args: argparse.Namespace) -> int:
     references = {
         task: _reference(config.model_copy(update={"task": task})) for task in tasks
     }
-    found, _ = patterns(results, tasks, references, metric)
+    found, skipped = patterns(results, tasks, references, metric)
     if not found:
         print(
             "propose: no cross-task pattern in the store; a pattern needs the "
             "seed floor (>=2 paired seeds per task), so run `comp sweep --seeds 5`"
         )
         return 1
-    proposals, refusals = propose(results, found, tasks, metric, top=args.top or 3)
+    proposals, refusals = propose(
+        results, found, tasks, metric, top=args.top or 3, skipped=skipped
+    )
     for reason in refusals:
         print(f"propose: refused: {reason}")
     written = 0

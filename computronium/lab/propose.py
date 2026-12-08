@@ -49,6 +49,26 @@ def _task_effects(pattern: Pattern) -> list[tuple[str, float]]:
     )
 
 
+def _cause(
+    pattern: Pattern,
+    tasks: Sequence[str],
+    skipped: Sequence[tuple[str, str]],
+) -> str:
+    """Why the pattern is not a population: the reason each task was skipped.
+
+    ``patterns`` already names it; a refusal that repeats the verdict
+    ("single-task") makes the reader ask the pool for the cause it computed
+    (TODO127 2f).
+    """
+    carried = {effect.task for effect in pattern.effects}
+    reasons = [
+        f"{task}: {reason}"
+        for task, reason in skipped
+        if task in tasks and task not in carried
+    ]
+    return "; ".join(reasons) or f"{len(carried)} task(s) carried an effect"
+
+
 def propose(
     results: Sequence[CellResult],
     found: Sequence[Pattern],
@@ -56,6 +76,7 @@ def propose(
     metric: str,
     *,
     top: int = 3,
+    skipped: Sequence[tuple[str, str]] = (),
 ) -> tuple[list[Proposal], list[str]]:
     """The highest-value interactions the store can license, and the refusals.
 
@@ -75,6 +96,12 @@ def propose(
     proposals: list[Proposal] = []
     refusals: list[str] = []
     for pattern in sorted(found, key=lambda item: abs(item.pooled), reverse=True):
+        if pattern.verdict == "single-task":
+            refusals.append(
+                f"{pattern.label}: one task is not a population — "
+                f"{_cause(pattern, tasks, skipped)}"
+            )
+            continue
         if pattern.verdict != "consistent":
             refusals.append(
                 f"{pattern.label}: {pattern.verdict}, not a consistent effect"

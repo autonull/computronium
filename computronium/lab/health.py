@@ -29,6 +29,7 @@ __all__ = [
     "baseline",
     "check",
     "health",
+    "matrix",
     "read",
     "render",
     "render_regressions",
@@ -230,6 +231,21 @@ def _kind(result: CellResult, value: float | None, control: float | None) -> Hea
     midpoint = (result.bar + control) / 2.0
     trains = value > midpoint if result.direction == "maximize" else value < midpoint
     return "healthy" if trains else "below_bar"
+
+
+def matrix(
+    results: Sequence[CellResult], axes: Sequence[str] | None = None
+) -> list[Health]:
+    """The whole matrix the store holds: its own tasks, and every axis.
+
+    A matrix written from the slice a run walked is that slice's, not the
+    store's: measured 2026-12-08, ``comp health --axis credit`` wrote 18 of the
+    store's 67 rows over the file the queue reads (TODO127 D20). The tasks are
+    the store's own declarations, so a run of one task keeps another's rows.
+    """
+    stored = list(results)
+    tasks = sorted({result.spec.task for result in stored})
+    return health(stored, tasks=tasks, axes=axes)
 
 
 def summarize(rows: Sequence[Health], axes: Sequence[str]) -> dict[str, dict[str, int]]:

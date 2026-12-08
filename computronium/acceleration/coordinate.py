@@ -36,7 +36,6 @@ if TYPE_CHECKING:
 
     from computronium.acceleration.dispatch import _DispatchableSystem
     from computronium.acceleration.kernel_backend import KernelConfig
-    from computronium.ontology import System
 
 __all__ = [
     "DISPATCH_AXES",
@@ -44,8 +43,6 @@ __all__ = [
     "kernel_config_of",
     "key_of",
     "select_backend_class",
-    "sweep_hyperparameters",
-    "sweep_hyperparameters_from_system",
 ]
 
 #: (geometry, state_dynamics, credit_assignment, parameter_update, plasticity).
@@ -270,55 +267,3 @@ def kernel_config_of(system: _DispatchableSystem, backend_cls: type) -> KernelCo
         settle_steps=settle_steps,
         extra=extra,
     )
-
-
-def sweep_hyperparameters(
-    coordinate: DispatchKey,
-) -> dict[str, tuple[float, float, str] | list]:
-    """Union of hyperparameters() from all primitives named by ``coordinate``.
-
-    The sweep proposes a coordinate and unions the hyperparameters() of the
-    primitives it names. A knob the arm cannot consume becomes unrepresentable
-    by construction — the phantom-knob lock is then a property of the design,
-    not a check that must be maintained.
-
-    Args:
-        coordinate: A dispatch key from :func:`key_of`.
-
-    Returns:
-        Merged hyperparameter dict. Later axes override earlier on collision.
-    """
-    from computronium.ontology.credit import CreditAssignmentConfig
-    from computronium.ontology.dynamics import StateDynamicsConfig
-    from computronium.ontology.geometry import GeometryConfig
-    from computronium.ontology.update import ParameterUpdateConfig
-    from computronium.state import PlasticityConfig
-
-    geometry_name, dynamics_name, credit_name, update_name, plasticity_name = coordinate
-
-    # Map axis names to their config classes
-    axis_configs: list[tuple[type, str]] = [
-        (GeometryConfig, geometry_name),
-        (StateDynamicsConfig, dynamics_name),
-        (CreditAssignmentConfig, credit_name),
-        (ParameterUpdateConfig, update_name),
-        (PlasticityConfig, plasticity_name),
-    ]
-
-    merged: dict[str, tuple[float, float, str] | list] = {}
-    for config_cls, _factory_name in axis_configs:
-        # The factory name identifies the primitive variant, but hyperparameters()
-        # is defined on the config class itself and returns all knobs that axis owns.
-        # We union all of them; the coordinate's specific primitive variant determines
-        # which subset is actually consumed.
-        hp = config_cls.hyperparameters()
-        merged.update(hp)
-
-    return merged
-
-
-def sweep_hyperparameters_from_system(
-    system: System,
-) -> dict[str, tuple[float, float, str] | list]:
-    """Convenience: sweep hyperparameters from a live system's coordinate."""
-    return sweep_hyperparameters(key_of(system))
