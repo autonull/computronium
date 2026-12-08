@@ -69,7 +69,12 @@ class LabConfig(BaseModel):
     report: Path = Path("results/lab/report.md")
     pilot: Path = Path("results/lab/pilot.json")
     registration: Path | None = None
-    ladder_points: PositiveInt = 3
+    #: Points on a primitive's own step ladder. Five is one decade per step
+    #: across the two decades each way the ladder spans: three points jump two
+    #: decades at a time, and muon's only working step (0.1 of a 1e-4..1.0
+    #: ladder centred on 0.01) fell between them -- it read 0.169 where the
+    #: five-point ladder finds 0.925 (measured 2026-12-07, digits/L1/10 epochs).
+    ladder_points: PositiveInt = 5
     campaign_tasks: PositiveInt = 3
     campaign_cells: PositiveInt = 60
 

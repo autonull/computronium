@@ -293,13 +293,7 @@ def _tune_reference(config: LabConfig, store) -> Box:
     seed = seed_plan(config.seed, 1)[0]
     epochs = _star_epochs(config)
     boxes = [reference.with_(params={name: value}) for value in values]
-    _run(
-        config,
-        store,
-        _specs(
-            config, boxes, [seed], epochs=epochs, timeout_s=_timeout(config, epochs)
-        ),
-    )
+    _run(config, store, _per_box_specs(config, boxes, [seed], epochs=epochs))
     ruler = config.metric or metric_for(config.task)
     ranked = sorted(
         (
@@ -377,6 +371,29 @@ def _specs(
         )
         for box in boxes
         for seed in seeds
+    ]
+
+
+def _per_box_specs(
+    config: LabConfig,
+    boxes: Sequence[Box],
+    seeds: Sequence[int],
+    *,
+    epochs: int,
+) -> list[CellSpec]:
+    """One spec per box, each under its own box's watchdog.
+
+    A watchdog belongs to the cell that pays it: muon's cell is 11 s solo where
+    the reference's is 3.8 s, so a cap priced from the control kills a healthy
+    ladder point (measured 2026-12-07: four update rules read ``timeout`` while
+    the reference's own price was charged for them).
+    """
+    return [
+        spec
+        for box in boxes
+        for spec in _specs(
+            config, [box], seeds, epochs=epochs, timeout_s=_timeout(config, epochs, box)
+        )
     ]
 
 
@@ -495,13 +512,7 @@ def _best_arm(
     _run(
         config,
         store,
-        _specs(
-            config,
-            candidates,
-            [seed],
-            epochs=epochs,
-            timeout_s=_timeout(config, epochs),
-        ),
+        _per_box_specs(config, candidates, [seed], epochs=epochs),
         refresh=refresh,
     )
     ruler = config.metric or metric_for(config.task)
@@ -780,8 +791,9 @@ def _run_ladder(args: argparse.Namespace) -> int:
     values = _points((knob.lo, knob.hi, knob.log), config.ladder_points)
     seed = seed_plan(config.seed, 1)[0]
     boxes = [_reference(config).with_(params={name: value}) for value in values]
-    timeout = _timeout(config, config.epochs)
-    rows = _run(config, store, _specs(config, boxes, [seed], timeout_s=timeout))
+    rows = _run(
+        config, store, _per_box_specs(config, boxes, [seed], epochs=config.epochs)
+    )
     if not rows:
         rows = [
             result
@@ -802,7 +814,9 @@ def _run_ladder(args: argparse.Namespace) -> int:
         return 1
     best = ranked[0]
     confirmation = seed_plan(config.seed, 1, confirmation=True)[0]
-    confirm_spec = _specs(config, [best.spec.box], [confirmation], timeout_s=timeout)[0]
+    confirm_spec = _per_box_specs(
+        config, [best.spec.box], [confirmation], epochs=config.epochs
+    )[0]
     _run(config, store, [confirm_spec])
     print(
         f"ladder: best {name}={best.spec.box.params_dict().get(name)} "
@@ -842,13 +856,7 @@ def _run_star(args: argparse.Namespace) -> int:
     rows = _run(
         config,
         store,
-        _specs(
-            config,
-            boxes,
-            seeds,
-            epochs=epochs,
-            timeout_s=_timeout(config, epochs),
-        ),
+        _per_box_specs(config, boxes, seeds, epochs=epochs),
     )
     _print_triage(rows, rung=3)
     print(_write_report(config, store))
@@ -884,12 +892,11 @@ def _run_claim(args: argparse.Namespace) -> int:
     _run(
         local,
         store,
-        _specs(
+        _per_box_specs(
             local,
             [reg.reference_box(), reg.treatment_box()],
             seeds,
             epochs=_star_epochs(local),
-            timeout_s=_timeout(local, _star_epochs(local)),
         ),
     )
     stored = store.results(task=config.task)
@@ -1070,13 +1077,7 @@ def _run_campaign(args: argparse.Namespace) -> int:
         _run(
             local,
             store,
-            _specs(
-                local,
-                boxes,
-                seeds,
-                epochs=epochs,
-                timeout_s=_timeout(local, epochs),
-            ),
+            _per_box_specs(local, boxes, seeds, epochs=epochs),
         )
         print(_write_report(local, store, task=task))
     return 0
@@ -1207,18 +1208,12 @@ def _sweep_rows(  # ruff: ignore[too-many-arguments] - the matrix's own declarat
                     refresh=refresh,
                 )
                 boxes.append(moved if best is None else best[0])
-        specs = [
-            spec
-            for box in boxes
-            for spec in _specs(
-                local,
-                [box],
-                seeds,
-                epochs=epochs,
-                timeout_s=_timeout(local, epochs, box),
-            )
-        ]
-        _run(local, store, specs, refresh=refresh)
+        _run(
+            local,
+            store,
+            _per_box_specs(local, boxes, seeds, epochs=epochs),
+            refresh=refresh,
+        )
     return health(store.results(), tasks=tasks, axes=axes)
 
 
@@ -1274,7 +1269,9 @@ def _run_sweep(args: argparse.Namespace) -> int:
     print(text)
     target = _health_file(config)
     health.write(target, rows)
-    print(f"sweep: {len(rows)} rows -> {target}")
+    matrix = target.with_suffix(".md")
+    matrix.write_text(text, encoding="utf-8")
+    print(f"sweep: {len(rows)} rows -> {target} and {matrix}")
     return _health_verdict(args, rows)
 
 

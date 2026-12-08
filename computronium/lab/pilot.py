@@ -54,14 +54,20 @@ class Price:
         """The measured price of one epoch, without the startup."""
         return self.cell_s / max(1, self.epochs)
 
-    def watchdog_for(self, epochs: int) -> float:
-        """The watchdog for a run at ``epochs``: 2x its whole measured cost.
+    def watchdog_for(self, epochs: int, workers: int = 1) -> float:
+        """The watchdog for a run at ``epochs`` across ``workers``.
 
-        The startup is doubled with the training: a concurrent pool pays it
-        per worker, and a cap that charges it once kills a spawned worker
-        before it measures anything.
+        A pilot is measured alone; a cell in a pool of ``N`` gets ``1/N`` of the
+        CPU, so both the startup and the training inflate by ``N``. Charging
+        the inflation is the same fact ``gpu_fraction = 1 / workers`` declares
+        (measured 2026-12-07: muon's cell is 11 s solo and 45 s at three
+        workers, so a 35 s solo-priced cap killed three healthy ladder points).
         """
-        return WATCHDOG_MULTIPLE * (self.startup_s + self.per_epoch() * max(1, epochs))
+        return WATCHDOG_MULTIPLE * self.walltime_for(epochs) * max(1, workers)
+
+    def walltime_for(self, epochs: int) -> float:
+        """The cell's walltime at ``epochs``, measured alone."""
+        return self.startup_s + self.per_epoch() * max(1, epochs)
 
     def to_dict(self) -> dict[str, object]:
         return asdict(self)
