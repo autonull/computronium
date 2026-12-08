@@ -126,7 +126,7 @@ lab doctor           refuse to start a lane whose measured memory cannot fit
   re-read of the 205-row matrix. `lab doctor` is R1, so an instrument row
   probes `comp pilot --workers 1` today.
 
-### R0b — the witness: the ratio is a query (one batch with R0c)
+### R0b — the witness: the ratio is a query (one batch with R0c) — landed
 
 No round can close until its number is printed. The store holds the rows; the
 ratio is derived from them, never counted by hand:
@@ -142,6 +142,20 @@ round --close    refuses a batch whose rows hold no verdict
   `0:n`.
 - Done when: `comp status --json | jq .kinds` prints every kind and the
   ratio, and `round --close` cites it.
+- **Landed**: `health.kind_counts` (every kind, zero-filled, derived from
+  `HealthKind`) and `health.instrument_ratio` — instrument rows against
+  every non-instrument row, which is a verdict row because it says
+  something about the primitive or its design. `status --json` prints
+  `census`, `kinds`, `instrument`, `verdict` and `ratio`, all through
+  `health.matrix`. `close_page` raises `RoundRefusalError` naming the
+  ratio when the verdict side is empty; `round --close` prints `REFUSED`,
+  exits 2 and writes no page; a close with verdicts cites
+  `instrument : verdict` on its page. The lock is
+  `tests/unit/lab/test_the_instrument_ratio_is_a_query.py`: 37 planted
+  instrument rows and 8 verdict rows in a real store print `37:8`, equal
+  to the hand count; an all-instrument close is refused by name (`2:0`)
+  with the declared `round.md` untouched; a no-instrument store prints
+  `0:n` and an empty one `0:0`.
 
 ### R0c — the debt is adopted with its number (same batch as R0b)
 
@@ -155,6 +169,15 @@ measured numbers, then ratchet down:
   set is recorded as a measured count that may not grow.
 - Done when: the ratchet is green at the adopted number, and no done-when in
   this plan cites a suite state that was never true.
+- **Landed**: `BASELINE = 4129`, measured 2026-12-08 with ruff unchanged at
+  0.17.5 (`RUFF_VERSION` already matched the toolchain, so no version
+  re-baseline was owed). The ratchet is green at 4129, fails on 4130
+  (`measured <= BASELINE`), and `test_the_baseline_is_not_stale` keeps it
+  within 10 of reality. Property set measured at `bccff27e` before B1's
+  edits: **43 failed, 2199 passed, 7 skipped** (the lint ratchet among the
+  43; 30 are `test_dashboard_keys_lock.py`). Adopted ceiling: **42 failed**,
+  may not grow. Not re-run at B1 close per the test discipline above; the
+  re-measure rides B6 / the round close.
 
 ### R1 — `comp lab doctor`, and one hard boundary
 
@@ -277,7 +300,7 @@ and the only GPU sweep is one run that serves every round.
 
 | batch | rounds | state | the gate that closes it | cost |
 |---|---|---|---|---|
-| B1 | R0b + R0c | next | `status --json` prints every kind and `instrument : verdict`, equal to a hand count; `BASELINE` = 4129, and 4130 fails | ~30 min, CPU |
+| B1 | R0b + R0c | done 2026-12-08 | `status --json` prints every kind and `instrument : verdict`, equal to a hand count; `BASELINE` = 4129, and 4130 fails | ~30 min, CPU |
 | B2 | R1 + R4 | queued | doctor READY or a named refusal; a scratch store writes nothing outside its own directory | ~90 min, CPU |
 | B3 | R2 + R3 | queued | the derived registry equals the 777-row transcript; one kind declared once; every pairing answers the same verdict | ~90 min, CPU |
 | B4 | R5 + R8 | queued | each command's accepted flags equal its declared actions; median `startup_s` ≤ 2 s | ~90 min, CPU |
@@ -406,7 +429,7 @@ uv run comp sweep --tasks digits,copy_task,breast_cancer --workers 1
                                                     # 0 instrument rows, ~1 h
 uv run python scripts/simplify/capability.py --check   # freeze byte-identical
 uv run pytest tests/property tests/unit/lab          # green at R0c's number
-uv run comp status --json | jq .kinds                 # after R0b: kinds, the ratio
+uv run comp status --json | jq .kinds                 # kinds, the ratio
 ```
 
 and one fresh session runs an experiment end to end — plan, run, close, page —
