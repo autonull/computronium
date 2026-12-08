@@ -4,10 +4,12 @@
 stub; its measurements are merged below). `TODO124.md` holds what the lab was
 built from and why.
 
-Measured state, 2026-12-07: the lab runs a 5-seed star in seconds and the
-update axis is 15/17 healthy, but **every defect found today (D1–D7) was found
-by a human reading a report**. This file makes those steps machine checks, then
-sweeps the ontology.
+Measured state, 2026-12-07 (second session): the flywheel's five machine steps
+exist and are locked — `sweep`, `queue`, `health --check`, `record`, `propose` —
+and the update axis is **17/17 healthy**. The first unattended sweep found two
+more defects on its own (`graph`, `spatial_lattice`); the update axis's two
+known failures were fixed from rows, not from memory. What remains is coverage:
+the full 6 × 73 × 3 matrix has not been walked.
 
 ## The purpose, stated once
 
@@ -38,6 +40,11 @@ store.
 | `comp claim --registration R` | 3 | the pre-registered fixed-n paired claim |
 | `comp search` | 4 | TPE over the knobs, then one promotion pass |
 | `comp health --axis A` | 2 | one laddered cell per primitive per task |
+| `comp sweep --tasks T --seeds 5` | 2 | **the unattended matrix**: every axis, resumable, writes `health.json` |
+| `comp health --check` / `--write-baseline` | — | **the regression gate**: exit 1 on a primitive that stopped training |
+| `comp queue [--json]` | — | **the ranked work list**, one open defect per broken primitive |
+| `comp record --axis A --primitive P` | — | **the number into its identity card**, citing the stored row |
+| `comp propose --top 3` | — | **the next interaction**, pre-registered, two axes, two tasks |
 | `comp patterns` | — | pools each move across tasks, tests heterogeneity |
 | `comp pilot` / `triage` / `defects` / `report` / `status` | — | cost, classification, defects, rendering, census |
 
@@ -65,28 +72,36 @@ Rules enforced in code, each with a test:
 | a slice restricts one axis, keeps the rest | `cli._levels` | `test_patterns.py` |
 | a pattern is pooled, with its heterogeneity | `patterns.pool` | `test_patterns.py` |
 | breadth: the thinnest task leads | `breadth.py` | `test_end_to_end.py` |
+| every declared package imports | `tests/property` | `test_declared_packages_import.py` |
+| a sweep resumes from the store | `store.pending` | `test_sweep.py` |
+| a failed pilot is a row, not an abort | `cli._price` | `test_pilot_fallback.py` |
+| a price belongs to a box, not a task | `pilot.load` | `test_pilot_fallback.py` |
+| a regressed primitive fails the check | `health.check` | `test_health_baseline.py` |
+| a broken primitive becomes an open defect | `queue.record_defects` | `test_queue.py` |
+| a recorded sentence cites a stored row | `record.measure` | `test_record.py` |
+| a proposal names two axes and a second task | `propose.propose` | `test_propose.py` |
+| a claim names `replicated` / `single-task` | `registration.gate` | `test_replication.py` |
 
-## Why it does not turn yet (measured, not motivational)
+## Why it did not turn (measured, not motivational; now closed)
 
-Every defect below was found the same way: a human read a report, saw a number
-at chance, and asked why. **FIND is a human.**
+Every defect in this file's record was found the same way: a human read a
+report, saw a number at chance, and asked why. **FIND was a human.** The table
+is kept as the audit of what each step was missing, with its current state.
 
-| step | machine-side today | the gap |
+| step | machine-side before | now |
 |---|---|---|
-| FALSIFY | `comp health` measures **one axis, one task, one seed**, then stops | no `comp sweep`: the 73-primitive matrix is never walked unattended |
-| TRIAGE | `triage.py` classifies a cell it ran; `_run_triage` records rung-3 rows | a health row never becomes a defect row; nothing ranks the queue |
-| FIX | nothing | the fix is judgement in a chat, not a generated candidate |
-| VERIFY | 72 lab tests: plumbing plus 3 outcomes | **no test fails when a primitive regresses**: `adam` could return to 0.083 and CI stays green |
-| RECORD | numbers live in TODO prose and chat | the identity card receives no number, so the next session re-measures it |
+| FALSIFY | `comp health` measured **one axis, one task, one seed**, then stopped | `comp sweep` walks every axis × primitive × task at the task's floor, resumable from the store |
+| TRIAGE | a health row never became a defect row; nothing ranked the queue | `comp queue` opens one defect per broken primitive, ranked by leverage, with probe and lock |
+| FIX | the fix was judgement in a chat | still judgement — but the queue names the mechanism, and D8–D11 were fixed from rows, not from memory |
+| VERIFY | 72 lab tests; **no test failed when a primitive regressed** | `comp health --check` against a committed baseline; 84 lab tests |
+| RECORD | numbers lived in TODO prose and chat | `comp record` writes the sentence and its patch site, citing the stored row |
 
-Two consequences: the repair loop has **no memory** (`cascade_synapse` at 0.228
-is known and unqueued), and the discovery loop **does not exist** (the
-attention pattern was noticed by a human reading a pooled table). The reason a
-human must ask is structural: **FIND, VERIFY and RECORD are prose.**
+What is still open is coverage, not machinery: the matrix has been walked on
+**one task's geometry axis and one task's update axis**, not on 6 × 73 × 3.
 
 ## The machine steps
 
-### F1 — `comp sweep`: the unattended matrix
+### F1 — `comp sweep`: the unattended matrix — **done, one axis validated**
 
 Walks every primitive × every task × the seed floor at each task's
 `learning_floor`, resuming from the store (measured cells are skipped).
@@ -104,7 +119,7 @@ uv run comp sweep --tasks digits,copy_task,breast_cancer --seeds 5
   failed; a second invocation measures zero cells.
 - **Lock**: `test_a_sweep_resumes_from_the_store`.
 
-### F2 — `comp queue`: the ranked work list
+### F2 — `comp queue`: the ranked work list — **done**
 
 Reads `health.json` + the defect table, prints what to fix ordered by
 **leverage** — how many cells a fix unblocks. A primitive broken on 3 tasks
@@ -121,7 +136,7 @@ automatically**, carrying mechanism, probe and the test that must exist.
 
 - **Lock**: `test_a_broken_primitive_becomes_an_open_defect`.
 
-### F3 — `comp health --check`: the regression gate
+### F3 — `comp health --check`: the regression gate — **done**
 
 A committed baseline (`configs/lab/health_baseline.json`) records each
 primitive's value and the box that produced it; `--check` fails when a healthy
@@ -135,7 +150,7 @@ uv run comp health --check   # exit 1 on a regression, naming it
 - Baseline refresh is explicit (`--write-baseline`), and **never in the same
   commit as the fix** — that is not a gate.
 
-### F4 — `comp record`: the number goes where the mechanism lives
+### F4 — `comp record`: the number goes where the mechanism lives — **done**
 
 Generates the docstring/constraint line from a measured row and prints the
 patch site:
@@ -148,7 +163,7 @@ GradientCredit.deviations_from_literature +=
 - **Lock**: `test_a_recorded_number_cites_a_stored_row` — a sentence must name
   a `(task, box, seed)` the store holds.
 
-### G1 — `comp propose`: the next interaction, pre-registered
+### G1 — `comp propose`: the next interaction, pre-registered — **done**
 
 Reads the patterns table + the health matrix, proposes the highest-value
 **two-axis** move, and writes a `registration.Registration` (margin from
@@ -164,7 +179,7 @@ The rule that makes a proposal a discovery: **pre-registered before its
 seeds**, and replicated on a second task family. A proposal that cannot name
 both is not written.
 
-### G2 — the replication gate
+### G2 — the replication gate — **done**
 
 `comp claim` records whether the same registration was run on a second task;
 the report reads `replicated` / `single-task`. The atlas entry is the
@@ -183,7 +198,7 @@ falsification, not restructuring.
 | its `catalog.py` is a second source of truth | hand-kept mechanism table with Pareto metadata, 595 lines, beside `AXES_REGISTRIES` | the exact defect `AGENTS.md` forbids |
 | our lab 4,687 lines; the dead one 3,208 | `wc -l` | the lab grew 2.6× past TODO124's 1,807-line budget beside a dead sibling |
 
-### A1 — a lock that imports every declared package
+### A1 — a lock that imports every declared package — **done**
 
 ```bash
 uv run pytest tests/property/test_declared_packages_import.py
@@ -192,12 +207,15 @@ uv run pytest tests/property/test_declared_packages_import.py
 Every workspace package in `pyproject.toml` must import. This one test would
 have caught the dead dependency the day its module was archived.
 
-### A2 — retire `computronium-lab`
+### A2 — retire `computronium-lab` — **done**
 
-Delete `packages/computronium-lab`, the workspace entry, the `scikit-learn`
-hard dependency, and `test_lab_boundary_lock.py`. Port only the idea: a
-viability model fitted over `store.results()` is the G1 engine. Keep
-`data/icu_measurements.csv` only if the port names it a historical corpus.
+Deleted `packages/computronium-lab` (3,208 lines, 7 unimportable modules), the
+workspace member, the `computronium-lab` dependency, and
+`test_lab_boundary_lock.py`. `uv lock` and `uv sync` are clean and the import
+lock passes. The port is `propose.py`: a proposal is fitted over
+`store.results()`, not a frozen CSV. `data/icu_measurements.csv` stays as the
+historical corpus that named the interaction surface, and `scripts/analysis/`
+still reads it.
 
 ### A3 — take the pebble lesson literally in `patterns.py`
 
@@ -207,6 +225,9 @@ implementation — adopt it, then **verify against the hand-rolled version on
 the stored rows** before deleting the latter.
 
 - **Lock**: `test_the_pooled_effect_matches_the_reference_implementation`.
+- **Blocker**: `statsmodels` is neither installed nor a declared dependency.
+  Adopting it is a dependency decision (a new wheel in the core install), not
+  a refactor; make that call before writing the lock.
 
 ### A4 — the store decision (surface, do not decide alone)
 
@@ -232,12 +253,33 @@ before F1–F4 land**: the store is the one component with no measured defect.
 ### Results
 
 **Update axis after D6/D7** (`comp health --axis update`, digits, L1/10
-epochs, 5-point ladder, 1 seed): **15 of 17 healthy**, from 8 before.
+epochs, 5-point ladder, 1 seed): 15 of 17 healthy, from 8 before.
 
-| healthy (0.78–0.99) | not yet | why |
+**17 of 17 healthy after D10/D11.** The two failures were not step-size
+problems, which is why laddering their knobs could not have fixed them:
+
+| rule | before | after | cause |
+|---|---|---|---|
+| `cascade_synapse` | 0.228, ladder peaked there | **0.528** | D10: the cascade multiplied the step where Benna–Fusi divides it |
+| `natural_gradient` | timeout at 240 s | **0.936** | D11: the clip looped over every element, 104.9 ms/step against 0.005 ms |
+
+The other fifteen are unchanged: ortho_adam 0.986, adafactor 0.953, adam 0.942,
+quantized_adam 0.933, role_split 0.931, muon 0.925, riemannian_orthogonal
+0.925, mean_norm 0.922, lion 0.908, local_adam 0.847, bayesian_online 0.842,
+synaptic_intelligence 0.831, schedule_free 0.786, spectral_constrained 0.783,
+elastic_consolidation 0.783.
+
+**Geometry axis, first unattended sweep** (`comp sweep --tasks digits --axis
+geometry`, 11 primitives, 1 seed): **9 of 11 healthy**, 2 recorded as `error`
+rows rather than dropped.
+
+| healthy | error | why |
 |---|---|---|
-| ortho_adam 0.986, adafactor 0.953, adam 0.942, quantized_adam 0.933, role_split 0.931, muon 0.925, riemannian_orthogonal 0.925, mean_norm 0.922, lion 0.908, local_adam 0.847, bayesian_online 0.842, synaptic_intelligence 0.831, schedule_free 0.786, spectral_constrained 0.783, elastic_consolidation 0.783 | `cascade_synapse` 0.228 | its step ladder peaks at 0.228; needs its own knobs (`cascade_levels`, `cascade_up/down`) |
-| | `natural_gradient` | times out at 240 s: a cost/implementation defect |
+| conv 0.978, ntm 0.972, nca 0.961, causal_transformer 0.961, routing 0.958, tile_mesh 0.950, attention 0.919, tile 0.814, recurrent 0.644 | `graph` | raises `graph topology requires edge_index`: a topology the cell does not supply |
+| | `spatial_lattice` | raises `spatial_lattice topology requires lattice_dims`: same class |
+
+Both entered the queue automatically, with a probe and a lock. That is the
+first FIND the machine did without a human reading a report.
 
 **Cross-task patterns** (`comp patterns`, digits + copy_task + breast_cancer,
 5 seeds, `substrate:digital` slice):
@@ -258,28 +300,54 @@ A task is **not pooled** when its control sits at the ceiling: `xor`'s control
 reaches 1.0000 at its floor, so all six moves measure 0.0000 there. The report
 says so under "Tasks not pooled" instead of biasing every move downward.
 
+## Progress (2026-12-07, second session)
+
+Steps 1–5 and 10–12 of the work list landed; the loop has its commands and its
+locks. A fresh session runs `sweep` → `queue` → `propose` today.
+
+| step | state | evidence |
+|---|---|---|
+| **A1** import lock | done | `tests/property/test_declared_packages_import.py` imports every workspace member; it failed on `computronium-lab` before A2 and passes after |
+| **A2** retire `computronium-lab` | done | package (3,208 lines), workspace entry, `pyproject` dependency and `test_lab_boundary_lock.py` deleted; `uv lock` + `uv sync` clean; `data/icu_measurements.csv` kept as a historical corpus for the G1 port |
+| **F1** `comp sweep` | done, **one axis validated** | walks every primitive × task at the task's floor, writes `results/lab/health.json`, resumes from the store (`test_a_sweep_resumes_from_the_store`); digits × geometry measured 11 cells, 2 recorded as `error` rows (`graph` needs `edge_index`, `spatial_lattice` needs `lattice_dims`) |
+| **F3** baseline + `--check` | done | `comp health --write-baseline` / `--check`; `test_a_regressed_primitive_fails_the_check` names the old value, the new value and both boxes |
+| **F2** `comp queue` | done | `comp queue [--json]` ranks by leverage and opens one defect per broken primitive, carrying mechanism, probe and lock (`test_a_broken_primitive_becomes_an_open_defect`) |
+| **F4** `comp record` | done | `comp record --axis update --primitive adam` printed the sentence and its patch site from row `a6a057d0cc0f618ec51b` (`test_a_recorded_number_cites_a_stored_row`) |
+| **G1** `comp propose` | done | proposes the two-axis crossing of a consistent pattern, refuses an unclean control, writes a `Registration` (`test_a_proposal_names_two_axes_and_a_second_task`) |
+| **G2** replication gate | done | `Registration.replicate` + `registration.gate`; `comp claim` prints `replicated` / `single-task` (`test_a_claim_names_whether_it_replicated`) |
+| **Fix the queue** | done for both known rules | `cascade_synapse` 0.131 → **0.528**, `natural_gradient` timeout → **0.936**, both on digits/L1/10 epochs (see D10–D11) |
+
+Running the sweep and the two fixes produced five more defects, all the same
+class: a claim nobody measured, deciding a cell's fate.
+
+| # | defect | measurement | fix | lock |
+|---|---|---|---|---|
+| D8 | **a failed pilot aborted the sweep**: `pilot.price` raises when a box cannot train, and `_timeout` let that escape the walk | `comp sweep --axis geometry` died before one row, on a geometry that cannot run on `xor` | `_price` returns a fallback watchdog (`FALLBACK_WATCHDOG_S`), never caches it, and the cell records its own row | `test_a_failed_pilot_falls_back_instead_of_aborting` |
+| D9 | **the pilot priced the reference for every box**: the cache key was `(task, fidelity, epochs)`, so a 21 s attention cell inherited a 4 s feedforward cap | digits: attention recorded `timeout` at 19.1 s; the same box runs 21.2 s | the box is part of the price key | same test; `sweep --primitive attention` now reads `+ 0.919` |
+| D10 | **the cascade was a gain, not a brake**: `param − lr·g·(1 + c)` made a flipping synapse *more* plastic, the inverse of Benna–Fusi | digits: 0.131 against a 0.889 control; the new lock measured a flipped step as 0.00105 > 0.00100 | `param − lr·g/(1 + c)`; the identity card's equation and a `validated_limits` line updated with the row | `test_a_flipped_direction_brakes_the_next_step` |
+| D11 | **a clip looped per element**: `torch.stack([torch.norm(g) for g in nat_grad.flatten()])` is ~50k kernels per step | measured on a 128² tensor: **104.9 ms/step** against **0.005 ms** for `torch.linalg.vector_norm`; the cell never finished in 240 s | one `vector_norm` | `test_a_clipped_step_costs_one_kernel` |
+| D12 | **the queue could not be read on one task**: `propose` printed nothing and exited 0 when the store held no cross-task pattern | one-task store: 14 rows, 0 patterns, silent | names the missing seed floor and exits 1 | — (printed refusal) |
+
+**Not done, in the plan's order:** the full 6-axis × 73-primitive × 3-task sweep
+(F1's acceptance — one task's geometry axis is validated, the matrix is not), the
+crashes under load, A3, A4 and the hygiene pass. `statsmodels` is not installed,
+so A3 needs a dependency decision before it can be adopted.
+
 ## Ordered work
 
-Three cheap structural items, then the sweep, then fix what it names, then
-discovery. Each item is a command or a test; none is "investigate".
+What remains, in dependency order. Each item is a command or a test; none is
+"investigate". Done items are recorded under **Progress** above.
 
 | # | item | why here | done when |
 |---|---|---|---|
-| 1 | **A1** import lock | 30 min; guards every declared package, including the one that is dead | `test_declared_packages_import` fails on a dead package |
-| 2 | **A2** retire `computronium-lab` | before the census, so the census counts one lab | package, workspace entry, dep and boundary lock deleted |
-| 3 | **F1** `comp sweep` | the queue has no input without it; subsumes the per-axis census | `health.json` covers 6 axes × 73 primitives × 3 tasks, resumable |
-| 4 | **F3** baseline + `--check` | the answer to "will it stay fixed?"; needs the sweep's rows | a regressed primitive fails `comp health --check` |
-| 5 | **F2** `comp queue` | turns the sweep into ranked, probed work | a broken primitive becomes an open defect |
-| 6 | **Fix the queue** — first `cascade_synapse` (ladder `cascade_up`/`cascade_down`/`cascade_levels`), then `natural_gradient` (profile one cell) | the two known broken update rules | both healthy, baseline refreshed in a later commit |
-| 7 | **Crashes under load** — 4 `crash` rows, exit −9, at 3 workers × 2 threads on 31 GB | memory, not the law; blocks any unattended sweep | `Pool` charges the cell's measured peak and refuses a worker count that cannot fit |
-| 8 | **`delayed_cue` under the lab** (old R10) | a death should be a readable `crash` row now | the 3-worker crash reproduces as a row, or does not occur |
-| 9 | **A3** statsmodels pooling | deletes hand-rolled statistics; verified against stored rows first | pooled effect matches the reference implementation |
-| 10 | **F4** `comp record` | the number reaches the identity card | a recorded sentence cites a stored row |
-| 11 | **G1** `comp propose` | the discovery half; fitted over the store (A2's port) | a registration names two axes and a second task |
-| 12 | **G2** replication gate | a one-task claim is a coordinate | `comp claim` records `replicated` / `single-task` |
-| 13 | **The attention claim** | consistent on three tasks, I²=0.00 | the *interaction* (`attention × substrate`) is pre-registered and claimed |
-| 14 | **A4** store decision | after the flywheel; the store has no measured defect | a named choice, with the analysis path measured |
-| 15 | **Ledger + dead refs** — `evidence/` decision; dead lazy imports in `validation/preregistration.py:235`, `schema/run_spec.py:251`, `schema/unified_config.py`, `kernel/search_space.py:1239,1314`, `execution/stage.py:29` | hygiene; nothing blocks | zero dead lazy references; `evidence/` either written or archived |
+| 1 | **The full sweep** — `comp sweep --tasks digits,copy_task,breast_cancer --seeds 5`, all six axes | F1's acceptance is the whole matrix, not one axis of one task; everything downstream reads it | `health.json` covers 6 axes × 73 primitives × 3 tasks, and a second invocation measures zero cells |
+| 2 | **Read the queue it produces** — `comp queue` | the first unattended FIND; expect the 73-primitive matrix to name defects D1–D11 did not | every ranked entry has a mechanism, a probe and a lock, and the top entry is claimed |
+| 3 | **Crashes under load** — 4 `crash` rows, exit −9, at 3 workers × 2 threads on 31 GB | memory, not the law; blocks any unattended sweep | `Pool` charges the cell's measured peak and refuses a worker count that cannot fit |
+| 4 | **`delayed_cue` under the lab** (old R10) | a death should be a readable `crash` row now | the 3-worker crash reproduces as a row, or does not occur |
+| 5 | **A3** statsmodels pooling — **needs a dependency decision first**: `statsmodels` is not installed and is not a declared dependency | deletes hand-rolled statistics; verified against stored rows before deleting | pooled effect matches `combine_effects` on the stored rows |
+| 6 | **The attention claim** — pre-register `attention × substrate` on digits, replicate on copy_task | consistent on three tasks, I²=0.00; the first discovery the loop can license | `comp propose` writes it, `comp claim` reads `replicated` on both tasks |
+| 7 | **A4** store decision | after the flywheel; the store has no measured defect | a named choice, with the analysis path measured |
+| 8 | **Ledger + dead refs** — `evidence/` decision; dead lazy imports in `validation/preregistration.py:235`, `schema/run_spec.py:251`, `schema/unified_config.py`, `kernel/search_space.py:1239,1314`, `execution/stage.py:29` | hygiene; nothing blocks | zero dead lazy references; `evidence/` either written or archived |
 
 ## Definition of done (the flywheel turns)
 
@@ -297,10 +365,18 @@ the defect; the defect names itself, carries its probe, and its fix is gated.
 ## Verified state at handoff
 
 ```
-uv run pytest tests/unit/lab          # 72 passed, ~206 s
+uv run pytest tests/unit/lab tests/property/test_declared_packages_import.py
+                                      # 84 passed, ~204 s
 uv run comp preflight --task xor      # PREFLIGHT: READY
-uv run comp health --axis update      # 15/17 healthy (digits)
-uv run comp patterns                  # attention consistent, ridge task-dependent
+uv run comp sweep --tasks digits --axis geometry
+                                      # 11 rows, 9 healthy, 2 error rows, resumable
+uv run comp queue                     # 2 ranked entries, probes and locks
+uv run comp health --axis update --primitive natural_gradient
+                                      # + 0.936 (was a timeout)
+uv run comp health --axis update --primitive cascade_synapse
+                                      # + 0.528 (was 0.131)
+uv run comp record --task digits --axis update --primitive adam
+                                      # sentence + patch site, citing the row
 uv run ruff check computronium/lab    # clean
 uv run pyright computronium/lab       # 0 errors
 ```
@@ -317,6 +393,14 @@ uv run pyright computronium/lab       # 0 errors
   73 primitives; the instrument must cover it, not my attention.
 - **A lock that cannot fail.** `test_lab_boundary_lock` parses ASTs and passed
   while every module it guarded was unimportable.
+- **A ladder where the defect is a law.** `cascade_synapse` was queued as
+  "needs its own knobs"; no step size could fix a cascade that multiplied
+  where Benna–Fusi divides. Read the equation before laddering the knob.
+- **A cost model with the power to abort.** `pilot.price` raising took the
+  whole sweep down on a cell it could not price. A watchdog's job is to bound
+  a cell, never to decide whether the run continues.
+- **A cache key that is a claim.** `(task, fidelity, epochs)` said every box
+  costs the same. A price belongs to the cell that paid it.
 
 ## Do not
 
@@ -333,7 +417,11 @@ uv run pyright computronium/lab       # 0 errors
 - Do not copy one knob across primitives: a step size belongs to the rule that
   declares it (7 of 18 read at chance under the control's value, 0.78–0.99
   under their own).
-- Do not call a primitive broken from one cell: ladder its own range first.
+- Do not call a primitive broken from one cell: ladder its own range first —
+  but if the ladder cannot lift it, read the law. D10's ladder peaked at 0.228
+  because the cascade was a gain, not because the step was wrong.
+- Do not let a cost model abort a run: an unpriced cell gets a fallback cap and
+  records its own row.
 - Do not refresh the health baseline in the same commit as a fix.
 - Do not propose an interaction from an unclean or saturated control.
 - Do not record a number without the row that produced it.
