@@ -712,7 +712,23 @@ def close_page(
     *,
     open_now: Sequence[str] = (),
 ) -> str:
-    """The round's page: measured cells, moved verdicts, one next batch."""
+    """The round's page: measured cells, moved verdicts, one next batch.
+
+    Raises:
+        RoundRefusalError: The rows hold no verdict (``instrument : verdict``
+            with an empty right side): every row is the machine failing, so
+            there is nothing to close on (TODO128 R0b).
+    """
+    from computronium.lab.health import instrument_ratio
+
+    instrument, verdict = instrument_ratio(rows)
+    if not verdict:
+        msg = (
+            f"no verdict row to close on: instrument : verdict = "
+            f"{instrument}:{verdict} in {plan.store}; every row is the "
+            "instrument failing, not a primitive measured"
+        )
+        raise RoundRefusalError(msg)
     remaining = (
         tuple(job.label for job in plan.jobs)
         if outcome is None
@@ -729,6 +745,7 @@ def close_page(
         f"- jobs done: {', '.join(outcome.jobs_done) if outcome else '—'}",
         f"- jobs remaining: {', '.join(remaining) or 'none'}",
         f"- defects closed: {', '.join(closed) or 'none'}",
+        f"- instrument : verdict: {instrument}:{verdict}",
     ]
     if outcome is not None and outcome.stopped_reason:
         lines.append(f"- stopped: {outcome.stopped_reason}")

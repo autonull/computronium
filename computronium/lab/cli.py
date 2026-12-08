@@ -1350,11 +1350,29 @@ def _run_sweep(args: argparse.Namespace) -> int:
 
 
 def _run_status(args: argparse.Namespace) -> int:
+    from computronium.lab.health import instrument_ratio, kind_counts, matrix
     from computronium.lab.report import census
     from computronium.lab.store import Store
 
     config = _config(args)
     results = Store(config.store).results()
+    if args.json:
+        rows = matrix(results)
+        instrument, verdict = instrument_ratio(rows)
+        print(
+            json.dumps(
+                {
+                    "census": census(results),
+                    "instrument": instrument,
+                    "kinds": kind_counts(rows),
+                    "ratio": f"{instrument}:{verdict}",
+                    "verdict": verdict,
+                },
+                indent=2,
+                sort_keys=True,
+            )
+        )
+        return 0
     if not results:
         print(f"store {config.store} is empty")
         return 0
@@ -1732,7 +1750,12 @@ def _round_close(args: argparse.Namespace, config: LabConfig) -> int:
     from computronium.lab.defects import open_defects
     from computronium.lab.health import matrix
     from computronium.lab.queue import queue
-    from computronium.lab.round import close_page, read_outcome, render_closed
+    from computronium.lab.round import (
+        RoundRefusalError,
+        close_page,
+        read_outcome,
+        render_closed,
+    )
     from computronium.lab.store import Store
 
     declared, refusal = _declared(args, config)
@@ -1743,7 +1766,11 @@ def _round_close(args: argparse.Namespace, config: LabConfig) -> int:
     open_now = tuple(defect.key for defect in open_defects(store))
     work = tuple(queue(rows, open_defects(store)))
     outcome = read_outcome(_round_path(config))
-    page = close_page(declared, outcome, rows, work, open_now=open_now)
+    try:
+        page = close_page(declared, outcome, rows, work, open_now=open_now)
+    except RoundRefusalError as exc:
+        print(f"round: REFUSED: {exc}")
+        return 2
     path = _round_path(config)
     path.write_text(render_closed(declared, outcome, page), encoding="utf-8")
     print(page, end="")

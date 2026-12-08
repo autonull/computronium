@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, get_args
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
@@ -29,6 +29,8 @@ __all__ = [
     "baseline",
     "check",
     "health",
+    "instrument_ratio",
+    "kind_counts",
     "matrix",
     "read",
     "render",
@@ -269,6 +271,31 @@ def summarize(rows: Sequence[Health], axes: Sequence[str]) -> dict[str, dict[str
                 counts[row.kind] = counts.get(row.kind, 0) + 1
         out[axis] = counts
     return out
+
+
+def kind_counts(rows: Sequence[Health]) -> dict[str, int]:
+    """Every health kind's count: zero where no row carries the kind.
+
+    The kinds are derived from ``HealthKind`` itself, so the count a witness
+    prints (`comp status --json`) cannot drift from the kinds the matrix
+    assigns (TODO128 R0b).
+    """
+    counts = dict.fromkeys(get_args(HealthKind), 0)
+    for row in rows:
+        counts[row.kind] = counts.get(row.kind, 0) + 1
+    return counts
+
+
+def instrument_ratio(rows: Sequence[Health]) -> tuple[int, int]:
+    """``(instrument, verdict)``: rows naming the machine, rows naming a primitive.
+
+    A verdict row is every non-instrument row: healthy, below bar, illegal,
+    error, timeout or crash each say something about the primitive or its
+    design, where an instrument row says the measurement never happened.
+    """
+    counts = kind_counts(rows)
+    instrument = counts["instrument"]
+    return instrument, sum(counts.values()) - instrument
 
 
 def render(rows: Sequence[Health], axes: Sequence[str], tasks: Sequence[str]) -> str:
