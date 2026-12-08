@@ -253,6 +253,16 @@ way: `tests/unit/lab/test_end_to_end.py`'s two star runs hit their 300 s
 marker at 308 s and 349 s under two workers — the startup this plan pays
 per cell, seen in the suite.
 
+**The suite is red before this plan starts.** `pytest tests/property` at the
+round's start: 44 failed, 2198 passed, 7 skipped. Replaying the same 43 ids
+at `53809259` fails 42 identically (`test_dashboard_keys_lock.py` alone is
+30), so the drift predates R0. The 43rd is a stored Hypothesis example in
+`test_eqprop_locality.py::test_thermodynamic_contrast_scale_free_property`
+(gradient ratio 1.0337 against 2.25, direction cosine 0.706); a fresh
+database passes it, so the example stays and is a defect in the claim or in
+the dynamic — not a flake to delete. The plan's definition of done needs
+this suite green and no round owns it: it is the hygiene pass' first batch.
+
 ## What this plan refuses to simplify (each with the row that proves it)
 
 | kept | because removing it changed a verdict |
