@@ -76,7 +76,8 @@ def queue(rows: Sequence[Health], defects: Sequence[Defect] = ()) -> list[Work]:
     A primitive that is broken on some tasks but healthy on another is not a
     primitive defect: it is task-dependence, and the patterns table is where
     that belongs. Only a primitive broken on every task it was measured on
-    enters the queue.
+    enters the queue, and an instrument row is not a measurement: the machine
+    refused that task, the primitive was never placed (TODO128 R0).
     """
     grouped: dict[tuple[str, str], list[Health]] = {}
     for row in rows:
@@ -86,7 +87,10 @@ def queue(rows: Sequence[Health], defects: Sequence[Defect] = ()) -> list[Work]:
     for (axis, primitive), broken in grouped.items():
         tasks = tuple(sorted({row.task for row in broken}))
         measured = {
-            row.task for row in rows if (row.axis, row.primitive) == (axis, primitive)
+            row.task
+            for row in rows
+            if (row.axis, row.primitive) == (axis, primitive)
+            and row.kind != "instrument"
         }
         if measured != set(tasks):
             continue

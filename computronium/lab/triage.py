@@ -24,7 +24,9 @@ TEST_DIR = "tests/unit/lab"
 class Triage:
     """One classification: the mechanism, the probe and the lock to write."""
 
-    kind: Literal["defect", "capability_gap", "coordinate", "unattributed"]
+    kind: Literal[
+        "defect", "capability_gap", "coordinate", "unattributed", "instrument"
+    ]
     reason: str
     mechanism: str | None = None
     probe: str | None = None
@@ -53,7 +55,18 @@ def _test_for(mechanism: str) -> str:
 
 
 def _status_triage(result: CellResult) -> Triage | None:
-    """Classify a cell that did not complete: timeout, crash or error."""
+    """Classify a cell that did not complete: instrument, timeout, crash, error."""
+    from computronium.experiment.schema.record import FailureCause
+
+    if result.cause == FailureCause.INSTRUMENT:
+        return Triage(
+            "instrument",
+            reason=(result.error or "the instrument failed")[:200],
+            mechanism="the instrument, not the law: device memory or driver",
+            probe="uv run comp pilot --task "
+            + result.spec.task
+            + " --workers 1 --seeds 1",
+        )
     if result.status == "timeout":
         return Triage(
             "defect",

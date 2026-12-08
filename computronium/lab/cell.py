@@ -276,6 +276,7 @@ def run_cell(spec: CellSpec) -> CellResult:
     import torch
 
     from computronium.experiment.kernel.evaluate import EvaluationError, evaluate_cell
+    from computronium.lab.instrument import cause_of
 
     # A pool of workers must not each spawn every core: three cells at N
     # threads spin on the same tiny matmuls and take minutes, not seconds.
@@ -301,6 +302,7 @@ def run_cell(spec: CellSpec) -> CellResult:
             spec=spec,
             status="error",
             error=f"{type(exc).__name__}: {exc}",
+            cause=cause_of(exc),
             ruler=ruler,
             direction=direction,
             bar=bar,

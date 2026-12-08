@@ -44,6 +44,7 @@ HealthKind = Literal[
     "healthy",  # ok and above the bar
     "below_bar",  # ok, legal, and at or below the bar
     "illegal",  # the ontology refuses this box as declared: not the primitive
+    "instrument",  # the instrument failed: never a verdict on the primitive
     "error",  # raised inside the cell: a fault to triage
     "timeout",  # over its watchdog
     "crash",  # the worker died
@@ -74,8 +75,15 @@ class Health:
         not supply. That is a defect in the design, not in the primitive, and
         a queue entry for it would ask the next session to fix a rule the
         registry already knows cannot compose this way (TODO127 D17).
+
+        An ``instrument`` row is not work either: the GPU ran out of memory,
+        the driver failed to initialise, or a worker was lost under shared
+        load. Measured 2026-12-08: 37 of 43 ``error`` rows in the 3-task
+        matrix were CUBLAS allocation failures at three workers, and reading
+        them as broken primitives was the largest source of false defects
+        (TODO128 R0).
         """
-        return self.kind not in {"healthy", "illegal"}
+        return self.kind not in {"healthy", "illegal", "instrument"}
 
     def to_dict(self) -> dict[str, object]:
         return asdict(self)
@@ -159,6 +167,7 @@ def _better(candidate: Health, held: Health, direction: str) -> bool:
         "error": 3,
         "timeout": 4,
         "crash": 5,
+        "instrument": 6,
     }
     if rank[candidate.kind] != rank[held.kind]:
         return rank[candidate.kind] < rank[held.kind]
@@ -216,6 +225,8 @@ def _kind(result: CellResult, value: float | None, control: float | None) -> Hea
 
     if result.cause == FailureCause.ILLEGAL:
         return "illegal"
+    if result.cause == FailureCause.INSTRUMENT:
+        return "instrument"
     if result.status in {"error", "timeout", "crash"}:
         return result.status  # type: ignore[return-value]
     if value is None or result.bar is None:
@@ -267,7 +278,8 @@ def render(rows: Sequence[Health], axes: Sequence[str], tasks: Sequence[str]) ->
         "",
         "- one cell per primitive per task, at the task's own learning floor",
         "- `+` clears the bar, `-` is at or below it, `I` the box is illegal,"
-        " `E` raised, `T` timed out, `X` crashed, `.` not measured",
+        " `E` raised, `T` timed out, `X` crashed, `?` the machine refused,"
+        " `.` not measured",
         "",
         "| axis | primitive | " + " | ".join(tasks) + " | verdict |",
         "|---|---|" + "---|" * len(tasks) + "---|",
@@ -296,15 +308,19 @@ def render(rows: Sequence[Health], axes: Sequence[str], tasks: Sequence[str]) ->
                 "error": "E",
                 "timeout": "T",
                 "crash": "X",
+                "instrument": "?",
             }[row.kind]
             cells.append(f"{mark} {row.value:.3f}" if row.value is not None else mark)
+        measured = [kind for kind in kinds if kind != "instrument"]
         verdict = (
-            "healthy"
-            if kinds and all(kind == "healthy" for kind in kinds)
+            "instrument"
+            if kinds and not measured
+            else "healthy"
+            if measured and all(kind == "healthy" for kind in measured)
             else "inapplicable"
-            if kinds and all(kind == "illegal" for kind in kinds)
+            if measured and all(kind == "illegal" for kind in measured)
             else "broken on every task"
-            if kinds and all(kind != "healthy" for kind in kinds)
+            if measured and all(kind != "healthy" for kind in measured)
             else "mixed"
         )
         lines.append(

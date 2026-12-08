@@ -43,6 +43,12 @@ class FailureCause(StrEnum):
     RUNTIME_ERROR = "runtime_error"
     CONSTRAINT_VIOLATION = "constraint_violation"
     DIVERGENCE = "divergence"
+    #: The machine failed, not the primitive: a device allocation that cannot
+    #: fit, a driver that cannot initialise, an out-of-memory kill, or a worker
+    #: lost under shared load. Measured 2026-12-08: 37 of 43 `error` rows in
+    #: the 3-task matrix were CUBLAS allocation failures at three workers
+    #: (TODO128 R0).
+    INSTRUMENT = "instrument"
 
 
 class Severity(StrEnum):

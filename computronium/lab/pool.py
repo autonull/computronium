@@ -9,17 +9,19 @@ keeps everything it measured.
 A worker lost *after* its budget was consumed reads ``timeout``, not
 ``crash``: from the lab's side the cell spent its whole wall budget (queue
 wait included, and named in the row) without a result, which is a budget
-outcome — a settle past its tolerance included. A worker lost inside its
-budget is a ``crash``: D21's digits cell (`lazy`, tolerance 1e-6) died by
-SIGKILL ~121 s into a 577 s budget under shared-machine load, and that row
-honestly stays a crash (measured 2026-12-08, `scripts/probes/lazy_tolerance.py`).
+outcome — a settle past its tolerance included. A worker killed from outside
+under load reads ``instrument``, not ``crash``: D21's digits cell (`lazy`,
+tolerance 1e-6) died by SIGKILL ~121 s into a 577 s budget under
+shared-machine load, and that row is the machine's, not the primitive's
+(measured 2026-12-08, `scripts/probes/lazy_tolerance.py`; TODO128 R0). Any
+other worker loss is a ``crash`` with its exit code.
 """
 
 from __future__ import annotations
 
 import multiprocessing as mp
 import time
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
@@ -28,11 +30,16 @@ if TYPE_CHECKING:
 
 __all__ = ["Pool"]
 
+#: The signals an outside kill sends: SIGKILL (a scheduler or the OOM killer)
+#: and SIGTERM. A worker that takes any other signal failed on its own.
+_EXTERNAL_KILLS: Final[frozenset[int]] = frozenset({9, 15})
+
 
 def _expired_row(
     spec: CellSpec, elapsed_s: float, timeout_s: float, exc: Exception
 ) -> CellResult:
-    """One row for a lost worker: budget consumed reads timeout, else crash."""
+    """One lost worker: a budget spent, an outside kill, or a crash."""
+    from computronium.experiment.schema.record import FailureCause
     from computronium.lab.cell import CellResult
 
     if elapsed_s >= timeout_s:
@@ -44,6 +51,14 @@ def _expired_row(
             ),
         )
     code = getattr(exc, "exitcode", None)
+    if isinstance(code, int) and -code in _EXTERNAL_KILLS:
+        return CellResult(
+            spec=spec,
+            status="error",
+            error=f"{exc}: signal {-code} from outside",
+            cause=FailureCause.INSTRUMENT.value,
+            exit_code=code,
+        )
     return CellResult(
         spec=spec,
         status="crash",

@@ -5,10 +5,11 @@ Measured 2026-12-08 (`scripts/probes/lazy_tolerance.py`): `lazy` at
 at 1.8 GB peak — identical to 1e-5 — exhausting its 30 steps without
 converging at either tolerance, as the protocol allows (max_steps is
 the bound). Its sweep126 row died by SIGKILL ~121 s into a 577 s budget
-under shared-machine load: an external kill inside budget, honestly a
-``crash``. What the pool owed that row — and got wrong in the deadline
-race — is the classification: a worker lost after its budget is spent
-reads ``timeout``, whatever killed it.
+under shared-machine load: an external kill inside budget. What the pool
+owed that row — and got wrong in the deadline race — is the classification:
+a worker lost after its budget is spent reads ``timeout``, whatever killed
+it; one killed from outside under load reads ``instrument``, not ``crash``
+(TODO128 R0).
 """
 
 from __future__ import annotations
@@ -48,13 +49,14 @@ def test_a_worker_lost_past_its_budget_is_a_timeout() -> None:
     assert "600s" in (row.error or "")
 
 
-def test_a_worker_lost_inside_its_budget_stays_a_crash() -> None:
-    """D21's recorded shape: SIGKILL at ~121 s of a 577 s budget is a crash."""
+def test_a_worker_killed_inside_its_budget_is_an_instrument() -> None:
+    """D21's shape: SIGKILL at ~121 s of a 577 s budget is the machine's."""
     row = _expired_row(_spec(), elapsed_s=121.0, timeout_s=577.0, exc=_ExpiredError(-9))
 
-    assert row.status == "crash"
+    assert row.status == "error"
+    assert row.cause == "instrument"
     assert row.exit_code == -9
-    assert row.error == "Abnormal termination"
+    assert "signal 9" in (row.error or "")
 
 
 def test_a_settle_past_its_tolerance_times_out() -> None:
