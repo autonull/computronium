@@ -12,6 +12,15 @@ The page is the product: a claim with its numbers and its row citations, or a
 map row with its reason. The object under study is unchanged: the six-axis
 space, and the deliverable is the atlas plus the registered claims.
 
+The round's first job is the **defect queue**: coverage grows it (a new task
+surfaces its own failures), class batches finish it — a row closes by a fix
+with a lock or by refutation with a named cause, not by becoming healthy.
+Discoveries are a byproduct, not a workstream: `patterns`/`propose` output is
+read at close and competes for the next batch under the existing priorities,
+behind Class I/II defects and pages in hand. No discovery step, quota or
+ledger is added; a suggestion that matters surfaces the way `attention` did —
+a refusal naming the missing cells, measured next.
+
 Why a round and not the next item: the last three sessions each spent a session
 on one defect, and two of them (D20, 2f) were found by the same call. A batch
 of one class is one lock, one verification and one commit set. Item-by-item is
@@ -28,6 +37,7 @@ what made the iteration granularity too fine.
 | credit axis | 2 healthy (`local_contrastive` 0.528, `pepita` 0.767), 11 below bar |
 | lab locks | 127 tests (128 with the deferred-imports lock); `tests/primitives` 128 passed, 132 skipped (round 1's count) |
 | defects | 21 recorded, 17 closed; D19's refusal closed (I9, round 3b page below); D21 re-scoped to I10 (I7 page below) |
+| defect queue | digits alone: 17 work items (`comp queue`); the P3 sweep grows it to three tasks, then round 4 finishes it by class — queue completion outranks discovery |
 | health floor | `configs/lab/health_baseline.json`: 67 rows, 10 refusals, written alone |
 | batch cost | a laddered pass: **68 cells in 25 min** at 3 workers; a full re-read: 0 cells in 6 min |
 | publishable now | **three pages in hand** (P0); P2's two-task numbers measured; P1 claimed on copy_task (gate `replicated`), coordinate on digits (round 2 page) |
@@ -192,7 +202,11 @@ uv run comp publish --claim C1    # one claim page: numbers, CI, p, I^2, rows
 ```
 
 - The close writes the page: the cells measured, the verdicts that moved, the
-  defects closed, the row each number cites, and **the next batch**.
+  defects closed, the row each number cites, and **the next batch**. The close
+  also reads `patterns`/`propose` over the store; a suggestion is eligible as
+  the next batch only at its existing priority rank (behind Class I/II and
+  pages in hand) — it is an ordinary box for the measure lane, not a new
+  batch type.
 - **Lock**: `test_a_round_closes_with_one_next_batch`.
 - Two commits per round at most: one `fix:` for the batch, one `docs:` for the
   page. A round that needs a third commit was two rounds.
@@ -211,7 +225,9 @@ uv run comp publish --claim C1    # one claim page: numbers, CI, p, I^2, rows
 Priorities inside a batch, highest first: a **Class I** defect (a number changed
 or a worker died) → a **page in hand** (P0) → a **Class II** defect (a verdict
 that cannot be audited) → a measure batch that unblocks a claim → a Class
-III/IV defect.
+III/IV defect. A `propose` suggestion enters only at the fourth rank: it never
+displaces an open Class I/II item, so growing and finishing the queue is what
+improves the results — fixing laws and declarations, not hunting patterns.
 
 ## The publish queue
 
@@ -244,7 +260,7 @@ single-task pattern is publishable as a **scope statement**, never as a claim.
 | **I12** | — | **A3**: adopt `statsmodels.combine_effects`, verify against the hand-rolled pooling on the stored rows, then delete the latter | decision + S | the reference pooling |
 | **I13** | — | **A4** store decision (SQLite log + DuckDB export, or move) | decision | — |
 | **I14** | — | **`evidence/`**: state the role in the plan (keep it: `validation/preregistration.py` reads its `DEFAULT_MIN_SEEDS`) | text | — |
-| **I15** | III | **the reference record belongs to the store**: `results/lab/reference.json` is one shared scratch file every store in the directory reads, and it lost copy_task's tuned entry (the 0.0032 box its cells were measured against) — a per-store reference file, or a reference derived from the store's own rows | M | every future pooling |
+| **I15** | III | **the reference record belongs to the store**: `results/lab/reference.json` is one shared scratch file every store in the directory reads, and it lost copy_task's tuned entry (the 0.0032 box its cells were measured against) — a per-store reference file, or a reference derived from the store's own rows | M | every future pooling; round 4, before any claim relies on it |
 
 **Locks this queue adds**, each failing on the next one:
 
@@ -263,8 +279,8 @@ uv run pytest tests/unit/lab/test_a_round_closes_with_one_next_batch.py  # R3
 | **1** | **closed 2026-12-08**: the integrity batch, I1–I5 (the type, the lock + the write, the baseline alone, the page) | every later number is read through these three verdicts; I3 must be its own commit (never beside a fix) | `illegal` is a type; the one-declaration lock fails on a duplicated range; `health --check` has a baseline; `health.json` holds 67 rows after an `--axis` run |
 | **2** | **publish batch**: the three `round` commands (written before the spend), then I6 (5 cells) → `propose` → `claim` → **P1** and **P2** pages | two pages are in hand when 5 cells land; no instrument work in the batch | `comp claim` prints `replicated` on both tasks; the two pages cite their rows. **Status 2026-12-08: commands + I6 + attention cells + claim landed (round 2 page); copy_task claimed with gate `replicated`, digits read `coordinate` — P1's primary arm remains open by decision, not by spend** |
 | **3** | **scope batch**: I7, I9, then `comp sweep --tasks copy_task,breast_cancer` (unattended, 3–8 h) | the atlas is the coverage claim; a crash-free pass is a precondition | `health.json` covers 3 tasks and 6 axes; the round's page is **P3**. **Status 2026-12-08: I7 landed re-scoped (round 3a page), I9 landed (round 3b page), round 2's attention cells → `claim` spent (P1 page); remaining is only the sweep (unattended, 3–8 h → P3). I15 queues before the next pooling/`claim` round, not before this sweep's cells. **Sweep launched 2026-12-08 (unattended, resumable by store keys): `uv run comp sweep --tasks copy_task,breast_cancer --seeds 1 --workers 3 --threads 2 --store results/lab/sweep126.sqlite3`; P3 page is written at its close, from the store's matrix** |
-| **4** | **categorical batch**: I8, then a credit claim | the credit axis's declared numeric knob moved 0 verdicts; its working knobs are categorical | one credit rule above the bar at `credit_norm`, and a claim over two tasks |
-| **5** | **cost batch**: I10, I11, then a wide unattended round (6 axes × 3 tasks × 5 seeds) | only when a timeout or a crash is measured; the peak is priced per primitive | a wide round completes with no `crash` row and no inflated watchdog |
+| **4** | **queue batch**: triage the enlarged queue (`comp queue` over the 3-task store), close Class I/II mechanisms by class batch, land I15, then the categorical batch (I8) and a credit claim | the sweep grows the queue to three tasks; finishing it — by fix-with-lock or refutation-with-cause — outranks new measurement, and the credit axis is the largest below-bar cluster (11 rows) behind a knob that moved 0 verdicts | no Class I/II item left without a named batch; I15 landed (references are per-store); I8 landed and the credit rows re-read — one rule above the bar at `credit_norm` or refuted with a named mechanism — and a claim over two tasks if one clears |
+| **5** | **cost batch**: I10, I11, then a wide unattended round (6 axes × 3 tasks × 5 seeds) | only when a timeout or a crash is measured; the peak is priced per primitive; the wide round runs only once round 4's Class I/II items are closed | a wide round completes with no `crash` row and no inflated watchdog |
 | **6** | **decisions**: I12, I13, I14 | they close the plan's own open decisions; none changes a number | one named choice per decision, with its row |
 
 ## Rules enforced in code
@@ -340,8 +356,10 @@ uv run comp round --close
 
 and the close names the next batch, the page cites its rows, and
 `uv run comp health --check` fails if any of it regressed. No human names the
-defect; the defect names itself, carries its probe, and its fix is gated. A
-round that cannot name its page is not a round.
+defect; the defect names itself, carries its probe, and its fix is gated. The
+next batch comes from the queue and publish priorities — a defect class ahead
+of any `propose` suggestion while Class I/II items are open. A round that
+cannot name its page is not a round.
 
 ## Verified state at handoff
 
@@ -541,6 +559,13 @@ uv run pyright computronium/ontology/system.py computronium/ontology/substrate/_
 - Do not land a baseline in the commit of the fix it verifies.
 - Do not read `except ValueError` around a compose as a refusal: the refusal
   is a type, and a typo is work.
+- Do not add a discovery step, quota or ledger: a `propose` suggestion is an
+  ordinary box competing under the existing priorities, behind open Class
+  I/II defects and pages in hand.
+- Do not chase a claim while Class I/II defects are open: finishing the queue
+  by class is how the numbers stop being mediocre.
+- Do not call a finished queue "all healthy": a row closes by a fix with a
+  lock or by refutation with a named cause.
 
 ## Open decisions (each needs one named choice)
 
