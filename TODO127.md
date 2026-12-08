@@ -21,16 +21,16 @@ what made the iteration granularity too fine.
 
 | | state |
 |---|---|
-| machine steps | `sweep`, `queue`, `health --check`, `record`, `propose`, `claim` exist and are locked; `round --plan/--run/--close` do not exist yet, so rounds are hand-run |
+| machine steps | `sweep`, `queue`, `health --check`, `record`, `propose`, `claim` exist and are locked; `round --plan/--run/--close` exist and are locked (round 2); `publish` does not exist yet, so pages are the round's close |
 | declarations | one primary knob per axis, read from the schema (`lab/knobs.py`); no range table in the lab, and one union (`harvest_schema`) |
 | digits atlas | **439 cells, 67 rows: 40 healthy / 12 below bar / 10 illegal / 5 error** — stored before the refusal had a type, so a re-read classifies by type (7 of the store's 15 `error` cells are refusals) |
 | update axis | **17/17 healthy**: `ortho_adam` 0.986, `adam` 0.953, `muon` 0.925, `cascade_synapse` 0.564 |
 | credit axis | 2 healthy (`local_contrastive` 0.528, `pepita` 0.767), 11 below bar |
-| lab locks | 100 tests (101 with the import lock); `tests/primitives` 128 passed, 132 skipped |
+| lab locks | 116 tests (117 with the import lock); `tests/primitives` 128 passed, 132 skipped (round 1's count) |
 | defects | 21 recorded, 16 closed; open: D19's refusal (I9), D21's crash (I7) |
 | health floor | `configs/lab/health_baseline.json`: 67 rows, 10 refusals, written alone |
 | batch cost | a laddered pass: **68 cells in 25 min** at 3 workers; a full re-read: 0 cells in 6 min |
-| publishable now | **three pages in hand** (P0); no claim yet: P1/P2 lack 5 reference cells |
+| publishable now | **three pages in hand** (P0); P2's two-task numbers measured (round 2); P1 blocked on copy_task's 5 attention timeout rows, re-measured next |
 
 ## Round 1 (closed 2026-12-08): the integrity batch
 
@@ -61,6 +61,36 @@ a range outside `hyperparameters()`, a split inside one, a second union, a
 one-axis slice written over a six-axis store, and a refusal that repeats the
 verdict instead of the cause. A lock that passes today is not proven; it is
 proven by the defect it rejects.
+
+## Round 2 (partially closed 2026-12-08): the publish instrument
+
+The page: the three `round` commands exist and are locked, and I6's
+reference cells landed, so copy_task pools. The claim spend did not run:
+copy_task's attention cells are timeout rows, and P1 waits on those five
+cells, now named by the refusal itself.
+
+| # | verdict | the row it cites | the number it carries |
+|---|---|---|---|
+| **R1** | a declaration before the spend, or a refusal | `lab/round.py:plan`, `cli._illegal_boxes` (the compose probe) | planted: no baseline, an unpriced legal box, an unnamed done-when each refuse and write nothing; the probe names `diffusion` refused and the default box legal |
+| **R2** | only the missing cells, budget between jobs | `lab/round.py:run` (`_sweep_rows`, never refreshed) | a second run lands 0 new keys; `budget_cells=1` stops the lane with the second task named remaining |
+| **R3** | one page, exactly one next batch | `lab/round.py:close_page/next_batch` | a planted second next-batch section fails the lock; the real close (xor × plasticity, tmp store) declared 6 cells, measured 5 new, and named `conflict_adaptive`'s measure batch next |
+| **I6** | one reference per task, measured | `propose` per-task `references`; 5 cells `33efa…` on copy_task (L1, 10 epochs) | copy reference 0.2085/0.1915/0.1535/0.1655/0.1890 (mean 0.1816; its tuned 0.0032 box reads 0.2402); ridge pools task-dependent (+0.0250 digits / −0.0221 copy, I²=0.75); the attention refusal names copy_task's 5 timeout rows |
+
+Two commits: the instrument batch (`feat:` round commands + I6 code,
+with their locks) and this page. The 5 I6 cells and the verification
+round's cells are scratch-store rows, not commits.
+
+**What round 2 did not do.** No claim ran. The declared batch is the
+sweep's own walk (`_sweep_rows` ignores `--limit`): the first
+verification round declared a limit-1 slice, timed out mid-walk at 43
+rows, and resumed by construction — the declaration now walks the full
+matrix it prices. P1's remaining spend is named in the queue below.
+
+**What proved each lock.** Planted once and watched to fail: the
+baseline check disabled (R1 refusal test fails), `refresh=True` in the
+run lane (R2's call log fails), a second next-batch section (R3's count
+fails), and `propose` reading the shared default reference for every
+task (I6's test fails). All restored; no plant remains.
 
 ## The round (R1–R3)
 
@@ -133,8 +163,8 @@ single-task pattern is publishable as a **scope statement**, never as a claim.
 | **P0a** | the digits atlas | 67 rows, 40 healthy / 12 below / 10 illegal / 5 error, one reason per row | `comp publish --atlas` | **in hand** |
 | **P0b** | a step belongs to its rule | update axis **7/18 → 17/18** once each rule carries its declared step | `comp publish --atlas --axis update` + `comp record` lines | **in hand** |
 | **P0c** | a refusal is not a defect | 10 of 15 errors are refusals; the queue **27 → 17** work items | `comp queue --class` | **in hand** |
-| **P1** | `attention × substrate` replicates | +0.0274 pooled, I²=0.00, three tasks, three domains | 5 reference cells on copy_task, then `propose` + `claim` (~2 h) | blocked on the 5 cells |
-| **P2** | `closed_form_ridge` is task-dependent | +0.0250 / −0.0294 / +0.0123, I²=0.82: a single-task coordinate is wrong in one direction | the same 5 cells + a two-task claim | blocked on the 5 cells |
+| **P1** | `attention × substrate` replicates | +0.0274 pooled, I²=0.00, three tasks, three domains (TODO126's session; not reproducible from the current stores) | 5 attention cells on copy_task re-measured at their per-box pilot watchdog (the stored rows are timeouts at a fixed 150 s), then `propose` + `claim` (~2 h) | blocked on the 5 attention cells |
+| **P2** | `closed_form_ridge` is task-dependent | +0.0250 digits / −0.0221 copy_task, pooled −0.0097, I²=0.75 (measured 2026-12-08, two tasks; the plan's third-task +0.0123 was TODO126's) | a two-task scope statement page; a claim is refused by design (the verdict is task-dependent) | numbers in hand |
 | **P3** | the three-task atlas | 6 axes × 73 primitives × 3 tasks; the coverage claim with its illegal rows classified | `comp sweep --tasks copy_task,breast_cancer` (3–8 h, unattended) | after P1's round |
 | **P4** | the credit axis's working knob | `credit_norm` and `readout_error` move a credit rule where `feedback_scale` moves none | a categorical ladder (I8) | after I8 |
 
@@ -143,7 +173,7 @@ single-task pattern is publishable as a **scope statement**, never as a claim.
 | # | class | item | size | blocks |
 |---|---|---|---|---|
 | — | — | **round 1 closed I1–I5** (page above); the queue keeps only what is open | — | — |
-| **I6** | III | **one reference per task**: copy_task's 6 boxes carry digits' `update.step_size=0.0032`, so its reference at 0.1 was never measured (5 cells) | S | P1, P2 |
+| — | — | **I6 closed 2026-12-08** (round 2 page): `propose` reads each task's own reference; copy_task's reference at 0.1 measured (5 cells, mean 0.1816 — its tuned 0.0032 box reads 0.2402, so the stored treatments pair against the weaker control; the record that lost that box is I15) | — | — |
 | **I7** | I | **D21: a declared floor crashes the worker**: `lazy` at `convergence_threshold=1e-6` ends the process (exit −9) and the pool records a `crash` | S | a crash-free round |
 | **I8** | IV | **a categorical ladder**: `Knob` carries members, `_points` walks them, `credit_norm` and `readout_error` are laddered | M | P4, the 11 credit rows |
 | **I9** | IV | **D19's refusal**: an out-of-domain point is `illegal` at compose, not a `runtime_error` inside training (the clamp landed) | S | clean `sparsity` rows |
@@ -152,6 +182,7 @@ single-task pattern is publishable as a **scope statement**, never as a claim.
 | **I12** | — | **A3**: adopt `statsmodels.combine_effects`, verify against the hand-rolled pooling on the stored rows, then delete the latter | decision + S | the reference pooling |
 | **I13** | — | **A4** store decision (SQLite log + DuckDB export, or move) | decision | — |
 | **I14** | — | **`evidence/`**: state the role in the plan (keep it: `validation/preregistration.py` reads its `DEFAULT_MIN_SEEDS`) | text | — |
+| **I15** | III | **the reference record belongs to the store**: `results/lab/reference.json` is one shared scratch file every store in the directory reads, and it lost copy_task's tuned entry (the 0.0032 box its cells were measured against) — a per-store reference file, or a reference derived from the store's own rows | M | every future pooling |
 
 **Locks this queue adds**, each failing on the next one:
 
@@ -167,7 +198,7 @@ uv run pytest tests/unit/lab/test_a_round_closes_with_one_next_batch.py  # R3
 | round | batch | why here | done when |
 |---|---|---|---|
 | **1** | **closed 2026-12-08**: the integrity batch, I1–I5 (the type, the lock + the write, the baseline alone, the page) | every later number is read through these three verdicts; I3 must be its own commit (never beside a fix) | `illegal` is a type; the one-declaration lock fails on a duplicated range; `health --check` has a baseline; `health.json` holds 67 rows after an `--axis` run |
-| **2** | **publish batch**: the three `round` commands (written before the spend), then I6 (5 cells) → `propose` → `claim` → **P1** and **P2** pages | two pages are in hand when 5 cells land; no instrument work in the batch | `comp claim` prints `replicated` on both tasks; the two pages cite their rows |
+| **2** | **publish batch**: the three `round` commands (written before the spend), then I6 (5 cells) → `propose` → `claim` → **P1** and **P2** pages | two pages are in hand when 5 cells land; no instrument work in the batch | `comp claim` prints `replicated` on both tasks; the two pages cite their rows. **Status 2026-12-08: commands + I6 landed (round 2 page); the remaining spend is copy_task's 5 attention cells at their pilot watchdog → `propose` → `claim` — P2's numbers already measured** |
 | **3** | **scope batch**: I7, I9, then `comp sweep --tasks copy_task,breast_cancer` (unattended, 3–8 h) | the atlas is the coverage claim; a crash-free pass is a precondition | `health.json` covers 3 tasks and 6 axes; the round's page is **P3** |
 | **4** | **categorical batch**: I8, then a credit claim | the credit axis's declared numeric knob moved 0 verdicts; its working knobs are categorical | one credit rule above the bar at `credit_norm`, and a claim over two tasks |
 | **5** | **cost batch**: I10, I11, then a wide unattended round (6 axes × 3 tasks × 5 seeds) | only when a timeout or a crash is measured; the peak is priced per primitive | a wide round completes with no `crash` row and no inflated watchdog |
@@ -207,6 +238,10 @@ uv run pytest tests/unit/lab/test_a_round_closes_with_one_next_batch.py  # R3
 | a proposal names two axes and a second task | `propose.propose` | `test_propose.py` |
 | a claim names `replicated` / `single-task` | `registration.gate` | `test_replication.py` |
 | a watchdog charges the run's box and worker count | `pilot.Price.watchdog_for`, `cli._timeout` | `test_watchdog_shape.py` |
+| a round declares its batch before it spends, or refuses and writes nothing | `round.plan`, `cli._illegal_boxes` | `test_a_round_declares_its_batch.py` |
+| a round measures only the missing cells; a budget stops the lane between jobs | `round.run` | `test_a_round_measures_only_the_missing_cells.py` |
+| a round closes with one page and exactly one next batch | `round.close_page`, `round.next_batch` | `test_a_round_closes_with_one_next_batch.py` |
+| a proposal reads each task's own reference control | `propose.propose(references=)` | `test_propose.py` |
 | every deferred import resolves | `tests/property` | `test_deferred_imports_lock.py` |
 | **each axis declares the knob its ladder walks** | `lab/knobs.py`, `hyperparameters()` | `test_declared_knob.py` |
 
@@ -261,12 +296,21 @@ uv run comp sweep --tasks digits --seeds 1 --workers 3 \
 uv run comp queue --store results/lab/sweep126.sqlite3
                                       # 17 ranked entries (was 27 before D17)
 uv run comp patterns --tasks digits,copy_task --store results/lab/campaign.sqlite3
-                                      # attention +0.0444; copy_task "no paired
-                                      # treatment against its reference" (I6)
+                                       # ridge task-dependent (+0.0250/−0.0221,
+                                       # I²=0.75, copy_task pooled after I6);
+                                       # attention single-task, copy cells timeout
+uv run comp propose --tasks digits,copy_task --store results/lab/campaign.sqlite3
+                                       # exit 1; attention refusal names copy_task's
+                                       # 5 timeout rows; ridge/adafactor task-dependent
+uv run pytest tests/unit/lab/test_a_round_declares_its_batch.py \
+  tests/unit/lab/test_a_round_measures_only_the_missing_cells.py \
+  tests/unit/lab/test_a_round_closes_with_one_next_batch.py
+                                       # 14 passed (round 2's locks: R1 8, R2 3, R3 3)
+uv run pytest tests/unit/lab         # 116 passed, 5:16 (100 at round 1 + 16 new)
 uv run pytest tests/property/test_illegal_is_a_type.py          # 3 passed (I1)
 uv run pytest tests/property/test_one_declaration_lock.py       # 3 passed (I2)
 uv run pytest tests/unit/lab/test_slice_does_not_shrink_the_matrix.py  # 2 passed (I4)
-uv run pytest tests/unit/lab/test_a_refusal_names_its_cause.py  # 2 passed (I5)
+uv run pytest tests/unit/lab/test_a_refusal_names_its_cause.py  # 3 passed (I5 + I6 timeout cause)
 uv run pytest tests/unit/lab/test_health_baseline.py            # 2 passed: the floor (I3)
 uv run python -c "from pathlib import Path; from computronium.lab import health; \
 print(len(health.check(health.read(Path('results/lab/health.json')), \
@@ -279,6 +323,17 @@ uv run comp record --task digits --axis update --primitive adam
                                       # sentence + patch site, citing the row
 uv run ruff check computronium/lab    # clean
 uv run pyright computronium/lab       # 0 errors
+uv run comp round --plan --lane measure --tasks xor --axis plasticity --seeds 1 \
+  --workers 2 --threads 2 --budget-minutes 90 \
+  --store /tmp/opencode/round-e2e/lab.sqlite3 --report /tmp/opencode/round-e2e/report.md \
+  --pilot /tmp/opencode/round-e2e/pilot.json
+                                       # declared 6 cells before any spend (tmp store)
+uv run comp round --run --workers 2 --threads 2 --store /tmp/opencode/round-e2e/lab.sqlite3 \
+  --report /tmp/opencode/round-e2e/report.md --pilot /tmp/opencode/round-e2e/pilot.json
+                                       # measured 5 new cells; the rest already measured
+uv run comp round --close --store /tmp/opencode/round-e2e/lab.sqlite3 \
+  --report /tmp/opencode/round-e2e/report.md
+                                       # one page, one next batch (conflict_adaptive)
 ```
 
 ## What I got wrong, so it is not repeated
@@ -320,6 +375,19 @@ uv run pyright computronium/lab       # 0 errors
   `health.json` rows over the 67-row matrix.
 - **One round per defect.** Three sessions each spent a session on one row,
   and two of the rows (D20, I5) came from the same call. Batch the class.
+- **A priced pilot for every box cannot exist as stated.** An illegal box
+  refuses at compose and a training-failing box fails its pilot, so neither
+  can ever hold a price (round 2, measured on xor: `diffusion` refused by
+  the probe, `fast_weights` at the default step failing its pilot). Both are
+  priced by what they already paid — the refusal, or a stored row's
+  walltime — or the plan dead-ends on its own remedy.
+- **The declaration must match the sweep's own walk.** `_sweep_rows` ignores
+  `--limit` and walks the full matrix: a limit-1 plan under-declared its
+  batch tenfold and timed out mid-round at 43 rows (the store resumed it,
+  which is the point of the keys). The plan now declares the full walk.
+- **A probe over the whole matrix is a walltime.** Composing 73 boxes at
+  plan time took the CLI lock tests over the 5 s discovery wall; the probe
+  is mocked in the command tests and kept real in one direct test.
 
 ## Do not
 
