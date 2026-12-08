@@ -44,6 +44,8 @@ class Price:
     cell_s: float
     #: The box the price belongs to: a cost belongs to a cell, not a task.
     box: str = ""
+    #: Whether the terms were measured. A fallback cap is a bound, not a price.
+    measured: bool = True
 
     @property
     def walltime_s(self) -> float:
@@ -62,8 +64,13 @@ class Price:
         the inflation is the same fact ``gpu_fraction = 1 / workers`` declares
         (measured 2026-12-07: muon's cell is 11 s solo and 45 s at three
         workers, so a 35 s solo-priced cap killed three healthy ladder points).
+
+        A fallback cap already bounds the worker, so it is not inflated: the
+        multiple applies only to a measured term (the fallback is what a cell
+        gets when no measurement exists).
         """
-        return WATCHDOG_MULTIPLE * self.walltime_for(epochs) * max(1, workers)
+        scale = max(1, workers) if self.measured else 1
+        return WATCHDOG_MULTIPLE * self.walltime_for(epochs) * scale
 
     def walltime_for(self, epochs: int) -> float:
         """The cell's walltime at ``epochs``, measured alone."""
@@ -81,6 +88,7 @@ class Price:
             startup_s=float(data["startup_s"]),  # type: ignore[arg-type]
             cell_s=float(data["cell_s"]),  # type: ignore[arg-type]
             box=str(data.get("box", "")),
+            measured=bool(data.get("measured", True)),
         )
 
 

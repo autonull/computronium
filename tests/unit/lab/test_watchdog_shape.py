@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import pytest
 
-from computronium.lab import pilot
+from computronium.lab import cli, pilot
+from computronium.lab.config import LabConfig
+from computronium.lab.space import Box
 
 
 def test_the_watchdog_charges_the_worker_count() -> None:
@@ -30,3 +32,17 @@ def test_the_watchdog_defaults_to_one_worker() -> None:
     )
 
     assert price.watchdog_for(10) == pytest.approx(price.watchdog_for(10, workers=1))
+
+
+def test_the_cell_timeout_charges_the_run_worker_count(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    price = pilot.Price(
+        task="digits", fidelity="L1", epochs=10, startup_s=6.0, cell_s=12.0
+    )
+    monkeypatch.setattr(cli, "_price", lambda *args, **kwargs: price)
+    config = LabConfig(task="digits", workers=3)
+
+    assert cli._timeout(config, 10, Box()) == pytest.approx(
+        price.watchdog_for(10, workers=3)
+    )

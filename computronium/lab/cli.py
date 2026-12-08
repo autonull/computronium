@@ -74,9 +74,13 @@ COMMANDS: tuple[str, ...] = tuple(COMMAND_HELP)
 def levels_for_task(task: str, limit: int = 0) -> dict[str, list[str]]:
     """Every available primitive per axis, optionally capped per axis.
 
-    The schema's registries are the one source for what exists; the task is
-    only the filter's subject. An illegal pairing is measured and recorded as
-    an error row, not silently dropped.
+    The schema's registries are the one source for what exists. The primitive
+    registry's ``task_families`` is a screening declaration, not a legality
+    gate: ``analog``/``quantum`` substrates are declared non-vision yet train
+    on digits (0.669/0.872, measured 2026-12-07), so filtering the design by
+    family would hide real measurements. An inapplicable primitive is measured
+    and recorded as an error row, and the queue is where it is classified
+    (TODO126 D17).
     """
     from computronium.experiment.schema.axis import AXES_REGISTRIES, StructuralAxis
     from computronium.experiment.schema.seed_registries import seed_all_registries
@@ -618,6 +622,7 @@ def _price(config: LabConfig, epochs: int | None = None, box: Box | None = None)
             startup_s=0.0,
             cell_s=FALLBACK_WATCHDOG_S / pilot.WATCHDOG_MULTIPLE,
             box=cell.key(),
+            measured=False,
         )
     prices[key] = measured
     pilot.save(config.pilot, list(prices.values()))
@@ -629,7 +634,9 @@ def _timeout(
 ) -> float:
     if config.timeout_s is not None:
         return config.timeout_s
-    return _price(config, epochs, box).watchdog_for(epochs or config.epochs)
+    return _price(config, epochs, box).watchdog_for(
+        epochs or config.epochs, workers=config.workers
+    )
 
 
 def _write_report(config: LabConfig, store, task: str | None = None) -> str:
