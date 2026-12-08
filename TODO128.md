@@ -179,9 +179,9 @@ measured numbers, then ratchet down:
   may not grow. Not re-run at B1 close per the test discipline above; the
   re-measure rides B6 / the round close.
 
-### R1 — `comp lab doctor`, and one hard boundary
+### R1 — `comp doctor`, and one hard boundary — landed
 
-`comp lab doctor` answers one question before any spend: *can this environment
+`comp doctor` answers one question before any spend: *can this environment
 produce auditable rows?* — baseline older than its fixes, artifacts owned by
 their store, pilots priced (no silent fallbacks), matrix equal to its rows,
 references per store, registry equal to the capability freeze, memory fits.
@@ -191,10 +191,25 @@ And the boundary is made executable: an import lock asserts that
 outside are **not experiment surface**; nothing in `comp` may import them.
 
 - **Lock**: a planted import of `computronium.algorithms` from the lab fails;
-  `comp lab doctor` fails by name for a missing baseline, a foreign artifact
+  `comp doctor` fails by name for a missing baseline, a foreign artifact
   path, a stale matrix and an unpriced box.
-- Done when: a fresh clone runs `comp preflight && comp lab doctor` and reads
+- Done when: a fresh clone runs `comp preflight && comp doctor` and reads
   READY, or a named refusal with the reason.
+- **Landed**: `comp doctor` (`lab/doctor.py:check`; `comp` is the lab's flat
+  dispatch, so the plan's `lab` infix is corrected here, W1). Named refusals,
+  no cell spent, nothing created: baseline missing or carrying an
+  instrument-classified error row (`INSTRUMENT_TOKENS` is the one home —
+  a baseline older than its fixes), matrix on disk unequal to
+  `health.matrix(store)`, a stored box unpriced or fallback-priced in the
+  pilot, a named report/pilot not beside the store, the store's reference
+  unreadable, a requested `cuda` device absent, and the source boundary —
+  `source_refusals` refuses any `results/` literal outside `config.py` and
+  any `computronium.<top>` import outside `CORE_TOPS` (census of today's
+  lab imports: core, experiment, lab, ontology, validation; the planted
+  `computronium.algorithms` import fails by name). A missing store or
+  artifact is not a refusal, so a fresh clone reads READY. The
+  registry-vs-freeze check joins this one list in B3, when the freeze
+  exists. The lock is `tests/unit/lab/test_the_doctor_refuses_by_name.py`.
 
 ### R2 — registries are derived, not transcribed
 
@@ -224,7 +239,7 @@ registry onto one evaluator over declared constraints, with
 - Done when: one function answers "may this coordinate compose", and no
   `_INCOMPATIBILITY` table remains.
 
-### R4 — artifacts and references belong to their owner
+### R4 — artifacts and references belong to their owner — landed
 
 Finish `I17`'s rule for every artifact, and close `I15`: matrix, reference,
 pilot, report, patterns, round pages and job records all derive from the store
@@ -235,6 +250,17 @@ or run that owns them; references are derived from each store's own rows.
   itself; a reference file is never shared across stores.
 - Done when: no `Path("results/...")` literal exists outside `config.py`, and a
   scan fails on a planted literal.
+- **Landed**: the one remaining literal, `pilot.DEFAULT_PATH`, deleted
+  unused — `config.pilot_path` is the one home. A census of every lab write
+  site found the rest already beside their owner (report, pilot, health
+  matrix, reference, patterns, round page, heartbeat, preflight probe, node
+  jobs/calibration; registrations stay committed declarations in
+  `configs/lab`, by design). The lock is
+  `tests/unit/lab/test_a_scratch_store_writes_nothing_outside_its_directory.py`:
+  status, report, patterns, queue and round-close on a scratch store write
+  only under its directory; the matrix writes beside the store under a
+  foreign `--report`; a reference saved for one store reads `None` from
+  another.
 
 ### R5 — one command, one verb
 
@@ -301,7 +327,7 @@ and the only GPU sweep is one run that serves every round.
 | batch | rounds | state | the gate that closes it | cost |
 |---|---|---|---|---|
 | B1 | R0b + R0c | done 2026-12-08 | `status --json` prints every kind and `instrument : verdict`, equal to a hand count; `BASELINE` = 4129, and 4130 fails | ~30 min, CPU |
-| B2 | R1 + R4 | queued | doctor READY or a named refusal; a scratch store writes nothing outside its own directory | ~90 min, CPU |
+| B2 | R1 + R4 | done 2026-12-08 | doctor READY or a named refusal; a scratch store writes nothing outside its own directory | ~90 min, CPU |
 | B3 | R2 + R3 | queued | the derived registry equals the 777-row transcript; one kind declared once; every pairing answers the same verdict | ~90 min, CPU |
 | B4 | R5 + R8 | queued | each command's accepted flags equal its declared actions; median `startup_s` ≤ 2 s | ~90 min, CPU |
 | B5 | R6 + R7 | queued | `comp`'s closure stays in the 204-module core; pooled rows identical to the hand-rolled ones | ~90 min, CPU |
@@ -424,7 +450,7 @@ process:
 ## Definition of done
 
 ```text
-uv run comp preflight && uv run comp lab doctor     # READY on a fresh clone
+uv run comp preflight && uv run comp doctor     # READY on a fresh clone
 uv run comp sweep --tasks digits,copy_task,breast_cancer --workers 1
                                                     # 0 instrument rows, ~1 h
 uv run python scripts/simplify/capability.py --check   # freeze byte-identical
