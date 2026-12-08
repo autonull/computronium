@@ -26,8 +26,8 @@ what made the iteration granularity too fine.
 | digits atlas | **439 cells, 67 rows: 40 healthy / 12 below bar / 10 illegal / 5 error** — stored before the refusal had a type, so a re-read classifies by type (7 of the store's 15 `error` cells are refusals) |
 | update axis | **17/17 healthy**: `ortho_adam` 0.986, `adam` 0.953, `muon` 0.925, `cascade_synapse` 0.564 |
 | credit axis | 2 healthy (`local_contrastive` 0.528, `pepita` 0.767), 11 below bar |
-| lab locks | 116 tests (117 with the import lock); `tests/primitives` 128 passed, 132 skipped (round 1's count) |
-| defects | 21 recorded, 16 closed; open: D19's refusal (I9); D21 re-scoped to I10 (I7 page below) |
+| lab locks | 127 tests (128 with the deferred-imports lock); `tests/primitives` 128 passed, 132 skipped (round 1's count) |
+| defects | 21 recorded, 17 closed; D19's refusal closed (I9, round 3b page below); D21 re-scoped to I10 (I7 page below) |
 | health floor | `configs/lab/health_baseline.json`: 67 rows, 10 refusals, written alone |
 | batch cost | a laddered pass: **68 cells in 25 min** at 3 workers; a full re-read: 0 cells in 6 min |
 | publishable now | **three pages in hand** (P0); P2's two-task numbers measured; P1 claimed on copy_task (gate `replicated`), coordinate on digits (round 2 page) |
@@ -122,6 +122,38 @@ I9 + three-task sweep by the plan's own order.
 
 Two commits: the classification fix with its lock and probe, and this page.
 
+## Round 3b (closed 2026-12-08): an out-of-domain point is illegal at compose
+
+The page: I9 closed. A `sparse` box naming `substrate.sparsity` outside the
+declared domain is refused by `SystemConfig.validate` before any training,
+so the cell and the round's compose probe both read it `illegal` — where
+the stored ladder points at 5.0 and 50.0 read `runtime_error` inside
+GradientCredit (every weight pruned, no gradient reached the targets).
+
+| # | verdict | the row it cites | the number it carries |
+|---|---|---|---|
+| **I9** | out-of-domain sparsity refuses at compose | `SPARSITY_DOMAIN` in `ontology/substrate/_substrate.py`, read by `hyperparameters()` (the ladder) and by `system._validate_sparse_substrate_update` (the refusal); lock `test_an_out_of_domain_point_is_illegal_at_compose.py`; probe `scripts/probes/sparsity_out_of_domain.py` | stored cells (sweep126): 5.0/50.0 → `error`, cause `runtime_error`. Now: validate refuses 5.0/50.0/−0.5/1.0 and passes 0.0/0.5/0.99; `run_cell` (digits, sparsity 5.0) → `status=error, cause=illegal`, no training |
+
+**What proved the lock.** Written against the unfixed tree first (5 failed,
+3 passed), then planted once more with the refusal branch disabled
+(`if False:`): the same 5 fail; restored, 8 passed. The first
+implementation read `hyperparameters()` inside `validate` and I2's
+one-declaration lock refused it as a second union — the domain moved to
+the `SPARSITY_DOMAIN` constant both readers share, and the lock passes
+unmodified.
+
+**What round 3b did not do.** No sweep ran, and the stored rows are
+history: sweep126's two `runtime_error` rows stay as recorded (health
+reads `sparse`'s best point, already healthy at 0.9167; the clamp already
+keeps new ladders ≤ 0.99, and a box naming 5.0 directly now lands
+`illegal` instead of training). **The next batch is round 3's remainder:
+the three-task sweep** — `comp sweep --tasks copy_task,breast_cancer`
+(unattended, 3–8 h) → **P3** — ahead of round 4 (I8). I15 (the reference
+record belongs to the store) queues before the next pooling/`claim`
+round, not before this sweep's cells.
+
+Two commits: the refusal with its lock and probe, and this page.
+
 ## The round (R1–R3)
 
 One round = one plan, one run, one close. Three commands, in this order.
@@ -195,7 +227,7 @@ single-task pattern is publishable as a **scope statement**, never as a claim.
 | **P0c** | a refusal is not a defect | 10 of 15 errors are refusals; the queue **27 → 17** work items | `comp queue --class` | **in hand** |
 | **P1** | `attention × substrate` replicates | pattern pooled +0.0395, I²=0.00 (digits +0.0444 / copy +0.0375, each vs its own tuned reference); preregistered claim: copy_task +0.0531 CI [0.0183, 0.0879] p=0.012 **claim**, digits +0.0361 CI [0.0044, 0.0644] p=0.122 **coordinate** | a digits claim would need a new registration at larger n (a named decision, not a rerun of this one) | replicated gate on copy_task; primary arm coordinate |
 | **P2** | `closed_form_ridge` is task-dependent | +0.0250 digits / −0.0221 copy_task, pooled −0.0097, I²=0.75 (measured 2026-12-08, two tasks; the plan's third-task +0.0123 was TODO126's) | a two-task scope statement page; a claim is refused by design (the verdict is task-dependent) | numbers in hand |
-| **P3** | the three-task atlas | 6 axes × 73 primitives × 3 tasks; the coverage claim with its illegal rows classified | `comp sweep --tasks copy_task,breast_cancer` (3–8 h, unattended) | after P1's round |
+| **P3** | the three-task atlas | 6 axes × 73 primitives × 3 tasks; the coverage claim with its illegal rows classified | `comp sweep --tasks copy_task,breast_cancer` (3–8 h, unattended) | next batch: round 3's remaining spend (I7, I9 landed) |
 | **P4** | the credit axis's working knob | `credit_norm` and `readout_error` move a credit rule where `feedback_scale` moves none | a categorical ladder (I8) | after I8 |
 
 ## The integrity queue
@@ -205,8 +237,8 @@ single-task pattern is publishable as a **scope statement**, never as a claim.
 | — | — | **round 1 closed I1–I5** (page above); the queue keeps only what is open | — | — |
 | — | — | **I6 closed 2026-12-08** (round 2 page): `propose` reads each task's own reference; copy_task's reference at 0.1 measured (5 cells, mean 0.1816), then restored to its tuned 0.0032 box (mean 0.2402) once the 0.1 pairing showed step-confounded — treatments now pair against their own tuned reference; the record that lost that box is I15) | — | — |
 | — | — | **I7 closed-re-scoped 2026-12-08** (round 3a page): the settle already bounds its steps (protocol rule 1; 30/30 at 1e-4 and 1e-6 alike, ~110 s and 1.8 GB); the recorded death was an external SIGKILL at ~121 s of 577 s — the memory mechanism is I10. Landed here: a worker lost past its budget reads `timeout` | — | — |
+| — | — | **I9 closed 2026-12-08** (round 3b page): an out-of-domain `sparsity` is `illegal` at compose — `SystemConfig.validate` refuses outside `SPARSITY_DOMAIN` (0.0, 0.99), the same tuple `hyperparameters()` declares; the stored 5.0/50.0 `runtime_error` rows are D19's evidence and stay in the store as history | — | — |
 | **I8** | IV | **a categorical ladder**: `Knob` carries members, `_points` walks them, `credit_norm` and `readout_error` are laddered | M | P4, the 11 credit rows |
-| **I9** | IV | **D19's refusal**: an out-of-domain point is `illegal` at compose, not a `runtime_error` inside training (the clamp landed) | S | clean `sparsity` rows |
 | **I10** | V | **crashes under load**: measure peak RSS once per primitive into `pilot.json`, and `Pool` refuses a worker count whose measured sum cannot fit | S (was L) | unattended wide rounds |
 | **I11** | V | **`delayed_cue` reproduces as a readable `crash` row** (old R10) | M | I10's reproducer |
 | **I12** | — | **A3**: adopt `statsmodels.combine_effects`, verify against the hand-rolled pooling on the stored rows, then delete the latter | decision + S | the reference pooling |
@@ -218,6 +250,7 @@ single-task pattern is publishable as a **scope statement**, never as a claim.
 
 ```bash
 uv run pytest tests/unit/lab/test_a_settle_past_its_tolerance_times_out.py  # I7
+uv run pytest tests/unit/lab/test_an_out_of_domain_point_is_illegal_at_compose.py  # I9
 uv run pytest tests/unit/lab/test_a_round_declares_its_batch.py  # R1
 uv run pytest tests/unit/lab/test_a_round_measures_only_the_missing_cells.py  # R2
 uv run pytest tests/unit/lab/test_a_round_closes_with_one_next_batch.py  # R3
@@ -229,7 +262,7 @@ uv run pytest tests/unit/lab/test_a_round_closes_with_one_next_batch.py  # R3
 |---|---|---|---|
 | **1** | **closed 2026-12-08**: the integrity batch, I1–I5 (the type, the lock + the write, the baseline alone, the page) | every later number is read through these three verdicts; I3 must be its own commit (never beside a fix) | `illegal` is a type; the one-declaration lock fails on a duplicated range; `health --check` has a baseline; `health.json` holds 67 rows after an `--axis` run |
 | **2** | **publish batch**: the three `round` commands (written before the spend), then I6 (5 cells) → `propose` → `claim` → **P1** and **P2** pages | two pages are in hand when 5 cells land; no instrument work in the batch | `comp claim` prints `replicated` on both tasks; the two pages cite their rows. **Status 2026-12-08: commands + I6 + attention cells + claim landed (round 2 page); copy_task claimed with gate `replicated`, digits read `coordinate` — P1's primary arm remains open by decision, not by spend** |
-| **3** | **scope batch**: I7, I9, then `comp sweep --tasks copy_task,breast_cancer` (unattended, 3–8 h) | the atlas is the coverage claim; a crash-free pass is a precondition | `health.json` covers 3 tasks and 6 axes; the round's page is **P3**. **Status 2026-12-08: I7 landed re-scoped (round 3a page); remaining is I9 + the sweep, after round 2's attention cells → `claim`** |
+| **3** | **scope batch**: I7, I9, then `comp sweep --tasks copy_task,breast_cancer` (unattended, 3–8 h) | the atlas is the coverage claim; a crash-free pass is a precondition | `health.json` covers 3 tasks and 6 axes; the round's page is **P3**. **Status 2026-12-08: I7 landed re-scoped (round 3a page), I9 landed (round 3b page), round 2's attention cells → `claim` spent (P1 page); remaining is only the sweep (unattended, 3–8 h → P3). I15 queues before the next pooling/`claim` round, not before this sweep's cells** |
 | **4** | **categorical batch**: I8, then a credit claim | the credit axis's declared numeric knob moved 0 verdicts; its working knobs are categorical | one credit rule above the bar at `credit_norm`, and a claim over two tasks |
 | **5** | **cost batch**: I10, I11, then a wide unattended round (6 axes × 3 tasks × 5 seeds) | only when a timeout or a crash is measured; the peak is priced per primitive | a wide round completes with no `crash` row and no inflated watchdog |
 | **6** | **decisions**: I12, I13, I14 | they close the plan's own open decisions; none changes a number | one named choice per decision, with its row |
@@ -273,21 +306,23 @@ uv run pytest tests/unit/lab/test_a_round_closes_with_one_next_batch.py  # R3
 | a round closes with one page and exactly one next batch | `round.close_page`, `round.next_batch` | `test_a_round_closes_with_one_next_batch.py` |
 | a proposal reads each task's own reference control | `propose.propose(references=)` | `test_propose.py` |
 | a worker lost past its budget reads `timeout`, inside it `crash` | `pool._expired_row` | `test_a_settle_past_its_tolerance_times_out.py` |
+| an out-of-domain sparsity is `illegal` at compose, not a training error | `system._validate_sparse_substrate_update`, `SPARSITY_DOMAIN` | `test_an_out_of_domain_point_is_illegal_at_compose.py` |
 | every deferred import resolves | `tests/property` | `test_deferred_imports_lock.py` |
 | **each axis declares the knob its ladder walks** | `lab/knobs.py`, `hyperparameters()` | `test_declared_knob.py` |
 
 ## The measurement record (what the runs found)
 
 The numbers are the atlas; the defects are what each run cost to learn them.
-Twenty-one defects are recorded and sixteen are closed; the open
-instrument row is I9's refusal half (D21's death re-scoped to I10). The record's shape, in
+Twenty-one defects are recorded and seventeen are closed; I9
+(D19's refusal half) closed in round 3b, and D21's death is re-scoped to
+I10. The record's shape, in
 one table:
 
 | class | defects | what it taught | state |
 |---|---|---|---|
 | a primitive does not train on its declared default | D1–D7 | a declared default is a claim: seven laws read at chance at their own value | closed |
 | a capability pairing is refused, not broken | D17 | 10 of 15 errors were refusals; the queue 27 → 17 work items | closed |
-| a declaration narrower than the working point | D18, D19 | the ladder reads a declared range, and a point outside it is not a measurement | D18 closed, D19's refusal open (I9) |
+| a declaration narrower than the working point | D18, D19 | the ladder reads a declared range, and a point outside it is not a measurement | closed (D18; D19's clamp, and its refusal as I9) |
 | an artifact written from the slice | D20 | the file is the store's matrix, not the run's rows | closed (I4) |
 | a cost model decides the run | D4, D8, D9, D13, D16 | a price belongs to the box that paid it; a cap never aborts a run | closed |
 | a declared floor crashes the worker | D21 | steps were already bounded (protocol rule 1); a worker lost past budget reads `timeout`, and the SIGKILL itself is memory under load | closed-re-scoped (I7; mechanism to I10) |
@@ -378,6 +413,25 @@ uv run comp claim --task digits --registration configs/lab/digits_33efaac81b0d64
 uv run comp claim --task copy_task --registration configs/lab/digits_33efaac81b0d6423_04cebdb5e5a5c60e.json \
   --config /tmp/opencode/claim_config.json --store results/lab/claim_attention.sqlite3 \
   --workers 3 --threads 2             # +0.0531 CI [0.0183, 0.0879] p=0.012 claim, replicated, exit 0
+uv run pytest tests/unit/lab/test_an_out_of_domain_point_is_illegal_at_compose.py
+                                      # 8 passed (I9; written pre-fix: 5 failed;
+                                      # plant: refusal branch off -> 5 failed)
+uv run python scripts/probes/sparsity_out_of_domain.py
+                                      # 0.5 composed; 5.0/50.0 refused at compose
+uv run python -c "from computronium.lab.cell import CellSpec, run_cell; \
+from computronium.lab.space import Box; \
+r = run_cell(CellSpec(box=Box(substrate='sparse').with_(params={'substrate.sparsity': 5.0, 'update.step_size': 0.1}), task='digits', seed=0, epochs=1, fidelity='L0', threads=2)); \
+print(r.status, r.cause)"          # error illegal (no training)
+uv run pytest tests/unit/lab tests/property/test_deferred_imports_lock.py
+                                      # 128 passed, 4:49 (127 lab + deferred lock)
+uv run ruff check computronium/ontology/system.py computronium/ontology/substrate/_substrate.py \
+  computronium/ontology/substrate/__init__.py \
+  tests/unit/lab/test_an_out_of_domain_point_is_illegal_at_compose.py \
+  scripts/probes/sparsity_out_of_domain.py   # clean (format too)
+uv run pyright computronium/ontology/system.py computronium/ontology/substrate/_substrate.py \
+  computronium/ontology/substrate/__init__.py \
+  tests/unit/lab/test_an_out_of_domain_point_is_illegal_at_compose.py \
+  scripts/probes/sparsity_out_of_domain.py   # 0 errors
 ```
 
 ## What I got wrong, so it is not repeated
@@ -443,6 +497,12 @@ uv run comp claim --task copy_task --registration configs/lab/digits_33efaac81b0
   (+0.0375, I²=0.00). Per-task references are not a courtesy — they are the
   unconfounded contrast. And the gate word `replicated` is not the verdict:
   read the contrast (`claim` needs CI above margin *and* p < alpha).
+- **A clamp on the ladder is not a refusal at compose.** `knobs.clamp` kept
+  every new ladder point inside the declared domain, but a box naming
+  `sparsity=5.0` directly still composed and trained to a `runtime_error`
+  row — and reading `hyperparameters()` inside `validate` tripped I2's
+  second-union scan on the first attempt. One constant both read, and the
+  refusal where every compose passes (`validate`), is the shape that held.
 
 ## Do not
 
