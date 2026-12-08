@@ -30,7 +30,7 @@ what made the iteration granularity too fine.
 | defects | 21 recorded, 16 closed; open: D19's refusal (I9); D21 re-scoped to I10 (I7 page below) |
 | health floor | `configs/lab/health_baseline.json`: 67 rows, 10 refusals, written alone |
 | batch cost | a laddered pass: **68 cells in 25 min** at 3 workers; a full re-read: 0 cells in 6 min |
-| publishable now | **three pages in hand** (P0); P2's two-task numbers measured (round 2); P1 blocked on copy_task's 5 attention timeout rows, re-measured next |
+| publishable now | **three pages in hand** (P0); P2's two-task numbers measured; P1 claimed on copy_task (gate `replicated`), coordinate on digits (round 2 page) |
 
 ## Round 1 (closed 2026-12-08): the integrity batch
 
@@ -64,10 +64,10 @@ proven by the defect it rejects.
 
 ## Round 2 (partially closed 2026-12-08): the publish instrument
 
-The page: the three `round` commands exist and are locked, and I6's
-reference cells landed, so copy_task pools. The claim spend did not run:
-copy_task's attention cells are timeout rows, and P1 waits on those five
-cells, now named by the refusal itself.
+The page: the three `round` commands exist and are locked, I6's reference
+cells landed so copy_task pools, the attention cells were re-measured at
+their pilot watchdog, and the preregistered claim ran: `claim` on the
+replicate, `coordinate` on the primary (rows **ATTN**/**P1** below).
 
 | # | verdict | the row it cites | the number it carries |
 |---|---|---|---|
@@ -75,16 +75,21 @@ cells, now named by the refusal itself.
 | **R2** | only the missing cells, budget between jobs | `lab/round.py:run` (`_sweep_rows`, never refreshed) | a second run lands 0 new keys; `budget_cells=1` stops the lane with the second task named remaining |
 | **R3** | one page, exactly one next batch | `lab/round.py:close_page/next_batch` | a planted second next-batch section fails the lock; the real close (xor × plasticity, tmp store) declared 6 cells, measured 5 new, and named `conflict_adaptive`'s measure batch next |
 | **I6** | one reference per task, measured | `propose` per-task `references`; 5 cells `33efa…` on copy_task (L1, 10 epochs) | copy reference 0.2085/0.1915/0.1535/0.1655/0.1890 (mean 0.1816; its tuned 0.0032 box reads 0.2402); ridge pools task-dependent (+0.0250 digits / −0.0221 copy, I²=0.75); the attention refusal names copy_task's 5 timeout rows |
+| **ATTN** | copy_task attention re-measured at its pilot watchdog | 5 cells `ba9298…` (948 s watchdog, was fixed 150 s) | 0.2755/0.3140/0.2605/0.2620/0.2765, all ok; against the 0.1 control the pooled pattern reads task-dependent (+0.0961 copy, I²=0.86 — step-confounded), against each task's own tuned reference **consistent** (+0.0444 digits / +0.0375 copy, pooled +0.0395, I²=0.00) |
+| **P1** | the claim ran: replicated on copy, coordinate on digits | registration `configs/lab/digits_33efaac81b0d6423_04cebdb5e5a5c60e.json` (committed before its seeds), fresh claim store, n=5 paired | copy_task: +0.0531, CI [0.0183, 0.0879], p=0.012 → **claim**, gate `replicated`; digits: +0.0361, CI [0.0044, 0.0644], p=0.122 → **coordinate** (CI does not clear the 0.01 margin). The claim is established on the replicate, not the primary |
 
 Two commits: the instrument batch (`feat:` round commands + I6 code,
 with their locks) and this page. The 5 I6 cells and the verification
 round's cells are scratch-store rows, not commits.
 
-**What round 2 did not do.** No claim ran. The declared batch is the
+**What round 2 did not do.** The digits arm did not claim (coordinate,
+above). The declared batch is the
 sweep's own walk (`_sweep_rows` ignores `--limit`): the first
 verification round declared a limit-1 slice, timed out mid-walk at 43
 rows, and resumed by construction — the declaration now walks the full
-matrix it prices. P1's remaining spend is named in the queue below.
+matrix it prices. The claim spend itself ran afterwards: attention cells
+re-measured, registration committed before its seeds, both arms measured
+in a fresh store (the campaign store's predating rows would trip `post_hoc`).
 
 **What proved each lock.** Planted once and watched to fail: the
 baseline check disabled (R1 refusal test fails), `refresh=True` in the
@@ -188,7 +193,7 @@ single-task pattern is publishable as a **scope statement**, never as a claim.
 | **P0a** | the digits atlas | 67 rows, 40 healthy / 12 below / 10 illegal / 5 error, one reason per row | `comp publish --atlas` | **in hand** |
 | **P0b** | a step belongs to its rule | update axis **7/18 → 17/18** once each rule carries its declared step | `comp publish --atlas --axis update` + `comp record` lines | **in hand** |
 | **P0c** | a refusal is not a defect | 10 of 15 errors are refusals; the queue **27 → 17** work items | `comp queue --class` | **in hand** |
-| **P1** | `attention × substrate` replicates | +0.0274 pooled, I²=0.00, three tasks, three domains (TODO126's session; not reproducible from the current stores) | 5 attention cells on copy_task re-measured at their per-box pilot watchdog (the stored rows are timeouts at a fixed 150 s), then `propose` + `claim` (~2 h) | blocked on the 5 attention cells |
+| **P1** | `attention × substrate` replicates | pattern pooled +0.0395, I²=0.00 (digits +0.0444 / copy +0.0375, each vs its own tuned reference); preregistered claim: copy_task +0.0531 CI [0.0183, 0.0879] p=0.012 **claim**, digits +0.0361 CI [0.0044, 0.0644] p=0.122 **coordinate** | a digits claim would need a new registration at larger n (a named decision, not a rerun of this one) | replicated gate on copy_task; primary arm coordinate |
 | **P2** | `closed_form_ridge` is task-dependent | +0.0250 digits / −0.0221 copy_task, pooled −0.0097, I²=0.75 (measured 2026-12-08, two tasks; the plan's third-task +0.0123 was TODO126's) | a two-task scope statement page; a claim is refused by design (the verdict is task-dependent) | numbers in hand |
 | **P3** | the three-task atlas | 6 axes × 73 primitives × 3 tasks; the coverage claim with its illegal rows classified | `comp sweep --tasks copy_task,breast_cancer` (3–8 h, unattended) | after P1's round |
 | **P4** | the credit axis's working knob | `credit_norm` and `readout_error` move a credit rule where `feedback_scale` moves none | a categorical ladder (I8) | after I8 |
@@ -198,7 +203,7 @@ single-task pattern is publishable as a **scope statement**, never as a claim.
 | # | class | item | size | blocks |
 |---|---|---|---|---|
 | — | — | **round 1 closed I1–I5** (page above); the queue keeps only what is open | — | — |
-| — | — | **I6 closed 2026-12-08** (round 2 page): `propose` reads each task's own reference; copy_task's reference at 0.1 measured (5 cells, mean 0.1816 — its tuned 0.0032 box reads 0.2402, so the stored treatments pair against the weaker control; the record that lost that box is I15) | — | — |
+| — | — | **I6 closed 2026-12-08** (round 2 page): `propose` reads each task's own reference; copy_task's reference at 0.1 measured (5 cells, mean 0.1816), then restored to its tuned 0.0032 box (mean 0.2402) once the 0.1 pairing showed step-confounded — treatments now pair against their own tuned reference; the record that lost that box is I15) | — | — |
 | — | — | **I7 closed-re-scoped 2026-12-08** (round 3a page): the settle already bounds its steps (protocol rule 1; 30/30 at 1e-4 and 1e-6 alike, ~110 s and 1.8 GB); the recorded death was an external SIGKILL at ~121 s of 577 s — the memory mechanism is I10. Landed here: a worker lost past its budget reads `timeout` | — | — |
 | **I8** | IV | **a categorical ladder**: `Knob` carries members, `_points` walks them, `credit_norm` and `readout_error` are laddered | M | P4, the 11 credit rows |
 | **I9** | IV | **D19's refusal**: an out-of-domain point is `illegal` at compose, not a `runtime_error` inside training (the clamp landed) | S | clean `sparsity` rows |
@@ -223,7 +228,7 @@ uv run pytest tests/unit/lab/test_a_round_closes_with_one_next_batch.py  # R3
 | round | batch | why here | done when |
 |---|---|---|---|
 | **1** | **closed 2026-12-08**: the integrity batch, I1–I5 (the type, the lock + the write, the baseline alone, the page) | every later number is read through these three verdicts; I3 must be its own commit (never beside a fix) | `illegal` is a type; the one-declaration lock fails on a duplicated range; `health --check` has a baseline; `health.json` holds 67 rows after an `--axis` run |
-| **2** | **publish batch**: the three `round` commands (written before the spend), then I6 (5 cells) → `propose` → `claim` → **P1** and **P2** pages | two pages are in hand when 5 cells land; no instrument work in the batch | `comp claim` prints `replicated` on both tasks; the two pages cite their rows. **Status 2026-12-08: commands + I6 landed (round 2 page); the remaining spend is copy_task's 5 attention cells at their pilot watchdog → `propose` → `claim` — P2's numbers already measured** |
+| **2** | **publish batch**: the three `round` commands (written before the spend), then I6 (5 cells) → `propose` → `claim` → **P1** and **P2** pages | two pages are in hand when 5 cells land; no instrument work in the batch | `comp claim` prints `replicated` on both tasks; the two pages cite their rows. **Status 2026-12-08: commands + I6 + attention cells + claim landed (round 2 page); copy_task claimed with gate `replicated`, digits read `coordinate` — P1's primary arm remains open by decision, not by spend** |
 | **3** | **scope batch**: I7, I9, then `comp sweep --tasks copy_task,breast_cancer` (unattended, 3–8 h) | the atlas is the coverage claim; a crash-free pass is a precondition | `health.json` covers 3 tasks and 6 axes; the round's page is **P3**. **Status 2026-12-08: I7 landed re-scoped (round 3a page); remaining is I9 + the sweep, after round 2's attention cells → `claim`** |
 | **4** | **categorical batch**: I8, then a credit claim | the credit axis's declared numeric knob moved 0 verdicts; its working knobs are categorical | one credit rule above the bar at `credit_norm`, and a claim over two tasks |
 | **5** | **cost batch**: I10, I11, then a wide unattended round (6 axes × 3 tasks × 5 seeds) | only when a timeout or a crash is measured; the peak is priced per primitive | a wide round completes with no `crash` row and no inflated watchdog |
@@ -364,6 +369,15 @@ uv run pytest tests/unit/lab/test_a_settle_past_its_tolerance_times_out.py \
   tests/unit/lab/test_pool.py        # 6 passed (I7; plant: elapsed branch off fails)
 uv run python scripts/probes/lazy_tolerance.py
                                        # 1e-4/1e-6 both ok ~110 s, 30/30 steps, converged=0
+uv run comp patterns --tasks digits,copy_task --store results/lab/campaign.sqlite3
+                                       # attention consistent pooled +0.0395 I²=0.00
+                                       # (each task vs its own tuned reference)
+uv run comp claim --task digits --registration configs/lab/digits_33efaac81b0d6423_04cebdb5e5a5c60e.json \
+  --config /tmp/opencode/claim_config.json --store results/lab/claim_attention.sqlite3 \
+  --workers 3 --threads 2             # +0.0361 CI [0.0044, 0.0644] p=0.122 coordinate, exit 1
+uv run comp claim --task copy_task --registration configs/lab/digits_33efaac81b0d6423_04cebdb5e5a5c60e.json \
+  --config /tmp/opencode/claim_config.json --store results/lab/claim_attention.sqlite3 \
+  --workers 3 --threads 2             # +0.0531 CI [0.0183, 0.0879] p=0.012 claim, replicated, exit 0
 ```
 
 ## What I got wrong, so it is not repeated
@@ -423,6 +437,12 @@ uv run python scripts/probes/lazy_tolerance.py
   (~110 s, 1.8 GB at both tolerances, steps bounded by protocol) and died
   by external SIGKILL at a fifth of its budget under shared load. Read the
   timeline against the siblings before blaming the law.
+- **A common control confounds the step.** Pairing copy_task's treatments
+  (step 0.0032) against digits' 0.1 reference read attention task-dependent
+  (+0.0961, I²=0.86); against copy's own tuned reference it pools consistent
+  (+0.0375, I²=0.00). Per-task references are not a courtesy — they are the
+  unconfounded contrast. And the gate word `replicated` is not the verdict:
+  read the contrast (`claim` needs CI above margin *and* p < alpha).
 
 ## Do not
 
