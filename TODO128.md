@@ -88,7 +88,9 @@ round stops.
 
 Each round is one batch under `TODO127`'s rules (plan before spend, ≤ 90 min,
 two commits, one page). `refactor:` commits run beside the queue; they never
-displace a Class I/II batch.
+displace a Class I/II batch. **One round is in flight**: a round that is
+landed but not verified blocks a new plan, and a second session works in its
+own worktree (W2).
 
 ### R0 — instrument failures become a type (the one that unblocks everything) — in place
 
@@ -124,6 +126,36 @@ lab doctor           refuse to start a lane whose measured memory cannot fit
   re-read of the 205-row matrix. `lab doctor` is R1, so an instrument row
   probes `comp pilot --workers 1` today.
 
+### R0b — the witness: the ratio is a query (one batch with R0c)
+
+No round can close until its number is printed. The store holds the rows; the
+ratio is derived from them, never counted by hand:
+
+```text
+status --json    rows by kind (through health.matrix), and instrument : verdict
+round --close    refuses a batch whose rows hold no verdict
+```
+
+- **Lock**: a stored 37 instrument rows and 8 verdict rows print `37:8`,
+  equal to a hand count on the same rows; a close on a batch whose rows are
+  all instrument is refused by name; a store with no instrument row prints
+  `0:n`.
+- Done when: `comp status --json | jq .kinds` prints every kind and the
+  ratio, and `round --close` cites it.
+
+### R0c — the debt is adopted with its number (same batch as R0b)
+
+`test_lint_count_ratchet.py` fails at 4129 repo-wide findings against a
+`BASELINE` of 0, and 44 property tests fail before this plan's first round.
+A baseline of zero is a claim that the tree is cleaner than it is. Adopt the
+measured numbers, then ratchet down:
+
+- **Lock**: `BASELINE` equals the measured count and `RUFF_VERSION` the
+  toolchain's, so the gate fails on 4130 and passes on 4129; the property
+  set is recorded as a measured count that may not grow.
+- Done when: the ratchet is green at the adopted number, and no done-when in
+  this plan cites a suite state that was never true.
+
 ### R1 — `comp lab doctor`, and one hard boundary
 
 `comp lab doctor` answers one question before any spend: *can this environment
@@ -152,6 +184,11 @@ signature; availability from its own `hyperparameters()` predicate).
   transcript is deleted; the capability freeze is byte-identical after.
 - Done when: no module-level table of primitive names exists, and legality has
   one home left to consolidate (R3).
+- **Also**: one health kind is declared once with its `work` flag, mark, rank
+  and verdict, and the matrix, triage, queue and report derive from it. R0
+  needed seven edits for one kind (`HealthKind`, `is_work`, rank, legend,
+  mark, verdict, the `Triage` literal, `queue.measured`, the pool's signal
+  set) — the duplicate this plan deletes, one level down.
 
 ### R3 — legality has one evaluator
 
@@ -237,8 +274,10 @@ pure import. Two causes are measurable and both are removable:
 | round | state | the lock that closed it |
 |---|---|---|
 | R0 | in place, sweep owed | `tests/unit/lab/test_an_instrument_failure_is_not_a_defect.py` |
-| R1 | next | `comp lab doctor` reads READY on a fresh clone, or names its refusal |
-| R2 | queued | the derived registry equals the 777-row transcript |
+| R0b | next | `status --json` prints every kind and `instrument : verdict`, equal to a hand count |
+| R0c | next, same batch | `BASELINE` equals the measured 4129, and 4130 fails |
+| R1 | queued | `comp lab doctor` reads READY on a fresh clone, or names its refusal |
+| R2 | queued | the derived registry equals the 777-row transcript; one kind is declared once |
 | R3 | queued | every pairing in the freeze answers the same verdict |
 | R4 | queued | a scratch store writes nothing outside its own directory |
 | R5 | queued | each command's accepted flags equal its declared actions |
@@ -248,7 +287,7 @@ pure import. Two causes are measurable and both are removable:
 
 **Where R0 stopped.** The classification is in place and three locks hold
 it; what it has not yet moved is the plan's own number, because a sweep is
-~1 h and is the next round's first read. One measured row for R8 on the
+~1 h and R0b has to print it before any round can close. One measured row for R8 on the
 way: `tests/unit/lab/test_end_to_end.py`'s two star runs hit their 300 s
 marker at 308 s and 349 s under two workers — the startup this plan pays
 per cell, seen in the suite.
@@ -260,8 +299,39 @@ at `53809259` fails 42 identically (`test_dashboard_keys_lock.py` alone is
 `test_eqprop_locality.py::test_thermodynamic_contrast_scale_free_property`
 (gradient ratio 1.0337 against 2.25, direction cosine 0.706); a fresh
 database passes it, so the example stays and is a defect in the claim or in
-the dynamic — not a flake to delete. The plan's definition of done needs
-this suite green and no round owns it: it is the hygiene pass' first batch.
+the dynamic — not a flake to delete. R0c adopts the measured count and
+ratchets it; the plan's done-when then cites the adopted number, not a green
+suite that never was.
+
+## What the last three days teach (measured)
+
+```text
+ 389  commits in 14 days, of which 63 `plan:` and 65 `fix:` — a plan per fix
+  29  TODO plans in the tree, 11,398 lines, against 166,392 lines of code
+ 2/5  TODO127 rounds closed; the other three are re-declared here as R0-R8
+ −91k  net lines in 14 days: 107k deleted on 12-07, 3k added on 12-08
+  44  property tests red at 53809259, 30 of them in one file
+ 4129 repo-wide ruff findings against a `BASELINE` of 0
+   1  round (R0) written twice by two sessions in one worktree; 1 stash left
+```
+
+The design converges: three times in three days a verdict moved from a
+message to a type (`illegal`, a refusal, `instrument`), and the codebase lost
+91k lines. The queue does not: a round's done-when names a sweep and a suite,
+and nothing reads either one. The plan's own witness was fiction —
+`comp status --json` does not exist, and `census` counts row **statuses**,
+not kinds, so the ratio this plan exists to move could not be printed today.
+
+Two rules follow:
+
+- **W1 — a done-when cites a command that exists and prints the number.**
+  Measured 2026-12-08: the definition of done cited `comp status --json |
+  jq .census`, and neither the flag nor the key existed. A round whose
+  witness is fiction is not a round.
+- **W2 — one round is in flight.** A round that is landed but not verified
+  blocks a new plan; a second session works in its own worktree. R0 was
+  written twice in one worktree in one afternoon, and the two halves
+  composed only because each needed the member the other declared.
 
 ## What this plan refuses to simplify (each with the row that proves it)
 
@@ -312,8 +382,8 @@ uv run comp preflight && uv run comp lab doctor     # READY on a fresh clone
 uv run comp sweep --tasks digits,copy_task,breast_cancer --workers 1
                                                     # 0 instrument rows, ~1 h
 uv run python scripts/simplify/capability.py --check   # freeze byte-identical
-uv run pytest tests/property tests/unit/lab          # green, locks unchanged
-uv run comp status --json | jq .census               # rows, no orphans
+uv run pytest tests/property tests/unit/lab          # green at R0c's number
+uv run comp status --json | jq .kinds                 # after R0b: kinds, the ratio
 ```
 
 and one fresh session runs an experiment end to end — plan, run, close, page —
