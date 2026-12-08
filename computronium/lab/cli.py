@@ -28,6 +28,8 @@ if TYPE_CHECKING:
     from computronium.lab.cell import CellResult, CellSpec
     from computronium.lab.config import LabConfig
     from computronium.lab.health import Health
+    from computronium.lab.pilot import Price
+    from computronium.lab.round import RoundPlan
     from computronium.lab.search import Knob
     from computronium.lab.space import Box
 
@@ -65,6 +67,7 @@ COMMAND_HELP: dict[str, str] = {
     "queue": "rank the broken primitives by leverage, with probes and locks",
     "record": "write a measured number into its identity card's patch site",
     "propose": "pre-register the highest-value two-axis interaction",
+    "round": "declare, run and close one batch: one plan, one run, one page",
     "status": "print the store's census",
 }
 COMMANDS: tuple[str, ...] = tuple(COMMAND_HELP)
@@ -168,6 +171,14 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("--check", action="store_true")
         command.add_argument("--write-baseline", action="store_true")
         command.add_argument("--json", action="store_true")
+        command.add_argument("--plan", action="store_true")
+        command.add_argument("--run", action="store_true")
+        command.add_argument("--close", action="store_true")
+        command.add_argument("--lane", default=None, choices=("measure", "fix"))
+        command.add_argument("--class", dest="fix_class", default=None)
+        command.add_argument("--budget-minutes", type=float, default=None)
+        command.add_argument("--budget-cells", type=int, default=None)
+        command.add_argument("--pilot", type=Path, default=None)
     return parser
 
 
@@ -190,6 +201,7 @@ def _config(args: argparse.Namespace) -> LabConfig:
         ("device", "device"),
         ("seed", "seed"),
         ("registration", "registration"),
+        ("pilot", "pilot"),
     ):
         value = getattr(args, attribute, None)
         if value is not None:
@@ -1385,7 +1397,13 @@ def _run_propose(args: argparse.Namespace) -> int:
         )
         return 1
     proposals, refusals = propose(
-        results, found, tasks, metric, top=args.top or 3, skipped=skipped
+        results,
+        found,
+        tasks,
+        metric,
+        top=args.top or 3,
+        skipped=skipped,
+        references=references,
     )
     for reason in refusals:
         print(f"propose: refused: {reason}")
@@ -1443,6 +1461,271 @@ def _one_knob(knobs: Mapping[str, Knob], axis: str) -> tuple[str, Knob]:
     return (key, knobs[key]) if key is not None else next(iter(knobs.items()))
 
 
+def _round_path(config: LabConfig) -> Path:
+    return config.report.with_name("round.md")
+
+
+def _snapshot(store) -> dict[str, str]:
+    """Each stored row's verdict at plan time: the close's before picture."""
+    from computronium.lab.health import matrix
+
+    return {
+        f"{row.task}|{row.axis}|{row.primitive}": row.kind
+        for row in matrix(store.results())
+    }
+
+
+def _illegal_boxes(
+    task: str, boxes: Sequence[Box], config: LabConfig
+) -> frozenset[tuple[str, str]]:
+    """Boxes the ontology refuses at compose, probed without training.
+
+    A refused box's cell is a refusal row measured in milliseconds, and a
+    pilot for it can never complete — so the plan prices it by its refusal
+    instead of demanding a price that cannot exist. The probe is the
+    cell's own compose path (``compose_cell_system`` builds no training),
+    and only the refusal type counts: any other failure is not a refusal,
+    and the box still needs its pilot.
+    """
+    from computronium.experiment.registry.task_registry import get_task_registry
+
+    spec = get_task_registry().get(task)
+    if spec.input_shape is None or spec.output_dim is None:
+        return frozenset()
+    shape = tuple(int(dimension) for dimension in spec.input_shape)
+    return frozenset(
+        (task, box.key())
+        for box in boxes
+        if _refused_at_compose(box, shape, int(spec.output_dim), config)
+    )
+
+
+def _refused_at_compose(
+    box: Box, shape: tuple[int, ...], output_dim: int, config: LabConfig
+) -> bool:
+    """Whether composing this box raises the refusal type, nothing else."""
+    from computronium.core.exceptions import StructuralVoidError
+    from computronium.experiment.kernel.compose import compose_cell_system
+    from computronium.experiment.schema.coordinate import Coordinate
+
+    try:
+        compose_cell_system(
+            coordinate=Coordinate(
+                **box.structural(),
+                params=box.params_dict(),  # type: ignore[arg-type]
+            ),
+            geometry={},
+            input_shape=shape,
+            output_dim=output_dim,
+            param_budget=config.param_budget,
+        )
+    except StructuralVoidError:
+        return True
+    except Exception:  # ruff: ignore[blind-except] - a probe error is not a refusal
+        return False
+    return False
+
+
+def _store_prices(
+    store, boxes_by_task, epochs_by_task, fidelity: str
+) -> dict[tuple[str, str, int, str], Price]:
+    """Prices a stored row already paid: its walltime at its own epochs.
+
+    A box whose pilot cell fails in training can never hold a pilot price
+    (a failed pilot is not a price), but the row that failure landed as
+    carries its measured walltime — so one prior touch prices the box,
+    whatever its verdict was.
+    """
+    from computronium.lab.pilot import Price
+
+    wanted = {
+        (task, fidelity, epochs_by_task.get(task, 0), box.key())
+        for task, boxes in boxes_by_task.items()
+        for box in boxes
+    }
+    prices: dict[tuple[str, str, int, str], Price] = {}
+    for result in store.results():
+        key = (
+            result.spec.task,
+            result.spec.fidelity,
+            epochs_by_task.get(result.spec.task, 0),
+            result.spec.box.key(),
+        )
+        if key not in wanted or result.spec.epochs != key[2]:
+            continue
+        held = prices.get(key)
+        if held is None or result.walltime_s > held.cell_s:
+            prices[key] = Price(
+                task=key[0],
+                fidelity=key[1],
+                epochs=key[2],
+                startup_s=0.0,
+                cell_s=max(result.walltime_s, 0.01),
+                box=key[3],
+            )
+    return prices
+
+
+def _round_plan(args: argparse.Namespace, config: LabConfig) -> int:
+    from computronium.lab import health, pilot
+    from computronium.lab.defects import open_defects
+    from computronium.lab.queue import queue
+    from computronium.lab.round import (
+        RoundRefusalError,
+        declare,
+        describe,
+        measure_boxes,
+        plan,
+    )
+    from computronium.lab.space import AXES
+    from computronium.lab.store import Store
+
+    lane = args.lane or "measure"
+    tasks = _check_tasks(config.tasks or [config.task])
+    axes = tuple(args.axis or AXES)
+    store = Store(config.store)
+    boxes_by_task = {}
+    epochs_by_task = {}
+    for task in tasks:
+        local = config.model_copy(update={"task": task})
+        # The sweep walks the full matrix (level_limit=0 in _sweep_rows):
+        # the declared batch is that walk, not a --limit slice of it.
+        full = local.model_copy(update={"level_limit": 0})
+        boxes_by_task[task] = measure_boxes(
+            _reference(local), _levels(full, task), axes
+        )
+        epochs_by_task[task] = _star_epochs(local)
+    illegal = (
+        frozenset().union(
+            *(_illegal_boxes(task, boxes_by_task[task], config) for task in tasks)
+        )
+        if lane == "measure"
+        else frozenset()
+    )
+    work = ()
+    if lane == "fix":
+        rows = health.read(_health_file(config)) or health.matrix(store.results())
+        work = tuple(queue(rows, open_defects(store)))
+    try:
+        declared = plan(
+            lane=lane,
+            tasks=tasks,
+            axes=axes,
+            seeds=_seeds(config),
+            budget_minutes=args.budget_minutes,
+            budget_cells=args.budget_cells,
+            fix_class=args.fix_class,
+            store=config.store,
+            boxes_by_task=boxes_by_task,
+            epochs_by_task=epochs_by_task,
+            fidelity=config.fidelity,
+            prices={
+                **_store_prices(store, boxes_by_task, epochs_by_task, config.fidelity),
+                **pilot.load(config.pilot),
+            },
+            illegal=illegal,
+            workers=config.workers,
+            baseline_rows=health.read(_baseline_file(args)),
+            baseline_path=_baseline_file(args),
+            snapshot=_snapshot(store),
+            already_open=tuple(defect.key for defect in open_defects(store)),
+            work=work,
+            primitives=(args.primitive,) if args.primitive else (),
+            top=args.top or 3,
+        )
+    except RoundRefusalError as exc:
+        print(f"round: REFUSED: {exc}")
+        return 2
+    path = declare(declared, _round_path(config))
+    print(describe(declared), end="")
+    print(f"round: declared at {path} before the first cell")
+    return 0
+
+
+def _declared(
+    args: argparse.Namespace, config: LabConfig
+) -> tuple[RoundPlan, None] | tuple[None, int]:
+    from computronium.lab.round import RoundRefusalError, read_plan
+
+    try:
+        return read_plan(_round_path(config)), None
+    except RoundRefusalError as exc:
+        print(f"round: REFUSED: {exc}")
+        return None, 2
+
+
+def _round_run(args: argparse.Namespace, config: LabConfig) -> int:
+    from computronium.lab.round import run, write_outcome
+    from computronium.lab.store import Store
+
+    declared, refusal = _declared(args, config)
+    if declared is None:
+        return refusal or 2
+    store = Store(Path(declared.store))
+
+    def sweep_task(task: str) -> None:
+        local = config.model_copy(update={"task": task, "store": Path(declared.store)})
+        _sweep_rows(
+            local,
+            store,
+            [task],
+            axes=declared.axes,
+            seeds=declared.seeds,
+            refresh=False,
+        )
+
+    outcome = run(declared, store, sweep_task=sweep_task)
+    if declared.lane == "measure":
+        _write_matrix(config, store.results())
+    path = _round_path(config)
+    write_outcome(path, declared, outcome)
+    print(
+        f"round: measured {len(outcome.measured_keys)} cell(s), "
+        f"done {', '.join(outcome.jobs_done) or '—'}"
+    )
+    if outcome.jobs_remaining:
+        print(
+            f"round: remaining {', '.join(outcome.jobs_remaining)} (named at --close)"
+        )
+    if outcome.stopped_reason:
+        print(f"round: stopped: {outcome.stopped_reason}")
+    return 1 if any(not ok for _, ok, _ in outcome.fix_results) else 0
+
+
+def _round_close(args: argparse.Namespace, config: LabConfig) -> int:
+    from computronium.lab.defects import open_defects
+    from computronium.lab.health import matrix
+    from computronium.lab.queue import queue
+    from computronium.lab.round import close_page, read_outcome, render_closed
+    from computronium.lab.store import Store
+
+    declared, refusal = _declared(args, config)
+    if declared is None:
+        return refusal or 2
+    store = Store(Path(declared.store))
+    rows = matrix(store.results())
+    open_now = tuple(defect.key for defect in open_defects(store))
+    work = tuple(queue(rows, open_defects(store)))
+    outcome = read_outcome(_round_path(config))
+    page = close_page(declared, outcome, rows, work, open_now=open_now)
+    path = _round_path(config)
+    path.write_text(render_closed(declared, outcome, page), encoding="utf-8")
+    print(page, end="")
+    return 0
+
+
+def _run_round(args: argparse.Namespace) -> int:
+    config = _config(args)
+    if args.close:
+        return _round_close(args, config)
+    if args.run:
+        return _round_run(args, config)
+    if args.plan or args.lane:
+        return _round_plan(args, config)
+    print("round: name --plan, --run or --close; a round is declared before it spends")
+    return 2
+
+
 _COMMANDS = {
     "preflight": _run_preflight,
     "probe": _run_probe,
@@ -1460,6 +1743,7 @@ _COMMANDS = {
     "queue": _run_queue,
     "record": _run_record,
     "propose": _run_propose,
+    "round": _run_round,
     "patterns": _run_patterns,
     "status": _run_status,
 }

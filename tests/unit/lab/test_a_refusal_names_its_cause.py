@@ -66,6 +66,28 @@ def test_a_single_task_refusal_names_the_cause() -> None:
     assert "single-task" not in refusals[0]
 
 
+def test_a_single_task_refusal_names_the_timeout_rows() -> None:
+    """A task pooled for other moves still names why it carries no effect here."""
+    timed_out = CellResult(
+        spec=CellSpec(
+            box=Box(geometry="attention"), task="copy_task", seed=0, epochs=10
+        ),
+        status="timeout",
+        metrics={},
+    )
+
+    proposals, refusals = propose(
+        [_control("digits"), timed_out],
+        [_pattern("single-task", 0.0)],
+        ["digits", "copy_task"],
+        "val_acc",
+    )
+
+    assert not proposals
+    assert len(refusals) == 1
+    assert "copy_task: geometry=attention cells ['timeout']" in refusals[0]
+
+
 def test_the_command_carries_the_cause(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

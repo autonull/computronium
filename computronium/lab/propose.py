@@ -13,11 +13,12 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
     from computronium.lab.cell import CellResult
     from computronium.lab.patterns import Pattern
     from computronium.lab.registration import Registration
+    from computronium.lab.space import Box
 
 __all__ = ["Proposal", "propose"]
 
@@ -53,12 +54,15 @@ def _cause(
     pattern: Pattern,
     tasks: Sequence[str],
     skipped: Sequence[tuple[str, str]],
+    results: Sequence[CellResult] = (),
 ) -> str:
     """Why the pattern is not a population: the reason each task was skipped.
 
     ``patterns`` already names it; a refusal that repeats the verdict
     ("single-task") makes the reader ask the pool for the cause it computed
-    (TODO127 2f).
+    (TODO127 2f). A task the pool did not skip wholesale still names why it
+    carries no effect here: its cells for this move, by status (TODO127 I6:
+    copy_task's attention cells timed out, so no paired row exists).
     """
     carried = {effect.task for effect in pattern.effects}
     reasons = [
@@ -66,6 +70,22 @@ def _cause(
         for task, reason in skipped
         if task in tasks and task not in carried
     ]
+    if reasons:
+        return "; ".join(reasons)
+    split = _split(pattern.label)
+    if split is not None and results:
+        axis, value = split
+        for task in tasks:
+            if task in carried:
+                continue
+            statuses = sorted(
+                result.status
+                for result in results
+                if result.spec.task == task
+                and getattr(result.spec.box, axis, "") == value
+            )
+            if statuses:
+                reasons.append(f"{task}: {axis}={value} cells {statuses}")
     return "; ".join(reasons) or f"{len(carried)} task(s) carried an effect"
 
 
@@ -77,21 +97,27 @@ def propose(
     *,
     top: int = 3,
     skipped: Sequence[tuple[str, str]] = (),
+    references: Mapping[str, Box] | None = None,
 ) -> tuple[list[Proposal], list[str]]:
     """The highest-value interactions the store can license, and the refusals.
 
     A proposal needs a consistent pattern, a clean control on its task and on
     a second task family, and a second axis to cross. Anything less is not
-    written: a proposal that cannot name both is a coordinate.
+    written: a proposal that cannot name both is a coordinate. The control
+    is each task's own reference: a task whose stored cells were measured
+    against its tuned box has no row for the declared default, so one
+    shared default reads every tuned control as unclean (TODO127 I6).
     """
     from computronium.lab.registration import MIN_SEEDS, Registration
     from computronium.lab.report import direction_for, reference_clean
     from computronium.lab.space import Box, arm
     from computronium.lab.stats import margin_for
 
-    reference = Box()
+    declared = references or {}
     clean = [
-        task for task in tasks if reference_clean(results, task, reference, metric)
+        task
+        for task in tasks
+        if reference_clean(results, task, declared.get(task, Box()), metric)
     ]
     proposals: list[Proposal] = []
     refusals: list[str] = []
@@ -99,7 +125,7 @@ def propose(
         if pattern.verdict == "single-task":
             refusals.append(
                 f"{pattern.label}: one task is not a population — "
-                f"{_cause(pattern, tasks, skipped)}"
+                f"{_cause(pattern, tasks, skipped, results)}"
             )
             continue
         if pattern.verdict != "consistent":
@@ -126,6 +152,7 @@ def propose(
             )
             continue
         task, replicate = effects[0], effects[1]
+        reference = declared.get(task, Box())
         treatment = arm(reference, axis, value).move(second_axis, second_value)
         if treatment == reference:
             refusals.append(f"{pattern.label}: the treatment is the control")
