@@ -68,6 +68,7 @@ COMMAND_HELP: dict[str, str] = {
     "record": "write a measured number into its identity card's patch site",
     "propose": "pre-register the highest-value two-axis interaction",
     "round": "declare, run and close one batch: one plan, one run, one page",
+    "node": "serve or direct a Computronium node over HTTP: status, jobs, artifacts, merge",
     "status": "print the store's census",
 }
 COMMANDS: tuple[str, ...] = tuple(COMMAND_HELP)
@@ -179,6 +180,17 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("--budget-minutes", type=float, default=None)
         command.add_argument("--budget-cells", type=int, default=None)
         command.add_argument("--pilot", type=Path, default=None)
+        command.add_argument("--serve", action="store_true")
+        command.add_argument("--mcp", action="store_true")
+        command.add_argument("--coordinate", action="store_true")
+        command.add_argument("--bind", default=None)
+        command.add_argument("--port", type=int, default=None)
+        command.add_argument("--token-file", type=Path, default=None)
+        command.add_argument("--host-id", default=None)
+        command.add_argument("--node", default=None)
+        command.add_argument("--into", type=Path, default=None)
+        command.add_argument("--shard", type=Path, default=None)
+        command.add_argument("--nodes-file", type=Path, default=None)
     return parser
 
 
@@ -1726,6 +1738,87 @@ def _run_round(args: argparse.Namespace) -> int:
     return 2
 
 
+def _run_node(args: argparse.Namespace) -> int:
+    import socket
+
+    from computronium.lab.node import (
+        NodeConfig,
+        NodeTarget,
+        coordinate,
+        merge_store,
+        pull_artifact,
+        serve,
+    )
+
+    config = _config(args)
+    token = (
+        args.token_file.read_text(encoding="utf-8").strip()
+        if args.token_file and args.token_file.exists()
+        else ""
+    )
+    code = 2
+    if args.serve or args.mcp:
+        if args.serve and not token:
+            print("node: --serve needs --token-file with the node token")
+        else:
+            node_config = NodeConfig(
+                host_id=args.host_id or socket.gethostname(),
+                root=config.store.parent,
+                store=config.store,
+                pilot=config.pilot,
+                report=config.report,
+                token=token,
+            )
+            if args.mcp:
+                from computronium.lab.node_mcp import serve_mcp
+
+                serve_mcp(node_config)
+            else:
+                serve(
+                    node_config, bind=args.bind or "127.0.0.1", port=args.port or 8765
+                )
+            code = 0
+    elif args.shard:
+        report = merge_store(config.store, args.shard)
+        print(json.dumps(report.to_dict(), indent=2))
+        code = 0
+    elif args.node:
+        dest = args.into or config.store
+        pull_artifact(args.node, token, "store", dest)
+        print(f"node: pulled store -> {dest}")
+        code = 0
+    elif args.coordinate and args.nodes_file:
+        targets = [
+            NodeTarget(
+                name=str(entry["name"]),
+                base_url=str(entry["base_url"]),
+                token=(
+                    Path(str(entry["token_file"])).read_text(encoding="utf-8").strip()
+                    if entry.get("token_file")
+                    else str(entry.get("token", ""))
+                ),
+                factor=float(entry.get("factor", 1.0)),
+            )
+            for entry in json.loads(args.nodes_file.read_text(encoding="utf-8"))
+        ]
+        report = coordinate(
+            targets,
+            config.tasks or [config.task],
+            config.store,
+            pilot_path=config.pilot,
+            workers=config.workers,
+            threads=config.threads,
+            seeds=config.seeds,
+        )
+        print(json.dumps(report, indent=2, default=str))
+        code = 1 if report["failures"] else 0
+    elif args.coordinate:
+        print("node: --coordinate needs --nodes-file")
+    else:
+        print("node: name --serve, --node <url>, --shard <path> or --coordinate")
+    return code
+
+
 _COMMANDS = {
     "preflight": _run_preflight,
     "probe": _run_probe,
@@ -1744,6 +1837,7 @@ _COMMANDS = {
     "record": _run_record,
     "propose": _run_propose,
     "round": _run_round,
+    "node": _run_node,
     "patterns": _run_patterns,
     "status": _run_status,
 }

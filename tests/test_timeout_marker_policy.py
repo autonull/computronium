@@ -40,6 +40,10 @@ TESTS = pathlib.Path("tests")
 #: recorded here.
 KNOWN_LONG: tuple[tuple[str, int], ...] = (
     (
+        "tests/unit/lab/test_a_node_serves_status_and_jobs.py::test_daemon_shutdown_takes_its_job_with_it",
+        300,
+    ),
+    (
         "tests/primitives/test_primitive_capability.py::test_primitive_on_declared_families",
         300,
     ),
