@@ -90,7 +90,7 @@ Each round is one batch under `TODO127`'s rules (plan before spend, ≤ 90 min,
 two commits, one page). `refactor:` commits run beside the queue; they never
 displace a Class I/II batch.
 
-### R0 — instrument failures become a type (the one that unblocks everything)
+### R0 — instrument failures become a type (the one that unblocks everything) — in place
 
 Today a GPU-memory failure, an OOM, or a kill under load is recorded as
 `status=error, cause=runtime_error` and read as a broken primitive. Give it a
@@ -107,9 +107,22 @@ lab doctor           refuse to start a lane whose measured memory cannot fit
   is not work, and opens no defect; a genuine `RuntimeError` stays `error`.
 - **Also relied on**: `pilot.Price` already carries `measured`/fallback; the
   doctor refuses to price a lane it cannot fit (`I10`).
+- **Landed**: `FailureCause.INSTRUMENT`, named once by
+  `lab/instrument.py` from a device message or a torch/`MemoryError` type;
+  `run_cell` writes it, the pool writes it for a worker killed by SIGKILL or
+  SIGTERM, `health` and `triage` read it as `instrument`, and the queue does
+  not count it as a measurement. The lock is
+  `tests/unit/lab/test_an_instrument_failure_is_not_a_defect.py`: a
+  CUBLAS row is not work and opens no defect, a genuine `RuntimeError`
+  stays `error`, and a worker lost on its own signal stays `crash`.
+  `tests/unit/lab/test_a_settle_past_its_tolerance_times_out.py` moved its
+  D21 row from `crash` to `instrument`.
 - Done when: the next 3-task sweep reports **0** CUBLAS/OOM rows as `error`,
   and today's 205-row matrix keeps its 8 genuine differences and drops 14
   contaminated ones at re-read.
+- **Still owed**: the sweep itself (the plan's first number) and the
+  re-read of the 205-row matrix. `lab doctor` is R1, so an instrument row
+  probes `comp pilot --workers 1` today.
 
 ### R1 — `comp lab doctor`, and one hard boundary
 
@@ -219,6 +232,27 @@ pure import. Two causes are measurable and both are removable:
   pays.
 - Done when: the same matrix re-reads with a measured startup row per box.
 
+## Progress
+
+| round | state | the lock that closed it |
+|---|---|---|
+| R0 | in place, sweep owed | `tests/unit/lab/test_an_instrument_failure_is_not_a_defect.py` |
+| R1 | next | `comp lab doctor` reads READY on a fresh clone, or names its refusal |
+| R2 | queued | the derived registry equals the 777-row transcript |
+| R3 | queued | every pairing in the freeze answers the same verdict |
+| R4 | queued | a scratch store writes nothing outside its own directory |
+| R5 | queued | each command's accepted flags equal its declared actions |
+| R6 | queued | `comp`'s closure stays within the 204-module core |
+| R7 | queued | pooled rows identical to the hand-rolled ones before deletion |
+| R8 | queued | the median `startup_s` in `pilot.json` is ≤ 2 s |
+
+**Where R0 stopped.** The classification is in place and three locks hold
+it; what it has not yet moved is the plan's own number, because a sweep is
+~1 h and is the next round's first read. One measured row for R8 on the
+way: `tests/unit/lab/test_end_to_end.py`'s two star runs hit their 300 s
+marker at 308 s and 349 s under two workers — the startup this plan pays
+per cell, seen in the suite.
+
 ## What this plan refuses to simplify (each with the row that proves it)
 
 | kept | because removing it changed a verdict |
@@ -230,6 +264,25 @@ pure import. Two causes are measurable and both are removable:
 | planted locks | they are the safety net for every deletion above |
 | the pilot per box | a cap priced from the control killed healthy cells (D4) |
 | the six-axis atlas | it is the deliverable |
+
+## The census comes first (measured the hard way)
+
+Round R0 was implemented twice in one afternoon by two sessions in one
+worktree: `lab/instrument.py` and its `FailureCause.INSTRUMENT` were written
+beside mine, `pool.py` classified a killed worker beside a health branch I
+had just added, and one test file was overwritten by the other. Both halves
+happened to compose (30 tests green), because one expected the enum member
+the other supplied. That is luck, not design.
+
+Two rules follow, and they are the plan's own principles turned on the
+process:
+
+- **S1's census is mandatory before any round that derives or deletes.**
+  `grep` for the fact you are about to introduce: a classifier, a constant, a
+  path, a flag. If it exists, the round extends it; it does not re-create it.
+- **One worktree, one session.** Two agents in one tree is two writers, one
+  fact — the defect class this plan deletes, one level up. A second session
+  works in its own worktree and merges by the capability freeze.
 
 ## Bans (enforced by scan, not by intention)
 
