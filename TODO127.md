@@ -30,7 +30,7 @@ what made the iteration granularity too fine.
 
 | | state |
 |---|---|
-| machine steps | `sweep`, `queue`, `health --check`, `record`, `propose`, `claim` exist and are locked; `round --plan/--run/--close` exist and are locked (round 2); `publish` does not exist yet, so pages are the round's close |
+| machine steps | `sweep`, `queue`, `health --check`, `record`, `propose`, `claim` exist and are locked; `round --plan/--run/--close` exist and are locked (round 2); `node --serve` serves one machine's lab over HTTP and is locked (round 3c); `publish` does not exist yet, so pages are the round's close |
 | declarations | one primary knob per axis, read from the schema (`lab/knobs.py`); no range table in the lab, and one union (`harvest_schema`) |
 | digits atlas | **439 cells, 67 rows: 40 healthy / 12 below bar / 10 illegal / 5 error** — stored before the refusal had a type, so a re-read classifies by type (7 of the store's 15 `error` cells are refusals) |
 | update axis | **17/17 healthy**: `ortho_adam` 0.986, `adam` 0.953, `muon` 0.925, `cascade_synapse` 0.564 |
@@ -164,6 +164,52 @@ round, not before this sweep's cells.
 
 Two commits: the refusal with its lock and probe, and this page.
 
+## Round 3c (instrument, 2026-12-08): a node is served and directed over HTTP
+
+The page: the lab can now be split across machines without a scheduler and
+without a shared database. `comp node --serve` wraps the existing CLI; a
+typed job becomes one `comp` argv in its own process group, so the store's
+key-resumability is the whole recovery story.
+
+| transport | verdict |
+|---|---|
+| HTTP | **the transport of record** (FastAPI/uvicorn, already declared for deployment serving). Jobs run for hours and artifacts are files: `curl` debugs, and a job's lifecycle is an HTTP resource, not a tool call |
+| MCP | **an optional adapter** (`lab/node_mcp.py`), same service functions, activated only when `mcp` is installed. Nothing in the repo used MCP before this round; it is for agents, not for the wire |
+| gRPC/DHT (`p2p/`) | not reused: that is tile-mesh tensor transport, not node control |
+
+What a node answers: `GET /v1/health` (host, cpus, disk, calibration,
+active job, store census by task × status), `POST /v1/jobs` (202; **409**
+while one runs; **422** on a bad kind or a round without a budget),
+`GET /v1/jobs/{id}` (record + log tail), `POST /v1/jobs/{id}/cancel`,
+`POST /v1/calibrate` (one pilot, writes this host's factor — pilots belong
+to the machine that paid them), `GET /v1/artifacts/{store|pilot|report|health}`
+(the store through SQLite's backup API, so a snapshot never tears a WAL).
+
+**Guardrails are the design.** The argv is built server-side from validated
+fields (registered tasks, bounded ints, a mandatory round budget) and never
+from a caller's string; the token is compared in constant time and absent
+means 503; one job per node; kill is `SIGTERM` to the process group with a
+`SIGKILL` after 10 s. Records live on disk: a record still `running` at
+startup is finalized `interrupted` **and its process group is killed** — a
+restarted node does not inherit a worker.
+
+**The coordinator adds no daemon.** `assign_tasks` balances predicted
+minutes (pilot walltimes) by each host's calibration factor, longest task
+first; `coordinate` posts, waits, pulls each shard's store and merges by
+cell key. Merge semantics are the point: same key and same verdict is a
+skipped duplicate, same key with a **different** verdict is a counted,
+named conflict — never overwritten, because two hosts disagreeing about one
+declaration is a defect, not a tie to break silently.
+
+**What this round did not do.** No scheduler, queue, or priority: a batch
+is still declared by `round --plan`, and the node only runs what it is
+told. The wide round still waits on round 4. And one gap is now recorded
+as **I16**: the store does not say which host measured a cell, so a merged
+atlas cannot audit cross-host comparability (device class, thread count)
+after the fact — the merge detects verdict conflicts but cannot name why.
+
+Two commits: the node with its locks, and this page.
+
 ## The round (R1–R3)
 
 One round = one plan, one run, one close. Three commands, in this order.
@@ -260,6 +306,7 @@ single-task pattern is publishable as a **scope statement**, never as a claim.
 | **I12** | — | **A3**: adopt `statsmodels.combine_effects`, verify against the hand-rolled pooling on the stored rows, then delete the latter | decision + S | the reference pooling |
 | **I13** | — | **A4** store decision (SQLite log + DuckDB export, or move) | decision | — |
 | **I14** | — | **`evidence/`**: state the role in the plan (keep it: `validation/preregistration.py` reads its `DEFAULT_MIN_SEEDS`) | text | — |
+| **I16** | III | **a cell does not name the host that measured it**: a merged multi-host atlas cannot audit comparability (device class, threads, calibration) after the fact, and a verdict conflict cannot name its cause — record the measuring host on the row | M | every multi-host claim |
 | **I15** | III | **the reference record belongs to the store**: `results/lab/reference.json` is one shared scratch file every store in the directory reads, and it lost copy_task's tuned entry (the 0.0032 box its cells were measured against) — a per-store reference file, or a reference derived from the store's own rows | M | every future pooling; round 4, before any claim relies on it |
 
 **Locks this queue adds**, each failing on the next one:
@@ -270,6 +317,7 @@ uv run pytest tests/unit/lab/test_an_out_of_domain_point_is_illegal_at_compose.p
 uv run pytest tests/unit/lab/test_a_round_declares_its_batch.py  # R1
 uv run pytest tests/unit/lab/test_a_round_measures_only_the_missing_cells.py  # R2
 uv run pytest tests/unit/lab/test_a_round_closes_with_one_next_batch.py  # R3
+uv run pytest tests/unit/lab/test_a_node_serves_status_and_jobs.py  # node: token, 409, cancel, merge, SIGTERM
 ```
 
 ## Ordered work (rounds, in dependency order)
@@ -278,7 +326,7 @@ uv run pytest tests/unit/lab/test_a_round_closes_with_one_next_batch.py  # R3
 |---|---|---|---|
 | **1** | **closed 2026-12-08**: the integrity batch, I1–I5 (the type, the lock + the write, the baseline alone, the page) | every later number is read through these three verdicts; I3 must be its own commit (never beside a fix) | `illegal` is a type; the one-declaration lock fails on a duplicated range; `health --check` has a baseline; `health.json` holds 67 rows after an `--axis` run |
 | **2** | **publish batch**: the three `round` commands (written before the spend), then I6 (5 cells) → `propose` → `claim` → **P1** and **P2** pages | two pages are in hand when 5 cells land; no instrument work in the batch | `comp claim` prints `replicated` on both tasks; the two pages cite their rows. **Status 2026-12-08: commands + I6 + attention cells + claim landed (round 2 page); copy_task claimed with gate `replicated`, digits read `coordinate` — P1's primary arm remains open by decision, not by spend** |
-| **3** | **scope batch**: I7, I9, then `comp sweep --tasks copy_task,breast_cancer` (unattended, 3–8 h) | the atlas is the coverage claim; a crash-free pass is a precondition | `health.json` covers 3 tasks and 6 axes; the round's page is **P3**. **Status 2026-12-08: I7 landed re-scoped (round 3a page), I9 landed (round 3b page), round 2's attention cells → `claim` spent (P1 page); remaining is only the sweep (unattended, 3–8 h → P3). I15 queues before the next pooling/`claim` round, not before this sweep's cells. **Sweep launched 2026-12-08 (unattended, resumable by store keys): `uv run comp sweep --tasks copy_task,breast_cancer --seeds 1 --workers 3 --threads 2 --store results/lab/sweep126.sqlite3`; P3 page is written at its close, from the store's matrix** |
+| **3** | **scope batch**: I7, I9, then `comp sweep --tasks copy_task,breast_cancer` (unattended, 3–8 h) | the atlas is the coverage claim; a crash-free pass is a precondition | `health.json` covers 3 tasks and 6 axes; the round's page is **P3**. **Status 2026-12-08: I7 landed re-scoped (round 3a page), I9 landed (round 3b page), round 2's attention cells → `claim` spent (P1 page); remaining is only the sweep (unattended, 3–8 h → P3). I15 queues before the next pooling/`claim` round, not before this sweep's cells. **Sweep launched 2026-12-08 (unattended, resumable by store keys): `uv run comp sweep --tasks copy_task,breast_cancer --seeds 1 --workers 3 --threads 2 --store results/lab/sweep126.sqlite3`; P3 page is written at its close, from the store's matrix. Measured mid-flight 2026-12-08: copy_task pilots exceed the 300 s bootstrap cap under 3-worker load, so their cells run at the 600 s fallback watchdog — slower, and the honest cap; the pass continues (I10's territory)** |
 | **4** | **queue batch**: triage the enlarged queue (`comp queue` over the 3-task store), close Class I/II mechanisms by class batch, land I15, then the categorical batch (I8) and a credit claim | the sweep grows the queue to three tasks; finishing it — by fix-with-lock or refutation-with-cause — outranks new measurement, and the credit axis is the largest below-bar cluster (11 rows) behind a knob that moved 0 verdicts | no Class I/II item left without a named batch; I15 landed (references are per-store); I8 landed and the credit rows re-read — one rule above the bar at `credit_norm` or refuted with a named mechanism — and a claim over two tasks if one clears |
 | **5** | **cost batch**: I10, I11, then a wide unattended round (6 axes × 3 tasks × 5 seeds) | only when a timeout or a crash is measured; the peak is priced per primitive; the wide round runs only once round 4's Class I/II items are closed | a wide round completes with no `crash` row and no inflated watchdog |
 | **6** | **decisions**: I12, I13, I14 | they close the plan's own open decisions; none changes a number | one named choice per decision, with its row |
@@ -323,6 +371,7 @@ uv run pytest tests/unit/lab/test_a_round_closes_with_one_next_batch.py  # R3
 | a proposal reads each task's own reference control | `propose.propose(references=)` | `test_propose.py` |
 | a worker lost past its budget reads `timeout`, inside it `crash` | `pool._expired_row` | `test_a_settle_past_its_tolerance_times_out.py` |
 | an out-of-domain sparsity is `illegal` at compose, not a training error | `system._validate_sparse_substrate_update`, `SPARSITY_DOMAIN` | `test_an_out_of_domain_point_is_illegal_at_compose.py` |
+| a node runs one typed job at a time, token-gated, and merges shards by key without overwriting a verdict | `lab/node.py` (`JobSupervisor`, `merge_store`) | `test_a_node_serves_status_and_jobs.py` |
 | every deferred import resolves | `tests/property` | `test_deferred_imports_lock.py` |
 | **each axis declares the knob its ladder walks** | `lab/knobs.py`, `hyperparameters()` | `test_declared_knob.py` |
 
@@ -442,6 +491,10 @@ r = run_cell(CellSpec(box=Box(substrate='sparse').with_(params={'substrate.spars
 print(r.status, r.cause)"          # error illegal (no training)
 uv run pytest tests/unit/lab tests/property/test_deferred_imports_lock.py
                                       # 128 passed, 4:49 (127 lab + deferred lock)
+uv run pytest tests/unit/lab/test_a_node_serves_status_and_jobs.py
+                                      # 11 passed, ~10 s; plants: token off,
+                                      # one-job guard off, merge -> REPLACE
+uv run comp node                      # exit 2: names --serve/--node/--shard/--coordinate
 uv run ruff check computronium/ontology/system.py computronium/ontology/substrate/_substrate.py \
   computronium/ontology/substrate/__init__.py \
   tests/unit/lab/test_an_out_of_domain_point_is_illegal_at_compose.py \
@@ -566,6 +619,13 @@ uv run pyright computronium/ontology/system.py computronium/ontology/substrate/_
   by class is how the numbers stop being mediocre.
 - Do not call a finished queue "all healthy": a row closes by a fix with a
   lock or by refutation with a named cause.
+- Do not point two writers at one store: a node owns its store; the
+  coordinator merges shard stores by key and counts conflicts.
+- Do not price a watchdog on one host and run the cell on another: a pilot
+  is machine property, and `/v1/calibrate` exists so assignment, not the
+  watchdog, absorbs the difference.
+- Do not treat a merge conflict as noise: two verdicts for one declaration
+  is a defect with a cause to find (I16).
 
 ## Open decisions (each needs one named choice)
 
