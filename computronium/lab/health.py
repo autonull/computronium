@@ -72,7 +72,7 @@ class Health:
         declared — a pairing ``validate`` forbids, or a topology the cell does
         not supply. That is a defect in the design, not in the primitive, and
         a queue entry for it would ask the next session to fix a rule the
-        registry already knows cannot compose this way (TODO126 D17).
+        registry already knows cannot compose this way (TODO127 D17).
         """
         return self.kind not in {"healthy", "illegal"}
 

@@ -235,7 +235,7 @@ def _family_from_task(task_id: str) -> str:
 
     The registry's row is the one source: ``sec_pilot``'s domain lookup was
     archived with the SEC loop, and a second table would disagree with the
-    row it screens (TODO126 item 8).
+    row it screens (TODO127 I14).
     """
     from computronium.experiment.registry.task_registry import get_task_registry
 

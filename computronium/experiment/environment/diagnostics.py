@@ -233,7 +233,7 @@ def check_dry_run(device: str = "cpu", hours: float = 0.001) -> tuple[bool, str,
 
     The archived ``simple_survey`` counted cells a search space would generate;
     the live instrument is the lab's rung 0, which spends a real cell and says
-    whether it wired (TODO126 A2 retired the survey with the SEC loop).
+    whether it wired (TODO127 A2 retired the survey with the SEC loop).
     """
     from computronium.lab.cell import CellSpec
     from computronium.lab.rungs import wiring

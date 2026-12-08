@@ -200,7 +200,7 @@ class HarvestedSchema:
 
         The declaration is a choice with a measured consequence: an axis whose
         every knob is integer or categorical declares none, because a ladder of
-        fractions is not a point (TODO126 2b). A deserialized schema keeps no
+        fractions is not a point (TODO127, the declared ladders). A deserialized schema keeps no
         per-axis index, so the rows are the fallback, not a second table.
         """
         specs = self.by_axis_specs.get(axis) or tuple(

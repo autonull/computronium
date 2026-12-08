@@ -78,7 +78,7 @@ def levels_for_task(task: str, limit: int = 0) -> dict[str, list[str]]:
     on digits (0.669/0.872, measured 2026-12-07), so filtering the design by
     family would hide real measurements. An inapplicable primitive is measured
     and recorded as an error row, and the queue is where it is classified
-    (TODO126 D17).
+    (TODO127 D17).
     """
     from computronium.experiment.schema.axis import AXES_REGISTRIES, StructuralAxis
     from computronium.experiment.schema.seed_registries import seed_all_registries
@@ -493,7 +493,7 @@ def _best_arm(
     The update axis is centred on the rule's own declared value, two decades
     each way; every other axis walks the range its declaration names. Both are
     clamped to the declared range, because a point the declaration refuses is
-    not a measurement of the primitive (TODO126 D19). A declared default is a
+    not a measurement of the primitive (TODO127 D19). A declared default is a
     claim, not a measurement: measured 2026-12-07 on digits, five update rules
     sat at chance at their own default (0.01) and reached 0.69-0.88 at 1.0, so
     trusting the default reported the rule as broken.
@@ -1175,9 +1175,9 @@ def _sweep_rows(  # ruff: ignore[too-many-arguments] - the matrix's own declarat
     A health row is the primitive's best declared point (rung 2), not its
     default: a declared default is a claim, and five of eighteen update rules
     fail at their own (D7). Each axis walks the knob it declares, so the
-    matrix ladders six axes and not only the update rule (TODO126 2b). The
-    store's keys make the walk resumable, so a second invocation measures
-    only the declarations that are missing.
+    matrix ladders six axes and not only the update rule (TODO127, the
+    declared ladders). The store's keys make the walk resumable, so a second
+    invocation measures only the declarations that are missing.
     """
     from computronium.lab.health import health
     from computronium.lab.knobs import declared, key_for, reads
@@ -1201,7 +1201,7 @@ def _sweep_rows(  # ruff: ignore[too-many-arguments] - the matrix's own declarat
                 # A knob is read by the primitive that declares it: the schema
                 # names the axis's primary, and the primitive's row says which
                 # names it takes, so a knob either side excludes is not
-                # laddered (TODO126 D18: 40 cells measured their start).
+                # laddered (TODO127 D18: 40 cells measured their start).
                 if key is None or not reads(key, moved):
                     boxes.append(moved)
                     continue
@@ -1391,7 +1391,7 @@ def _knobs(
 
     The range is the schema's: a second table of ranges is a second source of
     truth, and the last one declared ``update.step_size`` 1e-4..1e-1 while the
-    rules' working point was 1.0 (TODO126 D18). ``axes`` narrows the
+    rules' working point was 1.0 (TODO127 D18). ``axes`` narrows the
     declaration to the axes a command walks, so a star keeps its subject.
     """
     from computronium.lab.knobs import declared

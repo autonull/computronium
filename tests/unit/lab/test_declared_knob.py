@@ -1,6 +1,6 @@
 """Lock: each axis ladders the knob it declares, inside the range it declares.
 
-Measured 2026-12-07 (TODO126 D18): the sweep took a factory's first float as
+Measured 2026-12-07 (TODO127 D18): the sweep took a factory's first float as
 the ladder and it was the wrong knob twice over — ``beta`` was inactive for
 six credit primitives (30 illegal rows) and ``gamma`` was not a schema
 parameter at all (10 inert cells). ``update.step_size`` was declared

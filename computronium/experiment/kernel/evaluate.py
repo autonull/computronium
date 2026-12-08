@@ -834,7 +834,7 @@ def _compose_cell(
             property of the box, not of the primitive: the health matrix reads
             the cause and records the row as inapplicable instead of opening a
             defect for a primitive the registry already knows cannot compose
-            this way (TODO126 D17).
+            this way (TODO127 D17).
     """
     try:
         return compose_cell_system(

@@ -117,7 +117,7 @@ class HyperparameterSpec:
     default: Any = NO_DEFAULT
     # Whether this is the knob its axis ladders. An axis declares at most one
     # and may declare none: the knob is a choice, not the first float a factory
-    # happens to take (TODO126 D18: that float was inactive for six credit
+    # happens to take (TODO127 D18: that float was inactive for six credit
     # primitives and absent for ``gamma``, so 40 cells measured their start).
     primary: bool = False
 

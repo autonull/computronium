@@ -3,7 +3,7 @@
 A factory's first float is a positional accident, not a declaration: measured
 2026-12-07, ``credit.beta`` was inactive for six primitives (30 illegal rows)
 and ``gamma`` was not a schema parameter at all (10 inert cells), so forty
-cells measured the box they started at (TODO126 D18). The axis declares its
+cells measured the box they started at (TODO127 D18). The axis declares its
 primary knob once, with the range the ladder walks, and the lab keeps no
 second table of ranges.
 
@@ -86,7 +86,7 @@ def clamp(key: str, lo: float, hi: float) -> tuple[float, float]:
     """A ladder's span, clamped to the knob's declared range.
 
     A ladder point outside the declared range is a point the ontology refuses,
-    so the span is the declaration's, not the ladder's (TODO126 D19: a
+    so the span is the declaration's, not the ladder's (TODO127 D19: a
     ``sparse.sparsity`` point at 5.0 composed and failed inside training as a
     ``runtime_error`` instead of being refused as illegal).
     """

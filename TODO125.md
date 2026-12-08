@@ -1,9 +1,9 @@
-# TODO125 — Superseded by `TODO126.md`
+# TODO125 — Superseded by `TODO127.md`
 
-**This file is a stub; `TODO126.md` is the single source of truth for
+**This file is a stub; `TODO127.md` is the single source of truth for
 development.** Everything actionable here — the command table, D1–D7, the
 measurements, the ordered work, the "do not" list — was merged into
-`TODO126.md`. `git show` reproduces this file's original text if it is needed.
+`TODO126.md`, and then into `TODO127.md`. `git show` reproduces this file's original text if it is needed.
 
 ## What this plan established
 
