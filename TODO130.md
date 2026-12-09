@@ -38,9 +38,10 @@ The page is a query over the store, not a fixed report.
    resume, and the page names the budget, what it spent, and the next
    cycle. This is the last slice; it needs a host that outlives one
    session, not one long call.
-2. **The second scheduled task's page**: `acrobot`'s bracket at
-   `--trials 16` (≈6 minutes at four workers) appends to `V1.md`; a
-   `--trials 32` bracket is two chunks, not one call.
+2. **The second scheduled task's page**: `acrobot` measured 115.4 s per
+   cell at 10 epochs and landed one cell in the first ten-minute chunk
+   (`docs/pilot/todo130/V1.md`); its bracket is the campaign's chunks,
+   resumed from the store and the study, not one call.
 3. **The star's contrast at 5 seeds**: the first contrast (update=adam,
    n=6) reads `coordinate` because the paired seeds are 3, not 5. More
    seeds are a campaign job, not a code change.
