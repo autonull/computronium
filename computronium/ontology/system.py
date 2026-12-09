@@ -50,6 +50,19 @@ from computronium.ontology.update import (
 )
 from computronium.state import PlasticityConfig
 
+#: The declared void rules the cell path refuses too (TODO128 R3).
+#:
+#: The constraint registry is the one home for a structural refusal; these
+#: are the rules a sweep corroborated — the boxes they refuse ran, and
+#: every cell there failed on its own (measured 2026-12-09 on
+#: ``sweep128b``: 165 and 45 rows, no ``ok``). A rule the measurements
+#: contradict is *not* adopted here: it is a semantics question for its
+#: own round, and the drift census keeps it counted.
+_ADOPTED_DECLARED_RULES: Final[frozenset[str]] = frozenset({
+    "readout_replacing_plasticity_gradient_credit",
+    "surrogate_credit_requires_routing_geometry",
+})
+
 # Declared structural voids: credits that assume sample-mode activations cannot
 # run on an NCA geometry's cell-mode activations [B*H*W, C] with instantaneous
 # dynamics. This tuple is the one source: ``SystemConfig.validate`` refuses
@@ -586,6 +599,9 @@ class SystemConfig:
         self._validate_gradient_credit_beta_clamp()
         self._validate_per_element_displacement_step_size()
         self._validate_energy_minimization_momentum_update()
+
+        # The registry's corroborated structural voids, derived not retyped
+        self._validate_adopted_declared_rules()
 
     # --- Validation Helpers ---
 
@@ -1125,10 +1141,62 @@ class SystemConfig:
                 self.dynamics.momentum,
             )
 
+    def _validate_adopted_declared_rules(self) -> None:
+        """Refuse the registry's corroborated structural voids.
+
+        The registry is the one home (TODO128 R3): this reads the rules a
+        sweep corroborated and evaluates them over this config's own six
+        declared names, so a refusal is derived and never retyped. A rule
+        that reads an axis or a hyperparameter this config does not carry
+        is skipped, exactly as the search space skips it.
+        """
+        from computronium.experiment.legality.dsl import CoordinateContext, evaluate
+        from computronium.experiment.legality.engine import void_rules
+        from computronium.experiment.schema.coordinate import Coordinate
+        from computronium.experiment.schema.seed_registries import (
+            ensure_registries_seeded,
+        )
+
+        # An unseeded registry answers "no rule" for a refused pair, so the
+        # gate seeds the declared space once before it asks (TODO117 P2).
+        ensure_registries_seeded()
+        names = _declared_axes(self)
+        if names is None:
+            return
+        context = CoordinateContext(Coordinate(**names, params={}))
+        for rule in void_rules():
+            if rule.name not in _ADOPTED_DECLARED_RULES:
+                continue
+            if not evaluate(rule.predicate, context):
+                raise StructuralVoidError(f"{rule.name}: {rule.description}")
+
 
 # ============================================================
 # ModelAdapter: Wrap existing models as System compositions
 # ============================================================
+
+
+def _declared_axes(config: SystemConfig) -> dict[str, str] | None:
+    """The six names ``config`` declares, read from the configs themselves.
+
+    Each axis config names its own row in the single field whose name ends
+    ``_type`` (geometry's is ``topology_type``), so the mapping is derived
+    and never transcribed. A config that does not carry exactly one such
+    field is not decidable here, and the caller skips the derivation.
+    """
+    from dataclasses import fields
+
+    names: dict[str, str] = {}
+    for axis in ("substrate", "geometry", "dynamics", "plasticity", "credit", "update"):
+        value = getattr(config, axis)
+        try:
+            candidates = [f.name for f in fields(value) if f.name.endswith("_type")]
+        except TypeError:
+            return None
+        if len(candidates) != 1:
+            return None
+        names[axis] = str(getattr(value, candidates[0]))
+    return names
 
 
 class ModelAdapter:
