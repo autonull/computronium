@@ -435,13 +435,29 @@ registry onto one evaluator over declared constraints, with
   `test_the_raw_sequence_flag_stays_the_cell_paths_numeric_half` (the
   flag half still refuses), and the probe now prints the rule's own 27
   error rows.
+- **Landed 2026-12-09 (the measured inert-axis rules)**: three rules
+  `validate` could not see were adopted from their own stored
+  measurements, not the sweep's row status — `local_goodness ×
+  energy_minimization` (diverged, TODO88 N9), `random_projections ×
+  attention/conv/ntm/spatial_lattice` (all-zero pseudo-gradients), and
+  `ntm × every non-digital substrate` (digital-identical loss). Freeze
+  diff exactly **12 ok → illegal** (1 + 4 + 7) and no other pairing
+  moved; drift re-baselined **165 → 153**. Not adopted: the three
+  contradicted rules (their boxes trained `ok`), and the complex
+  substrate's `complex × ntm` pairing — the `complex()` factory declares
+  `substrate_type=digital` (its own emulation), so `validate` cannot
+  read the name the freeze pairs. Locks: each refusal carries its
+  rule's name, and each rule's allowed side still composes. The
+  generated-composability property's sample list lost its
+  `energy_minimization × local_goodness` row, so the gate, not the
+  list, answers that pairing.
 - **Still owed**: 4 `validate`-only rules — 3 raw `sequence=False`
   pairings (the flag half, by design) and `pc_alm_credit_dynamics` (the
-  contradicted rule's semantics round). The 161 registry-only rules are
-  the remaining decision: each is a structural rule `validate` has no
-  helper for, so adopting one moves freeze rows and re-classifies the
-  measured boxes it refuses (`complex_substrate_real_compute` is the
-  largest, 105 rows).
+  contradicted rule's semantics round). The 149 registry-only pairings
+  are the remaining decision: each is a structural rule `validate` has
+  no helper for, so adopting one moves freeze rows and re-classifies
+  the measured boxes it refuses (`complex_substrate_real_compute` is the
+  largest, 53 pairings).
 
 ### R4 — artifacts and references belong to their owner — landed
 
@@ -650,7 +666,7 @@ and the only GPU sweep is one run that serves every round.
 |---|---|---|---|---|
 | B1 | R0b + R0c | done 2026-12-08 | `status --json` prints every kind and `instrument : verdict`, equal to a hand count; `BASELINE` = 4129, and 4130 fails | ~30 min, CPU |
 | B2 | R1 + R4 | done 2026-12-08 | doctor READY or a named refusal; a scratch store writes nothing outside its own directory | ~90 min, CPU |
-| B3 | R2 + R3 | partial 2026-12-08/09 (`062510a1` kernel rungs derived, compatibility tables deleted; `b35975b3` drift census and ratchet; `a3c16b6d` the corroborated voids adopted; `e462a192` the temporal-credit rule declared, drift 306 → 165) | the derived registry equals the 777-row transcript; one kind declared once; every pairing answers the same verdict — drift 441 → 165, with 4 validate-only rows left by design (3 raw `sequence=False` pairs and the contradicted PC-ALM rule); the 161 registry-only rules are the remaining decision (R3) | ~90 min, CPU |
+| B3 | R2 + R3 | partial 2026-12-08/09 (`062510a1` kernel rungs derived, compatibility tables deleted; `b35975b3` drift census and ratchet; `a3c16b6d` the corroborated voids adopted; `e462a192` the temporal-credit rule declared, drift 306 → 165; the three measured inert-axis rules adopted, drift 165 → 153) | the derived registry equals the 777-row transcript; one kind declared once; every pairing answers the same verdict — drift 441 → 153, with 4 validate-only rows left by design (3 raw `sequence=False` pairs and the contradicted PC-ALM rule); the 149 registry-only pairings are the remaining decision (R3) | ~90 min, CPU |
 | B4 | R5 + R8 | done 2026-12-08 | each command's accepted flags equal its declared actions; median `startup_s` ≤ 2 s | ~90 min, CPU |
 | B5 | R6 + R7 | partial 2026-12-08 (sweeps 1–2 closed; done-when re-scoped) | `comp`'s closure stays in the core (doctor lock); pooled rows identical to the hand-rolled ones (golden lock); 34 orphan/runner modules deleted, collection green — sweep 2 closed (7 deleted, graph/rl/deep_hebbian retained on evidence); tested outside-closure surface is shipped surface, deletion per-module (R6 census) | ~90 min, CPU |
 | B6 | R0's numbers | done 2026-12-09 (`sweep128b` after `3e66188b`: 1,270 cells, ratio `1:200`) | legacy re-read names instrument rows instrument (sweep126's 8 CUBLAS rows measured); the repeat 3-task sweep reports **1 instrument coordinate** (an asserting box's sticky-surfaced seed) with all three tasks readable — the sticky-poison defect is closed by pool discard-on-CUDA-context-error (R0) | ~1 h, one GPU lane |
