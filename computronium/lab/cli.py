@@ -140,6 +140,148 @@ def _levels(config: LabConfig, task: str) -> dict[str, list[str]]:
     return full
 
 
+# Flags ``_config`` reads for every command: the LabConfig overrides.
+_COMMON_FLAGS = {
+    "config": {"type": Path, "default": None, "help": "lab config file (JSON/YAML)"},
+    "task": {"default": None, "help": "single task (e.g. xor, digits)"},
+    "tasks": {"default": None, "help": "comma-separated tasks for multi-task commands"},
+    "store": {"type": Path, "default": None, "help": "results store (sqlite)"},
+    "report": {"type": Path, "default": None, "help": "report output path"},
+    "workers": {"type": int, "default": None, "help": "pool workers"},
+    "threads": {"type": int, "default": None, "help": "torch threads per worker"},
+    "seeds": {"type": int, "default": None, "help": "number of seeds"},
+    "epochs": {"type": int, "default": None, "help": "training epochs"},
+    "limit": {"type": int, "default": None, "help": "level limit per axis"},
+    "timeout": {"type": float, "default": None, "help": "cell timeout (seconds)"},
+    "device": {"default": None, "help": "device: auto, cpu, cuda"},
+    "seed": {"type": int, "default": None, "help": "base seed"},
+    "level": {
+        "action": "append",
+        "default": None,
+        "help": "axis:value levels to include (repeatable)",
+    },
+}
+
+# Flags beyond the common set, per command (TODO128 R5): a command declares
+# exactly the flags its handler reads. The capability freeze and the lock in
+# tests/unit/lab/test_each_command_declares_only_the_flags_it_reads.py derive
+# from this one table plus _COMMON_FLAGS.
+_SPECIFIC_FLAGS = {
+    "axis": {"action": "append", "default": None, "help": "axis to walk (repeatable)"},
+    "baseline": {"type": Path, "default": None, "help": "baseline file path"},
+    "bind": {"default": None, "help": "bind address"},
+    "budget_cells": {"type": int, "default": None, "help": "cell budget for fix lane"},
+    "budget_minutes": {
+        "type": float,
+        "default": None,
+        "help": "time budget for fix lane (minutes)",
+    },
+    "check": {"action": "store_true", "help": "check only, do not spend cells"},
+    "close": {"action": "store_true", "help": "close the declared round"},
+    "coordinate": {"action": "store_true", "help": "coordinate multiple nodes"},
+    "fix_class": {"dest": "fix_class", "default": None, "help": "defect class to fix"},
+    "host_id": {"default": None, "help": "node host identifier"},
+    "into": {
+        "type": Path,
+        "default": None,
+        "help": "destination path for pulled artifact",
+    },
+    "json": {"action": "store_true", "help": "output JSON"},
+    "knob": {
+        "action": "append",
+        "default": None,
+        "help": "name:lo:hi knob override (repeatable)",
+    },
+    "lane": {"default": None, "choices": ("measure", "fix"), "help": "round lane"},
+    "mcp": {"action": "store_true", "help": "serve MCP"},
+    "node": {"default": None, "help": "node URL to pull from"},
+    "nodes_file": {
+        "type": Path,
+        "default": None,
+        "help": "nodes file for coordination",
+    },
+    "pilot": {"type": Path, "default": None, "help": "pilot prices file"},
+    "plan": {"action": "store_true", "help": "declare the round plan"},
+    "port": {"type": int, "default": None, "help": "node port"},
+    "primitive": {"default": None, "help": "primitive name for axis-specific commands"},
+    "refresh": {"action": "store_true", "help": "refresh ladder points"},
+    "registration": {"type": Path, "default": None, "help": "pre-registration file"},
+    "run": {"action": "store_true", "help": "run the declared round"},
+    "serve": {"action": "store_true", "help": "serve HTTP"},
+    "shard": {"type": Path, "default": None, "help": "shard to merge"},
+    "token_file": {"type": Path, "default": None, "help": "node token file"},
+    "top": {"type": int, "default": None, "help": "top N proposals/axes"},
+    "trials": {"type": int, "default": None, "help": "search trials"},
+    "write_baseline": {"action": "store_true", "help": "write baseline"},
+}
+
+_COMMAND_SPECIFIC = {
+    "preflight": (),
+    "probe": (),
+    "ladder": ("knob", "pilot"),
+    "star": ("pilot",),
+    "claim": ("registration", "pilot"),
+    "search": ("knob", "trials", "pilot"),
+    "pilot": ("pilot",),
+    "triage": (),
+    "defects": (),
+    "campaign": ("pilot",),
+    "report": (),
+    "patterns": (),
+    "health": (
+        "axis",
+        "primitive",
+        "baseline",
+        "check",
+        "write_baseline",
+        "refresh",
+        "pilot",
+    ),
+    "sweep": (
+        "axis",
+        "primitive",
+        "baseline",
+        "check",
+        "write_baseline",
+        "refresh",
+        "pilot",
+    ),
+    "queue": ("json",),
+    "record": ("axis", "primitive"),
+    "propose": ("top",),
+    "round": (
+        "axis",
+        "primitive",
+        "baseline",
+        "lane",
+        "fix_class",
+        "budget_minutes",
+        "budget_cells",
+        "plan",
+        "run",
+        "close",
+        "top",
+        "pilot",
+    ),
+    "node": (
+        "serve",
+        "mcp",
+        "coordinate",
+        "bind",
+        "port",
+        "token_file",
+        "host_id",
+        "node",
+        "into",
+        "shard",
+        "nodes_file",
+        "pilot",
+    ),
+    "status": ("json",),
+    "doctor": ("baseline", "pilot"),
+}
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="lab",
@@ -148,52 +290,29 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     for name, help_text in COMMAND_HELP.items():
         command = commands.add_parser(name, help=help_text)
-        command.add_argument("--config", type=Path, default=None)
-        command.add_argument("--task", default=None)
-        command.add_argument("--tasks", default=None)
-        command.add_argument("--store", type=Path, default=None)
-        command.add_argument("--report", type=Path, default=None)
-        command.add_argument("--workers", type=int, default=None)
-        command.add_argument("--threads", type=int, default=None)
-        command.add_argument("--seeds", type=int, default=None)
-        command.add_argument("--epochs", type=int, default=None)
-        command.add_argument("--trials", type=int, default=None)
-        command.add_argument("--limit", type=int, default=None)
-        command.add_argument("--timeout", type=float, default=None)
-        command.add_argument("--device", default=None)
-        command.add_argument("--seed", type=int, default=None)
-        command.add_argument("--knob", action="append", default=None)
-        command.add_argument("--level", action="append", default=None)
-        command.add_argument("--axis", action="append", default=None)
-        command.add_argument("--registration", type=Path, default=None)
-        command.add_argument("--key", default=None)
-        command.add_argument("--primitive", default=None)
-        command.add_argument("--baseline", type=Path, default=None)
-        command.add_argument("--top", type=int, default=None)
-        command.add_argument("--refresh", action="store_true")
-        command.add_argument("--check", action="store_true")
-        command.add_argument("--write-baseline", action="store_true")
-        command.add_argument("--json", action="store_true")
-        command.add_argument("--plan", action="store_true")
-        command.add_argument("--run", action="store_true")
-        command.add_argument("--close", action="store_true")
-        command.add_argument("--lane", default=None, choices=("measure", "fix"))
-        command.add_argument("--class", dest="fix_class", default=None)
-        command.add_argument("--budget-minutes", type=float, default=None)
-        command.add_argument("--budget-cells", type=int, default=None)
-        command.add_argument("--pilot", type=Path, default=None)
-        command.add_argument("--serve", action="store_true")
-        command.add_argument("--mcp", action="store_true")
-        command.add_argument("--coordinate", action="store_true")
-        command.add_argument("--bind", default=None)
-        command.add_argument("--port", type=int, default=None)
-        command.add_argument("--token-file", type=Path, default=None)
-        command.add_argument("--host-id", default=None)
-        command.add_argument("--node", default=None)
-        command.add_argument("--into", type=Path, default=None)
-        command.add_argument("--shard", type=Path, default=None)
-        command.add_argument("--nodes-file", type=Path, default=None)
+        for flag, spec in _COMMON_FLAGS.items():
+            command.add_argument(f"--{flag}", **spec)
+        for flag in _COMMAND_SPECIFIC.get(name, ()):
+            option = "--class" if flag == "fix_class" else f"--{flag.replace('_', '-')}"
+            command.add_argument(option, **_SPECIFIC_FLAGS[flag])
     return parser
+
+
+#: Warm pools reused across every ``_run``/``_price`` in this process (R8):
+#: one pool per (workers, timeout) lane, warmed once by the pool itself.
+_WARM_POOLS = {}
+
+
+def _warm_pool(workers: int, timeout_s: float):
+    """The lane's warm pool, created on first use and reused after."""
+    from computronium.lab.pool import Pool
+
+    key = (workers, timeout_s)
+    pool = _WARM_POOLS.get(key)
+    if pool is None:
+        pool = Pool(workers=workers, timeout_s=timeout_s)
+        _WARM_POOLS[key] = pool
+    return pool
 
 
 def _config(args: argparse.Namespace) -> LabConfig:
@@ -437,7 +556,6 @@ def _run(
 ) -> list[CellResult]:
     """Run the specs, append each row, and close the defects a green cell fixes."""
     from computronium.lab.defects import resolve_box
-    from computronium.lab.pool import Pool
 
     pending = list(specs) if refresh else store.pending(specs)
     if not pending:
@@ -449,7 +567,7 @@ def _run(
         f"{config.task})",
         flush=True,
     )
-    pool = Pool(workers=config.workers, timeout_s=config.timeout_s or 600.0)
+    pool = _warm_pool(config.workers, config.timeout_s or 600.0)
     rows: list[CellResult] = []
     for index, result in enumerate(pool.map(pending), start=1):
         store.append(result)
@@ -636,6 +754,7 @@ def _price(config: LabConfig, epochs: int | None = None, box: Box | None = None)
             threads=config.threads,
             batch_limit=config.batch_limit,
             param_budget=config.param_budget,
+            pool=_warm_pool(1, 300.0),
         )
     except ValueError as exc:
         print(
@@ -1018,6 +1137,7 @@ def _run_pilot(args: argparse.Namespace) -> int:
         threads=config.threads,
         batch_limit=config.batch_limit,
         param_budget=config.param_budget,
+        pool=_warm_pool(1, 300.0),
     )
     pilot.save(config.pilot_path, [*pilot.load(config.pilot_path).values(), measured])
     print(

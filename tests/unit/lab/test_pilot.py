@@ -24,3 +24,37 @@ def test_a_pilot_measures_both_terms() -> None:
     assert measured.startup_s > 0
     assert measured.cell_s > 0
     assert measured.watchdog_for(1) > measured.walltime_s
+
+
+@pytest.mark.timeout(300)
+def test_a_warm_pool_pays_the_startup_once() -> None:
+    """R8 lock: on a warm lane the median priced startup is at most 2 s.
+
+    Measured 2026-12-08 before B4: a cold pilot priced 6.31 s of startup
+    (worker spawn plus torch/ontology import) and every priced box in a
+    sweep paid it again. The pool now warms its workers once, outside every
+    watchdog; only the first price on the lane carries the cold import.
+    """
+    from statistics import median
+
+    from computronium.lab.pool import Pool
+
+    pool = Pool(workers=1, timeout_s=300)
+    try:
+        prices = [
+            pilot.price(
+                "xor",
+                Box(),
+                epochs=1,
+                batch_limit=1,
+                threads=1,
+                bootstrap_s=300,
+                pool=pool,
+            )
+            for _ in range(3)
+        ]
+    finally:
+        pool.close()
+    startups = [price.startup_s for price in prices]
+    assert median(startups) <= 2.0
+    assert startups[-1] < startups[0]

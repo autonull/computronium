@@ -6,6 +6,11 @@ terminated and recorded as ``timeout``; a worker that dies is recorded as
 campaign continues. The pool yields rows as they finish, so a killed run
 keeps everything it measured.
 
+Workers are warm for the life of a :class:`Pool` instance (TODO128 R8):
+the first ``map`` imports the cell's world in each worker — outside every
+cell's watchdog — and later maps reuse those workers, so a lane pays the
+import once, not once per cell. ``close`` (or interpreter exit) stops them.
+
 A worker lost *after* its budget was consumed reads ``timeout``, not
 ``crash``: from the lab's side the cell spent its whole wall budget (queue
 wait included, and named in the row) without a result, which is a budget
@@ -19,12 +24,17 @@ other worker loss is a ``crash`` with its exit code.
 
 from __future__ import annotations
 
+import atexit
 import multiprocessing as mp
+import threading
 import time
-from typing import TYPE_CHECKING, Final
+import weakref
+from typing import TYPE_CHECKING, Final, Self
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
+
+    from pebble import ProcessPool
 
     from computronium.lab.cell import CellResult, CellSpec
 
@@ -33,6 +43,33 @@ __all__ = ["Pool"]
 #: The signals an outside kill sends: SIGKILL (a scheduler or the OOM killer)
 #: and SIGTERM. A worker that takes any other signal failed on its own.
 _EXTERNAL_KILLS: Final[frozenset[int]] = frozenset({9, 15})
+#: How long a worker may take to import the cell's world once per lane.
+_WARMUP_TIMEOUT_S: Final = 300.0
+
+#: Pools with live workers, closed at interpreter exit.
+_OPEN: Final[weakref.WeakSet[Pool]] = weakref.WeakSet()
+
+
+def _close_open_pools() -> None:
+    for pool in list(_OPEN):
+        pool.close()
+
+
+atexit.register(_close_open_pools)
+
+
+def _import_cell_deps() -> bool:
+    """Warm one worker: import exactly what :func:`run_cell` imports."""
+    import torch  # ruff: ignore[unused-import]
+
+    from computronium.experiment.kernel.evaluate import evaluate_cell  # ruff: ignore[unused-import]
+    from computronium.experiment.registry.task_registry import (  # ruff: ignore[unused-import]
+        get_task_registry,
+    )
+    from computronium.experiment.schema.coordinate import Coordinate, Schedule  # ruff: ignore[unused-import]
+    from computronium.lab.instrument import cause_of  # ruff: ignore[unused-import]
+
+    return True
 
 
 def _expired_row(
@@ -73,6 +110,33 @@ class Pool:
     def __init__(self, workers: int = 4, timeout_s: float = 600.0) -> None:
         self._workers = max(1, int(workers))
         self._timeout_s = float(timeout_s)
+        self._pool: ProcessPool | None = None
+        self._pool_workers = 0
+        self._lock = threading.Lock()
+        _OPEN.add(self)
+
+    def close(self) -> None:
+        """Stop the workers; a later ``map`` spawns a fresh, warm pool."""
+        lock = getattr(self, "_lock", None)
+        if lock is None:
+            return
+        with lock:
+            pool, self._pool = self._pool, None
+        if pool is not None:
+            try:
+                pool.stop()  # type: ignore[attr-defined]
+                pool.join()  # type: ignore[attr-defined]
+            except Exception:  # ruff: ignore[blind-except, try-except-pass] - closing must not raise
+                pass
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+    def __del__(self) -> None:
+        self.close()
 
     def map(self, specs: Iterable[CellSpec]) -> Iterator[CellResult]:
         """Yield one result per spec, in completion order, never raising."""
@@ -85,50 +149,104 @@ class Pool:
         """Run one cell through the pool."""
         return next(self.map([spec]))
 
+    def _ensure_pool(self, specs: list[CellSpec]):
+        """The live pebble pool, created and warmed on first use."""
+        from pebble import ProcessPool
+
+        with self._lock:
+            if self._pool is not None:
+                return self._pool
+            # Spawn, never fork: the parent holds torch threads, and a forked
+            # worker inherits locks it can never release (measured: the 3-worker
+            # resume died in 48 s with no traceback).
+            workers = min(self._workers, len(specs))
+            pool = ProcessPool(max_workers=workers, context=mp.get_context("spawn"))
+            self._pool = pool
+            self._pool_workers = workers
+            self._warm(pool, workers)
+            return pool
+
+    @staticmethod
+    def _warm(pool, workers: int) -> None:
+        """Import the cell's world in every worker, once, outside any watchdog."""
+        futures = []
+        for _ in range(workers):
+            try:
+                futures.append(
+                    pool.schedule(_import_cell_deps, timeout=_WARMUP_TIMEOUT_S)
+                )
+            except Exception:  # ruff: ignore[blind-except] - cells name their own import failure
+                break
+        for future in futures:
+            try:
+                future.result(timeout=_WARMUP_TIMEOUT_S)
+            except Exception:  # ruff: ignore[blind-except, try-except-continue] - a broken import is a cell row, not a campaign
+                continue
+
     def _run(self, specs: list[CellSpec]) -> Iterator[CellResult]:
         from concurrent.futures import TimeoutError as FutureTimeout
+        from concurrent.futures.process import BrokenProcessPool
 
-        from pebble import ProcessExpired, ProcessPool
+        from pebble import ProcessExpired
 
         from computronium.lab.cell import CellResult, run_cell
 
-        # Spawn, never fork: the parent holds torch threads, and a forked
-        # worker inherits locks it can never release (measured: the 3-worker
-        # resume died in 48 s with no traceback).
-        context = mp.get_context("spawn")
-        workers = min(self._workers, len(specs))
-        with ProcessPool(max_workers=workers, context=context) as pool:
-            scheduled = []
-            submitted: list[float] = []
-            for spec in specs:
-                submitted.append(time.monotonic())
-                scheduled.append((
-                    pool.schedule(
-                        run_cell,
-                        args=(spec,),
-                        timeout=spec.timeout_s or self._timeout_s,
-                    ),
+        pool = self._ensure_pool(specs)
+        scheduled = []
+        submitted: list[float] = []
+        broken = False
+        for spec in specs:
+            submitted.append(time.monotonic())
+            try:
+                future = pool.schedule(
+                    run_cell,
+                    args=(spec,),
+                    timeout=spec.timeout_s or self._timeout_s,
+                )
+            except (BrokenProcessPool, RuntimeError) as exc:
+                broken = True
+                future = _FailedFuture(exc)
+            scheduled.append((future, spec))
+        for index, (future, spec) in enumerate(scheduled):
+            try:
+                yield future.result()
+            except BrokenProcessPool:
+                broken = True
+                yield CellResult(
+                    spec=spec,
+                    status="error",
+                    error=f"BrokenProcessPool: no worker survived for {spec.key()}",
+                )
+            except FutureTimeout:
+                yield CellResult(
+                    spec=spec,
+                    status="timeout",
+                    error=f"no result within {spec.timeout_s:g} s",
+                )
+            except ProcessExpired as exc:
+                yield _expired_row(
                     spec,
-                ))
-            for index, (future, spec) in enumerate(scheduled):
-                try:
-                    yield future.result()
-                except FutureTimeout:
-                    yield CellResult(
-                        spec=spec,
-                        status="timeout",
-                        error=f"no result within {spec.timeout_s:g} s",
-                    )
-                except ProcessExpired as exc:
-                    yield _expired_row(
-                        spec,
-                        time.monotonic() - submitted[index],
-                        spec.timeout_s or self._timeout_s,
-                        exc,
-                    )
-                except Exception as exc:  # ruff: ignore[blind-except] - a cell row, not a campaign
-                    yield CellResult(
-                        spec=spec,
-                        status="error",
-                        error=f"{type(exc).__name__}: {exc}",
-                    )
+                    time.monotonic() - submitted[index],
+                    spec.timeout_s or self._timeout_s,
+                    exc,
+                )
+            except Exception as exc:  # ruff: ignore[blind-except] - a cell row, not a campaign
+                yield CellResult(
+                    spec=spec,
+                    status="error",
+                    error=f"{type(exc).__name__}: {exc}",
+                )
+        if broken:
+            with self._lock:
+                if self._pool is pool:
+                    self._pool = None
+
+
+class _FailedFuture:
+    """A future already failed at schedule time: raises the stored error."""
+
+    def __init__(self, exc: Exception) -> None:
+        self._exc = exc
+
+    def result(self, timeout: float | None = None) -> object:
+        raise self._exc

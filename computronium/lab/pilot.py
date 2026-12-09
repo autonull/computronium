@@ -34,7 +34,10 @@ class Price:
     process, the import and the task's first setup; it is charged once per
     cell, so a watchdog priced from the cell's own walltime alone would kill
     every spawned worker before it measured anything (measured 2026-12-07:
-    0.3 s watchdog against a 4 s spawn).
+    0.3 s watchdog against a 4 s spawn). Since TODO128 R8 a lane's pool
+    worker is warmed once outside every watchdog, so a price measured on a
+    warm pool reports the warm startup — the cold import is paid once per
+    lane by the pool, never inside a cell's budget.
     """
 
     task: str
@@ -126,8 +129,14 @@ def price(  # ruff: ignore[too-many-arguments] - the cell's own declaration
         threads=threads,
         timeout_s=bootstrap_s,
     )
+    owned = pool is None
+    cell_pool = pool or CellPool(workers=1, timeout_s=bootstrap_s)
     started = time.monotonic()
-    result = (pool or CellPool(workers=1, timeout_s=bootstrap_s)).run(spec)
+    try:
+        result = cell_pool.run(spec)
+    finally:
+        if owned:
+            cell_pool.close()
     total = time.monotonic() - started
     if result.status != "ok":
         msg = f"pilot {task}: {result.status}: {result.error}"

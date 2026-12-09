@@ -40,6 +40,10 @@ TESTS = pathlib.Path("tests")
 #: recorded here.
 KNOWN_LONG: tuple[tuple[str, int], ...] = (
     (
+        "tests/unit/lab/test_pilot.py::test_a_warm_pool_pays_the_startup_once",
+        300,
+    ),
+    (
         "tests/unit/lab/test_an_instrument_failure_is_not_a_defect.py::test_an_instrument_row_is_not_work",
         300,
     ),

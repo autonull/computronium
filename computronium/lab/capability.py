@@ -12,7 +12,6 @@ stops (TODO128 capability freeze).
 
 from __future__ import annotations
 
-import ast
 import inspect
 import itertools
 import json
@@ -224,51 +223,27 @@ def _tasks_section() -> dict[str, Any]:
 
 
 def _comp_flags_section() -> dict[str, Any]:
-    """Each command's direct ``args.*`` reads, parsed from ``cli.py``.
+    """Each command's accepted flags, read from the parser itself.
 
-    The shared parser declares one flag set for every command (TODO128 R5
-    deletes it); until then this records what each handler actually reads:
-    its own body plus the reads of the helpers it calls directly.
+    The parser is the one home (TODO128 R5): each subparser declares exactly
+    the flags its handler reads, so the freeze derives the flag sets from
+    the built parser's actions instead of re-reading handler bodies.
     """
-    source = Path(__file__).with_name("cli.py")
-    tree = ast.parse(source.read_text(encoding="utf-8"))
-    functions: dict[str, ast.FunctionDef] = {
-        node.name: node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)
-    }
+    import argparse
 
-    def reads(fn: ast.FunctionDef, seen: frozenset[str] = frozenset()) -> set[str]:
-        found: set[str] = set()
-        for node in ast.walk(fn):
-            if (
-                isinstance(node, ast.Attribute)
-                and isinstance(node.value, ast.Name)
-                and node.value.id == "args"
-            ):
-                found.add(node.attr)
-            if (
-                isinstance(node, ast.Call)
-                and isinstance(node.func, ast.Name)
-                and node.func.id in functions
-                and node.func.id not in seen
-            ):
-                found |= reads(functions[node.func.id], seen | {node.func.id})
-        return found
+    from computronium.lab.cli import _parser
 
+    parser = _parser()
+    subparsers = next(
+        action
+        for action in parser._actions
+        if isinstance(action, argparse._SubParsersAction)
+    )
     commands: dict[str, Any] = {}
-    for node in ast.walk(tree):
-        if not (
-            isinstance(node, ast.Assign)
-            and any(
-                isinstance(target, ast.Name) and target.id == "_COMMANDS"
-                for target in node.targets
-            )
-            and isinstance(node.value, ast.Dict)
-        ):
-            continue
-        for key, value in zip(node.value.keys, node.value.values, strict=True):
-            if isinstance(key, ast.Constant) and isinstance(value, ast.Name):
-                fn = functions.get(value.id)
-                commands[str(key.value)] = sorted(reads(fn)) if fn is not None else []
+    for name, sub in subparsers.choices.items():
+        commands[name] = sorted(
+            action.dest for action in sub._actions if action.dest != "help"
+        )
     return dict(sorted(commands.items()))
 
 

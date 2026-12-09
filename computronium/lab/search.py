@@ -239,18 +239,23 @@ def search(
     if settings.trials <= 0:
         msg = f"a search needs at least one trial, got {settings.trials}"
         raise ValueError(msg)
+    owned = pool is None
     cell_pool = pool or Pool(workers=settings.workers, timeout_s=settings.timeout_s)
     from computronium.lab.report import direction_for
 
-    ruler = _metric(task, settings.metric)
-    direction = direction_for(task)
-    _, results = _search_knobs(task, reference, knobs, settings, cell_pool)
-    ranked = _rank(results, ruler, direction)
-    if settings.promote > 0 and ranked:
-        fidelity = "L1" if settings.fidelity == "L0" else settings.fidelity
-        promoted = _promote(ranked, settings, cell_pool, fidelity)
-        results.extend(promoted)
+    try:
+        ruler = _metric(task, settings.metric)
+        direction = direction_for(task)
+        _, results = _search_knobs(task, reference, knobs, settings, cell_pool)
         ranked = _rank(results, ruler, direction)
+        if settings.promote > 0 and ranked:
+            fidelity = "L1" if settings.fidelity == "L0" else settings.fidelity
+            promoted = _promote(ranked, settings, cell_pool, fidelity)
+            results.extend(promoted)
+            ranked = _rank(results, ruler, direction)
+    finally:
+        if owned:
+            cell_pool.close()
     best = ranked[0] if ranked else None
     return SearchReport(
         trials=settings.trials,
