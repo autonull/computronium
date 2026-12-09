@@ -289,7 +289,17 @@ def _kind(result: CellResult, value: float | None, control: float | None) -> Hea
 
     if result.cause == FailureCause.ILLEGAL:
         return "illegal"
-    if result.cause == FailureCause.INSTRUMENT:
+    # Legacy rows stored before the typed instrument cause carry the
+    # device's own words in their error text; a re-read names them
+    # instrument instead of reading a machine failure as a broken
+    # primitive (TODO128 B6; measured 8 such rows in sweep126).
+    from computronium.lab.instrument import is_instrument_text
+
+    if result.cause == FailureCause.INSTRUMENT or (
+        result.cause == FailureCause.RUNTIME_ERROR
+        and result.error
+        and is_instrument_text(result.error)
+    ):
         return "instrument"
     if result.status in {"error", "timeout", "crash"}:
         return result.status  # type: ignore[return-value]

@@ -15,12 +15,8 @@ import pytest
 import torch
 
 from computronium.models.native import backprop_native as _backprop
-from computronium.models.native import diffusion_eqprop_native as _diffusion
 from computronium.models.native import eqprop_native as _eqprop
 from computronium.models.native import fa_native as _fa
-from computronium.models.native import lemma_native as _pepita
-from computronium.models.native import momentum_eqprop_native as _momentum
-from computronium.models.native import research_native as _research
 from computronium.models.native import sparse_eqprop_native as _sparse
 from computronium.models.native import ternary_eqprop_native as _ternary
 from computronium.models.native import tile_native as _tile
@@ -32,14 +28,8 @@ OUTPUT_DIM = 4
 # (factory, kwargs) — minimal construction args beyond the 3 positional dims
 _FACTORIES: list[tuple[Any, dict]] = [
     (_backprop.create_native_backprop_mlp, {}),
-    (_diffusion.create_native_diffusion_eqprop, {}),
     (_eqprop.create_native_eqprop_mlp, {}),
     *[(fn, {}) for fn in _fa.FA_FACTORY_VARIANTS],
-    (_momentum.create_native_momentum_eqprop, {}),
-    (_pepita.create_native_lemma_mlp, {}),
-    (_research.create_native_holomorphic_ep, {}),
-    (_research.create_native_directed_ep, {}),
-    (_research.create_native_finite_nudge_ep, {}),
     (_sparse.create_native_sparse_eqprop, {}),
     (_ternary.create_native_ternary_eqprop, {}),
     (_tile.create_native_tile_ep, {}),

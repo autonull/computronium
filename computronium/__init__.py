@@ -130,14 +130,8 @@ if TYPE_CHECKING:
     from computronium.domains.factory import create_task
     from computronium.models.native import (
         native_backprop_mlp,
-        native_diffusion_eqprop,
-        native_directed_ep,
         native_eqprop_mlp,
         native_fa_mlp,
-        native_finite_nudge_ep,
-        native_holomorphic_ep,
-        native_lemma_mlp,
-        native_momentum_eqprop,
         native_sparse_eqprop,
         native_ternary_eqprop,
         native_tile_ep,
@@ -505,10 +499,6 @@ _LAZY: dict[str, tuple[str, str | None]] = {  # ruff: ignore[non-empty-init-modu
         "computronium.models.native",
         "native_fa_mlp",
     ),
-    "native_lemma_mlp": (
-        "computronium.models.native",
-        "native_lemma_mlp",
-    ),
     "native_tile_ep": (
         "computronium.models.native",
         "native_tile_ep",
@@ -525,14 +515,6 @@ _LAZY: dict[str, tuple[str, str | None]] = {  # ruff: ignore[non-empty-init-modu
         "computronium.models.native",
         "native_tile_snn",
     ),
-    "native_diffusion_eqprop": (
-        "computronium.models.native",
-        "native_diffusion_eqprop",
-    ),
-    "native_momentum_eqprop": (
-        "computronium.models.native",
-        "native_momentum_eqprop",
-    ),
     "native_sparse_eqprop": (
         "computronium.models.native",
         "native_sparse_eqprop",
@@ -540,18 +522,6 @@ _LAZY: dict[str, tuple[str, str | None]] = {  # ruff: ignore[non-empty-init-modu
     "native_ternary_eqprop": (
         "computronium.models.native",
         "native_ternary_eqprop",
-    ),
-    "native_holomorphic_ep": (
-        "computronium.models.native",
-        "native_holomorphic_ep",
-    ),
-    "native_directed_ep": (
-        "computronium.models.native",
-        "native_directed_ep",
-    ),
-    "native_finite_nudge_ep": (
-        "computronium.models.native",
-        "native_finite_nudge_ep",
     ),
     # MEP Presets (removed - mep directory deleted)
     # NN Layers (CP-C)
@@ -695,14 +665,8 @@ __all__ = [
     "make_timeseries_preset",
     "make_vision_preset",
     "native_backprop_mlp",
-    "native_diffusion_eqprop",
-    "native_directed_ep",
     "native_eqprop_mlp",
     "native_fa_mlp",
-    "native_finite_nudge_ep",
-    "native_holomorphic_ep",
-    "native_lemma_mlp",
-    "native_momentum_eqprop",
     "native_sparse_eqprop",
     "native_ternary_eqprop",
     "native_tile_ep",

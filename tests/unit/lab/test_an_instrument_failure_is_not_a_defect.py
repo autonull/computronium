@@ -71,6 +71,27 @@ def test_an_instrument_row_is_not_work() -> None:
     assert answer.mechanism is not None
 
 
+def test_a_legacy_runtime_error_row_rereads_as_instrument() -> None:
+    """B6: rows stored before the typed cause keep the device's words.
+
+    Measured on sweep126's stored rows: 8 ``runtime_error`` rows carry
+    CUBLAS text in their error field; a re-read names them instrument,
+    a genuine runtime error stays error.
+    """
+    legacy = _row(cause=FailureCause.RUNTIME_ERROR.value)
+    rows = health([legacy], tasks=["digits"], axes=["dynamics"])
+
+    assert [row.kind for row in rows] == ["instrument"]
+    assert not rows[0].is_work
+
+    genuine = _row(
+        cause=FailureCause.RUNTIME_ERROR.value,
+        error="Training failed: mat1 and mat2 shapes cannot be multiplied",
+    )
+    rows = health([genuine], tasks=["digits"], axes=["dynamics"])
+    assert [row.kind for row in rows] == ["error"]
+
+
 def test_the_matrix_reads_an_instrument_row_apart_from_the_bar() -> None:
     rows = health([_row()], tasks=["digits"], axes=["dynamics"])
 

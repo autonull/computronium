@@ -16,7 +16,6 @@ from computronium import (
     create_fast_weight_mlp,
     create_ff_mlp,
     create_hebbian_mlp,
-    create_lemma_mlp,
     create_pc_mlp,
     create_routing_mlp,
     create_snn_mlp,
@@ -30,9 +29,6 @@ from computronium.core.system_trainer import (
 )
 from computronium.domains.factory import create_task
 from computronium.models.native.backprop_native import create_native_backprop_mlp
-from computronium.models.native.diffusion_eqprop_native import (
-    create_native_diffusion_eqprop,
-)
 from computronium.models.native.eqprop_native import create_native_eqprop_mlp
 from computronium.models.native.fa_native import (
     create_native_fa_adaptive,
@@ -46,15 +42,6 @@ from computronium.models.native.fa_native import (
     create_native_fa_mlp,
     create_native_fa_sign_symmetric,
     create_native_fa_stochastic,
-)
-from computronium.models.native.lemma_native import create_native_lemma_mlp
-from computronium.models.native.momentum_eqprop_native import (
-    create_native_momentum_eqprop,
-)
-from computronium.models.native.research_native import (
-    create_native_directed_ep,
-    create_native_finite_nudge_ep,
-    create_native_holomorphic_ep,
 )
 from computronium.models.native.tile_native import (
     create_native_tile_fa,
@@ -216,52 +203,6 @@ class TestEqPropParity:
         # Just verify they produce similar results (parity within 10%)
         assert abs(acc1 - acc2) < 10.0, f"Parity gap: {abs(acc1 - acc2):.1f}%"
 
-    @pytest.mark.parametrize("epochs", [3])
-    def test_create_eqprop_mlp_matches_momentum_native(self, epochs):
-        """presets.create_eqprop_mlp should have similar behavior to native_momentum_eqprop."""
-        device = "cuda" if torch.cuda.is_available() else "cpu"
-        train_loader, val_loader, input_dim, output_dim = make_dataloaders(device)
-        hidden_dim = 128
-
-        construction_seed()
-        system1 = create_eqprop_mlp(
-            input_dim,
-            (hidden_dim,),
-            output_dim,
-            beta=0.1,
-            inference_steps=10,
-            lr=0.001,
-            device=device,
-        )
-        construction_seed()
-        system2 = create_native_momentum_eqprop(
-            input_dim, hidden_dim, output_dim, beta=0.1, settle_steps=10, lr=0.001
-        )
-
-        acc1 = train_system(system1, train_loader, val_loader, epochs, device)
-        acc2 = train_system(system2, train_loader, val_loader, epochs, device)
-
-        # Both should achieve similar accuracy (parity within 15%)
-        assert abs(acc1 - acc2) < 15.0, f"Parity gap: {abs(acc1 - acc2):.1f}%"
-
-
-class TestDiffusionEqPropParity:
-    """Test Diffusion EqProp native compositions."""
-
-    @pytest.mark.parametrize("epochs", [2])
-    def test_native_diffusion_eqprop_composes_and_trains(self, epochs):
-        """native_diffusion_eqprop should compose and train."""
-        device = "cuda" if torch.cuda.is_available() else "cpu"
-        train_loader, val_loader, input_dim, output_dim = make_dataloaders(device)
-        hidden_dim = 128
-
-        system = create_native_diffusion_eqprop(
-            input_dim, hidden_dim, output_dim, beta=0.1, settle_steps=10, lr=0.001
-        )
-
-        acc = train_system(system, train_loader, val_loader, epochs, device)
-        assert acc >= 0.0, f"Diffusion EqProp accuracy: {acc:.1f}%"
-
 
 class TestFAParity:
     """Test Feedback Alignment parity between presets factory and native."""
@@ -337,32 +278,6 @@ class TestForwardForwardParity:
 
         acc = train_system(system, train_loader, val_loader, epochs, device)
         assert acc >= 0.0, f"Forward-Forward accuracy: {acc:.1f}%"
-
-
-class TestPEPITAParity:
-    """Test PEPITA parity between presets factory and native implementation."""
-
-    @pytest.mark.parametrize("epochs", [3])
-    def test_create_lemma_mlp_matches_native(self, epochs):
-        """presets.create_lemma_mlp should match create_native_lemma_mlp (both LEMMA)."""
-        device = "cuda" if torch.cuda.is_available() else "cpu"
-        train_loader, val_loader, input_dim, output_dim = make_dataloaders(device)
-        hidden_dim = 128
-
-        construction_seed()
-        system1 = create_lemma_mlp(
-            input_dim, (hidden_dim, hidden_dim), output_dim, lr=0.01, device=device
-        )
-        construction_seed()
-        system2 = create_native_lemma_mlp(
-            input_dim, hidden_dim, output_dim, num_layers=2, lr=0.01
-        )
-
-        acc1 = train_system(system1, train_loader, val_loader, epochs, device)
-        acc2 = train_system(system2, train_loader, val_loader, epochs, device)
-
-        # Both should achieve similar accuracy (parity test)
-        assert abs(acc1 - acc2) < 10.0, f"Parity gap: {abs(acc1 - acc2):.1f}%"
 
 
 class TestOntologyComposition:
@@ -704,28 +619,6 @@ class TestTileParity:
         # native_tile_ep/pc/gnn/snn are permanent strict xfails with
         # mechanism-level reasons in tests/property/test_native_smoke.py
         # (R11.1.3): no target-responsive TileMesh settle kernel exists.
-
-
-class TestResearchModelsParity:
-    """Test Research model variants (holomorphic, directed, finite-nudge EP)."""
-
-    @pytest.mark.parametrize("epochs", [2])
-    def test_native_research_variants_compose_and_train(self, epochs):
-        """Research native variants should compose and train."""
-        device = "cuda" if torch.cuda.is_available() else "cpu"
-        train_loader, val_loader, input_dim, output_dim = make_dataloaders(device)
-        hidden_dim = 128
-
-        variants = [
-            ("native_holomorphic_ep", create_native_holomorphic_ep),
-            ("native_directed_ep", create_native_directed_ep),
-            ("native_finite_nudge_ep", create_native_finite_nudge_ep),
-        ]
-
-        for name, factory in variants:
-            system = factory(input_dim, hidden_dim, output_dim, lr=0.001)
-            acc = train_system(system, train_loader, val_loader, epochs, device)
-            assert acc >= 0.0, f"{name}: accuracy {acc:.1f}%"
 
 
 class TestRoutingParity:

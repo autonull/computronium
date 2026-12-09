@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Final
 
-__all__ = ["cause_of"]
+__all__ = ["cause_of", "is_instrument_text"]
 
 #: What a device failure looks like when it reaches the cell: the instrument
 #: reports through messages, so this tuple is the one place it is read.
@@ -23,6 +23,17 @@ INSTRUMENT_TOKENS: Final[tuple[str, ...]] = (
     "driver shutting down",
     "Cannot re-initialize CUDA",
 )
+
+
+def is_instrument_text(text: str) -> bool:
+    """Whether a stored failure message names the machine, not the primitive.
+
+    The read-time twin of :func:`cause_of`: rows stored before the typed
+    cause existed carry ``runtime_error`` and the device's own words in
+    their error text, so a re-read re-derives the instrument from the same
+    token table (TODO128 B6).
+    """
+    return any(token in text for token in INSTRUMENT_TOKENS)
 
 
 def cause_of(error: BaseException) -> str | None:
@@ -38,8 +49,8 @@ def cause_of(error: BaseException) -> str | None:
 
     from computronium.experiment.schema.record import FailureCause
 
-    if isinstance(error, torch.OutOfMemoryError | MemoryError) or any(
-        token in str(error) for token in INSTRUMENT_TOKENS
+    if isinstance(error, torch.OutOfMemoryError | MemoryError) or is_instrument_text(
+        str(error)
     ):
         return FailureCause.INSTRUMENT.value
     return None

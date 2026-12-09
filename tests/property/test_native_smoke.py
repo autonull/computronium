@@ -1,4 +1,4 @@
-"""Smoke Tests for All 28 Native Models.
+"""Smoke tests for the native models.
 
 Verifies that each registered native model can:
 1. Be instantiated
@@ -12,9 +12,6 @@ import pytest
 import torch
 
 from computronium.models.native.backprop_native import create_native_backprop_mlp
-from computronium.models.native.diffusion_eqprop_native import (
-    create_native_diffusion_eqprop,
-)
 from computronium.models.native.eqprop_native import create_native_eqprop_mlp
 from computronium.models.native.fa_native import (
     create_native_fa_adaptive,
@@ -28,15 +25,6 @@ from computronium.models.native.fa_native import (
     create_native_fa_mlp,
     create_native_fa_sign_symmetric,
     create_native_fa_stochastic,
-)
-from computronium.models.native.lemma_native import create_native_lemma_mlp
-from computronium.models.native.momentum_eqprop_native import (
-    create_native_momentum_eqprop,
-)
-from computronium.models.native.research_native import (
-    create_native_directed_ep,
-    create_native_finite_nudge_ep,
-    create_native_holomorphic_ep,
 )
 from computronium.models.native.sparse_eqprop_native import create_native_sparse_eqprop
 from computronium.models.native.ternary_eqprop_native import (
@@ -104,34 +92,6 @@ def test_native_eqprop_mlp_smoke():
     assert "nudged_fit_accuracy" in result
 
 
-def test_native_diffusion_eqprop_smoke():
-    """native_diffusion_eqprop: forward + train_step."""
-    model = create_native_diffusion_eqprop(
-        INPUT_DIM, HIDDEN_DIM, OUTPUT_DIM, beta=0.5, settle_steps=10, lr=0.01
-    )
-    x, y = _make_batch()
-    out = model(x)
-    assert out.shape == (BATCH_SIZE, OUTPUT_DIM)
-
-    result = model.train_step(x, y)
-    assert "loss" in result
-    assert "nudged_fit_accuracy" in result
-
-
-def test_native_momentum_eqprop_smoke():
-    """native_momentum_eqprop: forward + train_step."""
-    model = create_native_momentum_eqprop(
-        INPUT_DIM, HIDDEN_DIM, OUTPUT_DIM, beta=0.5, settle_steps=10, lr=0.01
-    )
-    x, y = _make_batch()
-    out = model(x)
-    assert out.shape == (BATCH_SIZE, OUTPUT_DIM)
-
-    result = model.train_step(x, y)
-    assert "loss" in result
-    assert "nudged_fit_accuracy" in result
-
-
 def test_native_sparse_eqprop_smoke():
     """native_sparse_eqprop: forward + train_step."""
     model = create_native_sparse_eqprop(
@@ -183,50 +143,6 @@ def test_native_ternary_eqprop_smoke():
 )
 def test_native_fa_variants_smoke(factory):
     """All native FA variants: forward + train_step."""
-    model = factory(INPUT_DIM, HIDDEN_DIM, OUTPUT_DIM, lr=0.001)
-    x, y = _make_batch()
-    out = model(x)
-    assert out.shape == (BATCH_SIZE, OUTPUT_DIM)
-
-    result = model.train_step(x, y)
-    assert "loss" in result
-    assert "nudged_fit_accuracy" in result
-
-
-# =============================================================================
-# PEPITA Model
-# =============================================================================
-
-
-def test_native_lemma_mlp_smoke():
-    """native_lemma_mlp: forward + train_step."""
-    model = create_native_lemma_mlp(
-        INPUT_DIM, HIDDEN_DIM, OUTPUT_DIM, num_layers=1, lr=0.01
-    )
-    x, y = _make_batch()
-    out = model(x)
-    assert out.shape == (BATCH_SIZE, OUTPUT_DIM)
-
-    result = model.train_step(x, y)
-    assert "loss" in result
-    assert "nudged_fit_accuracy" in result
-
-
-# =============================================================================
-# Research EqProp Models
-# =============================================================================
-
-
-@pytest.mark.parametrize(
-    "factory",
-    [
-        create_native_holomorphic_ep,
-        create_native_directed_ep,
-        create_native_finite_nudge_ep,
-    ],
-)
-def test_native_research_eqprop_smoke(factory):
-    """Research EqProp variants: forward + train_step."""
     model = factory(INPUT_DIM, HIDDEN_DIM, OUTPUT_DIM, lr=0.001)
     x, y = _make_batch()
     out = model(x)
