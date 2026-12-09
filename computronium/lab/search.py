@@ -15,7 +15,7 @@ from math import ceil
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
     from computronium.lab.cell import CellResult, CellSpec
     from computronium.lab.pool import Pool
@@ -230,6 +230,7 @@ def _run_bracket(  # ruff: ignore[too-many-locals] - one bracket's own loop
     plan: SearchPlan,
     pool: Pool,
     sizes: Sequence[int],
+    on_cell: Callable[[CellResult], object] | None = None,
 ) -> tuple[list[CellResult], list[RungReport]]:
     """Measure each rung, promote the best arms, and stop at the budget."""
     from computronium.lab.space import seed_plan
@@ -263,7 +264,11 @@ def _run_bracket(  # ruff: ignore[too-many-locals] - one bracket's own loop
                 _respec(spec, fidelity=fidelity, epochs=epochs) for spec in arms[:count]
             ]
             pending = []
-        measured = list(pool.map(specs))
+        measured = []
+        for result in pool.map(specs):
+            measured.append(result)
+            if on_cell is not None:
+                on_cell(result)
         results.extend(measured)
         by_key = {result.spec.key(): result for result in measured}
         if pending:
@@ -317,6 +322,7 @@ def search(
     knobs: Mapping[str, Knob],
     plan: SearchPlan | None = None,
     pool: Pool | None = None,
+    on_cell: Callable[[CellResult], object] | None = None,
 ) -> SearchReport:
     """Search the knobs with TPE, then promote through a halving bracket.
 
@@ -326,6 +332,8 @@ def search(
         knobs: The hyperparameters to search, keyed by their canonical name.
         plan: What the search may spend; the defaults are a 32-cell bracket.
         pool: The cell pool; a fresh one when omitted.
+        on_cell: Called with each measured cell as it lands, so a killed
+            bracket keeps what it spent instead of losing the whole run.
 
     Returns:
         A :class:`SearchReport` with every measured cell, the bracket and the
@@ -348,7 +356,7 @@ def search(
     cell_pool = pool or Pool(workers=settings.workers, timeout_s=settings.timeout_s)
     try:
         results, rungs = _run_bracket(
-            task, reference, knobs, settings, cell_pool, sizes
+            task, reference, knobs, settings, cell_pool, sizes, on_cell
         )
     finally:
         if owned:

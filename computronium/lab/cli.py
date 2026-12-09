@@ -1125,8 +1125,8 @@ def _run_search(args: argparse.Namespace) -> int:
             storage=f"sqlite:///{config.store.with_name('study.sqlite3')}",
             study_name=f"{config.task}-{config.store.stem}",
         ),
+        on_cell=store.append,
     )
-    store.append_many(report.results)
     print(
         f"search: {report.trials} trials, best {report.best_score} "
         f"at {report.metric} ({report.direction})",
