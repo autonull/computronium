@@ -384,6 +384,36 @@ registry onto one evaluator over declared constraints, with
   the registry's structural void rules (closing the 296 holes, whose
   verdicts move 296 freeze rows) and keep the numeric checks as the one
   home the registry cannot express — or the reverse.
+- **Adjudicated by the sweep, 2026-12-09 (`a3c16b6d`)**:
+  `scripts/probes/legality_drift_evidence.py` scores each disagreeing
+  rule by its own outcomes — corroborated when the boxes it refuses ran
+  and every cell failed, contradicted when they trained `ok`, untested
+  when none ran. Measured on `sweep128b`:
+
+  ```text
+    rule                                        rows  verdict
+    readout_replacing_plasticity_gradient_credit   165  corroborated (error x165)
+    surrogate_credit_requires_routing_geometry      45  corroborated (error x45)
+    complex_substrate_real_compute                 105  contradicted (ok x105)
+    pc_alm_credit_dynamics                          45  contradicted (ok x45)
+    dynamics_plasticity_compatibility               45  contradicted (ok x45)
+  ```
+
+  The first slice landed: `validate` evaluates the two corroborated
+  rules over its own six declared names (derived from the registry, the
+  refusal carrying the rule's name and description; the gate seeds the
+  declared space first). Freeze diff exactly **135 ok → illegal**, no
+  other pairing moved; drift re-baselined **441 → 306**. The three
+  contradicted rules are deliberately not adopted: an `ok` row does not
+  prove the primitive's contract held (a credit can silently degrade to
+  autograd), so each is a semantics question for its own round — the
+  evidence to collect is the credit's own activation, not its row's
+  status.
+- **Still owed**: the 145 `validate`-only rules. Each is a numeric or
+  topology check (`_forbid_when`/`_require_when` over the frozensets)
+  that the registry has no row for, so closing them means declaring
+  those rows — the reverse direction of this slice, and the last of the
+  collapse.
 
 ### R4 — artifacts and references belong to their owner — landed
 
@@ -592,7 +622,7 @@ and the only GPU sweep is one run that serves every round.
 |---|---|---|---|---|
 | B1 | R0b + R0c | done 2026-12-08 | `status --json` prints every kind and `instrument : verdict`, equal to a hand count; `BASELINE` = 4129, and 4130 fails | ~30 min, CPU |
 | B2 | R1 + R4 | done 2026-12-08 | doctor READY or a named refusal; a scratch store writes nothing outside its own directory | ~90 min, CPU |
-| B3 | R2 + R3 | partial 2026-12-08/09 (`062510a1` kernel rungs derived and compatibility tables deleted; `b35975b3` drift census and ratchet) | the derived registry equals the 777-row transcript; one kind declared once; every pairing answers the same verdict — the drift is counted (441) and ratcheted, the collapse itself owed as the decision it is (R3) | ~90 min, CPU |
+| B3 | R2 + R3 | partial 2026-12-08/09 (`062510a1` kernel rungs derived, compatibility tables deleted; `b35975b3` drift census and ratchet; `a3c16b6d` the corroborated voids adopted) | the derived registry equals the 777-row transcript; one kind declared once; every pairing answers the same verdict — drift 441 → 306 after the adjudicated adoption, the 145 validate-only rules still owed (R3) | ~90 min, CPU |
 | B4 | R5 + R8 | done 2026-12-08 | each command's accepted flags equal its declared actions; median `startup_s` ≤ 2 s | ~90 min, CPU |
 | B5 | R6 + R7 | partial 2026-12-08 (sweeps 1–2 closed; done-when re-scoped) | `comp`'s closure stays in the core (doctor lock); pooled rows identical to the hand-rolled ones (golden lock); 34 orphan/runner modules deleted, collection green — sweep 2 closed (7 deleted, graph/rl/deep_hebbian retained on evidence); tested outside-closure surface is shipped surface, deletion per-module (R6 census) | ~90 min, CPU |
 | B6 | R0's numbers | done 2026-12-09 (`sweep128b` after `3e66188b`: 1,270 cells, ratio `1:200`) | legacy re-read names instrument rows instrument (sweep126's 8 CUBLAS rows measured); the repeat 3-task sweep reports **1 instrument coordinate** (an asserting box's sticky-surfaced seed) with all three tasks readable — the sticky-poison defect is closed by pool discard-on-CUDA-context-error (R0) | ~1 h, one GPU lane |
