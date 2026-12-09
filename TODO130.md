@@ -29,25 +29,26 @@ The page is a query over the store, not a fixed report.
 | V3 the supervisor and the HPO schedule | **done** | `docs/pilot/todo130/V3.md`; `results/lab/todo130/campaign.md` (4 chunks, 0.733 h of 8 h, 225 cells); the chunk's wait is `min(chunk_s + grace_s, 600)` (`test_a_chunk_never_waits_past_the_ten_minute_ceiling`, `test_a_resume_names_the_state_schedule_not_the_launch`) |
 | V4 the repair | **done** | `docs/pilot/todo130/V4.md`; the ledger names the fix lane's first job (9 cells, 3 defects closed by green retests); an illegal box is quarantined on the rule's refusal (`test_an_illegal_box_is_quarantined.py`, `test_a_round_declares_its_batch.py`) |
 | V5 the query | **done** | `docs/pilot/todo130/V5.md`; `comp report --format md\|json\|csv --table tensor\|profiles`; each task's cells are read on their own ruler (`test_a_mixed_store_reads_every_task_on_its_own_ruler`, `test_the_query_spends_no_cell.py`) |
+| V6 the first claim | **done** | `docs/pilot/todo130/V6.md`; `results/lab/todo130/digits.sqlite3` (113 cells); `geometry=attention` +0.0939 [+0.0356, +0.1483], p=0.0463, MDE 0.0569, 5 paired seeds; 43 defects queued; a zero-variance arm is demoted (`test_identical_paired_differences_are_not_a_verdict`) |
 
 **What remains, in order:**
 
-1. **The live campaign, resumed**: the state is
-   `results/lab/todo130/v1/supervisor.json` (4 chunks, 0.733 h of 8 h,
-   4 timeouts, 0 failures) and the run's schedule is frozen at
-   `cartpole`, `char_ngram`, `cifar10`. Resume with `comp campaign
-   --hours 8 --chunk-s 540 --tasks cartpole,char_ngram,cifar10
-   --store results/lab/todo130/v1.sqlite3`: the next cycle is 4 at
-   `char_ngram`, and a second supervisor is refused while one owns
-   `supervisor.pid`. The rest of the budget is more ten-minute chunks,
-   never one long call; the page names what each spent.
-2. **`acrobot`'s bracket**: V1's killed search landed one cell, so the
-   store's own schedule puts 34 untouched tasks before it (V2). Its
-   bracket needs a campaign whose declared set names it (`--tasks
-   acrobot`) and a fresh state — one state per store — after the current
-   run, or a second store for its cells.
-3. **`comp patterns` on a mixed-ruler store**: the tensor and the
-   profiles read each task's own ruler (V5), but `patterns` still reads
+1. **The campaign, at the cheap task**: a fresh `digits` campaign
+   (`--tasks digits --limit 1 --hours 0.1 --chunk-s 300`) closes cycles
+   inside a chunk, so the supervisor's page is a result rather than a
+   salvage count. The v1 campaign (`cartpole`, `char_ngram`, `cifar10`)
+   resumes only when its cycle fits the ten-minute ceiling; its state is
+   `results/lab/todo130/v1/supervisor.json`.
+2. **The defect queue**: 43 open at `digits`, 41 of them the ladder class;
+   the fix lane's first job is `comp ladder --task digits`, and a fix
+   closes only on a passing retest. The queue is the ledger, not a new
+   table: `comp defects --task digits` reads it, the round's planner takes
+   its first class.
+3. **The expensive tasks**: `cartpole`/`char_ngram`/`cifar10` cycles exceed
+   600 s, so no cycle closes. The next code step splits a cycle into jobs
+   (tune, measure) with a job-level budget, or shrinks the star per cycle.
+4. **`comp patterns` on a mixed-ruler store**: the tensor and the profiles
+   read each task's own ruler (V5), but `patterns` still reads
    `metric_for(tasks[0])`, so a mixed store's pool is empty. The next
    query lock is that pool.
 
@@ -259,12 +260,14 @@ V2  the coverage schedule; a reference per task            DONE (docs/pilot/todo
 V3  the supervisor; a chunk that never waits past 600 s     DONE (docs/pilot/todo130/V3.md)
 V4  the first defect, fix and retest                       DONE (docs/pilot/todo130/V4.md)
 V5  the query: effect tensor, profiles, defects            DONE (docs/pilot/todo130/V5.md)
+V6  the first claim: digits, geometry=attention, +9.4 pts  DONE (docs/pilot/todo130/V6.md)
 ```
 
 and one page per slice. The full loop is the repeat; the first result is
-not the last phase. What is left is the run: one live eight-hour campaign
-whose chunks are the only way it survives a restart (0.733 h of 8 h spent,
-225 cells, next cycle 4 at `char_ngram`).
+not the last phase. The first result is `digits`: one claim, 17
+coordinates, 43 defects queued. What is left is the run: the cheap
+campaign's cycles close in one chunk, and the expensive tasks' cycles
+split into jobs before they can close.
 
 ## Success metric
 

@@ -359,7 +359,8 @@ def findings(
 
     A claim or a negative comes from a contrast; a defect, a capability gap or
     an unattributed row comes from triage. A finding is counted once, by its
-    strongest statement, never once per table.
+    strongest statement, never once per table: a store's ledger is the defect
+    count it recorded, so the triage is not added on top of it.
     """
     from computronium.lab.defects import open_defects
     from computronium.lab.triage import triage
@@ -374,7 +375,7 @@ def findings(
     }
     for contrast in contrasts(results, task, reference, metric):
         counts[contrast.verdict] += 1
-    for result in results:
+    for result in () if store is not None else results:
         if result.spec.task != task:
             continue
         kind = triage(result).kind
@@ -638,7 +639,12 @@ def _contrast_section(
         "| move | n | effect | 95% CI | p | MDE | verdict |",
         "|---|---:|---:|---|---:|---:|---|",
     ]
-    for contrast in contrasts(results, task, reference, ruler)[:top]:
+    found = contrasts(results, task, reference, ruler)
+    # A claim is the page's result: the table's top cut may drop a
+    # coordinate, never a finding.
+    shown = [contrast for contrast in found if contrast.verdict != "coordinate"]
+    shown += [contrast for contrast in found if contrast.verdict == "coordinate"][:top]
+    for contrast in shown:
         lines.append(
             f"| {contrast.label} | {contrast.n} | {_fmt(contrast.effect)} | "
             f"[{_fmt(contrast.lo)}, {_fmt(contrast.hi)}] | "

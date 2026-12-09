@@ -34,6 +34,15 @@ def test_a_noisy_null_is_a_negative() -> None:
     assert contrast.verdict == "negative", contrast.to_dict()
 
 
+def test_identical_paired_differences_are_not_a_verdict() -> None:
+    """Five identical diffs are one measurement repeated, not evidence."""
+    control = [0.50, 0.49, 0.48, 0.51, 0.50]
+    better = paired_contrast("update=adam", [value + 0.1 for value in control], control)
+    worse = paired_contrast("update=adam", [value - 0.1 for value in control], control)
+    assert better.verdict == "coordinate", better.to_dict()
+    assert worse.verdict == "coordinate", worse.to_dict()
+
+
 def test_mismatched_arms_are_refused() -> None:
     import pytest
 

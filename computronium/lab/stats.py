@@ -85,6 +85,11 @@ def _verdict(
 ) -> Literal["claim", "coordinate", "negative"]:
     if n < MIN_SEEDS or lo is None or hi is None:
         return "coordinate"
+    if mde is not None and mde <= 0.0:
+        # Identical paired differences carry no seed-level noise: the CI is
+        # degenerate, so the arm is a single deterministic measurement
+        # repeated, not evidence for a claim or a powered negative.
+        return "coordinate"
     if lo > margin and (p_value is None or p_value < alpha):
         return "claim"
     if mde is not None and mde <= margin and hi < margin:
