@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, Protocol, cast
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
@@ -28,6 +28,23 @@ PatternVerdict = Literal["consistent", "task-dependent", "single-task"]
 #: I^2 above this is read as task-dependent; it is the standard rough ruler,
 #: not a significance test (the Q p-value is reported alongside).
 I2_THRESHOLD = 0.5
+
+
+class _Homogeneity(Protocol):
+    """The part of statsmodels' homogeneity result this lab reads."""
+
+    pvalue: float
+
+
+class _Combined(Protocol):
+    """The fixed-effect surface of statsmodels' ``CombineResults``."""
+
+    mean_effect_fe: float
+    sd_eff_w_fe: float
+    q: float
+    i2: float
+
+    def test_homogeneity(self) -> _Homogeneity: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,8 +122,17 @@ def pool(
     degrees of freedom. Cochran's Q asks whether the task effects differ by
     more than their own noise; I^2 is the share of that spread Q cannot
     explain. A single task is not a pattern: it is returned as ``single-task``.
+
+    The pooling itself is ``statsmodels``' ``combine_effects`` (R7, the one
+    statistics implementation); the lab keeps only its interval policy —
+    the t critical value on within-task degrees of freedom — and the
+    zero-variance drop above it. Verified against the hand-rolled pool it
+    replaced: pooled, Q, p and I^2 identical to ~1e-16 (summation order),
+    with I^2 clamped at zero as before.
     """
+    import numpy as np
     from scipy import stats
+    from statsmodels.stats.meta_analysis import combine_effects
 
     if not effects:
         msg = f"pattern {label!r} has no task effects"
@@ -151,23 +177,22 @@ def pool(
             i2=0.0,
             verdict="single-task",
         )
-    total_weight = sum(weights)
-    pooled = (
-        sum(
-            weight * effect.effect
-            for weight, effect in zip(weights, informative, strict=True)
-        )
-        / total_weight
+    variances = [1.0 / weight for weight in weights]
+    combined = cast(
+        "_Combined",
+        combine_effects(
+            np.array([effect.effect for effect in informative]),
+            np.array(variances),
+            alpha=alpha,
+        ),
     )
-    se = math.sqrt(1.0 / total_weight)
-    q = sum(
-        weight * (effect.effect - pooled) ** 2
-        for weight, effect in zip(weights, informative, strict=True)
-    )
-    p_heterogeneity = float(stats.chi2.sf(q, len(informative) - 1))
+    pooled = float(combined.mean_effect_fe)
+    se = float(combined.sd_eff_w_fe)
+    q = float(combined.q)
+    p_heterogeneity = float(combined.test_homogeneity().pvalue)
     df = sum(effect.n for effect in informative) - len(informative)
     critical = float(stats.t.ppf(1.0 - alpha / 2.0, max(1, df)))
-    i2 = max(0.0, (q - (len(informative) - 1)) / q) if q > 0.0 else 0.0
+    i2 = max(0.0, float(combined.i2))
     verdict: PatternVerdict = (
         "task-dependent"
         if i2 > I2_THRESHOLD or p_heterogeneity < alpha

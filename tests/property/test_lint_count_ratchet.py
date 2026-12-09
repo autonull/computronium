@@ -112,6 +112,16 @@ baseline of zero against 4129 measured findings is a claim nobody can act
 on. The measured number is adopted, not suppressed to: the count may go
 down from 4129, never up, and ``test_the_baseline_is_not_stale`` keeps it
 within 10 of reality so the next addition is caught.
+
+Re-baselined 2026-12-08 from 4129 to the measured 62 (TODO128 B5, ruff
+unchanged at 0.17.5): 4067 of the 4129 findings were in ``archive/``, the
+frozen experiment_v1 snapshot — linting frozen code against the current
+tree measures the snapshot, not the product, and R6's module deletions
+flipped five of its I001 import-sort findings (archive files still import
+the deleted modules). ``archive`` joins the ruff exclude list beside
+``docs/archive``; the rules that leave are archive's (S101, I001, C901,
+PLR and the rest of its census). The real tree's 62 findings are the
+ratchet's whole subject now.
 """
 
 from __future__ import annotations
@@ -120,7 +130,7 @@ import re
 import subprocess
 import sys
 
-BASELINE = 4129
+BASELINE = 62
 RUFF_VERSION = "0.17.5"
 
 _TOTAL = re.compile(r"Found (\d+) errors?")

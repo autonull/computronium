@@ -220,7 +220,7 @@ Entry Points → Tasks & Data → Experiment Kernel → 6-Axis Ontology → Syst
 
 | Panel | Key Contents |
 |-------|--------------|
-| **🚪 Entry Points** | 18 subcommands, 148 Python API symbols, 6 demos + 21 gallery figures |
+| **🚪 Entry Points** | 21 subcommands, 148 Python API symbols, 6 demos + 21 gallery figures |
 | **🎯 Tasks & Data** | 11 domains, 35 tasks |
 | **🧪 Experiment Lab** | `star` and `search` over the six-axis space; 6 searched knobs, 63 objectives (54 measured); one SQLite row per cell, one watchdog and one crash row per cell |
 | **🧬 6-Axis Ontology** | 10 substrates, 12 geometries, 8 dynamics, 6 plasticities, 19 credits, 18 updates = 73 primitives |
@@ -733,7 +733,10 @@ Box ──► CellSpec ──► Pool (spawned workers) ──► SQLite row ─
 | `queue` | rank the broken primitives by leverage, with probes and locks |
 | `record` | write a measured number into its identity card's patch site |
 | `propose` | pre-register the highest-value two-axis interaction |
+| `round` | declare, run and close one batch: one plan, one run, one page |
+| `node` | serve or direct a Computronium node over HTTP: status, jobs, artifacts, merge |
 | `status` | print the store's census |
+| `doctor` | answer before any spend whether this environment can produce auditable rows |
 
 **What the lab keeps from the kernel.** `schema/` (the six axes, their
 registries, `Coordinate` and `Schedule`), `kernel/` (compose, train, measure),
@@ -769,7 +772,10 @@ the margin and did not. Every number carries its ruler, its box and its n.
 | `queue` | rank the broken primitives by leverage, with probes and locks |
 | `record` | write a measured number into its identity card's patch site |
 | `propose` | pre-register the highest-value two-axis interaction |
+| `round` | declare, run and close one batch: one plan, one run, one page |
+| `node` | serve or direct a Computronium node over HTTP: status, jobs, artifacts, merge |
 | `status` | print the store's census |
+| `doctor` | answer before any spend whether this environment can produce auditable rows |
 
 The lab writes one append-only SQLite row per cell; a rerun measures only
 what is missing. A cell runs in its own spawned process with a watchdog, so
@@ -1242,12 +1248,7 @@ Decentralized coordination at `computronium/p2p/`:
 - 🔀 **DistributedSystemTrainer**: In-process multi-worker coordination; shards along TileGeometry, federates at ParameterUpdate
 - 🛡️ **Fault Tolerance**: `DistributedTrainingError` captures lost workers, step, partial metrics on gRPC failure
 
-P2P workers run as modules (`computronium/p2p/grpc_worker.py`, `p2p_worker.py` — the P2P layer is algorithm-agnostic).
-
-```bash
-# Start a gRPC TileMesh worker
-uv run python -m computronium.p2p.grpc_worker --node-id worker_0 --port 50051 --device cpu
-```
+P2P workers run as modules (`p2p_worker.py` — the P2P layer is algorithm-agnostic).
 
 
 ## 🚀 Deployment & Inference
@@ -1579,34 +1580,6 @@ Plots median/p95 latency and peak memory across git commits from microbench JSON
 
 
 ### 🧪 Enhanced CLI Tools
-
-#### `microbench.py` — Microbenchmark Runner
-
-```bash
-# Single implementation with full options
-uv run python -m computronium.acceleration.microbench \
-    --id primitive.state_dynamics.energy_minimization \
-    --backend kernel \
-    --device cuda \
-    --steps 10 \
-    --dtype float32 \
-    --seed 42 \
-    --warmup 3 \
-    --iterations 10 \
-    --format jsonl \
-    --output artifacts/benchmarks/energy_minimization.jsonl \
-    --tag $(git rev-parse HEAD)
-
-# All implementations (CI-friendly)
-uv run python -m computronium.acceleration.microbench --all --format csv --output bench.csv
-```
-
-**New flags**:
-- `--iterations` / `--warmup` — statistical measurement
-- `--output bench.jsonl` — resumable JSONL artifact (one line per iteration)
-- `--format csv` — summary CSV (median, p95, throughput, peak_mem_mb)
-- `--tag` — git SHA stamped into each row for regression tracking
-- Peak memory capture: `torch.cuda.max_memory_allocated` / CPU RSS delta
 
 #### `matrix.py` — Implementation Matrix
 

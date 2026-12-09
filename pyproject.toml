@@ -96,7 +96,13 @@ lightning = ["pytorch-lightning>=2.6.6"]
 analysis = ["optuna", "tabulate>=0.9"]
 
 # --- ML/data utilities ---
-ml = ["scikit-learn", "pandas", "scipy", "fvcore>=0.1.5.post20221221"]
+ml = [
+    "scikit-learn",
+    "pandas",
+    "scipy",
+    "fvcore>=0.1.5.post20221221",
+    "statsmodels>=0.15.0",
+]
 
 # --- Terminal rendering (renderer layer; not a core import, see TODO35 §1.4) ---
 console = ["rich"]
@@ -178,6 +184,7 @@ dev = [
     "uvicorn",
     "selenium>=4.0",
     "websockets>=17.3",
+    "statsmodels>=0.15.0",
 ]
 # Optional runtime deps exercised by the full test suite. They stay out of
 # `dev` so the base lane (`uv sync --dev`) runs the fast suite with no family
@@ -257,6 +264,7 @@ exclude = [
   "*_pb2.py",
   "*_pb2_grpc.py",
   ".cache",
+  "archive",
   "docs/archive",
   "docs/generated",
   "docs/notebooks",

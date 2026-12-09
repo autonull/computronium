@@ -157,34 +157,6 @@ Plots median/p95 latency and peak memory across git commits from microbench JSON
 
 ### 🧪 Enhanced CLI Tools
 
-#### `microbench.py` — Microbenchmark Runner
-
-```bash
-# Single implementation with full options
-uv run python -m computronium.acceleration.microbench \
-    --id primitive.state_dynamics.energy_minimization \
-    --backend kernel \
-    --device cuda \
-    --steps 10 \
-    --dtype float32 \
-    --seed 42 \
-    --warmup 3 \
-    --iterations 10 \
-    --format jsonl \
-    --output artifacts/benchmarks/energy_minimization.jsonl \
-    --tag $(git rev-parse HEAD)
-
-# All implementations (CI-friendly)
-uv run python -m computronium.acceleration.microbench --all --format csv --output bench.csv
-```
-
-**New flags**:
-- `--iterations` / `--warmup` — statistical measurement
-- `--output bench.jsonl` — resumable JSONL artifact (one line per iteration)
-- `--format csv` — summary CSV (median, p95, throughput, peak_mem_mb)
-- `--tag` — git SHA stamped into each row for regression tracking
-- Peak memory capture: `torch.cuda.max_memory_allocated` / CPU RSS delta
-
 #### `matrix.py` — Implementation Matrix
 
 ```bash

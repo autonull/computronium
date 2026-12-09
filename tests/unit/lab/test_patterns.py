@@ -88,6 +88,85 @@ def test_a_reversed_effect_is_task_dependent() -> None:
     assert pooled.p_heterogeneity < 0.05
 
 
+def test_pooled_numbers_match_the_hand_rolled_pool_to_the_last_digit() -> None:
+    """Golden values captured from the hand-rolled pool before R7 deleted it.
+
+    statsmodels' ``combine_effects`` differs only in float summation order
+    (~1e-16 relative) and in reporting an unclamped I^2; every pooled
+    number here must still match the hand-rolled answer.
+    """
+    cases = [
+        (
+            [
+                TaskEffect("digits", 5, 0.10, 0.06, 0.14),
+                TaskEffect("xor", 5, 0.11, 0.07, 0.15),
+            ],
+            _differences(
+                digits=(0.05, 0.15, 0.10, 0.10, 0.10),
+                xor=(0.06, 0.16, 0.11, 0.11, 0.11),
+            ),
+            (
+                0.105,
+                0.07921808998643934,
+                0.13078191001356065,
+                0.2,
+                1,
+                0.654720846018577,
+                0.0,
+            ),
+        ),
+        (
+            [
+                TaskEffect("digits", 5, 0.20, 0.19, 0.21),
+                TaskEffect("xor", 5, -0.20, -0.21, -0.19),
+            ],
+            _differences(
+                digits=(0.19, 0.20, 0.20, 0.20, 0.21),
+                xor=(-0.19, -0.20, -0.20, -0.20, -0.21),
+            ),
+            (
+                0.0,
+                -0.005156382002712128,
+                0.005156382002712128,
+                8000.0,
+                1,
+                0.0,
+                0.999875,
+            ),
+        ),
+        (
+            [
+                TaskEffect("a", 5, 0.03, 0.0, 0.06),
+                TaskEffect("b", 5, 0.09, 0.03, 0.15),
+                TaskEffect("c", 4, 0.05, 0.0, 0.10),
+            ],
+            _differences(
+                a=(0.01, 0.05, 0.03, 0.03, 0.03),
+                b=(0.07, 0.11, 0.09, 0.09, 0.09),
+                c=(0.02, 0.08, 0.05, 0.05),
+            ),
+            (
+                0.05882352941176471,
+                0.049577542357012144,
+                0.06806951646651728,
+                45.58823529411765,
+                2,
+                1.2607834114611312e-10,
+                0.9561290322580646,
+            ),
+        ),
+    ]
+    for effects, differences, (pooled, lo, hi, q, df, p, i2) in cases:
+        pattern = pool("x", effects, differences)
+        assert pattern.pooled == pytest.approx(pooled, rel=1e-9, abs=1e-12)
+        assert pattern.lo == pytest.approx(lo, rel=1e-9, abs=1e-12)
+        assert pattern.hi == pytest.approx(hi, rel=1e-9, abs=1e-12)
+        assert pattern.q == pytest.approx(q, rel=1e-9, abs=1e-12)
+        assert pattern.df == df
+        assert pattern.p_heterogeneity == pytest.approx(p, rel=1e-9, abs=1e-12)
+        assert pattern.i2 == pytest.approx(i2, rel=1e-9, abs=1e-12)
+
+
 def test_one_task_is_not_a_pattern() -> None:
     pooled = pool(
         "substrate=analog",

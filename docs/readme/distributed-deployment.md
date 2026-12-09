@@ -14,12 +14,7 @@ Decentralized coordination at `computronium/p2p/`:
 - 🔀 **DistributedSystemTrainer**: In-process multi-worker coordination; shards along TileGeometry, federates at ParameterUpdate
 - 🛡️ **Fault Tolerance**: `DistributedTrainingError` captures lost workers, step, partial metrics on gRPC failure
 
-P2P workers run as modules (`computronium/p2p/grpc_worker.py`, `p2p_worker.py` — the P2P layer is algorithm-agnostic).
-
-```bash
-# Start a gRPC TileMesh worker
-uv run python -m computronium.p2p.grpc_worker --node-id worker_0 --port 50051 --device cpu
-```
+P2P workers run as modules (`p2p_worker.py` — the P2P layer is algorithm-agnostic).
 
 
 ## 🚀 Deployment & Inference
