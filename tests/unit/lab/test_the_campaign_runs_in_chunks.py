@@ -12,17 +12,33 @@ from __future__ import annotations
 import io
 import json
 import subprocess
+import sys
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from computronium.lab import campaign as campaign_module
 from computronium.lab import cli
-from computronium.lab.campaign import CampaignState
+from computronium.lab.campaign import CampaignConfig, CampaignState
+from computronium.lab.cell import CellResult, CellSpec
 from computronium.lab.config import LabConfig
+from computronium.lab.space import Box
 
 if TYPE_CHECKING:
     import pytest
+
+    from computronium.lab.store import Store
+
+
+def _cell(seed: int, task: str) -> CellResult:
+    return CellResult(
+        spec=CellSpec(box=Box(), task=task, seed=seed, epochs=1),
+        status="ok",
+        metrics={"val_acc": 0.9},
+        ruler="val_acc",
+        direction="maximize",
+        bar=0.1,
+    )
 
 
 def test_the_campaign_persists_its_schedule_and_builds_its_chunk(
@@ -80,8 +96,9 @@ def test_a_chunk_walks_the_cycles_until_its_clock(
     store_path = tmp_path / "lab.sqlite3"
     named: list[str] = []
 
-    def _star(_config: LabConfig, _store: object, task: str) -> None:
+    def _star(_config: LabConfig, store: Store, task: str) -> None:
         named.append(task)
+        store.append(_cell(len(named), task))
         time.sleep(0.02)
 
     monkeypatch.setattr(cli, "_campaign_star", _star)
@@ -166,7 +183,7 @@ def test_a_chunk_never_waits_past_the_ten_minute_ceiling(
         def wait(self, timeout: float | None = None) -> int:
             waits.append(timeout)
             if len(waits) == 1:
-                raise subprocess.TimeoutExpired("chunk", timeout)
+                raise subprocess.TimeoutExpired("chunk", timeout or 0.0)
             return 0
 
         def terminate(self) -> None: ...
@@ -187,3 +204,101 @@ def test_a_chunk_never_waits_past_the_ten_minute_ceiling(
     assert code == campaign_module.TIMEOUT_EXIT
     assert waits[0] is not None
     assert waits[0] <= campaign_module.CEILING_S
+
+
+def test_the_page_names_the_closed_and_skipped_cycles(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The page is a result, not a salvage count: it names each cycle."""
+    store_path = tmp_path / "run.sqlite3"
+    state_dir = store_path.with_suffix("") / "state"
+    state_dir.mkdir(parents=True)
+    (state_dir / "checkpoint.json").write_text(
+        json.dumps({
+            "cycle": 3,
+            "cycle_status": {"0": "done", "1": "skipped", "2": "done"},
+        }),
+        encoding="utf-8",
+    )
+
+    def _supervise(config, command, on_chunk=None):
+        return CampaignState(
+            hours=config.hours,
+            spent_s=360.0,
+            chunks=1,
+            last_cycle=3,
+            tasks=config.tasks,
+        )
+
+    monkeypatch.setattr(campaign_module, "run_campaign", _supervise)
+    code = cli.main([
+        "campaign",
+        "--tasks",
+        "digits",
+        "--store",
+        str(store_path),
+        "--hours",
+        "0.1",
+        "--chunk-s",
+        "300",
+    ])
+    assert code == 0
+    page = (tmp_path / "campaign.md").read_text(encoding="utf-8")
+    assert "- cycles: 2 closed, 0 repeated, 1 skipped, 0 interrupted" in page
+    assert "- next: cycle 3 at digits" in page
+
+
+def test_a_cycle_that_spends_no_cell_stops_the_cycle_walk(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A measured star is not a cycle: the schedule is exhausted."""
+    store_path = tmp_path / "run.sqlite3"
+    named: list[str] = []
+
+    def _star(_config: LabConfig, _store: Store, task: str) -> None:
+        named.append(task)
+
+    monkeypatch.setattr(cli, "_campaign_star", _star)
+    config = LabConfig(store=store_path, tasks=["digits"], chunk_s=5.0)
+    args = cli._parser().parse_args([
+        "campaign",
+        "--cycle",
+        "--tasks",
+        "digits",
+        "--store",
+        str(store_path),
+        "--chunk-s",
+        "5",
+    ])
+    assert cli._campaign_cycle(args, config) == campaign_module.NO_WORK_EXIT
+    assert named == ["digits"]
+    state_dir = store_path.with_suffix("") / "state"
+    saved = json.loads((state_dir / "checkpoint.json").read_text(encoding="utf-8"))
+    assert saved["cycle_status"]["0"] == "repeat"
+
+
+def test_a_no_work_chunk_ends_the_supervisor(tmp_path: Path) -> None:
+    """A chunk with nothing to measure is a stop, not a failure or a retry."""
+    state_dir = tmp_path / "run" / "state"
+
+    def _command(
+        _chunk_s: float, _state_dir: Path, _schedule: tuple[str, ...]
+    ) -> list[str]:
+        return [
+            sys.executable,
+            "-c",
+            f"raise SystemExit({campaign_module.NO_WORK_EXIT})",
+        ]
+
+    state = campaign_module.run_campaign(
+        CampaignConfig(
+            state_dir=state_dir,
+            hours=10.0,
+            chunk_s=60.0,
+            tasks=("digits",),
+        ),
+        _command,
+    )
+    assert state.chunks == 1
+    assert state.failures == 0
+    assert state.stopped == "no work left"

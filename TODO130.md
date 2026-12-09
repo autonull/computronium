@@ -31,23 +31,23 @@ The page is a query over the store, not a fixed report.
 | V5 the query | **done** | `docs/pilot/todo130/V5.md`; `comp report --format md\|json\|csv --table tensor\|profiles`; each task's cells are read on their own ruler (`test_a_mixed_store_reads_every_task_on_its_own_ruler`, `test_the_query_spends_no_cell.py`) |
 | V6 the first claim | **done** | `docs/pilot/todo130/V6.md`; `results/lab/todo130/digits.sqlite3` (113 cells); `geometry=attention` +0.0939 [+0.0356, +0.1483], p=0.0463, MDE 0.0569, 5 paired seeds; 43 defects queued; a zero-variance arm is demoted (`test_identical_paired_differences_are_not_a_verdict`) |
 | V7 the mixed-ruler pool | **done** | `docs/pilot/todo130/V7.md`; `results/lab/todo130/v1.sqlite3` (225 cells, 5 tasks, 3 rulers): the old one-ruler read pooled 0 of 10 patterns, each task's own ruler pools 3 of 17 (`adam` across 4 tasks, I²=0.00), in material effects (`test_the_pool_reads_each_task_on_its_own_ruler`) |
+| V8 the campaign's first cycle | **done** | `docs/pilot/todo130/V8.md`; `results/lab/todo130/digits-campaign.sqlite3` (25 cells): 1 cycle closed in 109 s, 1 repeated, 2 quarantine defects, 0 timeouts, `stopped: no work left`; a no-op cycle stops the campaign (`test_a_cycle_that_spends_no_cell_stops_the_cycle_walk`), the page is written per chunk (`test_the_page_names_the_closed_and_skipped_cycles`), and the judge is in the cycle (`test_the_judge_is_part_of_the_cycle.py`) |
 
 **What remains, in order:**
 
-1. **The campaign, at the cheap task**: a fresh `digits` campaign
-   (`--tasks digits --limit 1 --hours 0.1 --chunk-s 300`) closes cycles
-   inside a chunk, so the supervisor's page is a result rather than a
-   salvage count. The v1 campaign (`cartpole`, `char_ngram`, `cifar10`)
-   resumes only when its cycle fits the ten-minute ceiling; its state is
-   `results/lab/todo130/v1/supervisor.json`.
-2. **The defect queue**: 43 open at `digits`, 41 of them the ladder class;
-   the fix lane's first job is `comp ladder --task digits`, and a fix
-   closes only on a passing retest. The queue is the ledger, not a new
-   table: `comp defects --task digits` reads it, the round's planner takes
-   its first class.
-3. **The expensive tasks**: `cartpole`/`char_ngram`/`cifar10` cycles exceed
+1. **The defect queue**: 43 open at `digits` in the V6 store, 41 of them
+   the ladder class and 2 quarantines; the campaign's own 2 quarantines
+   are the same boxes. The fix lane's first job is
+   `comp ladder --task digits`; a fix closes only on a passing retest, and
+   a quarantine only on the rule's fresh refusal. The queue is the ledger,
+   not a new table: `comp defects --task digits` reads it, the round's
+   planner takes its first class. The 41-cell class needs a law fix per
+   arm, not a retune: each arm already ran its own ladder.
+2. **The expensive tasks**: `cartpole`/`char_ngram`/`cifar10` cycles exceed
    600 s, so no cycle closes. The next code step splits a cycle into jobs
    (tune, measure) with a job-level budget, or shrinks the star per cycle.
+   The v1 campaign resumes only when a cycle fits the ceiling; its state is
+   `results/lab/todo130/v1/supervisor.json`.
 
 The judgement rows the plan added and the tree now implements: a refusal
 that names a void rule is `illegal` (quarantine; no training retest), and
@@ -229,6 +229,7 @@ renderers. The page is a query; no fixed report. Lock:
 - `tests/unit/lab/test_an_illegal_box_is_quarantined.py`
 - `tests/unit/lab/test_the_report_renders_every_query_format.py`
 - `tests/unit/lab/test_the_pool_reads_each_task_on_its_own_ruler.py`
+- `tests/unit/lab/test_the_judge_is_part_of_the_cycle.py`
 
 ## Bans (enforced by scan, not intention)
 
@@ -260,13 +261,15 @@ V4  the first defect, fix and retest                       DONE (docs/pilot/todo
 V5  the query: effect tensor, profiles, defects            DONE (docs/pilot/todo130/V5.md)
 V6  the first claim: digits, geometry=attention, +9.4 pts  DONE (docs/pilot/todo130/V6.md)
 V7  the pool: each task's ruler, 3 pooled of 17       DONE (docs/pilot/todo130/V7.md)
+V8  the campaign's first cycle: digits, 1 closed in 109 s  DONE (docs/pilot/todo130/V8.md)
 ```
 
 and one page per slice. The full loop is the repeat; the first result is
 not the last phase. The first result is `digits`: one claim, 17
-coordinates, 43 defects queued. What is left is the run: the cheap
-campaign's cycles close in one chunk, and the expensive tasks' cycles
-split into jobs before they can close.
+coordinates, 43 defects queued. The cheap campaign now closes its first
+cycle in one chunk (page V8); what is left is the run: the defect queue's
+fix lane and the expensive tasks' cycles, which must split into jobs
+before they can close.
 
 ## Success metric
 
@@ -280,8 +283,9 @@ illegal boxes quarantined by a rule  : re-measured as defects (target 0)
 The plan succeeds when V0 produces the first page today, V1–V3 make the
 HPO cover every declared knob and every scheduled task under the
 supervisor, V4 closes a defect by its retest (a refusal's retest is the
-rule's own refusal), V6 lands the first claim, and V5–V7 answer an
-arbitrary query without spending a cell.
+rule's own refusal), V6 lands the first claim, V5–V7 answer an
+arbitrary query without spending a cell, and V8 closes a campaign cycle
+inscribing its cells and its defects.
 
 ## What is not in this plan
 

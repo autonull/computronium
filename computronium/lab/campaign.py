@@ -36,6 +36,7 @@ __all__ = [
     "DEFAULT_CHUNK_S",
     "LAUNCH_LOCKS",
     "MIN_CHUNK_S",
+    "NO_WORK_EXIT",
     "TIMEOUT_EXIT",
     "CampaignBusyError",
     "CampaignConfig",
@@ -67,6 +68,8 @@ CEILING_S: Final = 600.0
 KILL_GRACE_S: Final = 10.0
 #: The exit code of a chunk killed at its deadline.
 TIMEOUT_EXIT: Final = -9
+#: The exit code of a chunk whose cycle spent no cell: the schedule is exhausted.
+NO_WORK_EXIT: Final = 3
 #: The file the supervisor's schedule and budget live in.
 STATE_FILE: Final = "supervisor.json"
 #: The file the child's next cycle lives in.
@@ -132,6 +135,7 @@ class CampaignState:
     last_cycle: int = 0
     tasks: tuple[str, ...] = ()
     schedule: tuple[tuple[str, str], ...] = ()
+    stopped: str = ""
     updated_at: str = ""
 
     @property
@@ -144,7 +148,11 @@ class CampaignState:
 
     @property
     def done(self) -> bool:
-        return self.remaining_s <= 0.0 or self.failures >= MAX_FAILURES
+        return (
+            self.remaining_s <= 0.0
+            or self.failures >= MAX_FAILURES
+            or bool(self.stopped)
+        )
 
     def record(
         self, duration_s: float, *, ok: bool, timed_out: bool = False
@@ -181,6 +189,7 @@ class CampaignState:
             last_cycle=int(data.get("last_cycle", 0)),  # type: ignore[arg-type]
             tasks=tuple(str(task) for task in data.get("tasks") or ()),  # type: ignore[union-attr]
             schedule=_schedule(data.get("schedule")),
+            stopped=str(data.get("stopped", "")),
             updated_at=str(data.get("updated_at", "")),
         )
 
@@ -304,7 +313,11 @@ def start_cycle(state_dir: Path) -> int:
 
 
 def finish_cycle(state_dir: Path, cycle: int, status: str = "done") -> None:
-    """Close one cycle and hand the next chunk the next one."""
+    """Close one cycle and hand the next chunk the next one.
+
+    ``done`` spent evidence, ``repeat`` found nothing to measure (the
+    schedule is exhausted), and ``skipped`` is the salvor's row.
+    """
     data = checkpoint(state_dir)
     statuses = data.get("cycle_status")
     if not isinstance(statuses, dict):
@@ -377,6 +390,26 @@ class CampaignConfig:
     kill_grace_s: float = KILL_GRACE_S
 
 
+def _record_chunk(
+    state: CampaignState, code: int, duration_s: float, config: CampaignConfig
+) -> CampaignState:
+    """One chunk's outcome: budget, timeout salvage, and the stop reason.
+
+    A chunk killed at its deadline is as poisoned as a short one: the same
+    expensive cycle would hang again on the next resume. A chunk with no
+    work left ends the campaign; it is not a failure and not a retry.
+    """
+    ok = code in {0, NO_WORK_EXIT}
+    timed_out = code == TIMEOUT_EXIT
+    state = state.record(duration_s, ok=ok, timed_out=timed_out)
+    if not ok and (timed_out or duration_s < config.min_chunk_s):
+        salvage_cycle(config.state_dir)
+    state = replace(state, last_cycle=loop_cycle(config.state_dir))
+    if code == NO_WORK_EXIT and not state.stopped:
+        state = replace(state, stopped="no work left")
+    return state
+
+
 def run_campaign(
     config: CampaignConfig,
     command: Callable[[float, Path, tuple[str, ...]], Sequence[str]],
@@ -444,18 +477,12 @@ def run_campaign(
                     kill_grace_s=config.kill_grace_s,
                 )
             duration = time.monotonic() - started
-            ok = code == 0
-            timed_out = code == TIMEOUT_EXIT
-            state = state.record(duration, ok=ok, timed_out=timed_out)
-            # A chunk killed at its deadline is as poisoned as a short one:
-            # the same expensive cycle would hang again on the next resume.
-            if not ok and (timed_out or duration < config.min_chunk_s):
-                salvage_cycle(config.state_dir)
-            state = replace(state, last_cycle=loop_cycle(config.state_dir))
+            state = _record_chunk(state, code, duration, config)
             _save(state_path, state)
+            ok = code in {0, NO_WORK_EXIT}
             if on_chunk is not None:
                 on_chunk(state, duration, ok)
-            if state.failures >= config.max_failures:
+            if state.stopped or state.failures >= config.max_failures:
                 break
         return state
     finally:

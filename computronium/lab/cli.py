@@ -813,6 +813,39 @@ def _write_report(
     return text
 
 
+def _queue_defects(
+    config: LabConfig, store, rows: Sequence[CellResult], rung: int
+) -> int:
+    """Record every work row's triage in the ledger, once per box.
+
+    The judge is part of the loop, not a separate command: a star or a
+    campaign cycle that only prints its triage leaves the ledger empty,
+    and the page's "open defects" is a stale zero (measured 2026-12-09: a
+    `digits` campaign cycle spent 25 cells and queued none).
+    """
+    from computronium.lab.defects import Defect, record
+    from computronium.lab.triage import triage
+
+    queued = 0
+    for result in rows:
+        verdict = triage(result, rung=rung)
+        if not verdict.is_work:
+            continue
+        record(
+            store,
+            Defect(
+                task=result.spec.task,
+                box=result.spec.box.to_dict(),
+                cause=result.status,
+                mechanism=verdict.mechanism or verdict.reason,
+                probe=verdict.probe or "",
+                test=verdict.test or "",
+            ),
+        )
+        queued += 1
+    return queued
+
+
 def _print_triage(rows: Sequence[CellResult], rung: int) -> None:
     from computronium.lab.triage import triage
 
@@ -1022,6 +1055,7 @@ def _run_star(args: argparse.Namespace) -> int:
         store,
         _per_box_specs(config, boxes, seeds, epochs=epochs),
     )
+    _queue_defects(config, store, rows, rung=3)
     _print_triage(rows, rung=3)
     print(_write_report(config, store, rung=3))
     return 0
@@ -1161,9 +1195,7 @@ def _run_pilot(args: argparse.Namespace) -> int:
 
 
 def _run_triage(args: argparse.Namespace) -> int:
-    from computronium.lab.defects import Defect, record
     from computronium.lab.store import Store
-    from computronium.lab.triage import triage
 
     config = _config(args)
     store = Store(config.store)
@@ -1171,23 +1203,12 @@ def _run_triage(args: argparse.Namespace) -> int:
     if not rows:
         print(f"triage: no cells for {config.task!r}")
         return 0
-    for result in rows:
-        verdict = triage(result, rung=3)
-        if not verdict.is_work:
-            continue
-        record(
-            store,
-            Defect(
-                task=config.task,
-                box=result.spec.box.to_dict(),
-                cause=result.status,
-                mechanism=verdict.mechanism or verdict.reason,
-                probe=verdict.probe or "",
-                test=verdict.test or "",
-            ),
-        )
+    queued = _queue_defects(config, store, rows, rung=3)
     _print_triage(rows, rung=3)
-    print("\ntriage: defects stay open until a fix's lock and retest pass")
+    print(
+        f"\ntriage: {queued} work row(s) queued; "
+        "defects stay open until a fix's lock and retest pass"
+    )
     return 0
 
 
@@ -1227,11 +1248,12 @@ def _campaign_star(config: LabConfig, store, task: str) -> None:
         seed=seeds[0],
         epochs=epochs,
     )
-    _run(
+    rows = _run(
         local,
         store,
         _per_box_specs(local, boxes, seeds, epochs=epochs),
     )
+    _queue_defects(local, store, rows, rung=3)
     print(_write_report(local, store, task=task, rung=3))
 
 
@@ -1251,7 +1273,7 @@ def _campaign_page(
     The page names the state's schedule, not the launch's: a resume keeps the
     task set it started with, so the page cannot drift onto a newer order.
     """
-    from computronium.lab.campaign import loop_cycle
+    from computronium.lab.campaign import checkpoint, loop_cycle
     from computronium.lab.defects import open_defects
 
     state_dir = _campaign_state_dir(config)
@@ -1259,6 +1281,12 @@ def _campaign_page(
     tasks = tuple(task for task, _ in schedule)
     cycle = loop_cycle(state_dir)
     next_task = tasks[cycle % len(tasks)] if tasks else "—"
+    statuses = checkpoint(state_dir).get("cycle_status")
+    statuses = statuses if isinstance(statuses, dict) else {}
+    closed = sum(1 for status in statuses.values() if status == "done")
+    repeated = sum(1 for status in statuses.values() if status == "repeat")
+    skipped = sum(1 for status in statuses.values() if status == "skipped")
+    running = sum(1 for status in statuses.values() if status == "running")
     lines = [
         f"# Campaign: {len(tasks)} task(s), {state.hours:g} h",
         "",
@@ -1266,8 +1294,11 @@ def _campaign_page(
         f"- budget: {state.hours:g} h in {config.chunk_s / 60.0:.1f} min chunks",
         f"- spent: {state.spent_s / 3600.0:.3f} h over {state.chunks} chunk(s) "
         f"({state.timeouts} timeout(s), {state.failures} failure(s))",
+        f"- cycles: {closed} closed, {repeated} repeated, {skipped} skipped, "
+        f"{running} interrupted",
         f"- cells: {len(store.results())}; open defects: {len(open_defects(store))}",
         f"- next: cycle {cycle} at {next_task}",
+        f"- stopped: {state.stopped or '—'}",
     ]
     text = "\n".join(lines) + "\n"
     path = config.store.with_name("campaign.md")
@@ -1326,6 +1357,9 @@ def _campaign_supervised(
             f"{state.budget_s / 60.0:.0f} min{' (failed)' if not ok else ''}",
             flush=True,
         )
+        # The page is a chunk's result: a killed supervisor must not lose
+        # the chunk it completed, so each chunk writes it.
+        _campaign_page(config, Store(config.store), state, rows)
 
     try:
         state = run_campaign(
@@ -1354,7 +1388,7 @@ def _campaign_cycle(args: argparse.Namespace, config: LabConfig) -> int:
     """
     import time
 
-    from computronium.lab.campaign import finish_cycle, start_cycle
+    from computronium.lab.campaign import NO_WORK_EXIT, finish_cycle, start_cycle
     from computronium.lab.store import Store
 
     store = Store(config.store)
@@ -1368,11 +1402,17 @@ def _campaign_cycle(args: argparse.Namespace, config: LabConfig) -> int:
     while time.monotonic() - started < budget_s:
         cycle = start_cycle(state_dir)
         task = tasks[cycle % len(tasks)]
+        before = len(store.results())
         try:
             _campaign_star(config, store, task)
         except Exception:
             finish_cycle(state_dir, cycle, "failed")
             raise
+        if len(store.results()) == before:
+            # A cycle that spent no cell is not a measurement: the
+            # schedule is exhausted, and the next cycle would repeat it.
+            finish_cycle(state_dir, cycle, "repeat")
+            return NO_WORK_EXIT
         finish_cycle(state_dir, cycle)
     return 0
 
