@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Callable, Iterator, Mapping, Sequence
 
     from computronium.lab.cell import CellResult, CellSpec
     from computronium.lab.config import LabConfig
@@ -676,16 +676,18 @@ def _best_arm(
     return None
 
 
-def _tune_arms(  # ruff: ignore[too-many-arguments] - the design's own declaration
+def _arm_move(  # ruff: ignore[too-many-arguments] - the design's own declaration
     config: LabConfig,
     store,
-    boxes: Sequence[Box],
+    box: Box,
     knobs: Mapping[str, Knob],
+    reference: Box,
     *,
     seed: int,
     epochs: int,
-) -> list[Box]:
-    """Each move at its own best declared point before the contrast.
+    announce: bool = True,
+) -> Box:
+    """One move at its own best declared point before the contrast.
 
     A star inherits the control's knobs, and a knob is not portable across
     primitives: ``update.step_size`` is a gradient-relative lr for euclidean
@@ -694,35 +696,63 @@ def _tune_arms(  # ruff: ignore[too-many-arguments] - the design's own declarati
     0.001 reaches 0.919 (measured 2026-12-07, digits/L1/10 epochs). Contrasting
     them at one knob measures the mismatch, not the rule — rung 2 is mandatory
     per arm, so the ladder runs here and the contrast uses each arm's best.
+
+    The move is a job, so it reads the store: a replay of a measured ladder
+    returns the same box and spends no cell.
     """
     from computronium.lab.knobs import reads
     from computronium.lab.report import metric_for
     from computronium.lab.space import AXES
 
-    reference = boxes[0]
-    ruler = config.metric or metric_for(config.task)
-    tuned: list[Box] = [reference]
-    for box in boxes[1:]:
-        moved = next(
-            (axis for axis in AXES if getattr(box, axis) != getattr(reference, axis)),
-            None,
-        )
-        key = next((name for name in knobs if name.partition(".")[0] == moved), None)
-        if moved is None or key is None or not reads(key, box):
-            tuned.append(box)
-            continue
-        best = _best_arm(config, store, box, key, knobs[key], seed=seed, epochs=epochs)
-        if best is None:
-            tuned.append(box)
-            continue
-        tuned_box, score = best
-        tuned.append(tuned_box)
+    moved = next(
+        (axis for axis in AXES if getattr(box, axis) != getattr(reference, axis)),
+        None,
+    )
+    key = next((name for name in knobs if name.partition(".")[0] == moved), None)
+    if moved is None or key is None or not reads(key, box):
+        return box
+    best = _best_arm(config, store, box, key, knobs[key], seed=seed, epochs=epochs)
+    if best is None:
+        return box
+    tuned_box, score = best
+    if announce:
+        ruler = config.metric or metric_for(config.task)
         print(
             f"arm {box.key()} -> {key}={tuned_box.params_dict().get(key)} "
             f"({ruler}={score:.4f})",
             flush=True,
         )
-    return tuned
+    return tuned_box
+
+
+def _tune_arms(  # ruff: ignore[too-many-arguments] - the design's own declaration
+    config: LabConfig,
+    store,
+    boxes: Sequence[Box],
+    knobs: Mapping[str, Knob],
+    *,
+    seed: int,
+    epochs: int,
+    announce: bool = True,
+) -> list[Box]:
+    """Every move's best point, in the design's order: the contrast's arms."""
+    reference = boxes[0]
+    return [
+        reference,
+        *(
+            _arm_move(
+                config,
+                store,
+                box,
+                knobs,
+                reference,
+                seed=seed,
+                epochs=epochs,
+                announce=announce,
+            )
+            for box in boxes[1:]
+        ),
+    ]
 
 
 def _price(config: LabConfig, epochs: int | None = None, box: Box | None = None):
@@ -1232,34 +1262,80 @@ def _run_defects(args: argparse.Namespace) -> int:
 
 
 def _campaign_star(config: LabConfig, store, task: str) -> None:
-    """One scheduled task's star: tune its reference, take its arms, page it."""
+    """One scheduled task's star in one process: every job, then the page."""
+    for _name, job in _cycle_jobs(config, store, task):
+        job()
+
+
+def _cycle_jobs(
+    config: LabConfig, store, task: str
+) -> Iterator[tuple[str, Callable[[], None]]]:
+    """One task's cycle as its jobs: the tune, one per arm, then the judge.
+
+    A job is what the chunk's clock holds: the reference's ladder, one
+    arm's ladder, or the contrast and its page — never the whole design
+    (measured 2026-12-09: no expensive task's cycle closed, because a
+    cycle is hours of ladders and the chunk is nine minutes). The jobs
+    are read lazily, so an arm derives from the tuned reference, and each
+    job reads the store: a resume spends no cell it already measured.
+    """
     from computronium.lab.space import star
 
     local = config.model_copy(update={"task": task})
-    reference = _tune_reference(local, store)
-    boxes = star(reference, _levels(local, task))
-    epochs = _star_epochs(local)
+    knobs = _knobs(argparse.Namespace(knob=None), local, axes=("update",))
     seeds = _seeds(local)
-    boxes = _tune_arms(
-        local,
-        store,
-        boxes,
-        _knobs(argparse.Namespace(knob=None), local, axes=("update",)),
-        seed=seeds[0],
-        epochs=epochs,
-    )
-    rows = _run(
-        local,
-        store,
-        _per_box_specs(local, boxes, seeds, epochs=epochs),
-    )
-    _queue_defects(local, store, rows, rung=3)
-    print(_write_report(local, store, task=task, rung=3))
+    epochs = _star_epochs(local)
+
+    def tune() -> None:
+        _tune_reference(local, store)
+
+    yield "tune", tune
+
+    reference = _reference(local)
+    boxes = star(reference, _levels(local, task))
+    for box in boxes[1:]:
+
+        def move(box: Box = box) -> None:
+            _arm_move(
+                local,
+                store,
+                box,
+                knobs,
+                reference,
+                seed=seeds[0],
+                epochs=epochs,
+            )
+
+        yield f"arm:{box.key()}", move
+
+    def judge() -> None:
+        tuned = _tune_arms(
+            local,
+            store,
+            boxes,
+            knobs,
+            seed=seeds[0],
+            epochs=epochs,
+            announce=False,
+        )
+        rows = _run(local, store, _per_box_specs(local, tuned, seeds, epochs=epochs))
+        _queue_defects(local, store, rows, rung=3)
+        print(_write_report(local, store, task=task, rung=3))
+
+    yield "judge", judge
 
 
 def _campaign_state_dir(config: LabConfig) -> Path:
     """The campaign's state: one directory per store, beside it."""
     return config.store.with_suffix("") / "state"
+
+
+def _next_job(config: LabConfig, store, task: str, done: Sequence[str]) -> str:
+    """The job a cycle starts at: the first one the chunk did not finish."""
+    return next(
+        (name for name, _job in _cycle_jobs(config, store, task) if name not in done),
+        "—",
+    )
 
 
 def _campaign_page(
@@ -1273,7 +1349,7 @@ def _campaign_page(
     The page names the state's schedule, not the launch's: a resume keeps the
     task set it started with, so the page cannot drift onto a newer order.
     """
-    from computronium.lab.campaign import checkpoint, loop_cycle
+    from computronium.lab.campaign import checkpoint, cycle_jobs, loop_cycle
     from computronium.lab.defects import open_defects
 
     state_dir = _campaign_state_dir(config)
@@ -1281,6 +1357,7 @@ def _campaign_page(
     tasks = tuple(task for task, _ in schedule)
     cycle = loop_cycle(state_dir)
     next_task = tasks[cycle % len(tasks)] if tasks else "—"
+    job = _next_job(config, store, next_task, cycle_jobs(state_dir))
     statuses = checkpoint(state_dir).get("cycle_status")
     statuses = statuses if isinstance(statuses, dict) else {}
     closed = sum(1 for status in statuses.values() if status == "done")
@@ -1297,7 +1374,7 @@ def _campaign_page(
         f"- cycles: {closed} closed, {repeated} repeated, {skipped} skipped, "
         f"{running} interrupted",
         f"- cells: {len(store.results())}; open defects: {len(open_defects(store))}",
-        f"- next: cycle {cycle} at {next_task}",
+        f"- next: cycle {cycle} at {next_task}, job {job}",
         f"- stopped: {state.stopped or '—'}",
     ]
     text = "\n".join(lines) + "\n"
@@ -1381,14 +1458,24 @@ def _campaign_supervised(
 
 
 def _campaign_cycle(args: argparse.Namespace, config: LabConfig) -> int:
-    """One chunk: walk the loop's cycles until the chunk's own clock.
+    """One chunk: walk the loop's jobs until the chunk's own clock.
 
-    The checkpoint is the resume point: a killed chunk's in-progress cycle
-    stays named, and the supervisor's salvage is what moves past it.
+    The chunk is the ceiling and the checkpoint is the resume. A cycle is
+    a list of jobs, so a chunk that ends between jobs leaves its cycle
+    ``running`` with the jobs it finished named, and the next chunk
+    resumes that cycle at its next job instead of skipping its work. A
+    chunk killed in a job is the supervisor's salvage: the cycle is
+    ``skipped`` and the jobs are forgotten.
     """
     import time
 
-    from computronium.lab.campaign import NO_WORK_EXIT, finish_cycle, start_cycle
+    from computronium.lab.campaign import (
+        NO_WORK_EXIT,
+        advance_job,
+        cycle_jobs,
+        finish_cycle,
+        start_cycle,
+    )
     from computronium.lab.store import Store
 
     store = Store(config.store)
@@ -1397,17 +1484,36 @@ def _campaign_cycle(args: argparse.Namespace, config: LabConfig) -> int:
         print("campaign: a cycle names its schedule; --tasks is empty")
         return 2
     state_dir = _campaign_state_dir(config)
-    budget_s = config.chunk_s
-    started = time.monotonic()
-    while time.monotonic() - started < budget_s:
+    deadline = time.monotonic() + config.chunk_s
+    while time.monotonic() < deadline:
         cycle = start_cycle(state_dir)
         task = tasks[cycle % len(tasks)]
         before = len(store.results())
+        done = cycle_jobs(state_dir)
+        complete = True
+        jobs = 0
         try:
-            _campaign_star(config, store, task)
+            for name, job in _cycle_jobs(config, store, task):
+                if name in done:
+                    continue
+                # A chunk starts at least one job: a clock shorter than a
+                # job would otherwise spend no cell and make no progress.
+                if jobs and time.monotonic() >= deadline:
+                    complete = False
+                    break
+                job()
+                advance_job(state_dir, cycle, name)
+                jobs += 1
         except Exception:
             finish_cycle(state_dir, cycle, "failed")
             raise
+        if not complete:
+            return 0
+        if done and len(store.results()) == before:
+            # The last job ended the previous chunk: its cells are the
+            # previous chunk's spend, so the cycle closed, not repeated.
+            finish_cycle(state_dir, cycle)
+            continue
         if len(store.results()) == before:
             # A cycle that spent no cell is not a measurement: the
             # schedule is exhausted, and the next cycle would repeat it.

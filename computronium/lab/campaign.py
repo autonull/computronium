@@ -43,7 +43,9 @@ __all__ = [
     "CampaignLock",
     "CampaignState",
     "Lock",
+    "advance_job",
     "checkpoint",
+    "cycle_jobs",
     "finish_cycle",
     "loop_cycle",
     "run_campaign",
@@ -295,11 +297,45 @@ def loop_cycle(state_dir: Path) -> int:
         return 0
 
 
+def cycle_jobs(state_dir: Path) -> tuple[str, ...]:
+    """The jobs the in-flight cycle finished: the chunk's resume point.
+
+    A cycle is a list of jobs; a chunk is a clock. A chunk that ends
+    between jobs leaves its cycle ``running`` and names the jobs it did,
+    and the next chunk resumes the same cycle after them. A cycle whose
+    entry names another cycle has not started; a closed cycle has no jobs.
+    """
+    data = checkpoint(state_dir)
+    job = data.get("cycle_job")
+    if not isinstance(job, dict) or job.get("cycle") != loop_cycle(state_dir):
+        return ()
+    jobs = job.get("jobs")
+    return tuple(str(name) for name in jobs) if isinstance(jobs, list) else ()
+
+
+def advance_job(state_dir: Path, cycle: int, name: str) -> None:
+    """Record one finished job, so the next chunk starts after it.
+
+    The job's cells are in the store; this names the job, not its
+    evidence. A job whose checkpoint row is lost replays from the store
+    and spends no cell it already measured.
+    """
+    data = checkpoint(state_dir)
+    jobs: list[str] = []
+    job = data.get("cycle_job")
+    if isinstance(job, dict) and job.get("cycle") == cycle:
+        jobs = [str(name) for name in job.get("jobs") or ()]
+    data["cycle_job"] = {"cycle": cycle, "jobs": [*jobs, name]}
+    write_checkpoint(state_dir, data)
+
+
 def start_cycle(state_dir: Path) -> int:
-    """Mark the current cycle in progress before its first cell.
+    """Mark the current cycle in progress before its first job.
 
     A chunk killed in a cycle leaves it ``running``: the next chunk's
-    salvage is what names it, not a silent resume of the same work.
+    salvage is what names it, not a silent resume of the same work. A
+    cycle that ends on its chunk's clock keeps the jobs it finished, so
+    the next chunk resumes it rather than skipping its work.
     """
     data = checkpoint(state_dir)
     cycle = loop_cycle(state_dir)
@@ -308,6 +344,9 @@ def start_cycle(state_dir: Path) -> int:
         statuses = {}
         data["cycle_status"] = statuses
     statuses[str(cycle)] = "running"
+    job = data.get("cycle_job")
+    if not isinstance(job, dict) or job.get("cycle") != cycle:
+        data["cycle_job"] = {"cycle": cycle, "jobs": []}
     write_checkpoint(state_dir, data)
     return cycle
 
@@ -316,7 +355,8 @@ def finish_cycle(state_dir: Path, cycle: int, status: str = "done") -> None:
     """Close one cycle and hand the next chunk the next one.
 
     ``done`` spent evidence, ``repeat`` found nothing to measure (the
-    schedule is exhausted), and ``skipped`` is the salvor's row.
+    schedule is exhausted), and ``skipped`` is the salvor's row. The
+    closed cycle's jobs are forgotten: the next cycle starts at its own.
     """
     data = checkpoint(state_dir)
     statuses = data.get("cycle_status")
@@ -325,6 +365,7 @@ def finish_cycle(state_dir: Path, cycle: int, status: str = "done") -> None:
         data["cycle_status"] = statuses
     statuses[str(cycle)] = status
     data["cycle"] = cycle + 1
+    data.pop("cycle_job", None)
     write_checkpoint(state_dir, data)
 
 

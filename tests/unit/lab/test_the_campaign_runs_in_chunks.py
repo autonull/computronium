@@ -96,12 +96,16 @@ def test_a_chunk_walks_the_cycles_until_its_clock(
     store_path = tmp_path / "lab.sqlite3"
     named: list[str] = []
 
-    def _star(_config: LabConfig, store: Store, task: str) -> None:
+    def _jobs(_config: LabConfig, store: Store, task: str):
         named.append(task)
-        store.append(_cell(len(named), task))
-        time.sleep(0.02)
 
-    monkeypatch.setattr(cli, "_campaign_star", _star)
+        def _job() -> None:
+            store.append(_cell(len(named), task))
+            time.sleep(0.02)
+
+        yield "tune", _job
+
+    monkeypatch.setattr(cli, "_cycle_jobs", _jobs)
     args = cli._parser().parse_args([
         "campaign",
         "--tasks",
@@ -255,10 +259,11 @@ def test_a_cycle_that_spends_no_cell_stops_the_cycle_walk(
     store_path = tmp_path / "run.sqlite3"
     named: list[str] = []
 
-    def _star(_config: LabConfig, _store: Store, task: str) -> None:
+    def _jobs(_config: LabConfig, _store: Store, task: str):
         named.append(task)
+        yield "tune", lambda: None
 
-    monkeypatch.setattr(cli, "_campaign_star", _star)
+    monkeypatch.setattr(cli, "_cycle_jobs", _jobs)
     config = LabConfig(store=store_path, tasks=["digits"], chunk_s=5.0)
     args = cli._parser().parse_args([
         "campaign",

@@ -19,7 +19,7 @@ this untried combination is the next candidate.
 
 The page is a query over the store, not a fixed report.
 
-## Progress (2026-12-09, fourth pass)
+## Progress (2026-12-09, fifth pass)
 
 | slice | status | evidence |
 |---|---|---|
@@ -33,10 +33,23 @@ The page is a query over the store, not a fixed report.
 | V7 the mixed-ruler pool | **done** | `docs/pilot/todo130/V7.md`; `results/lab/todo130/v1.sqlite3` (225 cells, 5 tasks, 3 rulers): the old one-ruler read pooled 0 of 10 patterns, each task's own ruler pools 3 of 17 (`adam` across 4 tasks, I²=0.00), in material effects (`test_the_pool_reads_each_task_on_its_own_ruler`) |
 | V8 the campaign's first cycle | **done** | `docs/pilot/todo130/V8.md`; `results/lab/todo130/digits-campaign.sqlite3` (25 cells): 1 cycle closed in 109 s, 1 repeated, 2 quarantine defects, 0 timeouts, `stopped: no work left`; a no-op cycle stops the campaign (`test_a_cycle_that_spends_no_cell_stops_the_cycle_walk`), the page is written per chunk (`test_the_page_names_the_closed_and_skipped_cycles`), and the judge is in the cycle (`test_the_judge_is_part_of_the_cycle.py`) |
 | V9 the retest must move the cell | **done** | `docs/pilot/todo130/V9.md`; the v1 store's 3 below-bar closes: 1 clears its bar, 2 sit exactly at it; the audit reopens the 2 (v1 reads 20 open, 2 resolved); `resolve_box` reads every retest seed against its own bar (`test_a_rerun_at_the_bar_is_not_a_fix`, `test_a_rerun_that_clears_its_bar_closes`, `test_a_false_close_is_reopened`) |
+| V10 the cycle's jobs | **done** | `docs/pilot/todo130/V10.md`; `results/lab/todo130/jobs.sqlite3` (18 cells, 2 chunks: `cartpole` closed its first cycle, 0 timeouts, 0 skipped) and `results/lab/todo130/jobs-20.sqlite3` (18 cells, 3 chunks: a 20 s chunk stops at `job judge` and the next resumes the same cycle); `test_a_cycle_resumes_at_its_next_job`, `test_a_finished_job_is_not_run_again` |
 
 **What remains, in order:**
 
-1. **The defect queue**: 43 open at `digits` in the V6 store, 41 of them
+1. **The v1 campaign's run**: the cycle is now its jobs (V10), so the
+   state at `results/lab/todo130/v1/supervisor.json` resumes; a full-star
+   cycle is 69 jobs (the reference's ladder, 67 arm ladders, the
+   contrast), so each cycle is several chunks and the run is hours, not
+   one pass. The launch keeps the state's schedule:
+   `uv run python -m computronium.lab campaign --store
+   results/lab/todo130/v1.sqlite3 --tasks cartpole,char_ngram,cifar10
+   --hours 8 --chunk-s 540`. Cycle 4 is the first to resume
+   (`char_ngram`), and a chunk that ends between jobs names the same
+   cycle at its next job, not a new one. The campaign stops when its
+   schedule is exhausted (`repeat`), never on a timeout inside a job
+   unless a job outgrows the chunk.
+2. **The defect queue**: 43 open at `digits` in the V6 store, 41 of them
    the ladder class and 2 quarantines; the campaign's own 2 quarantines
    are the same boxes. The fix lane's first job is
    `comp ladder --task digits`; a fix closes only on a passing retest, and
@@ -44,11 +57,9 @@ The page is a query over the store, not a fixed report.
    not a new table: `comp defects --task digits` reads it, the round's
    planner takes its first class. The 41-cell class needs a law fix per
    arm, not a retune: each arm already ran its own ladder.
-2. **The expensive tasks**: `cartpole`/`char_ngram`/`cifar10` cycles exceed
-   600 s, so no cycle closes. The next code step splits a cycle into jobs
-   (tune, measure) with a job-level budget, or shrinks the star per cycle.
-   The v1 campaign resumes only when a cycle fits the ceiling; its state is
-   `results/lab/todo130/v1/supervisor.json`.
+3. **The v1 audit's 2 reopened defects**: they sit exactly at their bars
+   (V9), so they close only when an arm's retest clears its bar — the
+   same law fix, read through the ledger.
 
 The judgement rows the plan added and the tree now implements: a refusal
 that names a void rule is `illegal` (quarantine; no training retest), and
@@ -231,6 +242,7 @@ renderers. The page is a query; no fixed report. Lock:
 - `tests/unit/lab/test_the_report_renders_every_query_format.py`
 - `tests/unit/lab/test_the_pool_reads_each_task_on_its_own_ruler.py`
 - `tests/unit/lab/test_the_judge_is_part_of_the_cycle.py`
+- `tests/unit/lab/test_a_cycle_resumes_at_its_next_job.py`
 
 ## Bans (enforced by scan, not intention)
 
@@ -250,6 +262,12 @@ renderers. The page is a query; no fixed report. Lock:
 - No "fix" that makes two copies agree in a test.
 - No run longer than ten minutes: the supervisor's chunk is the ceiling
   and the checkpoint is the resume; a longer budget is more chunks.
+- No cycle larger than its chunk: a cycle is its jobs, and a chunk ends
+  at a job boundary; a job that outgrows a chunk is a defect.
+- No re-run of a finished job: the checkpoint names it and the store
+  holds its cells.
+- No salvage of a cycle that ended on its clock: salvage is for a chunk
+  killed inside a job.
 
 ## Definition of done
 
@@ -264,14 +282,15 @@ V6  the first claim: digits, geometry=attention, +9.4 pts  DONE (docs/pilot/todo
 V7  the pool: each task's ruler, 3 pooled of 17       DONE (docs/pilot/todo130/V7.md)
 V8  the campaign's first cycle: digits, 1 closed in 109 s  DONE (docs/pilot/todo130/V8.md)
 V9  the retest must move the cell: 2 false closes refused  DONE (docs/pilot/todo130/V9.md)
+V10 the cycle's jobs: a chunk ends at a job, resumes it   DONE (docs/pilot/todo130/V10.md)
 ```
 
 and one page per slice. The full loop is the repeat; the first result is
 not the last phase. The first result is `digits`: one claim, 17
-coordinates, 43 defects queued. The cheap campaign now closes its first
-cycle in one chunk (page V8); what is left is the run: the defect queue's
-fix lane and the expensive tasks' cycles, which must split into jobs
-before they can close.
+coordinates, 43 defects queued. The cheap campaign closed its first
+cycle in one chunk (page V8), and the expensive task's cycle now closes
+in chunks because a cycle is its jobs (page V10); what is left is the
+run: the v1 campaign's hours and the defect queue's fix lane.
 
 ## Success metric
 
@@ -280,6 +299,7 @@ vertical slices with a page          : slices without one    (V0 first)
 declared knobs in the HPO space      : outside it            (target 0)
 defects closed by a moved retest     : fixes without one     (target 0)
 illegal boxes quarantined by a rule  : re-measured as defects (target 0)
+cycles closed across a chunk         : cycles killed in a job (target 0)
 ```
 
 The plan succeeds when V0 produces the first page today, V1–V3 make the
@@ -287,8 +307,9 @@ HPO cover every declared knob and every scheduled task under the
 supervisor, V4 closes a defect by its retest (a refusal's retest is the
 rule's own refusal), V6 lands the first claim, V5–V7 answer an
 arbitrary query without spending a cell, V8 closes a campaign cycle
-inscribing its cells and its defects, and V9 refuses a retest that did
-not move the cell.
+inscribing its cells and its defects, V9 refuses a retest that did
+not move the cell, and V10 closes an expensive cycle by resuming its
+jobs across chunks.
 
 ## What is not in this plan
 
