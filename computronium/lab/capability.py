@@ -244,7 +244,12 @@ def _comp_flags_section() -> dict[str, Any]:
     return dict(sorted(commands.items()))
 
 
-def _build_config(axis: str, name: str) -> Any:
+def build_config(axis: str, name: str) -> Any:
+    """The config object one axis factory builds for ``name``.
+
+    The pairing probe and the legality-drift census both compose cells from
+    factory names, so they read the same builder (TODO128 R3).
+    """
     cls = _resolve(_AXIS_CONFIGS[axis])
     factory = getattr(cls, name)
     kwargs = {
@@ -267,7 +272,7 @@ def _pairings_section(axes: Mapping[str, Any]) -> dict[str, Any]:
 
     defaults = {axis: getattr(Box(), axis) for axis in AXES}
     built: dict[str, dict[str, Any]] = {
-        axis: {name: _build_config(axis, name) for name in axes[axis]} for axis in AXES
+        axis: {name: build_config(axis, name) for name in axes[axis]} for axis in AXES
     }
     section: dict[str, Any] = {}
     for axis_a, axis_b in itertools.combinations(AXES, 2):
