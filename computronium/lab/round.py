@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
     from pathlib import Path
 
+    from computronium.lab.defects import Defect
     from computronium.lab.health import Health
     from computronium.lab.pilot import Price
     from computronium.lab.queue import Work
@@ -44,6 +45,7 @@ __all__ = [
     "close_page",
     "declare",
     "describe",
+    "ledger_work",
     "measure_boxes",
     "next_batch",
     "plan",
@@ -319,9 +321,35 @@ def _fix_jobs(
             probe=item.probe,
             test=item.test,
             done_when=f"lock passes: {item.test}" if item.test else "",
+            box_keys=(item.defect,) if item.defect else (),
         )
         for item in chosen
     )
+
+
+def ledger_work(defects: Sequence[Defect]) -> list[Work]:
+    """The ledger's open defects as the fix lane's first jobs.
+
+    A named defect outranks a health row: it already carries its mechanism,
+    its probe and its lock, and its key is the retest's own handle. The
+    ledger is the judge's, so the plan is the query the plan promised.
+    """
+    from computronium.lab.queue import Work
+
+    return [
+        Work(
+            axis=str(defect.box.get("axis", "")),
+            primitive=defect.mechanism,
+            tasks=(defect.task,),
+            kinds=("defect",),
+            leverage=0,
+            mechanism=defect.mechanism,
+            probe=defect.probe,
+            test=defect.test,
+            defect=defect.key,
+        )
+        for defect in defects
+    ]
 
 
 def plan(  # ruff: ignore[too-many-arguments] - one declaration per fact the batch spends on
@@ -437,7 +465,13 @@ def describe(plan: RoundPlan) -> str:
         "|---|---|---:|---|",
     ]
     for job in plan.jobs:
-        subject = job.task if job.kind == "measure" else f"{job.axis}={job.primitive}"
+        subject = (
+            job.task
+            if job.kind == "measure"
+            else f"{job.axis}={job.primitive}"
+            if job.axis
+            else job.primitive
+        )
         lines.append(
             f"| {job.kind} {subject} | {job.cells} | {job.minutes:.1f} | {job.done_when} |"
         )

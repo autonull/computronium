@@ -1991,8 +1991,10 @@ def _round_plan(args: argparse.Namespace, config: LabConfig) -> int:
     )
     work = ()
     if lane == "fix":
+        from computronium.lab.round import ledger_work
+
         rows = health.read(_health_file(config)) or health.matrix(store.results())
-        work = tuple(queue(rows, open_defects(store)))
+        work = (*ledger_work(open_defects(store)), *queue(rows, open_defects(store)))
     try:
         declared = plan(
             lane=lane,
@@ -2058,11 +2060,14 @@ def _round_retest(
     from computronium.lab.triage import rule_named
 
     def retest(job) -> tuple[bool, str]:
-        defects = [
-            defect
-            for defect in open_defects(store, task=job.task or None)
-            if defect.box.get(job.axis) == job.primitive
-        ]
+        named = open_defects(store, task=job.task or None)
+        defects = (
+            [defect for defect in named if defect.key in job.box_keys]
+            if job.box_keys
+            else [
+                defect for defect in named if defect.box.get(job.axis) == job.primitive
+            ]
+        )
         if not defects:
             return False, f"no open defect for {job.axis}={job.primitive}"
         closed = 0

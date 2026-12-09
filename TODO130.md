@@ -27,18 +27,20 @@ The page is a query over the store, not a fixed report.
 | V1 all declared knobs | **done** | `docs/pilot/todo130/V1.md`; the search tuned 5 declared knobs at `breast_cancer` and the star at the tuned reference named a contrast (`test_hpo_space_covers_every_declared_knob.py`) |
 | V2 the schedule and the reference per task | **done** | `lab/schedule.py`; the campaign's first two scheduled tasks are the store's own (`test_coverage_schedule_orders_untouched_first.py`, `test_a_reference_is_reserved_per_task.py`) |
 | V3 the supervisor and the HPO schedule | **done** | `comp campaign --hours H --chunk-s S` (state beside the store, one page); successive halving under a cell budget (`test_the_campaign_runs_in_chunks.py`, `test_hpo_uses_successive_halving_under_a_budget.py`, `test_the_campaign_has_nine_locks.py`) |
-| V4 the repair | **done** | `docs/pilot/todo130/V4.md`; an illegal box is quarantined on the rule's refusal, never on a green row (`test_an_illegal_box_is_quarantined.py`) |
+| V4 the repair | **done** | `docs/pilot/todo130/V4.md`; the ledger names the fix lane's first job (9 cells, 3 defects closed by green retests); an illegal box is quarantined on the rule's refusal (`test_an_illegal_box_is_quarantined.py`, `test_a_round_declares_its_batch.py`) |
 | V5 the query | **done** | `comp report --format md\|json\|csv --table tensor\|profiles`; the tensor, the profiles, defect counts (`test_the_query_spends_no_cell.py`, `test_the_report_renders_every_query_format.py`) |
 
 **What remains, in order:**
 
-1. **The live eight-hour campaign**: `comp campaign --hours 8 --chunk-s 540`
-   over the scheduled tasks. Its chunks are the only way a run survives a
-   restart, and its page names the budget, what it spent, and the next
-   cycle. This is the last slice; it needs a host that outlives one session.
-2. **The plan's first page from the campaign**: the supervisor's page and
-   the per-task report are produced; the long run's first page
-   (`docs/pilot/todo130/V5.md`) waits on the run.
+1. **The live campaign, in ten-minute chunks**: `comp campaign --hours 8
+   --chunk-s 540` over the scheduled tasks. No call waits longer than ten
+   minutes: the supervisor's chunk is the ceiling, its checkpoint is the
+   resume, and the page names the budget, what it spent, and the next
+   cycle. This is the last slice; it needs a host that outlives one
+   session, not one long call.
+2. **The second scheduled task's page**: `acrobot`'s bracket at
+   `--trials 16` (≈6 minutes at four workers) appends to `V1.md`; a
+   `--trials 32` bracket is two chunks, not one call.
 3. **The star's contrast at 5 seeds**: the first contrast (update=adam,
    n=6) reads `coordinate` because the paired seeds are 3, not 5. More
    seeds are a campaign job, not a code change.
@@ -239,6 +241,8 @@ renderers. The page is a query; no fixed report. Lock:
 - No fix without a named mechanism, a failing test and a passing retest.
 - No second search, sampler, statistics or health kind.
 - No "fix" that makes two copies agree in a test.
+- No run longer than ten minutes: the supervisor's chunk is the ceiling
+  and the checkpoint is the resume; a longer budget is more chunks.
 
 ## Definition of done
 

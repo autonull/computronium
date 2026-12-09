@@ -273,3 +273,60 @@ def test_a_fix_batch_names_its_one_class() -> None:
             already_open=(),
             work=[_work("tests/unit/lab/test_health.py::test_adam")],
         )
+
+
+def test_the_defect_query_names_the_first_fix_job(tmp_path: Path) -> None:
+    """A named defect outranks a health row: the ledger is the query."""
+    from computronium.lab.defects import Defect, record
+    from computronium.lab.health import Health
+    from computronium.lab.round import ledger_work, plan
+    from computronium.lab.store import Store
+
+    store = Store(tmp_path / "lab.sqlite3")
+    defect = Defect(
+        task="xor",
+        box={"update": "adam"},
+        cause="error",
+        mechanism="the cell's watchdog",
+        probe="uv run comp pilot --task xor",
+        test="tests/unit/lab/test_pilot.py",
+    )
+    record(store, defect)
+    work = (*ledger_work([defect]),)
+    baseline = tmp_path / "baseline.json"
+    declared = plan(
+        lane="fix",
+        tasks=["xor"],
+        axes=(),
+        seeds=(0,),
+        budget_minutes=None,
+        budget_cells=None,
+        fix_class="I",
+        store=tmp_path / "lab.sqlite3",
+        boxes_by_task={},
+        epochs_by_task={},
+        fidelity="L0",
+        prices={},
+        illegal=frozenset(),
+        workers=1,
+        baseline_rows=(
+            Health(
+                task="xor",
+                axis="update",
+                primitive="adam",
+                status="ok",
+                kind="clean",
+                value=0.9,
+                bar=0.5,
+            ),
+        ),
+        baseline_path=baseline,
+        snapshot={},
+        already_open=(defect.key,),
+        work=work,
+        top=3,
+    )
+    job = declared.jobs[0]
+    assert job.box_keys == (defect.key,)
+    assert job.test == defect.test
+    assert job.label == defect.mechanism
