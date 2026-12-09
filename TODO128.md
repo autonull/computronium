@@ -140,8 +140,25 @@ lab doctor           refuse to start a lane whose measured memory cannot fit
   verdicts. The pool discards a broken worker but not a CUDA-poisoned
   one, and `run_cell` does not name an `AcceleratorError` assert;
   respawn-on-CUDA-error plus cause naming is the follow-up round, and
-  the trigger cell's assert is a defect to name there. A repeat sweep
-  after that fix is owed before the copy/breast columns are read.
+  the trigger cell's assert is a defect to name there. **Closed
+  2026-12-09 (`3e66188b`)**: the pool schedules one worker-width at a
+  time and discards the pool when a result names a CUDA-context fault
+  (`instrument.is_cuda_context_error`); `cause_of` names the halves
+  separately (sticky context = instrument, device-side assert =
+  `runtime_error`); health's legacy re-read now covers uncaused rows,
+  so sweep128 rereads at `123:78` instead of the false `0:201`. The
+  repeat sweep (`sweep128b`, 1,270 cells) lands at **`1:200`** —
+  healthy 114, below_bar 38, illegal 36, error 12, instrument 1 — with
+  both previously poisoned tasks readable (copy_task 315 ok,
+  breast_cancer 314 ok). The lane holds: 10 assert cells total (5 per
+  task; each box's first seed `runtime_error`, its remaining seeds
+  surfacing the assert async with sticky text and reading
+  instrument), and 584 `ok` cells land after the first assert where
+  sweep128 landed none. The single instrument coordinate is an
+  asserting box's sticky-surfaced seed, named here rather than
+  hidden: a trigger whose assert only surfaces at a later sync reads
+  instrument by its text, and separating it from fallout needs the
+  box's own seed-1 row, which the matrix already keeps apart.
 - **Still owed (re-read half, landed at B5-remainder)**: the 205-row store is no longer in the tree
   (superseded by `sweep126`, 1,302 rows), and on that store the legacy
   contamination is measured — 381 stored errors decompose into 238
@@ -332,8 +349,20 @@ registry onto one evaluator over declared constraints, with
   `experiment/kernel/search_space.py` read the DSL. The freeze's 2,284
   pairings lock only the `validate` side; a DSL-side probe (same pairings
   plus the task/param axes only the DSL sees) is owed before either home
-  is deleted — the two homes may already disagree, and nobody has
-  counted it.
+  is deleted. **Counted 2026-12-09**: all 2,284 freeze pairings
+  re-evaluated through the DSL's 29 structural void rules disagree
+  with `validate` on **441 (19%)** — 145 `validate`-only illegal (every
+  one in a credit-involving section: credit|update 54,
+  geometry|credit 36, substrate|credit 24, plasticity|credit 21,
+  dynamics|credit 10 — numeric/topology checks the structural DSL
+  cannot see) and 296 DSL-only illegal (top rules:
+  `readout_replacing_plasticity_gradient_credit` 86,
+  `complex_substrate_real_compute` 56, `dynamics_plasticity_compatibility`
+  51, `pc_alm_credit_dynamics` 49,
+  `surrogate_credit_requires_routing_geometry` 49). Caveat: the probe
+  is structural-only (void rules exclude param-reading predicates by
+  design) at lab-default other axes, so the 441 is the structural
+  disagreement, not the whole story.
 
 ### R4 — artifacts and references belong to their owner — landed
 
@@ -545,7 +574,7 @@ and the only GPU sweep is one run that serves every round.
 | B3 | R2 + R3 | partial 2026-12-08 (`062510a1`: kernel rungs derived, compatibility tables deleted) | the derived registry equals the 777-row transcript; one kind declared once; every pairing answers the same verdict — prose dicts and the R3 collapse owed with census (R2/R3) | ~90 min, CPU |
 | B4 | R5 + R8 | done 2026-12-08 | each command's accepted flags equal its declared actions; median `startup_s` ≤ 2 s | ~90 min, CPU |
 | B5 | R6 + R7 | partial 2026-12-08 (sweeps 1–2 closed; done-when re-scoped) | `comp`'s closure stays in the core (doctor lock); pooled rows identical to the hand-rolled ones (golden lock); 34 orphan/runner modules deleted, collection green — sweep 2 closed (7 deleted, graph/rl/deep_hebbian retained on evidence); tested outside-closure surface is shipped surface, deletion per-module (R6 census) | ~90 min, CPU |
-| B6 | R0's numbers | done 2026-12-08 (`sweep128`: 1,294 cells, ratio `0:201`) | legacy re-read names instrument rows instrument (sweep126's 8 CUBLAS rows measured); the 3-task sweep itself reports **0 instrument rows** — with one named defect: a sticky CUDA assert poisoned the worker at copy_task cell 51, leaving 825 cells unattributed (pool respawn owed, R0) | ~1 h, one GPU lane |
+| B6 | R0's numbers | done 2026-12-09 (`sweep128b` after `3e66188b`: 1,270 cells, ratio `1:200`) | legacy re-read names instrument rows instrument (sweep126's 8 CUBLAS rows measured); the repeat 3-task sweep reports **1 instrument coordinate** (an asserting box's sticky-surfaced seed) with all three tasks readable — the sticky-poison defect is closed by pool discard-on-CUDA-context-error (R0) | ~1 h, one GPU lane |
 
 R0 is in place
 (`tests/unit/lab/test_an_instrument_failure_is_not_a_defect.py`).
