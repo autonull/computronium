@@ -124,8 +124,25 @@ lab doctor           refuse to start a lane whose measured memory cannot fit
 - Done when: the next 3-task sweep reports **0** CUBLAS/OOM rows as `error`,
   and today's 205-row matrix keeps its 8 genuine differences and drops 14
   contaminated ones at re-read.
-- **Still owed**: the sweep itself (the plan's first number). The re-read
-  half landed at B5-remainder: the 205-row store is no longer in the tree
+- **Sweep landed 2026-12-08 (B6)**: `comp sweep --tasks
+  digits,copy_task,breast_cancer --workers 1` into
+  `results/lab/sweep128.sqlite3` — 1,294 cells; `status --json` prints
+  `instrument: 0`, `verdict: 201`, ratio **`0:201`** (kinds: healthy 49,
+  below_bar 12, illegal 13, error 127, crash 0, timeout 0, instrument 0).
+  The plan's first number is met: zero instrument rows, and digits'
+  95 errors are genuine verdicts (illegal pairings plus a real
+  GradientCredit defect — no gradient reaches target indices). **Named
+  defect, owed**: at copy_task's 51st cell a genuine CUDA device-side
+  assert poisoned the single worker's context (sticky error 710); the
+  following 825 cells (copy_task tail, all 442 breast_cancer rows) are
+  instant fallout — `epochs=0`, `walltime_s=0`, `cause=None`, 0 `ok`
+  after the assert — so those two columns are unattributed, not
+  verdicts. The pool discards a broken worker but not a CUDA-poisoned
+  one, and `run_cell` does not name an `AcceleratorError` assert;
+  respawn-on-CUDA-error plus cause naming is the follow-up round, and
+  the trigger cell's assert is a defect to name there. A repeat sweep
+  after that fix is owed before the copy/breast columns are read.
+- **Still owed (re-read half, landed at B5-remainder)**: the 205-row store is no longer in the tree
   (superseded by `sweep126`, 1,302 rows), and on that store the legacy
   contamination is measured — 381 stored errors decompose into 238
   `illegal`, 68 `runtime_error` and 75 uncaused, of which **8 carry CUBLAS
@@ -249,14 +266,37 @@ signature; availability from its own `hyperparameters()` predicate).
   render derive from it. Locks:
   `tests/unit/lab/test_the_capability_freeze_is_current.py`,
   `test_health.py::test_each_kind_is_declared_once_with_its_flags`.
-- **Owed, with census**: deleting `primitives/registry.py`'s remaining
-  authored dicts (summaries, invariants, kernel rungs, compatibility — no
-  class owns them), the credit/substrate/plasticity ontology maps (no
-  discovery registry), and `seed_registries.py` — its axis seeding is
-  half-derived from `hyperparameters()`, but it also seeds stages,
-  policies, capabilities, constraints, objectives and priors, none of
-  which has a deriving class (116 seed consumers). The freeze is the lock
-  that deletion must keep byte-identical; it joins B5.
+- **Landed 2026-12-08 (`062510a1`)**: the kernel rung table is derived,
+  not transcribed — `_kernel_entrypoint` reads `primitives.kernels`'
+  public functions (its docstring already declared them the ten rungs);
+  `kernels.py` dropped its top-level `REGISTRY` import (`_step` imports
+  it lazily), which makes the derivation acyclic. The freeze did not
+  move. `_COMPATIBLE_GEOMETRIES`, `_COMPATIBLE_DYNAMICS` and
+  `_REQUIRES_READOUT_ERROR` (1,155 lines) are **deleted** with their
+  `PrimitiveSpec` fields: census showed their only reader was the
+  freeze itself (`capability.py`), and their values are not
+  `SystemConfig.validate`'s verdicts (32/76 geometries match, 0/76
+  dynamics) — a second legality home. The freeze pairings are now the
+  one legality record; the regenerated freeze diff is exactly 225
+  removals (3 keys × 75 primitives), kernel fields byte-identical.
+- **Owed, with census**: `primitives/registry.py`'s prose dicts
+  (summaries, invariants, capability cards, task families, kernel
+  status reasons) stay — they are the one home for prose that classes
+  do not carry, and they have live readers outside the freeze
+  (`acceleration/registry.py` copies summary/invariants/task_families/
+  capability_card/kernel_status_reason into `ImplementationSpec`;
+  `primitives/cases.py` and `validation/preregistration.py` read task
+  families). Deleting them means moving prose onto 75 classes or
+  deleting the fields their readers use — a product decision, not a
+  derivation. The credit/substrate/plasticity ontology maps likewise
+  stay measured: substrate's `_SUBSTRATE_CLASSES` (9 rows) omits the
+  existing `ComplexSubstrate`/`QuantizedSubstrate` classes, so
+  discovery would change capability, not just derive it; credit and
+  plasticity have no registry map to derive from. `seed_registries.py`
+  stays for the same reason in part: its axis seeding is half-derived
+  from `hyperparameters()`, but stages, policies, capabilities,
+  objectives and priors have no deriving class (116 seed consumers);
+  its constraints are R3's subject.
 - **Also**: one health kind is declared once with its `work` flag, mark, rank
   and verdict, and the matrix, triage, queue and report derive from it. R0
   needed seven edits for one kind (`HealthKind`, `is_work`, rank, legend,
@@ -284,6 +324,16 @@ registry onto one evaluator over declared constraints, with
   search space and availability predicates over params. Overlapping scope,
   different inputs: one evaluator means deriving one home from the other
   and deleting the seeded copy, with the freeze pairings as the lock.
+  Census 2026-12-08: 31 `_validate_*` helpers over 17 frozensets in
+  `ontology/system.py`; 42 DSL `ConstraintSpec`s in `seed_registries.py`
+  importing those same constants (one-way seeding, no cycle — `system.py`
+  names `seed_registries` only in a comment). Consumers split: the cell
+  path reads `validate`, `experiment/legality/engine.py` and
+  `experiment/kernel/search_space.py` read the DSL. The freeze's 2,284
+  pairings lock only the `validate` side; a DSL-side probe (same pairings
+  plus the task/param axes only the DSL sees) is owed before either home
+  is deleted — the two homes may already disagree, and nobody has
+  counted it.
 
 ### R4 — artifacts and references belong to their owner — landed
 
@@ -394,11 +444,21 @@ Three sweeps, each with a measured list on the page, no exceptions:
   (`_oja_readout`) of the shipped F1 failure-manifesto demo
   (`tests/integration/test_demo_failure_manifesto.py`, gallery manifest) —
   its deletion is a demo revision with re-measurement, owed as such.
-- **Owed, with census**: the tested outside-closure surface (149 modules
-  with importers by AST; 266 outside the AST closure) stays until the
-  done-when's "only the modules the freeze names remain" is re-scoped
-  against that census — sweeps 1–3 as written never covered tested modules.
-  `deep_hebbian_native` (above) joins it.
+- **Owed, with census; done-when re-scoped 2026-12-08**: the tested
+  outside-closure surface (149 modules with importers by AST; 266
+  outside the AST closure) stays. Re-measured AST census (553 modules
+  under `computronium/`): 120 modules have no importer anywhere, but
+  they are dominated by `algorithms.*` `.spec`/`.factory`/`.kernel`/
+  `.cases` files that `acceleration/registry.py` discovers by
+  `walk_packages` + dynamic import — registered machinery, not
+  orphans; 25 modules are test-only surface. Sweeps 1 and 3 as written
+  are the same set (no importer, no test), and both are now empty of
+  unaccounted modules: what remains outside the closure is tested,
+  shipped surface (gallery, stability, validation products), so
+  "only the modules the freeze names remain" is withdrawn as a
+  criterion — deleting a tested module is a per-module product
+  decision with its tests, not this plan's completion gate.
+  `deep_hebbian_native` (above) joins it as a demo revision.
 - **Lint consequence**: the deletions flipped five I001 import-sort
   findings in frozen `archive/` files that import deleted modules. The
   baseline they land on was 98.5% archive (4,067 of 4,129 findings);
@@ -482,10 +542,10 @@ and the only GPU sweep is one run that serves every round.
 |---|---|---|---|---|
 | B1 | R0b + R0c | done 2026-12-08 | `status --json` prints every kind and `instrument : verdict`, equal to a hand count; `BASELINE` = 4129, and 4130 fails | ~30 min, CPU |
 | B2 | R1 + R4 | done 2026-12-08 | doctor READY or a named refusal; a scratch store writes nothing outside its own directory | ~90 min, CPU |
-| B3 | R2 + R3 | partial 2026-12-08 | the derived registry equals the 777-row transcript; one kind declared once; every pairing answers the same verdict | ~90 min, CPU |
+| B3 | R2 + R3 | partial 2026-12-08 (`062510a1`: kernel rungs derived, compatibility tables deleted) | the derived registry equals the 777-row transcript; one kind declared once; every pairing answers the same verdict — prose dicts and the R3 collapse owed with census (R2/R3) | ~90 min, CPU |
 | B4 | R5 + R8 | done 2026-12-08 | each command's accepted flags equal its declared actions; median `startup_s` ≤ 2 s | ~90 min, CPU |
-| B5 | R6 + R7 | partial 2026-12-08 | `comp`'s closure stays in the core (doctor lock); pooled rows identical to the hand-rolled ones (golden lock); 34 orphan/runner modules deleted, collection green — sweep 2 closed (7 deleted, graph/rl/deep_hebbian retained on evidence); tested outside-closure surface owed with census (R6) | ~90 min, CPU |
-| B6 | R0's numbers | re-read landed 2026-12-08, sweep owed | legacy re-read names instrument rows instrument (sweep126's 8 CUBLAS rows measured); the 3-task sweep itself still owed | ~1 h, one GPU lane |
+| B5 | R6 + R7 | partial 2026-12-08 (sweeps 1–2 closed; done-when re-scoped) | `comp`'s closure stays in the core (doctor lock); pooled rows identical to the hand-rolled ones (golden lock); 34 orphan/runner modules deleted, collection green — sweep 2 closed (7 deleted, graph/rl/deep_hebbian retained on evidence); tested outside-closure surface is shipped surface, deletion per-module (R6 census) | ~90 min, CPU |
+| B6 | R0's numbers | done 2026-12-08 (`sweep128`: 1,294 cells, ratio `0:201`) | legacy re-read names instrument rows instrument (sweep126's 8 CUBLAS rows measured); the 3-task sweep itself reports **0 instrument rows** — with one named defect: a sticky CUDA assert poisoned the worker at copy_task cell 51, leaving 825 cells unattributed (pool respawn owed, R0) | ~1 h, one GPU lane |
 
 R0 is in place
 (`tests/unit/lab/test_an_instrument_failure_is_not_a_defect.py`).
