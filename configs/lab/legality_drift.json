@@ -1,24 +1,24 @@
 {
   "by_direction": {
     "validate_illegal": 4,
-    "validate_ok": 161
+    "validate_ok": 149
   },
   "by_section": {
     "credit|update": 18,
-    "dynamics|credit": 5,
+    "dynamics|credit": 4,
     "dynamics|plasticity": 1,
-    "geometry|credit": 18,
+    "geometry|credit": 14,
     "geometry|plasticity": 8,
     "plasticity|credit": 21,
     "plasticity|update": 18,
     "substrate|credit": 22,
     "substrate|dynamics": 3,
-    "substrate|geometry": 19,
+    "substrate|geometry": 12,
     "substrate|plasticity": 14,
     "substrate|update": 18
   },
-  "drift": 165,
+  "drift": 153,
   "measured": "2026-12-09",
   "pairings": 2284,
-  "sha256": "1e09c87291dcdb8b40c367f73eb8f68218ff4e38426f7f173a3d6fc77070e7fb"
+  "sha256": "680cd092d8c019d55f8b2e1d402333cdf7829576432f40190d9e5d818e3aed84"
 }

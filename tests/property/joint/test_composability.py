@@ -177,13 +177,6 @@ def create_random_system_config() -> SystemConfig:  # ruff: ignore[too-many-loca
         (
             "digital",
             "energy_minimization",
-            "local_goodness",
-            "euclidean",
-            ["feedforward"],
-        ),
-        (
-            "digital",
-            "energy_minimization",
             "temporal_trace",
             "euclidean",
             ["feedforward", "recurrent"],

@@ -53,15 +53,20 @@ from computronium.state import PlasticityConfig
 #: The declared void rules the cell path refuses too (TODO128 R3).
 #:
 #: The constraint registry is the one home for a structural refusal; these
-#: are the rules a sweep corroborated — the boxes they refuse ran, and
-#: every cell there failed on its own (measured 2026-12-09 on
-#: ``sweep128b``: 165, 45 and 27 rows, no ``ok``). A rule the
-#: measurements contradict is *not* adopted here: it is a semantics
-#: question for its own round, and the drift census keeps it counted.
+#: are the rules a measurement corroborated. The sweep corroborated the
+#: three credit rules (measured 2026-12-09 on ``sweep128b``: 165, 45 and 27
+#: rows, no ``ok``); the stored rows corroborated the three inert-axis
+#: rules (the substrate, projector and goodness measurements cited on each
+#: rule). A rule the measurements contradict is *not* adopted here: it is a
+#: semantics question for its own round, and the drift census keeps it
+#: counted.
 _ADOPTED_DECLARED_RULES: Final[frozenset[str]] = frozenset({
     "readout_replacing_plasticity_gradient_credit",
     "surrogate_credit_requires_routing_geometry",
     "sequence_credit_requires_recurrent_geometry",
+    "local_goodness_energy_minimization",
+    "random_projections_layered_geometry",
+    "ntm_substrate_inert",
 })
 
 # Declared structural voids: credits that assume sample-mode activations cannot

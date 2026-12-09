@@ -8,6 +8,13 @@ and 27 rows, no ``ok``), and contradicted rules trained ``ok`` (105, 45
 and 45 rows), so their refusal is a semantics question for its own
 round and is *not* adopted.
 
+The sweep is not the only witness: three inert-axis rules were adopted
+from their own stored measurements — goodness through an unrolled
+settle diverged, random projections returned all-zero pseudo-gradients
+on four layered geometries, and NTM reproduced the digital loss on every
+non-digital substrate. Their refused boxes did not run in ``sweep128b``,
+so the census, not the sweep, is what moved.
+
 These locks pin both directions: each corroborated refusal is derived
 from the registry (its name and description come from the rule, never a
 retyped message), and the contradicted rules keep composing. The
@@ -108,3 +115,77 @@ def test_the_raw_sequence_flag_stays_the_cell_paths_numeric_half() -> None:
         _recurrent_system(sequence=False).validate()
 
     _recurrent_system(sequence=True).validate()
+
+
+def _composed(
+    *,
+    substrate: SubstrateConfig | None = None,
+    geometry: GeometryConfig | None = None,
+    dynamics: StateDynamicsConfig | None = None,
+    plasticity: PlasticityConfig | None = None,
+    credit: CreditAssignmentConfig | None = None,
+    update: ParameterUpdateConfig | None = None,
+) -> SystemConfig:
+    """The lab's default box with the named axes moved."""
+    return SystemConfig(
+        substrate=substrate or SubstrateConfig.digital(),
+        geometry=geometry
+        or GeometryConfig.feedforward(input_dim=64, output_dim=10, hidden_dims=(32,)),
+        dynamics=dynamics or StateDynamicsConfig.instantaneous(),
+        plasticity=plasticity or PlasticityConfig.null(),
+        credit=credit or CreditAssignmentConfig.gradient(),
+        update=update or ParameterUpdateConfig.euclidean(),
+    )
+
+
+def test_an_inert_goodness_settle_is_refused_by_name() -> None:
+    """A goodness contrast differentiates through an unrolled settle.
+
+    The rule's own measurement (2026-11-12, TODO88 N9) diverged on
+    energy_minimization while instantaneous trained, so the cell path
+    adopts the registry's refusal (TODO128 R3).
+    """
+    system = _composed(
+        dynamics=StateDynamicsConfig.energy_minimization(),
+        credit=CreditAssignmentConfig.local_goodness(),
+    )
+    with pytest.raises(StructuralVoidError) as raised:
+        system.validate()
+
+    assert "local_goodness_energy_minimization" in str(raised.value)
+
+
+def test_the_goodness_rule_still_composes_on_instantaneous_dynamics() -> None:
+    _composed(credit=CreditAssignmentConfig.local_goodness()).validate()
+
+
+def test_an_inert_feedback_alignment_geometry_is_refused_by_name() -> None:
+    """Attention carries no width-aligned act chain for the FA contract."""
+    system = _composed(
+        geometry=GeometryConfig.attention(input_dim=64, output_dim=10, hidden_dim=32),
+        credit=CreditAssignmentConfig.random_projections(),
+    )
+    with pytest.raises(StructuralVoidError) as raised:
+        system.validate()
+
+    assert "random_projections_layered_geometry" in str(raised.value)
+
+
+def test_the_projector_rule_still_composes_on_a_feedforward_geometry() -> None:
+    _composed(credit=CreditAssignmentConfig.random_projections()).validate()
+
+
+def test_an_inert_ntm_substrate_is_refused_by_name() -> None:
+    """NTM's stock LSTM controller calls no substrate operator."""
+    system = _composed(
+        substrate=SubstrateConfig.analog(),
+        geometry=GeometryConfig.ntm(input_dim=64, output_dim=10),
+    )
+    with pytest.raises(StructuralVoidError) as raised:
+        system.validate()
+
+    assert "ntm_substrate_inert" in str(raised.value)
+
+
+def test_the_ntm_rule_still_composes_on_a_digital_substrate() -> None:
+    _composed(geometry=GeometryConfig.ntm(input_dim=64, output_dim=10)).validate()

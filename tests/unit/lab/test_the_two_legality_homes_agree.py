@@ -3,7 +3,7 @@
 ``SystemConfig.validate`` is the cell path's evaluator and the constraint
 registry's structural void rules are the search space's. R3 collapses them
 onto one evaluator; measured 2026-12-09 on the freeze's 2,284 pairings they
-agree on 2,119, and 30 of the 165 disagreements (6 boxes) were actually
+agree on 2,131, and 30 of the 153 disagreements (6 boxes) were actually
 run in the repeat sweep — so a verdict change re-classifies measured
 cells, and the collapse is a decision, not an edit. A corroborated rule
 leaves the census when ``validate`` adopts it, so the count falls.
