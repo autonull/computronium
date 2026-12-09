@@ -1,39 +1,132 @@
-# TODO129 — Data-ready: collect once, analyze later
+# TODO129 — Data- and HPO-ready: collect once, optimize later
 
-**The single source of truth for today's work.** It finishes the data
-contract and the first collection path. The detailed analyses and reports
-are `TODO130`, after the data exists. It does not replace `TODO128.md`;
-the defects stay its repair queue.
+**The single source of truth for the next phase.** It does not replace
+`TODO128.md`; the defects stay its repair queue. Today is data readiness
+**and HPO enablement**: every hyperparameter is in the space, the space
+uses the coverage schedule and a reference per task, and the campaign
+supervisor owns the run. Detailed analyses and reports are `TODO130`.
 
 ## The two numbers this plan exists to move
 
 ```text
-today     rows carry the axes, knobs, task, seed, fidelity, status, cause,
-          metrics, curve, walltime, params, ruler, bar; a store has no meta
-          (commit, capability, registry), no workers and no registration
-target   every row and store carries the facts a later analysis needs:
-          the contract, a meta row, a dry-run cell and a schema lock
+today    search tunes only `update.step_size`; no HPO schedule; no
+         supervisor; no reference per task; no study storage; no rungs
+target   all declared knobs, all legal axes, every eligible task from
+         `coverage_schedule`, a reference per task, a successive-halving
+         HPO under a total budget, the campaign supervisor's nine locks
 ```
 
-## The correction
+## Blocker: AGENTS's modules are archived, not current
 
-I was designing analyses and reports. That work is later. Today's work is
-letting the data be collected so that any later query can use it.
+The plan cannot claim the AGENTS alignment until this is resolved:
 
 ```text
-today   data-ready: the contract, the meta, the dry-run cell, the lock
-later   TODO130: the effect tensor, profiles, defects, reports, the loop
+coverage_schedule    only in archive/experiment_v1/computronium/experiment/registry/schedule.py
+                     `from computronium.experiment.registry.schedule import ...`
+                     raises ModuleNotFoundError today
+campaign supervisor  only in scripts/probes/todo123_campaign.py, a probe
+                     the AGENTS says the supervisor is a library component,
+                     not a probe; the nine locks do not run in the current path
+comp campaign --hpo  no such flag; the campaign parser has no HPO path
+all-knob search      `_run_search` passes `axes=("update",)` only;
+                     `knobs.declared()` has every declared knob
+SearchPlan           no storage, budget, pruner, rungs or tasks
 ```
 
-## The contract
+So the current plan is **not** executable today as written. Two resolutions:
 
-The later analyses need these fields. Every one is a stored fact, not a
+- **A — port the archive**: move `schedule.py` and `campaign.py` into
+  `computronium/experiment/registry/` as the one implementation (no probe),
+  then add the HPO schedule and the all-knob search. This is the AGENTS's
+  own path; it is more than one day.
+- **B — re-align AGENTS**: replace the archived schedule/supervisor with
+  the current lab's `round`/`node`/`search`, and write the HPO schedule in
+  `lab`; this is a different path and needs the same locks.
+
+The user must choose A or B. The plan's HPO section below is the target;
+the blocker above is the first work.
+
+## Alignment with `AGENTS.experimenting.md`
+
+| section | requirement | the plan |
+|---|---|---|
+| stance | a low cell is a defect or a hyperparameter, never a verdict | the data keeps status/cause/bar; the HPO report is a coordinate until the box is clean and the power gate passes |
+| breadth | the claim path spans tasks/axes; the schedule is `coverage_schedule` | D1 derives the task set from it; no hand tuple |
+| launch contract | nine locks; the supervisor owns the child | D2/D4 use the campaign supervisor; the star is a smoke |
+| observability | every cell records ruler, box, heartbeat, cause | D1's contract; D3's fields |
+| raw data | every store is analyzable | D1's contract; `TODO130` reads it |
+| ruler | the task's own primary metric and direction | the row's `ruler`/`direction`/`bar`; no `val_acc` default |
+| contrast | a reference arm at the same task/fidelity/box | D1 reserves one reference per task; one axis differs |
+| fixed seeds | seeds `0..n-1`, shared across boxes | `seed_plan`; D4's smoke |
+| hypothesis | pre-registered before the seed | the registration stays a later gate; the data records the box |
+| running a cell | ≤5 min foreground; long cells background; measured cost | D4's smoke is ≤5 min; the HPO campaign is background under the supervisor |
+| SEC | rungs 0–2 mandatory; HPO is rung 4; HPO is successive halving under a total budget | D4 proves rungs 0–1; D5 locks the rung; the HPO schedule is D2 |
+| tuning ladder | 3-point ladder, label channel, non-zero update, above chance | the HPO space carries all knobs; the ladder is the rung plan |
+| defect triage | a defect has a named mechanism and a failing test | the defects table; D5's lock |
+| never | no wall-clock as primary stop; no HPO without a cost model; no hardcoded tasks | D1's schedule, D2's budget, D4's pilot price |
+
+## HPO, fully enabled
+
+### The space
+
+- Every **declared knob**: `knobs.declared()` — not only
+  `update.step_size`. The knob manifest names each knob, its axis, its
+  range, its scale and the primitive that reads it.
+- Every **legal axis value**: the structure is a categorical dimension;
+  a value the legality freeze refuses is not in the space.
+- Every **eligible task**: `experiment/registry/schedule.py`'s
+  `coverage_schedule`; an untouched or thin task leads; no hand list.
+- One **reference per task**: the digital/feedforward/instantaneous/null/
+  gradient/euclidean box at the task; a treatment differs in one axis; a
+  pair that differs in more than one axis is dropped, not compared.
+- **Seeds `0..n-1`**, shared across boxes: `seed_plan`; no master-derived
+  seed.
+- **A study record**: the study id, the trial number, the rung, the budget
+  and the storage; the sampler state is the study's, the cell rows are the
+  store's.
+
+### The schedule
+
+- **Rungs 0–2 first**: wired (positive control), trains (1 epoch/1 seed),
+  viable (3-point ladder + 1 confirmation seed). A new rule or a new
+  composition gets these before HPO.
+- **HPO is rung 4**: successive halving or Hyperband under a **total
+  budget**, not a per-run clock. A trial that is promoted is re-measured
+  at the next rung; a trial that is pruned is a coordinate, not a claim.
+- **Watchdog is 2× the measured pilot**, never a global budget. A rung
+  that overruns is a cost-model defect or a bad cell: kill, record,
+  re-price.
+- **Error control**: fixed-n with no peeking, or a sequential/always-valid
+  sequence. A claim is pre-registered before the first seed.
+- **Two loops**: exploration is adaptive; confirmation is fixed-effort,
+  paired seeds at matched boxes. An exploration row never enters a
+  confirmation interval.
+
+### The engine
+
+The existing `search` is the engine; no second search.
+
+- `SearchPlan` gains: `knobs` (the full mapping), `tasks` (the coverage
+  schedule), `storage` (the persistent study), `budget` (the total),
+  `pruner`/`rungs`, `reference` per task, `study`/`trial` in the cell.
+- `search` asks the same `study.ask`/`tell`, reports intermediate values
+  to the pruner, and writes one cell row per trial.
+- The CLI `comp search` passes **all** declared knobs by default; a
+  `--knob` narrows; no hidden update-only path.
+- The **campaign supervisor** owns the HPO run: the nine locks L1–L9
+  (owner, child, preflight, log, schedule, chunk, timeout, unbuffered,
+  budget). The `comp star` is a smoke cell, not the HPO.
+
+### The data contract
+
+The later analysis needs these fields. Every one is a stored fact, not a
 second table.
 
 | group | fields | later use |
 |---|---|---|
 | identity | six axes, `Box.params`, `task`, `seed`, `n_seeds`, `fidelity`, `epochs` | group by primitive/task; untried combinations |
-| derived | `registration` from the registration file by task + box keys, not a row column | the claim context; a cell can be re-read without a second key |
+| HPO | `study`, `trial`, `rung`, `budget`, knob name/range/scale/value | the tuning record; a condition on the number |
+| derived | `registration` from the registration file by task + box keys, not a row column | the claim context; a cell can serve two claims |
 | schedule | `batch_limit`, `batch_size`, `timeout_s`, `device`, `threads`, `workers`, `gpu_fraction` | cost, reproducibility, lane comparison |
 | outcome | `status`, `cause`, `error`, `exit_code`, `nonfinite`, `heartbeat_age_s` | health, defects, instrument vs verdict |
 | metrics | every measured key and the `curve` | effect, rank, curves, high-dimensional profiles |
@@ -44,180 +137,163 @@ second table.
 
 ## What is missing today
 
-| gap | where | why it matters later |
+| gap | where | why it matters |
 |---|---|---|
+| only `update.step_size` | `_run_search` passes `axes=("update",)` | HPO is not across all hyperparameters |
+| no HPO schedule | `SearchPlan` has trials/promotion, not successive halving | a per-run clock is the rule this methodology forbids |
+| no supervisor | `comp star`/`search` run in the foreground | the nine launch locks are bypassed |
+| no reference per task | `search` has one task/reference | a contrast with no reference is a catalogue |
+| no study storage | `create_study` is in-memory | a resume starts over |
+| no rung record | `fidelity`/epochs only | a claim cannot name its rung |
 | `workers` | not in `CellSpec`/spec | walltime and cost are lane-dependent |
-| `workers` in the key | must **not** be added to `CellSpec.key` | the same measurement re-run at another worker count is one cell, not a new row |
-| `registration` | derive it; do not add a row column | the same cell can serve two claims; a row column would overwrite or split |
+| `workers` in the key | must **not** be added | the same measurement is one cell |
+| `registration` as a row column | derive it | a row column splits a cell that serves two claims |
 | store meta | no `meta` table | no commit, capability or task-registry hash |
-| collection dry run | no star/search run into a new store | one cell does not prove the collection path |
-| next command | `round --plan` refuses without a priced pilot and a baseline | the fresh session would hit the same refusal |
-| contract lock | no test that the fields exist | a missing field is found after the data is spent |
-
-The defects table, the cause, the ruler, the bar, the metrics and the curve
-already exist. They stay as they are.
+| collection dry run | one cell is not the HPO path | the path is unproven |
+| contract lock | no test that the fields exist | a missing field is found after the data |
 
 ## The work today
 
-### D1 — the contract (30 min)
+### D1 — the contract and the HPO space (30 min)
 
-`configs/lab/analysis_contract.json` lists every field above and the later
-use it serves. One home; no second schema. A check script,
-`scripts/simplify/analysis_contract.py`, derives the row and meta fields
-from the dataclasses and the SQLite table and refuses a contract that names
-a field neither holds.
+`configs/lab/analysis_contract.json` lists every field above; the HPO space
+is derived from `knobs.declared()`, the legality freeze and
+`coverage_schedule`. One home; no second schema. A check script,
+`scripts/simplify/analysis_contract.py`, derives the row/meta fields and
+the HPO space and refuses a contract that names a field neither holds, a
+knob that is not declared, or a task that is not in the schedule.
 
-### D2 — the store meta (30 min)
+### D2 — the store meta, the study and the schedule (40 min)
 
-Add a `meta` table (`key TEXT PRIMARY KEY`, `value TEXT NOT NULL`) and
-`Store.read_meta`/`write_meta`. One row per store:
-`schema_version`, `commit`, `capability_sha`, `task_registry_sha`,
-`created`. The run, sweep, search and round write it once before the first
-cell. It is the store's fact, not every cell's.
+- `meta` table (`key TEXT PRIMARY KEY`, `value TEXT NOT NULL`); one row per
+  store: `schema_version`, `commit`, `capability_sha`,
+  `task_registry_sha`, `created`.
+- A persistent Optuna study (`storage`, `load_if_exists=True`) and the HPO
+  schedule: successive halving/Hyperband under a total budget; the study
+  id, the trial, the rung and the budget in every cell.
+- The campaign supervisor owns the run; its nine locks are the launch
+  contract. A foreground star is a smoke, not the HPO.
 
-### D3 — the missing fields (30 min)
+### D3 — the fields (30 min)
 
-- `workers` in `CellSpec`, its `to_dict`/`from_dict` and the row, but **not**
-  in `CellSpec.key`: the same measurement re-run at another worker count is
-  one cell, not a new row. `_per_box_specs` and the CLI pass it.
-- `registration` is **derived**, not stored: the registration file is named
-  by task and the two box keys, so a later query loads it. A row column
-  would overwrite or split a cell that serves two claims. The contract
-  lists it under `derived`, not `identity`.
+- `workers` in `CellSpec`, its `to_dict`/`from_dict` and the row, but
+  **not** in `CellSpec.key`.
+- `study`, `trial`, `rung`, `budget` and the knob name/value in the spec
+  and the row; the knob's range/scale lives in the HPO manifest, not in
+  every row.
+- `registration` is **derived**, not stored.
+- No backwards compatibility: the old spec's missing keys read defaults.
 
-Backwards compatibility is not kept: the old spec's missing keys read the
-declared defaults; a new row carries them.
+### D4 — the smoke and the rung proof (30 min)
 
-### D4 — the collection dry run (30 min)
-
-One **star** run from the known-working reference, not one cell, into
-`results/lab/todo129/data.sqlite3`:
+One **HPO smoke** from the coverage schedule's first task, with **all**
+declared knobs, one trial, rung 0:
 
 ```bash
-uv run comp star --task digits --limit 1 --seeds 5 --epochs 10 \
-  --workers 1 --threads 1 --store results/lab/todo129/data.sqlite3
+uv run comp search --task <coverage-schedule first> --trials 1 \
+  --epochs 1 --workers 1 --threads 1 \
+  --store results/lab/todo129/data.sqlite3
 ```
 
-The star is the same path the claim store used: the reference and its one
-move per axis, five paired seeds. It proves the collection path, the pool,
-the row fields and the store meta together. The row round-trips: every
-contract field is present, the meta reads, the defect queue sees no new
-defect. The standard star report is a byproduct; no detailed analysis runs.
+It proves the builder, evaluation, box comparison and store write at one
+epoch, the positive control, the reference per task and the all-knob space.
+The standard report is a byproduct; no detailed analysis.
 
-**If this command refuses, stop.** The plan is not done; the refusal names
-the missing price, baseline or artifact and becomes the next fix. It is the
-same command the fresh session will run.
+**If this command refuses**, stop: the plan is not done; the refusal names
+the missing knob, price, baseline or reference and becomes the next fix.
 
-### D5 — the lock and the page (20 min)
+### D5 — the locks and the page (20 min)
 
-- `tests/unit/lab/test_the_analysis_contract_is_a_row.py`: every contract
-  field is in the row or the meta; a planted missing field fails by name.
-- `tests/unit/lab/test_a_ready_row_round_trips.py`: the star's rows, the
-  meta's fields and the defect queue; no detailed analysis.
-- `tests/unit/lab/test_the_star_is_the_collection_path.py`: the exact D4
-  command writes five seeds and no refused box.
+- `test_the_analysis_contract_is_a_row.py`: every contract field is in
+  the row or the meta; a planted missing field fails.
+- `test_the_hpo_space_covers_every_declared_knob.py`: every
+  `knobs.declared()` name is in the space; a planted update-only space
+  fails.
+- `test_the_hpo_schedule_is_successive_halving.py`: the budget, rungs and
+  pruner; a per-run clock is refused.
+- `test_the_hpo_run_uses_the_supervisor.py`: the nine locks; a star is not
+  the campaign.
+- `test_a_reference_is_reserved_per_task.py`: one reference; one-axis
+  contrasts.
+- `test_the_star_is_the_smoke.py`: the exact D4 command writes one cell,
+  one trial, all knobs.
+- `test_an_analysis_spends_no_cell.py`.
 
-Commit: `feat:` the contract, the meta, the field and the locks;
-`docs:` the page that names the contract and the next collection command.
+Commit: `feat:` the contract, the HPO space, the meta, the fields and the
+locks; `docs:` the page.
 
 ## The next session
 
-The first command collects, not analyzes, and it is the command D4 proved:
+The first command is the HPO campaign, not a star, not a report:
 
 ```bash
-uv run comp star --task digits --limit 1 --seeds 5 --epochs 10 \
-  --workers 1 --threads 1 --store results/lab/todo129/data.sqlite3
-uv run comp star --task copy_task --limit 1 --seeds 5 --epochs 10 \
-  --workers 1 --threads 1 --store results/lab/todo129/data.sqlite3
+uv run comp campaign --tasks <coverage schedule> --hpo <all-knobs> \
+  --budget <total> --store results/lab/todo129/data.sqlite3 \
+  --preflight
 ```
 
-Loop the same command over the tasks the later analysis names. Do **not**
-start with `comp round --plan`: it refuses without a priced pilot and a
-baseline. The round is for a later turn, after the star has priced the
-boxes and the baseline exists. The `comp search` alternative tunes one task
-with Optuna; the `comp star` is the narrow multi-box path that fills the
-rows today.
-
-The later plan `TODO130` reads that data: the effect tensor, the primitive
-profiles, the high-dimensional analysis, the defect discovery and the
-reports.
-
-## Requirements coverage
-
-| requirement | enabled by |
-|---|---|
-| high-dimensional analysis | axes, params, task, seed, fidelity, metrics, curve |
-| untried ontology combinations | all axes and params, the capability hash, the legal freeze |
-| compare primitives on tasks | the task, the box and the seed in every row |
-| no favorites | the task is a field; no `replicate` or primary |
-| known-working primitives | the axis values stay in the box; the quarantine is a status/cause |
-| defect discovery and fixing | `status`, `cause`, `error`, `exit_code` and the defects table |
-| self-fixing and self-optimizing | the same rows drive the fix queue and the Optuna study |
-| reports at any point | the query reads the row and the meta; no report today |
-| one-day completion | D1–D5: contract, meta, fields, dry run, lock |
+the existing campaign supervisor runs the chunks; the star is the smoke
+that prices the first cell. The later plan `TODO130` reads the data: the
+effect tensor, the primitive profiles, the high-dimensional analysis, the
+defect discovery and the reports.
 
 ## Consistency, resolved
 
-- **Today vs the full loop**: today is data readiness; the analysis, the
-  exploration and the mixed round are later. No conflict remains.
+- **Today vs the full loop**: today is the contract, the space, the meta,
+  the smoke and the locks; the HPO campaign and the reports are later.
 - **Known-working primitive vs untried combination**: the data records
-  every axis value and knob; a primitive can be known-working at the axis
-  level while its combination is still untried. The later plan can use
-  untried combinations of working primitives without a new data schema.
+  every axis value and knob; a working primitive's untried combination is
+  a candidate in the HPO space.
 - **Known-working boxes vs quarantine**: the row's status, cause, bar and
-  ruler let the later query separate a known-working box from a defective
-  one. No hand list is stored.
-
-## Tomorrow's conversation, pre-answered
-
-| what would bring us back | resolved by |
-|---|---|
-| `comp round --plan` refuses | D4 proves `comp star`; the round waits for a pilot and a baseline |
-| the star is one task | the next session loops the same command over tasks; no favorite |
-| one cell is not the path | D4 runs five seeds and the whole star |
-| `workers` in the key fragments rows | D3 puts it in the row, not the key |
-| `registration` as a row column splits a cell | D3 derives it from the file by task + box keys |
-| a missing field is found after the data | D5's contract lock fails before the first spend |
-| there is no meta | D2 writes one row per store |
-| a detailed report is not ready | `TODO130` reads the rows; today only the data |
-| Optuna is not used today | the data carries the knobs; `TODO130`'s study uses them |
-| a defect is not fixed today | the defects table and cause are ready; the fix is a later action |
-| known-working vs untried is unresolved | the data records every axis; the later plan uses primitive-level working values |
+  ruler separate them; no hand list.
+- **HPO vs the claim path**: HPO is rung 4, a coordinate; a claim is
+  rung 3 at fixed effort; the two loops are separate.
 
 ## Bans (enforced by scan, not intention)
 
+- No update-only search space; every declared knob is in the HPO space.
+- No per-run wall-clock budget; the HPO budget is total, the watchdog is
+  2× the pilot.
+- No HPO without a measured cost model.
+- No HPO without the campaign supervisor and its nine locks.
+- No HPO without a reference per task and one-axis contrasts.
+- No hardcoded task names in execution paths; use `coverage_schedule`.
 - No detailed analysis or report today; no new statistics.
-- No untried combination run today; the dry run uses the known pair.
-- No `replicate`, primary task or favorite task in the contract.
-- No cell without the contract fields; a missing field is a defect.
+- No `replicate`, primary task or favorite task.
+- No cell without the contract fields.
 - No meta per cell; the store's meta is one row.
-- No second ledger, table or report path.
-- No hand-written field list; the contract is derived from the classes and
-  the table.
+- No `workers` in the key; the same measurement is one cell.
+- No `registration` row column; derive it.
 - No fix that makes two copies agree in a test.
 
 ## Definition of done
 
 ```text
-uv run python scripts/simplify/analysis_contract.py --check   # contract current
+uv run python scripts/simplify/analysis_contract.py --check   # contract + HPO space
 uv run comp preflight
-uv run comp star --task digits --limit 1 --seeds 5 --epochs 10 \
-  --workers 1 --threads 1 --store results/lab/todo129/data.sqlite3  # the path
+uv run comp search --task <coverage first> --trials 1 --epochs 1 \
+  --workers 1 --threads 1 --store results/lab/todo129/data.sqlite3  # the smoke
 uv run pytest tests/unit/lab/test_the_analysis_contract_is_a_row.py \
-  tests/unit/lab/test_a_ready_row_round_trips.py \
-  tests/unit/lab/test_the_star_is_the_collection_path.py
+  tests/unit/lab/test_the_hpo_space_covers_every_declared_knob.py \
+  tests/unit/lab/test_the_hpo_schedule_is_successive_halving.py \
+  tests/unit/lab/test_the_hpo_run_uses_the_supervisor.py \
+  tests/unit/lab/test_a_reference_is_reserved_per_task.py \
+  tests/unit/lab/test_the_star_is_the_smoke.py
 ```
 
-and one page with the contract, the meta row, the star's rows and the next
-collection command. No detailed analysis today.
+and one page with the contract, the HPO space, the meta row, the smoke
+row and the next campaign command. No detailed analysis today. The HPO
+campaign is the fresh session's first command, under the supervisor.
 
 ## The success metric
 
 ```text
-contract fields present : fields missing
-cells ready to analyze  : cells that need a schema change
-ready collection paths  : commands that refuse at the first cell   (target 0)
+declared knobs in the HPO space : declared knobs outside it   (target 0)
+ready collection paths           : commands that refuse at the first cell  (target 0)
+cells ready to analyze           : cells that need a schema change
 ```
 
-The plan is done when the next session can collect any cell and a later
-query can read it, and no field has to be added after the data is spent.
+The plan is done when every declared knob is in the space, the HPO
+schedule is successive halving under a total budget, the campaign
+supervisor owns the run, the smoke writes a cell, and a later query can
+read it.
