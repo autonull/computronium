@@ -175,7 +175,9 @@ measured numbers, then ratchet down:
   0.17.5 (`RUFF_VERSION` already matched the toolchain, so no version
   re-baseline was owed). The ratchet is green at 4129, fails on 4130
   (`measured <= BASELINE`), and `test_the_baseline_is_not_stale` keeps it
-  within 10 of reality. Property set measured at `bccff27e` before B1's
+  within 10 of reality. **Superseded at B5**: `BASELINE` re-based
+  4129 → 62 when `archive/` left the lint population (R6); the gate now
+  fails on 63. Property set measured at `bccff27e` before B1's
   edits: **43 failed, 2199 passed, 7 skipped** (the lint ratchet among the
   43; 30 are `test_dashboard_keys_lock.py`). Adopted ceiling: **42 failed**,
   may not grow. Not re-run at B1 close per the test discipline above; the
@@ -323,7 +325,7 @@ the command has no search, `--class` where there is no fix lane).
   `--trials`/`--class`/`--key`/`--knob` on the wrong command exits 2
   before any handler runs.
 
-### R6 — delete what the experiment path never imports
+### R6 — delete what the experiment path never imports — partially landed
 
 Three sweeps, each with a measured list on the page, no exceptions:
 
@@ -341,8 +343,52 @@ Three sweeps, each with a measured list on the page, no exceptions:
   and the suite's collection is green after the deletion.
 - Done when: 380 → only the modules the freeze names remain, and the suite is
   green with no skipped module tests.
+- **Partially landed 2026-12-08 (B5)**: sweep 1 deleted 28 orphan modules and
+  sweep 2 deleted 2 of its 10 named runners (`composite_adapter`,
+  `rungbench`, with its sole test), plus the orphan overlap `multiseed` —
+  30 modules and 6,615 lines with the test file. The census is AST imports
+  (relative resolved, parents credited) minus three dynamic-import classes
+  a static scan misses, each found the hard way: full-name string references
+  (45 modules), convention discovery (`acceleration.registry` walks
+  `primitives`/`algorithms` and imports every `.spec`/`.factory`/`.kernel`/
+  `.cases` — 44 apparent orphans are registered machinery), and f-string
+  stem imports (`acceleration.coordinate._variant` imports
+  `bound_backends`; deleted in the first pass, restored when
+  `test_backend_reach` failed — the census now excludes it by name).
+  `lab.__main__` stays as an entrypoint. Two deletions needed parent-init
+  cleanup (`evidence`'s lazy `__all__`/`_SUBMODULES` lost `model_registry`
+  and `serializers`; `rules` lost `CompositeOptimizerAdapter`), and the
+  root surface verifier forced the README sections that documented
+  `microbench` and `grpc_worker` to be deleted in `docs/readme/*` and
+  regenerated. Closure correction: the runtime cell closure is **147**
+  modules (`import evaluate_cell`), not 204 — the plan's static measure
+  both misses lazy imports and overcounts package-init reach. Collection
+  is green (3,837 tests); lab/validation/acceleration/experiment/core/
+  visualization/stability unit suites pass except pre-existing failures:
+  `test_axis_metadata` (its generated dashboard JSON is absent at HEAD),
+  `test_ruff_config_lock::test_the_lint_gate_parses_and_passes_on_the_checkout`
+  (red at 4129 before B5, red at 62 now — the hygiene pass's work), and
+  one xdist-flaky `test_task_shape_lock` parametrization that passes alone.
+- **Owed, with census**: `graph_trainer`/`rl_trainer` are *not* outside the
+  closure — `experiment/kernel/evaluate.py:943` selects them lazily by
+  task domain (`_trainer_utils.py:129` special-cases them); deleting them
+  is a kernel behavior change needing its own decision, not a sweep. The
+  five named natives (`deep_hebbian`, `diffusion_eqprop`, `lemma`,
+  `momentum_eqprop`, `research`) sit in the root lazy surface
+  (`computronium/__init__.py` `_LAZY`/`__all__`) and six shared test files'
+  parameter lists — deletion is param-list surgery plus surface wiring,
+  owed as its own batch. The tested outside-closure surface (149 modules
+  with importers by AST; 266 outside the AST closure) stays until the
+  done-when's "only the modules the freeze names remain" is re-scoped
+  against that census — sweeps 1–3 as written never covered tested modules.
+- **Lint consequence**: the deletions flipped five I001 import-sort
+  findings in frozen `archive/` files that import deleted modules. The
+  baseline they land on was 98.5% archive (4,067 of 4,129 findings);
+  `archive` now joins the ruff exclude list and `BASELINE` is deliberately
+  re-based 4129 → 62 (the real tree), per the ratchet's own protocol.
+  R0c's "fails on 4130" now reads "fails on 63".
 
-### R7 — one statistics implementation
+### R7 — one statistics implementation — landed
 
 Adopt `statsmodels.combine_effects` (I12), verify against the stored rows of
 the hand-rolled pooling, then delete the hand-rolled version; `patterns` and
@@ -352,6 +398,21 @@ the hand-rolled pooling, then delete the hand-rolled version; `patterns` and
   before deletion, or the difference is recorded as a defect first.
 - Done when: one pooling function exists; `hybrid_update`/`memory_frontier`
   compute no statistic twice.
+- **Landed 2026-12-08 (B5)**: `lab.patterns.pool` delegates the pooling to
+  `statsmodels.stats.meta_analysis.combine_effects` (new `ml` extra + dev
+  dep, imported lazily like the scipy it sits beside); the hand-rolled
+  inverse-variance/Q arithmetic is deleted. Verified before deletion on
+  the three existing test cases: pooled, SE, Q and p identical to ~1e-16
+  (summation order only). Two lab policies stay, named in the docstring:
+  statsmodels reports I^2 unclamped, so the clamp at 0 is retained; and
+  the interval keeps the lab's fixed-effect t critical value on
+  within-task degrees of freedom (statsmodels' own t uses k−1 df, which
+  at k=2 tasks is a 12.7 critical value — not this lab's interval). The
+  lock is `test_patterns.py::test_pooled_numbers_match_the_hand_rolled_pool_to_the_last_digit`:
+  golden values captured from the hand-rolled pool before deletion, green
+  before and after. `hybrid_update`/`memory_frontier` verified to compute
+  no Cochran/heterogeneity statistic at all (grep: no `chi2`, no
+  inverse-variance pooling) — `patterns`/`report` read the one function.
 
 ### R8 — the cell pays 6.1 s of import; make it ≤ 2 s
 
@@ -405,7 +466,7 @@ and the only GPU sweep is one run that serves every round.
 | B2 | R1 + R4 | done 2026-12-08 | doctor READY or a named refusal; a scratch store writes nothing outside its own directory | ~90 min, CPU |
 | B3 | R2 + R3 | partial 2026-12-08 | the derived registry equals the 777-row transcript; one kind declared once; every pairing answers the same verdict | ~90 min, CPU |
 | B4 | R5 + R8 | done 2026-12-08 | each command's accepted flags equal its declared actions; median `startup_s` ≤ 2 s | ~90 min, CPU |
-| B5 | R6 + R7 | queued | `comp`'s closure stays in the 204-module core; pooled rows identical to the hand-rolled ones | ~90 min, CPU |
+| B5 | R6 + R7 | partial 2026-12-08 | `comp`'s closure stays in the core (doctor lock); pooled rows identical to the hand-rolled ones (golden lock); 30 orphan/runner modules deleted, collection green — graph/rl trainers, 5 natives and the tested outside-closure surface owed with census (R6) | ~90 min, CPU |
 | B6 | R0's numbers | owed | 0 instrument rows as `error`; the 205-row re-read keeps 8 and drops 14 | ~1 h, one GPU lane |
 
 R0 is in place
@@ -529,7 +590,7 @@ uv run comp preflight && uv run comp doctor     # READY on a fresh clone
 uv run comp sweep --tasks digits,copy_task,breast_cancer --workers 1
                                                     # 0 instrument rows, ~1 h
 uv run python scripts/simplify/capability.py --check   # freeze byte-identical
-uv run pytest tests/property tests/unit/lab          # green at R0c's number
+uv run pytest tests/property tests/unit/lab          # green at B5's re-based number (62)
 uv run comp status --json | jq .kinds                 # kinds, the ratio
 ```
 
