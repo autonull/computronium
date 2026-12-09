@@ -1,12 +1,13 @@
-# TODO130 — The HPO-driven self-repair loop: scientific results ASAP
+# TODO130 — The one loop: HPO, judge, repair, query
 
 **The single source of truth.** It supersedes `TODO129.md` (a data-only
-detour) and `TODO128.md` (now the defect supply, not a separate lane).
-One loop, one engine, one store.
+detour) and `TODO128.md` (the defect supply, not a separate lane). One
+loop, one engine, one store. The first scientific result is a vertical
+slice, not the last phase of a horizontal build.
 
 ## The result we want
 
-A page from a real campaign that says:
+A page from a real campaign:
 
 ```text
 this box x task x knob configuration changed the metric by X points
@@ -18,194 +19,186 @@ this untried combination is the next candidate.
 
 The page is a query over the store, not a fixed report.
 
+## The ideal architecture
+
+One-way dependencies; each fact has one home:
+
+```text
+Store          cells, defects, meta: the one ledger
+  ^
+Space          axes, knobs, tasks, reference: derived from the schema/registry
+  ^
+Schedule       coverage_schedule: the one port; untouched, thin, dense
+  ^
+Search         Optuna: TPE + successive halving; one engine
+  ^
+Campaign       the supervisor; jobs: tune, measure, fix, retest; nine locks
+  ^
+Judge          health/defects: claim, coordinate, negative, instrument, illegal
+  ^
+Query          report/patterns/health: a read-only query, no cell spent
+  ^
+CLI            one verb per command; the loop's surface
+```
+
+No new module unless a fact has no home. `space`, `search`, `health`,
+`defects`, `report`, `patterns` and `round` already exist. The only port is
+`coverage_schedule`; the campaign is the current `round`/`campaign`, not a
+probe.
+
+## The ideal choices (what changes from the old plan)
+
+| old | ideal | why |
+|---|---|---|
+| W1/W2 before any result | **V0 today**: the current search + report | a result must not wait for the library |
+| port the archived campaign | the current `round`/`campaign`; port only the schedule | a probe supervisor is not the library |
+| `comp search` as the run | the campaign supervisor owns the run; `search` is the engine | the launch contract |
+| "successive halving or Hyperband" | **successive halving** under a total budget | one scheduler, not a choice |
+| W4 repair as a phase | the repair is a **campaign job** | one loop, not two |
+| W5 query as a phase | the query is the **V0 report**, extended | a report is a saved query |
+| data-only schema | the **store is the contract** | no second schema |
+| update-only search | all `knobs.declared()` | full HPO |
+| hand task list | `coverage_schedule` | no favorites |
+| one reference for one task | one reference **per task** | a contrast needs its arm |
+| update-only result | all knobs, all tasks, the supervisor | HPO fully leveraged |
+| fixed report | a read-only query | analyses at any point |
+
 ## The loop
 
 ```text
-propose   Optuna HPO: every declared knob x legal axes x tasks from the schedule
-run       the campaign supervisor; the pool; the store writes every trial
+propose   Optuna: every declared knob x legal axes x scheduled tasks
+run       the supervisor; the pool; the store writes every trial
 judge     claim / coordinate / negative / instrument / illegal / defect
-repair    a defect has a mechanism, a probe, a test; fix; retest; close on a pass
-report    a read-only query: effect tensor, profiles, defects; MD/JSON/CSV/page
-repeat    the next campaign is the sampler's next trial; no hand batch
+repair    a campaign job: mechanism + probe + test; fix; retest; pass
+query     a read-only read: effect tensor, profiles, defects; MD/JSON/CSV/page
+repeat    the sampler's next trial and the defect queue
 ```
-
-## Requirements coverage
-
-| requirement | the loop's mechanism |
-|---|---|
-| fully HPO-driven | Optuna over all declared knobs, legal axes and scheduled tasks |
-| all hyperparameters | `knobs.declared()`; no update-only path |
-| compare primitives on tasks | the effect tensor: box × task; one-axis contrast |
-| untried combinations | the legal, untried candidate set; the sampler orders it |
-| high-dimensional analysis | profiles, PCA/SVD, clustering, mixed-effects |
-| scientific results ASAP | the first campaign on the known pair × the first scheduled tasks |
-| self-repair | the defect query drives a fix; the retest is a trial |
-| defect discovery | status/cause/error/exit and the defects table |
-| known-working / quarantine | the primitive/box status; the HPO filter |
-| no favorites | the task is a categorical dimension; no primary/replicate |
-| reports at any point | a read-only query over any store |
-| methodology | rungs, pilot/cost, power, reference, fixed seeds, supervisor |
 
 ## The HPO engine
 
 - **All knobs**: `knobs.declared()` — every declared numeric knob, its
-  range, scale and the primitive that reads it. No hidden `update`-only
-  space.
-- **All axes**: the six axes are a categorical dimension; the legality
-  freeze refuses an illegal value; the quarantine removes a defective one.
-- **Tasks**: `coverage_schedule` (ported from the archive): untouched
-  first, thin next, dense last. No hand task list; a `limit` bounds the
-  campaign.
+  range, scale and primitive. No hidden update-only space.
+- **All axes**: the six axes are categorical; the legality freeze refuses
+  an illegal value; the quarantine removes a defective one.
+- **Tasks**: `coverage_schedule` — untouched first, thin next, dense last;
+  a `limit` bounds the campaign; no hand tuple.
 - **Reference per task**: the digital/feedforward/instantaneous/null/
   gradient/euclidean box at the task. A treatment differs in one axis; a
   pair that differs in more than one is dropped.
 - **Fixed seeds**: `seed_plan`; `0..n-1`; shared across boxes.
-- **Rungs**: rung 0 wired (positive control), rung 1 trains, rung 2 viable
-  (3-point ladder + one confirmation seed), rung 3 the pre-registered
-  claim, rung 4 HPO. A new composition gets 0–2 before any HPO.
-- **HPO schedule**: successive halving or Hyperband under a **total
-  budget**, not a per-run clock. The watchdog is `2 ×` the measured pilot.
-- **Engine**: the existing `search`; no second search. `SearchPlan` gains
-  `knobs`, `tasks`, `storage`, `budget`, `rungs`, `reference`.
-- **Supervisor**: the campaign supervisor, ported from the archive as a
-  library component, not a probe; the nine locks L1–L9 own the run.
+- **Rungs**: 0 wired, 1 trains, 2 viable, 3 the pre-registered claim, 4
+  the HPO. A new composition gets 0–2 before HPO.
+- **HPO schedule**: successive halving under a **total budget**, not a
+  per-run clock. The watchdog is `2 ×` the measured pilot.
+- **Engine and supervisor**: the existing `search` is the engine; the
+  current `round`/`campaign` is the supervisor; the nine launch locks
+  own the run. No second search, no probe supervisor.
 
-## The judge
+## The judge and the repair
 
 Every trial has one outcome and one action:
 
 | outcome | action | evidence |
 |---|---|---|
-| `claim` | add to the atlas and the elite | CI, p, MDE, margin, floor, rung |
-| `coordinate` | more seeds, or a lower rung | a wide CI |
-| `negative` | add to the atlas; no fix | MDE ≤ margin and a null CI |
-| `instrument` | open a defect; repair; retry | the cause names the instrument |
+| `claim` | atlas + elite | CI, p, MDE, margin, floor, rung |
+| `coordinate` | more seeds or a lower rung | a wide CI |
+| `negative` | atlas; no fix | MDE ≤ margin and a null CI |
+| `instrument` | defect; repair; retry | the cause |
 | `illegal` | quarantine; fix only if a duplicate | the rule's name |
-| `timeout` / `crash` | open a defect; repair the watchdog/worker | the row's cause |
+| `timeout` / `crash` | defect; repair the watchdog/worker | the row's cause |
 | `fixed` | close the defect; keep the probe and lock | a passing retest |
 
 A low cell is a **defect or a hyperparameter**, never a verdict, until the
-box is clean and the power gate passes. `val_acc` is never a default; the
-row carries the task's `ruler`, `direction` and `bar`.
+box is clean and the power gate passes. The task's own `ruler`,
+`direction` and `bar` are the only scale. The repair is a campaign job:
+mechanism, probe, test, retest; the retest is a trial; the fix closes only
+on a pass. A quarantined primitive is outside the HPO space; a fixed
+primitive returns.
 
-## The repair loop
+## The query and the report
 
-The defect query is the same read-only surface:
-
-```text
-where      status != ok or cause in {instrument, illegal, timeout, crash}
-group_by   cause, axis, primitive, task, box
-aggregate  count, first seen, affected seeds
-select     the first fix job
-```
-
-A fix carries a mechanism, a probe, a test and a done-when. The retest is
-a trial; the fix closes only when the retest passes and the lock holds. A
-fix that makes two copies agree is not a fix; it deletes one copy. A
-quarantined primitive stays out of the HPO space; a fixed primitive
-returns.
-
-## The analysis and the report
-
-A read-only query over any store, at any time, spending no cell:
+A read-only query over any store, at any point, spending no cell:
 
 - **effect tensor**: rows primitive, columns task, cells claim/effect.
-- **profiles**: PCA/SVD and clustering of a primitive's effect across tasks.
-- **mixed-effects**: the pooled effect, the task random effect, the
-  interaction.
+- **profiles**: PCA/SVD, clustering, mixed-effects, variance decomposition.
 - **defects**: counts by cause, axis, task; the first job.
-- **coverage**: measured, untried, refused.
-- **cost/Pareto**, **curves**, **knob effect**, **cross-task pattern**.
+- **coverage**, **Pareto**, **curves**, **knob effect**, **cross-task pattern**.
 - **renderers**: Markdown, JSON, CSV, one page.
 
-The existing `report`, `patterns` and `health` are the first renderers; the
-query layer composes them. There is no fixed report per question.
+The existing `report`, `patterns` and `health` are the first query
+functions. The query is the report; there is no fixed report per question.
 
-## The work, in order
+## The vertical slices (ASAP)
 
-### W1 — restore the experiment library (1 day)
+Each slice ends with a page. The first is today; no phase waits for the
+whole library.
 
-Port `schedule.py` and `campaign.py` from `archive/experiment_v1` into
-`computronium/experiment/registry/` as the one implementation. No probe
-supervisor. The nine locks L1–L9 must run before the first campaign.
-
-- `test_coverage_schedule_orders_untouched_first`
-- `test_the_campaign_has_nine_locks`
-- `test_a_second_owner_is_refused`
-- `test_a_deadline_kill_skips_the_poisoned_cycle`
-
-### W2 — the all-knob HPO (1 day)
-
-- `SearchPlan` gains `knobs` (all declared), `tasks` (schedule), `storage`
-  (persistent), `budget` (total), `rungs`, `reference`.
-- `search` uses the full knob mapping, reports intermediate values to the
-  pruner, and writes one cell per trial.
-- `comp search` defaults to all declared knobs; `--knob` narrows; `--tasks`
-  is the schedule; `--budget` is total.
-- Locks:
-  - `test_hpo_space_covers_every_declared_knob`
-  - `test_hpo_reserves_a_reference_per_task`
-  - `test_hpo_uses_successive_halving_under_a_budget`
-  - `test_seeds_are_fixed_per_box`
-
-### W3 — the first campaign (1 hour)
+### V0 — today, with the current search and report (1 hour)
 
 ```bash
-uv run comp search --tasks <coverage schedule first 2> --trials 32 \
-  --epochs 10 --budget <total> --store results/lab/todo130/data.sqlite3
+uv run comp search --task digits --trials 8 --epochs 10 \
+  --workers 1 --threads 1 --store results/lab/todo130/v0.sqlite3
+uv run comp report --task digits --store results/lab/todo130/v0.sqlite3
 ```
 
-The known pair × the first scheduled tasks; all knobs; 32 L0 trials;
-promote the best quarter to L1. The supervisor owns the run; the store
-writes every trial. The first scientific page: effect, CI, p, MDE, floor,
-rung, cost; the per-task profile; the defect census.
+The current search tunes `update.step_size` only; the current report is
+the query. The page: the tuned box, the effect, the coordinate verdict,
+the ruler, the cost. This is the first scientific result; no code changes.
 
-**If the campaign refuses**, stop: the refusal names the missing knob,
-schedule, price or reference and is the next W1/W2 job.
+### V1 — all declared knobs (1 day)
 
-### W4 — the first repair (1 day)
+`_run_search` and `SearchPlan` use `knobs.declared()`; `--knob` narrows.
+The same page, now over every declared knob. Lock:
+`test_hpo_space_covers_every_declared_knob`.
 
-The defect query names the first job; the fix has a probe and a test; the
-retest is a trial; the fix closes on a pass. The page reports the defect
-and the repair.
+### V2 — tasks and the reference per task (1 day)
 
-### W5 — the analysis query (1 day)
+Port `coverage_schedule` to `lab/schedule.py`; the campaign uses it; a
+reference per task; a one-axis treatment. The page: the effect across the
+first scheduled tasks. Locks:
+`test_coverage_schedule_orders_untouched_first`,
+`test_a_reference_is_reserved_per_task`.
 
-The read-only query surface: effect tensor, profiles, defects, renderers.
-The first page from W3 is re-rendered by the query; no fixed report.
+### V3 — the supervisor and the HPO schedule (1 day)
 
-## The ASAP path
+The current `round`/`campaign` owns the run; the nine launch locks; the
+successive-halving schedule under a total budget; the persistent study.
+The page: the HPO result, the rung, the budget, the cost. Locks:
+`test_the_campaign_has_nine_locks`,
+`test_hpo_uses_successive_halving_under_a_budget`.
 
-The first scientific result is W3, not W5. The shortest sequence:
+### V4 — the repair (1 day)
 
-```text
-W1 the library       (required: no HPO without a supervisor)
-W2 the all-knob HPO  (required: no HPO with an update-only space)
-W3 the first campaign (1 h: the result)
-```
+The defect query names the first job; the campaign runs the fix and the
+retest; the page reports the defect and the repair. Lock:
+`test_a_defect_closes_only_on_a_passing_retest`.
 
-W4 and W5 run beside the next campaigns. A week of rounds contains a
-result, a repair and an analysis, not another schema.
+### V5 — the high-dimensional query (1 day)
+
+The effect tensor, the profiles, the mixed-effects, the clustering; the
+renderers. The page is a query; no fixed report. Lock:
+`test_the_query_spends_no_cell`.
 
 ## Locks
 
 - `tests/unit/lab/test_hpo_space_covers_every_declared_knob.py`
-- `tests/unit/lab/test_hpo_reserves_a_reference_per_task.py`
+- `tests/unit/lab/test_a_reference_is_reserved_per_task.py`
 - `tests/unit/lab/test_hpo_uses_successive_halving_under_a_budget.py`
 - `tests/unit/lab/test_seeds_are_fixed_per_box.py`
 - `tests/unit/lab/test_a_low_cell_is_not_a_verdict.py`
 - `tests/unit/lab/test_a_defect_closes_only_on_a_passing_retest.py`
-- `tests/unit/lab/test_the_analysis_spends_no_cell.py`
+- `tests/unit/lab/test_the_query_spends_no_cell.py`
 - `tests/unit/lab/test_a_report_names_the_ruler_and_rung.py`
-- `tests/unit/experiment/test_coverage_schedule_orders_untouched_first.py`
-- `tests/unit/experiment/test_the_campaign_has_nine_locks.py`
+- `tests/unit/lab/test_coverage_schedule_orders_untouched_first.py`
+- `tests/unit/lab/test_the_campaign_has_nine_locks.py`
 
 ## Bans (enforced by scan, not intention)
 
-- No update-only HPO space; every declared knob is in the space.
-- No per-run wall-clock budget; HPO is total-budget successive halving.
-- No HPO without a measured pilot and a watchdog of `2 ×` the pilot.
-- No HPO without the campaign supervisor and its nine locks.
+- No horizontal phase before V0's page; a result comes first.
+- No probe supervisor; the campaign is a library component.
+- No update-only HPO space after V1; every declared knob is in the space.
+- No per-run wall-clock budget; successive halving under a total budget.
+- No HPO without a measured pilot and a `2 ×` watchdog.
 - No HPO without a reference per task and one-axis contrasts.
 - No hardcoded task names in execution paths; use the coverage schedule.
 - No low cell read as a verdict; it is a defect or a hyperparameter.
@@ -219,29 +212,29 @@ result, a repair and an analysis, not another schema.
 ## Definition of done
 
 ```text
-uv run pytest tests/unit/experiment/test_the_campaign_has_nine_locks.py \
-  tests/unit/lab/test_hpo_space_covers_every_declared_knob.py \
-  tests/unit/lab/test_hpo_uses_successive_halving_under_a_budget.py \
-  tests/unit/lab/test_a_defect_closes_only_on_a_passing_retest.py
-uv run comp search --tasks <schedule first 2> --trials 32 --epochs 10 \
-  --budget <total> --store results/lab/todo130/data.sqlite3
+V0  the first page from the current search + report        today
+V1  all declared knobs; the same page
+V2  the coverage schedule; a reference per task
+V3  the supervisor; successive halving under a total budget
+V4  the first defect, fix and retest
+V5  the query: effect tensor, profiles, defects; no cell spent
 ```
 
-and one page with the first effect, the first defect and the first repair.
-The first campaign and the first page are the deliverable; the full atlas
-is the repeat.
+and one page per slice, with the first today. The full loop is the
+repeat; the first result is not the last phase.
 
 ## Success metric
 
 ```text
-declared knobs in the HPO space : outside it            (target 0)
-trials with a verdict or defect : unclassified trials   (target 0)
-first campaign page             : campaigns without one (target 0)
+vertical slices with a page        : slices without one     (V0 first)
+declared knobs in the HPO space    : outside it             (target 0)
+defects closed by a passing retest : fixes without one      (target 0)
 ```
 
-The plan succeeds when the HPO space covers every declared knob, the first
-campaign produces a page with an effect and a defect, and the repair closes
-on a passing retest — all from the same loop.
+The plan succeeds when V0 produces the first page today, V1–V3 make the
+HPO cover every declared knob and every scheduled task under the
+supervisor, V4 closes a defect by its retest, and V5 answers an arbitrary
+query without spending a cell.
 
 ## What is not in this plan
 
@@ -249,3 +242,4 @@ on a passing retest — all from the same loop.
 - No update-only search; no probe supervisor; no hand task list.
 - No favorite task; no `replicate`; no primary.
 - No low-cell verdict; no fix without a retest.
+- No second engine, sampler, statistics or health kind.
