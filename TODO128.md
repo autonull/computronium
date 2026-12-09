@@ -385,19 +385,27 @@ registry onto one evaluator over declared constraints, with
   verdicts move 296 freeze rows) and keep the numeric checks as the one
   home the registry cannot express — or the reverse.
 - **Adjudicated by the sweep, 2026-12-09 (`a3c16b6d`)**:
-  `scripts/probes/legality_drift_evidence.py` scores each disagreeing
+  `scripts/probes/legality_drift_evidence.py` scores each declared void
   rule by its own outcomes — corroborated when the boxes it refuses ran
   and every cell failed, contradicted when they trained `ok`, untested
-  when none ran. Measured on `sweep128b`:
+  when none ran. It reads the rules, not the census's disagreements, so a
+  rule that leaves the census (both homes now refuse it) is still
+  measured. Measured on `sweep128b`:
 
   ```text
-    rule                                        rows  verdict
-    readout_replacing_plasticity_gradient_credit   165  corroborated (error x165)
-    surrogate_credit_requires_routing_geometry      45  corroborated (error x45)
-    complex_substrate_real_compute                 105  contradicted (ok x105)
-    pc_alm_credit_dynamics                          45  contradicted (ok x45)
-    dynamics_plasticity_compatibility               45  contradicted (ok x45)
+    rule                                        boxes  rows  verdict
+    readout_replacing_plasticity_gradient_credit     2    33  corroborated (error x33)
+    surrogate_credit_requires_routing_geometry       1     9  corroborated (error x9)
+    sequence_credit_requires_recurrent_geometry      3    27  corroborated (error x27)
+    complex_substrate_real_compute                   1    21  contradicted (ok x21)
+    pc_alm_credit_dynamics                           1     9  contradicted (ok x9)
+    dynamics_plasticity_compatibility                1     9  contradicted (ok x9)
   ```
+
+  Other corroborated rules the store exercised: `diffusion_dynamics_credit`
+  24, `diffusion_dynamics_geometry` 24, `neuromorphic_substrate_dynamics`
+  24, `pc_alm_dynamics` 24, `predictive_settling_credit` 48,
+  `spike_integration_credit` 24, `thermodynamic_contrast_dynamics` 24.
 
   The first slice landed: `validate` evaluates the two corroborated
   rules over its own six declared names (derived from the registry, the
@@ -409,11 +417,31 @@ registry onto one evaluator over declared constraints, with
   autograd), so each is a semantics question for its own round — the
   evidence to collect is the credit's own activation, not its row's
   status.
-- **Still owed**: the 145 `validate`-only rules. Each is a numeric or
-  topology check (`_forbid_when`/`_require_when` over the frozensets)
-  that the registry has no row for, so closing them means declaring
-  those rows — the reverse direction of this slice, and the last of the
-  collapse.
+- **Landed 2026-12-09 (the temporal-credit half, `e462a192`)**: the 145
+  `validate`-only holes were not 145 facts — 144 were one rule.
+  `sequence_credit_requires_recurrent_geometry` is now declared in the
+  registry, its three credit names derived from `sequence_credit` (the
+  credit class's own `requires_sequence` field, the same declaration the
+  composer reads), and `validate` adopts it. The helper keeps only the
+  numeric half the registry cannot read — the raw `geometry.sequence`
+  flag on a recurrent geometry, so the composed path's contract and the
+  raw config's flag are each declared once. Freeze **byte-identical**
+  (no pairing moved: the 144 rows were already refused by the helper);
+  drift re-baselined **306 → 165**. The four remaining `validate`-only
+  rows are 3 raw recurrent `sequence=False` pairings and 1
+  `pc_alm_credit_dynamics` (contradicted, a semantics question). Locks:
+  `test_a_time_major_credit_without_a_recurrent_geometry_is_refused`
+  (the refusal carries the rule's name),
+  `test_the_raw_sequence_flag_stays_the_cell_paths_numeric_half` (the
+  flag half still refuses), and the probe now prints the rule's own 27
+  error rows.
+- **Still owed**: 4 `validate`-only rules — 3 raw `sequence=False`
+  pairings (the flag half, by design) and `pc_alm_credit_dynamics` (the
+  contradicted rule's semantics round). The 161 registry-only rules are
+  the remaining decision: each is a structural rule `validate` has no
+  helper for, so adopting one moves freeze rows and re-classifies the
+  measured boxes it refuses (`complex_substrate_real_compute` is the
+  largest, 105 rows).
 
 ### R4 — artifacts and references belong to their owner — landed
 
@@ -622,7 +650,7 @@ and the only GPU sweep is one run that serves every round.
 |---|---|---|---|---|
 | B1 | R0b + R0c | done 2026-12-08 | `status --json` prints every kind and `instrument : verdict`, equal to a hand count; `BASELINE` = 4129, and 4130 fails | ~30 min, CPU |
 | B2 | R1 + R4 | done 2026-12-08 | doctor READY or a named refusal; a scratch store writes nothing outside its own directory | ~90 min, CPU |
-| B3 | R2 + R3 | partial 2026-12-08/09 (`062510a1` kernel rungs derived, compatibility tables deleted; `b35975b3` drift census and ratchet; `a3c16b6d` the corroborated voids adopted) | the derived registry equals the 777-row transcript; one kind declared once; every pairing answers the same verdict — drift 441 → 306 after the adjudicated adoption, the 145 validate-only rules still owed (R3) | ~90 min, CPU |
+| B3 | R2 + R3 | partial 2026-12-08/09 (`062510a1` kernel rungs derived, compatibility tables deleted; `b35975b3` drift census and ratchet; `a3c16b6d` the corroborated voids adopted; `e462a192` the temporal-credit rule declared, drift 306 → 165) | the derived registry equals the 777-row transcript; one kind declared once; every pairing answers the same verdict — drift 441 → 165, with 4 validate-only rows left by design (3 raw `sequence=False` pairs and the contradicted PC-ALM rule); the 161 registry-only rules are the remaining decision (R3) | ~90 min, CPU |
 | B4 | R5 + R8 | done 2026-12-08 | each command's accepted flags equal its declared actions; median `startup_s` ≤ 2 s | ~90 min, CPU |
 | B5 | R6 + R7 | partial 2026-12-08 (sweeps 1–2 closed; done-when re-scoped) | `comp`'s closure stays in the core (doctor lock); pooled rows identical to the hand-rolled ones (golden lock); 34 orphan/runner modules deleted, collection green — sweep 2 closed (7 deleted, graph/rl/deep_hebbian retained on evidence); tested outside-closure surface is shipped surface, deletion per-module (R6 census) | ~90 min, CPU |
 | B6 | R0's numbers | done 2026-12-09 (`sweep128b` after `3e66188b`: 1,270 cells, ratio `1:200`) | legacy re-read names instrument rows instrument (sweep126's 8 CUBLAS rows measured); the repeat 3-task sweep reports **1 instrument coordinate** (an asserting box's sticky-surfaced seed) with all three tasks readable — the sticky-poison defect is closed by pool discard-on-CUDA-context-error (R0) | ~1 h, one GPU lane |
