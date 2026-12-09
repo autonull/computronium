@@ -1449,7 +1449,6 @@ def _run_report(args: argparse.Namespace) -> int:
 
 def _run_patterns(args: argparse.Namespace) -> int:
     from computronium.lab.patterns import patterns, render
-    from computronium.lab.report import metric_for
     from computronium.lab.store import Store
 
     config = _config(args)
@@ -1460,12 +1459,11 @@ def _run_patterns(args: argparse.Namespace) -> int:
     tasks = _check_tasks(
         config.tasks or sorted({result.spec.task for result in results})
     )
-    metric = config.metric or metric_for(tasks[0])
     references = {
         task: _reference(config.model_copy(update={"task": task})) for task in tasks
     }
-    found, skipped = patterns(results, tasks, references, metric)
-    text = render(found, metric, tasks, skipped)
+    found, skipped = patterns(results, tasks, references, config.metric)
+    text = render(found, tasks, skipped)
     print(text)
     target = config.store.with_name("patterns.md")
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -1765,7 +1763,6 @@ def _run_propose(args: argparse.Namespace) -> int:
     from computronium.lab import registration
     from computronium.lab.patterns import patterns
     from computronium.lab.propose import propose
-    from computronium.lab.report import metric_for
     from computronium.lab.store import Store
 
     config = _config(args)
@@ -1776,11 +1773,10 @@ def _run_propose(args: argparse.Namespace) -> int:
     tasks = _check_tasks(
         config.tasks or sorted({result.spec.task for result in results})
     )
-    metric = config.metric or metric_for(tasks[0])
     references = {
         task: _reference(config.model_copy(update={"task": task})) for task in tasks
     }
-    found, skipped = patterns(results, tasks, references, metric)
+    found, skipped = patterns(results, tasks, references, config.metric)
     if not found:
         print(
             "propose: no cross-task pattern in the store; a pattern needs the "
@@ -1791,7 +1787,7 @@ def _run_propose(args: argparse.Namespace) -> int:
         results,
         found,
         tasks,
-        metric,
+        config.metric,
         top=args.top or 3,
         skipped=skipped,
         references=references,

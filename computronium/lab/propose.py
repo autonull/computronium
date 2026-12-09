@@ -93,7 +93,7 @@ def propose(
     results: Sequence[CellResult],
     found: Sequence[Pattern],
     tasks: Sequence[str],
-    metric: str,
+    metric: str | None = None,
     *,
     top: int = 3,
     skipped: Sequence[tuple[str, str]] = (),
@@ -107,9 +107,13 @@ def propose(
     is each task's own reference: a task whose stored cells were measured
     against its tuned box has no row for the declared default, so one
     shared default reads every tuned control as unclean (TODO127 I6).
+
+    ``metric`` overrides every task's ruler; by default each task is read on
+    the ruler its cells name, so a mixed-ruler store proposes too. The
+    registration is written on the ruler of the task it will run.
     """
     from computronium.lab.registration import MIN_SEEDS, Registration
-    from computronium.lab.report import direction_for, reference_clean
+    from computronium.lab.report import direction_for, reference_clean, ruler_for
     from computronium.lab.space import Box, arm
     from computronium.lab.stats import margin_for
 
@@ -164,7 +168,7 @@ def propose(
             ),
             task=task,
             kind="mechanism",
-            metric=metric,
+            metric=metric or ruler_for(results, task, None),
             direction=direction_for(task),
             margin=margin_for(task),
             n_max=MIN_SEEDS,
@@ -181,7 +185,8 @@ def propose(
                 replicate=replicate,
                 rationale=(
                     f"{pattern.label} pools {pattern.pooled:+.4f} "
-                    f"(I^2={pattern.i2:.2f}) across {len(pattern.effects)} tasks; "
+                    f"material effect(s) (I^2={pattern.i2:.2f}) across "
+                    f"{len(pattern.effects)} tasks; "
                     f"crossing it with {second_axis}={second_value} asks for the "
                     "interaction, not the coordinate"
                 ),

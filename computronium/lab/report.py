@@ -44,6 +44,7 @@ __all__ = [
     "render",
     "render_profiles",
     "render_tensor",
+    "ruler_for",
     "top_boxes",
 ]
 
@@ -89,7 +90,7 @@ def direction_for(task: str) -> Literal["minimize", "maximize"]:
     return "minimize" if primary_objective(task)[1] == "minimize" else "maximize"
 
 
-def _ruler_for(results: Sequence[CellResult], task: str, metric: str | None) -> str:
+def ruler_for(results: Sequence[CellResult], task: str, metric: str | None) -> str:
     """The ruler a task's cells name: the caller's, a row's own, its declaration.
 
     A store may mix tasks with different rulers (``val_acc`` beside
@@ -267,7 +268,7 @@ def _paired_by_move(
 
 
 def reference_clean(
-    results: Iterable[CellResult], task: str, reference: Box, metric: str
+    results: Iterable[CellResult], task: str, reference: Box, metric: str | None = None
 ) -> bool:
     """Whether the control cleared its own bar: an unclean control claims nothing.
 
@@ -285,11 +286,13 @@ def reference_clean(
     bar = primary_pass_bar(get_task_registry().get(task))
     if bar is None:
         return False
+    rows = list(results)
+    ruler = ruler_for(rows, task, metric)
     values = [
         value
-        for result in _ok(results, task)
+        for result in _ok(rows, task)
         if result.spec.box.key() == reference.key()
-        and (value := result.score(metric)) is not None
+        and (value := result.score(ruler)) is not None
     ]
     if not values:
         return False
@@ -765,7 +768,7 @@ def effect_tensor(
         reference = references.get(task)
         if reference is None:
             continue
-        ruler = _ruler_for(rows, task, metric)
+        ruler = ruler_for(rows, task, metric)
         for contrast in contrasts(rows, task, reference, ruler):
             primitive = contrast.label.partition("=")[2] or contrast.label
             cells.append(

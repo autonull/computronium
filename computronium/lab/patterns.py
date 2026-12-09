@@ -5,6 +5,10 @@ a fixed-effect pool of the per-task paired effects, with Cochran's Q and I^2
 as the heterogeneity ruler. A high I^2 says the axis's advantage is
 task-dependent, which is the finding — not noise to average away.
 
+Each task is read on its own ruler and its effect is divided by its own
+margin, so the pool's unit is one material effect and a store that mixes
+rulers still pools.
+
 This layer reads the store; it never runs a cell and never claims. A claim
 stays the pre-registered paired contrast at one task (``stats.paired_contrast``).
 """
@@ -60,7 +64,12 @@ class TaskEffect:
 
 @dataclass(frozen=True, slots=True)
 class Pattern:
-    """One axis value across tasks: its pooled effect and heterogeneity."""
+    """One axis value across tasks: its pooled effect and heterogeneity.
+
+    The pooled effect and its interval are in units of each task's margin,
+    so a task measured on ``val_acc`` and one on ``mean_reward`` pool into
+    one material-effect statement.
+    """
 
     label: str
     effects: tuple[TaskEffect, ...]
@@ -216,11 +225,16 @@ def patterns(
     results: Iterable[CellResult],
     tasks: Sequence[str],
     references: Mapping[str, Box],
-    metric: str,
+    metric: str | None = None,
     *,
     alpha: float = 0.05,
 ) -> tuple[list[Pattern], tuple[tuple[str, str], ...]]:
     """Every axis value measured on at least one task, pooled across tasks.
+
+    Each task is read on its own ruler (``val_acc`` beside ``mean_reward``)
+    and its effect is divided by its own margin, so the pool's unit is one
+    material effect and a mixed-ruler store pools instead of emptying. A
+    caller's ``metric`` overrides every task's ruler.
 
     A task whose control sits at the ruler's ceiling is skipped, and says why:
     an effect measured against a saturated control can only be ≤ 0, so pooling
@@ -232,7 +246,7 @@ def patterns(
     Returns:
         The pooled patterns and the ``(task, reason)`` pairs that were skipped.
     """
-    from computronium.lab.report import paired_differences
+    from computronium.lab.report import paired_differences, ruler_for
     from computronium.lab.stats import floor_for, margin_for
 
     stored = list(results)
@@ -244,13 +258,14 @@ def patterns(
         if reference is None:
             skipped.append((task, "no reference box recorded"))
             continue
-        diffs = paired_differences(stored, task, reference, metric)
+        ruler = ruler_for(stored, task, metric)
+        diffs = paired_differences(stored, task, reference, ruler)
         if not diffs:
             skipped.append((task, "no paired treatment against its reference"))
             continue
-        control = _control_values(stored, task, reference, metric)
+        control = _control_values(stored, task, reference, ruler)
         margin = margin_for(task)
-        ceiling = _ceiling(metric)
+        ceiling = _ceiling(ruler)
         if control and ceiling is not None and _mean(control) + margin >= ceiling:
             skipped.append((
                 task,
@@ -264,19 +279,20 @@ def patterns(
         for label, values in diffs.items():
             if len(values) < 2:
                 continue
-            mean = _mean(values)
-            critical = 2.776 if len(values) < 5 else 1.96
-            se = math.sqrt(_variance(values) / len(values))
+            material = [value / margin for value in values]
+            mean = _mean(material)
+            critical = 2.776 if len(material) < 5 else 1.96
+            se = math.sqrt(_variance(material) / len(material))
             by_label.setdefault(label, []).append(
                 TaskEffect(
                     task=task,
-                    n=len(values),
+                    n=len(material),
                     effect=mean,
                     lo=mean - critical * se,
                     hi=mean + critical * se,
                 )
             )
-            differences.setdefault(label, {})[task] = values
+            differences.setdefault(label, {})[task] = material
     found = [
         pool(label, effects, differences[label], alpha=alpha)
         for label, effects in sorted(by_label.items())
@@ -308,15 +324,15 @@ def _ceiling(metric: str) -> float | None:
 
 def render(
     patterns_: Sequence[Pattern],
-    metric: str,
     tasks: Sequence[str],
     skipped: Sequence[tuple[str, str]] = (),
 ) -> str:
     """The cross-task pattern table: one row per move, one column per task."""
     lines = [
-        f"# Patterns across tasks: `{metric}`",
+        "# Patterns across tasks: each task's own ruler",
         "",
         f"- tasks: {', '.join(tasks)}",
+        "- unit: one material effect (each task's effect / its margin)",
         f"- pooling: inverse-variance fixed effect; heterogeneity: "
         f"Cochran's Q, I^2 > {I2_THRESHOLD:.1f} is task-dependent",
         "- a pattern is a coordinate-level statement, not a claim",
