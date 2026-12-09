@@ -47,8 +47,8 @@ The page is a query over the store, not a fixed report.
    --hours 8 --chunk-s 540`. Cycle 4 is the first to resume
    (`char_ngram`), and a chunk that ends between jobs names the same
    cycle at its next job, not a new one. The campaign stops when its
-   schedule is exhausted (`repeat`), never on a timeout inside a job
-   unless a job outgrows the chunk.
+   schedule is exhausted (`repeat`); a timeout is a job that outgrew the
+   chunk, and the salvage names its cycle `skipped`.
 2. **The defect queue**: 43 open at `digits` in the V6 store, 41 of them
    the ladder class and 2 quarantines; the campaign's own 2 quarantines
    are the same boxes. The fix lane's first job is
