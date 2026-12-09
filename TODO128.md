@@ -1,5 +1,11 @@
 # TODO128 — Simplification: make one experiment path reliable
 
+> **Next phase: `TODO129.md`.** It finalizes the data-ready contract —
+> the fields, the store meta, the dry run and the schema lock. The
+> detailed analyses and reports are `TODO130`, after the data exists.
+> The remaining rounds below are the quarantine fix lane, run beside the
+> collection queue — not before it.
+
 **The single source of truth for simplification.** It continues `TODO127`
 (whose measurements and queue stay valid). It is a plan of **deletion,
 derivation and one hard boundary** — not of new instruments. It breaks the
