@@ -305,6 +305,23 @@ the command has no search, `--class` where there is no fix lane).
 - **Lock**: each command's accepted flags equal its declared argparse actions;
   a planted extra flag fails.
 - Done when: `comp <cmd> --help` lists only what `<cmd>` reads.
+- **Landed**: per-command subparsers built from one home in `cli.py`
+  (`_COMMON_FLAGS`, the LabConfig overrides `_config` reads for every
+  command, plus `_COMMAND_SPECIFIC` per command); the shared 45-flag loop
+  is deleted. `--trials` lives only on `search`, `--class`
+  (`fix_class`) only on `round`, `--knob` only on `ladder`/`search` (star
+  and campaign pass a fake namespace, never the operator's), and the unread
+  `--key` is deleted everywhere. `--pilot` is declared by the commands
+  whose spec building prices cells through `pilot_path` (`_price`:
+  ladder, star, claim, search, campaign, health, sweep) plus `pilot`,
+  `round`, `node` and `doctor`, which read it directly. The freeze's
+  derivation now reads the built parser's own actions
+  (`capability._comp_flags_section`); regenerated, only the `comp_flags`
+  section moved. The lock is
+  `tests/unit/lab/test_each_command_declares_only_the_flags_it_reads.py`:
+  each command's parser dests equal the freeze's, and a planted
+  `--trials`/`--class`/`--key`/`--knob` on the wrong command exits 2
+  before any handler runs.
 
 ### R6 — delete what the experiment path never imports
 
@@ -351,6 +368,30 @@ pure import. Two causes are measurable and both are removable:
   machine, and a lane's walltime falls by at least the startup it no longer
   pays.
 - Done when: the same matrix re-reads with a measured startup row per box.
+- **Landed**: measured on this machine before the round — `import
+  computronium.lab.cli` 0.113 s, cold `evaluate_cell` import 4.83 s, cold
+  pilot `startup_s` 6.31 s. Three package inits are now lazy (PEP 562,
+  the `experiment/__init__` pattern): `lab` (parsing `comp` no longer
+  pulls cell/pool/store/report), `experiment.kernel` (importing
+  `kernel.evaluate` no longer pulls the evidence store/duckdb, resources
+  or search space) and `experiment.learning` (importing `prior` no longer
+  pulls `benchmark`). Cold `evaluate_cell` import: **3.18 s**; the rest is
+  torch (1.19 s) and the ontology/trainer modules a composed cell
+  genuinely needs. `Pool` is persistent per instance: its first `map`
+  warms each worker (`_import_cell_deps`, outside every cell watchdog)
+  and later maps reuse the workers; `close`/atexit stop them, and a
+  broken pool is discarded and respawned next map. The CLI reuses one
+  warm pool per lane (`_warm_pool`, keyed by workers/timeout; pilot
+  pricing on a 1-worker warm pool), so `_run`/`_price` no longer spawn
+  cold workers per ladder. Measured after: warm-lane pilot prices
+  `startup_s` = 5.84 (first, incl. warmup), 1.09, 1.16 — **median
+  1.16 s ≤ 2 s**. The lock is
+  `test_pilot.py::test_a_warm_pool_pays_the_startup_once` (median ≤ 2,
+  last < first; `KNOWN_LONG` row added). Honest remainder: the cold
+  import (~3.2 s in-process) is paid once per lane by the pool's warmup,
+  not per cell, and a worker replaced after a kill pays it inside that
+  cell's watchdog (the 2x multiple remains). The done-when's matrix
+  re-read rides B6, the one GPU sweep.
 
 ## The batches (the rounds, consolidated)
 
@@ -363,7 +404,7 @@ and the only GPU sweep is one run that serves every round.
 | B1 | R0b + R0c | done 2026-12-08 | `status --json` prints every kind and `instrument : verdict`, equal to a hand count; `BASELINE` = 4129, and 4130 fails | ~30 min, CPU |
 | B2 | R1 + R4 | done 2026-12-08 | doctor READY or a named refusal; a scratch store writes nothing outside its own directory | ~90 min, CPU |
 | B3 | R2 + R3 | partial 2026-12-08 | the derived registry equals the 777-row transcript; one kind declared once; every pairing answers the same verdict | ~90 min, CPU |
-| B4 | R5 + R8 | queued | each command's accepted flags equal its declared actions; median `startup_s` ≤ 2 s | ~90 min, CPU |
+| B4 | R5 + R8 | done 2026-12-08 | each command's accepted flags equal its declared actions; median `startup_s` ≤ 2 s | ~90 min, CPU |
 | B5 | R6 + R7 | queued | `comp`'s closure stays in the 204-module core; pooled rows identical to the hand-rolled ones | ~90 min, CPU |
 | B6 | R0's numbers | owed | 0 instrument rows as `error`; the 205-row re-read keeps 8 and drops 14 | ~1 h, one GPU lane |
 
