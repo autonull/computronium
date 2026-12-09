@@ -19,33 +19,33 @@ this untried combination is the next candidate.
 
 The page is a query over the store, not a fixed report.
 
-## Progress (2026-12-09)
+## Progress (2026-12-09, second pass)
 
 | slice | status | evidence |
 |---|---|---|
-| V0 the first page | **done** | `docs/pilot/todo130/V0.md`; `results/lab/todo130/v0.sqlite3` (12 cells, 31.5 s); report names ruler, rung, tuned box and cost |
-| V1 all declared knobs | **done** | `comp search` uses `knobs.declared()`; `tests/unit/lab/test_hpo_space_covers_every_declared_knob.py` |
-| V2 the schedule and the reference per task | **done** | `lab/schedule.py`; `comp campaign` uses `coverage_schedule`; `tests/unit/lab/test_coverage_schedule_orders_untouched_first.py`, `test_a_reference_is_reserved_per_task.py` |
-| V3 the supervisor and the HPO schedule | **code done** | successive halving under a cell budget (`test_hpo_uses_successive_halving_under_a_budget.py`); fixed seeds `0..n-1` (`test_seeds_are_fixed_per_box.py`); nine locks (`test_the_campaign_has_nine_locks.py`) |
-| V4 the repair | **code done** | a defect closes only when its lock and a green retest pass (`test_a_defect_closes_only_on_a_passing_retest.py`); `round.run` takes `retest_runner` |
-| V5 the query | **code done** | effect tensor, profiles, MD/JSON/CSV (`test_the_query_spends_no_cell.py`); `patterns` keeps the mixed-effects pool |
+| V0 the first page | **done** | `docs/pilot/todo130/V0.md`; `results/lab/todo130/v0.sqlite3` (12 cells, 31.5 s); ruler, rung, tuned box and cost |
+| V1 all declared knobs | **done** | `docs/pilot/todo130/V1.md`; the search tuned 5 declared knobs at `breast_cancer` and the star at the tuned reference named a contrast (`test_hpo_space_covers_every_declared_knob.py`) |
+| V2 the schedule and the reference per task | **done** | `lab/schedule.py`; the campaign's first two scheduled tasks are the store's own (`test_coverage_schedule_orders_untouched_first.py`, `test_a_reference_is_reserved_per_task.py`) |
+| V3 the supervisor and the HPO schedule | **done** | `comp campaign --hours H --chunk-s S` (state beside the store, one page); successive halving under a cell budget (`test_the_campaign_runs_in_chunks.py`, `test_hpo_uses_successive_halving_under_a_budget.py`, `test_the_campaign_has_nine_locks.py`) |
+| V4 the repair | **done** | `docs/pilot/todo130/V4.md`; an illegal box is quarantined on the rule's refusal, never on a green row (`test_an_illegal_box_is_quarantined.py`) |
+| V5 the query | **done** | `comp report --format md\|json\|csv --table tensor\|profiles`; the tensor, the profiles, defect counts (`test_the_query_spends_no_cell.py`, `test_the_report_renders_every_query_format.py`) |
 
 **What remains, in order:**
 
-1. **The first all-knob campaign**: run `comp search` on the first two
-   scheduled tasks with `--trials 32 --epochs 10`; save its page beside
-   `V0.md` as `V1.md`. The page must name a tuned box and a contrast,
-   not only the defect census V0 shows.
-2. **Wire the supervisor into the campaign command**: `comp campaign` still
-   loops stars in-process; the chunked supervisor is a library. Give it a
-   `--chunk-s`/`--hours` surface and one page.
-3. **The first repair page**: run the defect query, a fix, its lock and its
-   retest on a real store; save `V4.md`. No fix closes without it.
-4. **The query surface in the CLI**: expose `effect_tensor` and `profiles`
-   as `comp report --format md|json|csv`; V5 is a library today.
-5. **The live eight-hour campaign**: only after 1–4; the supervisor's
-   chunks are the only way a run survives a restart.
+1. **The live eight-hour campaign**: `comp campaign --hours 8 --chunk-s 540`
+   over the scheduled tasks. Its chunks are the only way a run survives a
+   restart, and its page names the budget, what it spent, and the next
+   cycle. This is the last slice; it needs a host that outlives one session.
+2. **The plan's first page from the campaign**: the supervisor's page and
+   the per-task report are produced; the long run's first page
+   (`docs/pilot/todo130/V5.md`) waits on the run.
+3. **The star's contrast at 5 seeds**: the first contrast (update=adam,
+   n=6) reads `coordinate` because the paired seeds are 3, not 5. More
+   seeds are a campaign job, not a code change.
 
+The judgement rows the plan added and the tree now implements: a refusal
+that names a void rule is `illegal` (quarantine; no training retest), and
+a quarantine closes only on the rule's fresh refusal.
 
 ## The ideal architecture
 
@@ -219,6 +219,9 @@ renderers. The page is a query; no fixed report. Lock:
 - `tests/unit/lab/test_a_report_names_the_ruler_and_rung.py`
 - `tests/unit/lab/test_coverage_schedule_orders_untouched_first.py`
 - `tests/unit/lab/test_the_campaign_has_nine_locks.py`
+- `tests/unit/lab/test_the_campaign_runs_in_chunks.py`
+- `tests/unit/lab/test_an_illegal_box_is_quarantined.py`
+- `tests/unit/lab/test_the_report_renders_every_query_format.py`
 
 ## Bans (enforced by scan, not intention)
 
@@ -241,28 +244,31 @@ renderers. The page is a query; no fixed report. Lock:
 
 ```text
 V0  the first page from the current search + report        DONE (docs/pilot/todo130/V0.md)
-V1  all declared knobs; the same page                       CODE DONE; first page next
-V2  the coverage schedule; a reference per task             CODE DONE; campaign wired
-V3  the supervisor; successive halving under a total budget  CODE DONE; CLI surface next
-V4  the first defect, fix and retest                        CODE DONE; first page next
-V5  the query: effect tensor, profiles, defects             CODE DONE; CLI format next
+V1  all declared knobs; the same page                      DONE (docs/pilot/todo130/V1.md)
+V2  the coverage schedule; a reference per task            DONE (the store's own schedule)
+V3  the supervisor; successive halving under a total budget DONE (comp campaign --hours/--chunk-s)
+V4  the first defect, fix and retest                       DONE (docs/pilot/todo130/V4.md)
+V5  the query: effect tensor, profiles, defects            DONE (comp report --format)
 ```
 
-and one page per slice, with the first today. The full loop is the
-repeat; the first result is not the last phase.
+and one page per slice. The full loop is the repeat; the first result is
+not the last phase. What is left is the run: one live eight-hour campaign
+whose chunks are the only way it survives a restart.
 
 ## Success metric
 
 ```text
-vertical slices with a page        : slices without one     (V0 first)
-declared knobs in the HPO space    : outside it             (target 0)
-defects closed by a passing retest : fixes without one      (target 0)
+vertical slices with a page          : slices without one    (V0 first)
+declared knobs in the HPO space      : outside it            (target 0)
+defects closed by a passing retest   : fixes without one     (target 0)
+illegal boxes quarantined by a rule  : re-measured as defects (target 0)
 ```
 
 The plan succeeds when V0 produces the first page today, V1–V3 make the
 HPO cover every declared knob and every scheduled task under the
-supervisor, V4 closes a defect by its retest, and V5 answers an arbitrary
-query without spending a cell.
+supervisor, V4 closes a defect by its retest (a refusal's retest is the
+rule's own refusal), and V5 answers an arbitrary query without spending a
+cell.
 
 ## What is not in this plan
 

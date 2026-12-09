@@ -42,6 +42,7 @@ __all__ = [
     "profiles",
     "ran",
     "render",
+    "render_profiles",
     "render_tensor",
     "top_boxes",
 ]
@@ -874,6 +875,43 @@ def render_tensor(
             for task in tasks
         ]
         lines.append(f"| {primitive} | " + " | ".join(rendered) + " |")
+    return "\n".join(lines)
+
+
+def render_profiles(
+    rows: Sequence[Profile],
+    *,
+    format: Literal["markdown", "json", "csv"] = "markdown",
+) -> str:
+    """Render each primitive's effect profile in the query's three formats."""
+    import csv
+    import io
+    import json
+
+    if format == "json":
+        return json.dumps([row.to_dict() for row in rows], indent=2)
+    if format == "csv":
+        stream = io.StringIO()
+        writer = csv.writer(stream)
+        writer.writerow(["primitive", "n", "mean_effect", "loading", "cluster"])
+        for row in rows:
+            writer.writerow([
+                row.primitive,
+                row.n,
+                row.mean_effect,
+                row.loading,
+                row.cluster,
+            ])
+        return stream.getvalue()
+    lines = [
+        "| primitive | n | mean effect | loading | cluster |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for row in rows:
+        lines.append(
+            f"| {row.primitive} | {row.n} | {_fmt(row.mean_effect)} | "
+            f"{_fmt(row.loading)} | {row.cluster:+d} |"
+        )
     return "\n".join(lines)
 
 

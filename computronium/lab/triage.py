@@ -14,10 +14,13 @@ from typing import TYPE_CHECKING, Literal
 if TYPE_CHECKING:
     from computronium.lab.cell import CellResult
 
-__all__ = ["Triage", "triage"]
+__all__ = ["Triage", "rule_named", "triage"]
 
 GAP_TOKENS = ("not implemented", "unavailable", "unsupported", "no module")
 TEST_DIR = "tests/unit/lab"
+#: The quarantine's one lock: the refusal names its rule, and the judge
+#: calls that refusal ``illegal`` instead of a training defect.
+QUARANTINE_LOCK = f"{TEST_DIR}/test_an_illegal_box_is_quarantined.py"
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,7 +28,12 @@ class Triage:
     """One classification: the mechanism, the probe and the lock to write."""
 
     kind: Literal[
-        "defect", "capability_gap", "coordinate", "unattributed", "instrument"
+        "defect",
+        "capability_gap",
+        "coordinate",
+        "illegal",
+        "unattributed",
+        "instrument",
     ]
     reason: str
     mechanism: str | None = None
@@ -34,8 +42,8 @@ class Triage:
 
     @property
     def is_work(self) -> bool:
-        """Whether the row names work: a defect or a capability gap."""
-        return self.kind in {"defect", "capability_gap"}
+        """Whether the row names work: a defect, a gap or a quarantine."""
+        return self.kind in {"defect", "capability_gap", "illegal"}
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -52,6 +60,27 @@ def _test_for(mechanism: str) -> str:
         character if character.isalnum() else "_" for character in mechanism.lower()
     )[:48]
     return f"{TEST_DIR}/test_defect_{slug}.py"
+
+
+def rule_named(message: str) -> str | None:
+    """The structural void rule a refusal names, if the message names one.
+
+    A refused box is not a failed measurement: the law never ran, so the
+    training probe can never pass and the retest is the refusal itself.
+    The rule is read from the one registry, never from a message pattern.
+    """
+    from computronium.experiment.schema.registries import (
+        CONSTRAINTS_REGISTRY,
+        ConstraintKind,
+    )
+    from computronium.experiment.schema.seed_registries import seed_all_registries
+
+    seed_all_registries()
+    name = message.partition(":")[0].strip()
+    spec = CONSTRAINTS_REGISTRY.get(name)
+    if spec is None or spec.kind is not ConstraintKind.VOID:
+        return None
+    return name
 
 
 def _status_triage(result: CellResult) -> Triage | None:
@@ -85,7 +114,23 @@ def _status_triage(result: CellResult) -> Triage | None:
         )
     if result.status != "error":
         return None
+    return _error_triage(result)
+
+
+def _error_triage(result: CellResult) -> Triage:
+    """Classify a raised cell: a refusal is illegal, a message is its own."""
     message = result.error or ""
+    rule = rule_named(message)
+    if rule is not None:
+        # The law never ran: this is the freeze's refusal, so the action is
+        # a quarantine of the box, not a training probe that cannot pass.
+        return Triage(
+            "illegal",
+            reason=message[:200],
+            mechanism=rule,
+            probe="uv run comp triage --task " + result.spec.task,
+            test=QUARANTINE_LOCK,
+        )
     if any(token in message.lower() for token in GAP_TOKENS):
         return Triage(
             "capability_gap",

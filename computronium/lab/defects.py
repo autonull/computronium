@@ -15,10 +15,12 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from computronium.lab.cell import CellResult
     from computronium.lab.store import Store
 
-__all__ = ["Defect", "open_defects", "record", "resolve"]
+__all__ = ["Defect", "open_defects", "quarantine", "record", "resolve", "resolve_box"]
 
 TABLE = """
 CREATE TABLE IF NOT EXISTS defects (
@@ -154,10 +156,47 @@ def resolve_box(
     """
     if not test_passed or retest is None or retest.status != "ok":
         return 0
-    evidence = retest.spec.key()
+    return _close(store, task, box, lambda _defect: True, retest)
+
+
+def quarantine(
+    store: Store,
+    task: str,
+    box: dict[str, object],
+    *,
+    mechanism: str,
+    test_passed: bool,
+    refusal: CellResult | None,
+) -> int:
+    """Quarantine an illegal box: close its defect on the rule's refusal.
+
+    An illegal box can never produce a green row, so a training retest
+    would hold its defect open forever. The retest is the refusal itself:
+    the quarantine closes only when its lock passes and the fresh refusal
+    names the same rule. The rule is the defect's mechanism, so the defect's
+    cause stays the row's status: one home decides the action.
+    """
+    if not test_passed or refusal is None:
+        return 0
+    if (refusal.error or "").partition(":")[0].strip() != mechanism:
+        return 0
+    return _close(
+        store, task, box, lambda defect: defect.mechanism == mechanism, refusal
+    )
+
+
+def _close(
+    store: Store,
+    task: str,
+    box: dict[str, object],
+    matches: Callable[[Defect], bool],
+    evidence: CellResult,
+) -> int:
+    """Close each open defect this box explains with its evidence row."""
+    key = evidence.spec.key()
     closed = 0
     for defect in open_defects(store, task=task):
-        if defect.box != box:
+        if defect.box != box or not matches(defect):
             continue
-        closed += int(resolve(store, defect.key, evidence))
+        closed += int(resolve(store, defect.key, key))
     return closed

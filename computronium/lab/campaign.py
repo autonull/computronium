@@ -24,7 +24,7 @@ import subprocess  # ruff: ignore[suspicious-subprocess-import] - the supervisor
 import time
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Any, Final
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     from typing import TextIO
 
 __all__ = [
+    "DEFAULT_CHUNK_S",
     "LAUNCH_LOCKS",
     "MIN_CHUNK_S",
     "TIMEOUT_EXIT",
@@ -40,10 +41,18 @@ __all__ = [
     "CampaignLock",
     "CampaignState",
     "Lock",
+    "checkpoint",
+    "finish_cycle",
     "loop_cycle",
     "run_campaign",
     "salvage_cycle",
+    "start_cycle",
+    "write_checkpoint",
 ]
+
+#: The default chunk: long enough to clear the short-failure threshold, short
+#: enough that a killed restart loses little.
+DEFAULT_CHUNK_S: Final = 540.0
 
 #: A chunk shorter than this is the supervisor's defect, not a budget.
 MIN_CHUNK_S: Final = 60.0
@@ -234,15 +243,60 @@ def _save(path: Path, state: CampaignState) -> None:
     path.write_text(json.dumps(state.to_dict(), indent=2), encoding="utf-8")
 
 
-def loop_cycle(state_dir: Path) -> int:
-    """The loop's last completed cycle, from its checkpoint."""
+def checkpoint(state_dir: Path) -> dict[str, Any]:
+    """The loop's checkpoint: the current cycle and each cycle's status."""
     path = state_dir / CHECKPOINT_FILE
     if not path.exists():
-        return 0
+        return {"cycle": 0, "cycle_status": {}}
     try:
-        return int(json.loads(path.read_text(encoding="utf-8")).get("cycle", 0))
-    except json.JSONDecodeError, TypeError, ValueError:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError, OSError:
+        return {"cycle": 0, "cycle_status": {}}
+    return data if isinstance(data, dict) else {"cycle": 0, "cycle_status": {}}
+
+
+def write_checkpoint(state_dir: Path, data: dict[str, Any]) -> None:
+    """Persist the loop's checkpoint before its next cycle starts."""
+    path = state_dir / CHECKPOINT_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+
+
+def loop_cycle(state_dir: Path) -> int:
+    """The loop's next cycle, from its checkpoint."""
+    try:
+        return int(checkpoint(state_dir).get("cycle", 0))
+    except TypeError, ValueError:
         return 0
+
+
+def start_cycle(state_dir: Path) -> int:
+    """Mark the current cycle in progress before its first cell.
+
+    A chunk killed in a cycle leaves it ``running``: the next chunk's
+    salvage is what names it, not a silent resume of the same work.
+    """
+    data = checkpoint(state_dir)
+    cycle = loop_cycle(state_dir)
+    statuses = data.get("cycle_status")
+    if not isinstance(statuses, dict):
+        statuses = {}
+        data["cycle_status"] = statuses
+    statuses[str(cycle)] = "running"
+    write_checkpoint(state_dir, data)
+    return cycle
+
+
+def finish_cycle(state_dir: Path, cycle: int, status: str = "done") -> None:
+    """Close one cycle and hand the next chunk the next one."""
+    data = checkpoint(state_dir)
+    statuses = data.get("cycle_status")
+    if not isinstance(statuses, dict):
+        statuses = {}
+        data["cycle_status"] = statuses
+    statuses[str(cycle)] = status
+    data["cycle"] = cycle + 1
+    write_checkpoint(state_dir, data)
 
 
 def salvage_cycle(state_dir: Path) -> int:
@@ -253,17 +307,8 @@ def salvage_cycle(state_dir: Path) -> int:
     salvage marks it ``skipped`` and starts the next cycle; the skip is a
     finding in the report, not a silent retry.
     """
-    path = state_dir / CHECKPOINT_FILE
-    if not path.exists():
-        return 0
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError, OSError:
-        return 0
-    cycle = int(data.get("cycle", 0))
-    data.setdefault("cycle_status", {})[str(cycle)] = "skipped"
-    data["cycle"] = cycle + 1
-    path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    cycle = loop_cycle(state_dir)
+    finish_cycle(state_dir, cycle, "skipped")
     return cycle
 
 

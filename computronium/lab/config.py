@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 import yaml
 from pydantic import (
@@ -16,12 +16,18 @@ from pydantic import (
     ConfigDict,
     Field,
     NonNegativeInt,
+    PositiveFloat,
     PositiveInt,
     field_validator,
     model_validator,
 )
 
-__all__ = ["KnobConfig", "LabConfig", "load"]
+__all__ = ["MAX_WORKER_THREADS", "KnobConfig", "LabConfig", "load"]
+
+#: The lab's one worker-thread configuration: four threads per pool, and a
+#: run never asks for more (the first repair measured an out-of-memory cell
+#: at four workers on a 9.66 GiB device, so the pool's ceiling is the rule).
+MAX_WORKER_THREADS: Final = 4
 
 
 class KnobConfig(BaseModel):
@@ -52,7 +58,7 @@ class LabConfig(BaseModel):
     knobs: dict[str, KnobConfig] = Field(default_factory=dict)
     seed: int = 0
     seeds: PositiveInt = 3
-    workers: PositiveInt = 3
+    workers: PositiveInt = 4
     threads: PositiveInt = 1
     epochs: PositiveInt = 1
     fidelity: str = "L0"
@@ -79,6 +85,9 @@ class LabConfig(BaseModel):
     ladder_points: PositiveInt = 5
     campaign_tasks: PositiveInt = 3
     campaign_cells: PositiveInt = 60
+    #: The campaign's budget in hours; none is one in-process pass.
+    hours: float | None = None
+    chunk_s: PositiveFloat = 540.0
 
     @field_validator("tasks", mode="before")
     @classmethod
@@ -106,6 +115,18 @@ class LabConfig(BaseModel):
             msg = (
                 f"task {self.task!r} is not in tasks {self.tasks}; a multi-task "
                 "run names its subjects once"
+            )
+            raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
+    def _at_most_four_threads(self) -> LabConfig:
+        """A run's threads are its workers times its threads, capped at four."""
+        if self.workers * self.threads > MAX_WORKER_THREADS:
+            msg = (
+                f"{self.workers} workers x {self.threads} threads exceeds the "
+                f"{MAX_WORKER_THREADS}-thread cap; the lab uses at most "
+                f"{MAX_WORKER_THREADS} worker threads"
             )
             raise ValueError(msg)
         return self

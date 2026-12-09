@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
     from computronium.lab.cell import CellResult, CellSpec
     from computronium.lab.config import LabConfig
@@ -174,10 +174,18 @@ _SPECIFIC_FLAGS = {
         "help": "time budget for fix lane (minutes)",
     },
     "check": {"action": "store_true", "help": "check only, do not spend cells"},
+    "chunk_s": {"type": float, "default": None, "help": "chunk seconds (default 540)"},
     "close": {"action": "store_true", "help": "close the declared round"},
     "coordinate": {"action": "store_true", "help": "coordinate multiple nodes"},
+    "cycle": {"action": "store_true", "help": "run cycles until the chunk's clock"},
     "fix_class": {"dest": "fix_class", "default": None, "help": "defect class to fix"},
+    "format": {
+        "choices": ("md", "json", "csv"),
+        "default": None,
+        "help": "report page (md) or a query table (json/csv) to stdout",
+    },
     "host_id": {"default": None, "help": "node host identifier"},
+    "hours": {"type": float, "default": None, "help": "campaign budget (hours)"},
     "into": {
         "type": Path,
         "default": None,
@@ -206,6 +214,11 @@ _SPECIFIC_FLAGS = {
     "run": {"action": "store_true", "help": "run the declared round"},
     "serve": {"action": "store_true", "help": "serve HTTP"},
     "shard": {"type": Path, "default": None, "help": "shard to merge"},
+    "table": {
+        "choices": ("tensor", "profiles"),
+        "default": None,
+        "help": "query table for --format json/csv (default tensor)",
+    },
     "token_file": {"type": Path, "default": None, "help": "node token file"},
     "top": {"type": int, "default": None, "help": "top N proposals/axes"},
     "trials": {"type": int, "default": None, "help": "search trials"},
@@ -222,8 +235,8 @@ _COMMAND_SPECIFIC = {
     "pilot": ("pilot",),
     "triage": (),
     "defects": (),
-    "campaign": ("pilot",),
-    "report": (),
+    "campaign": ("pilot", "hours", "chunk_s", "cycle"),
+    "report": ("format", "table"),
     "patterns": (),
     "health": (
         "axis",
@@ -332,6 +345,8 @@ def _config(args: argparse.Namespace) -> LabConfig:
         ("seed", "seed"),
         ("registration", "registration"),
         ("pilot", "pilot"),
+        ("hours", "hours"),
+        ("chunk_s", "chunk_s"),
     ):
         value = getattr(args, attribute, None)
         if value is not None:
@@ -1195,54 +1210,236 @@ def _run_defects(args: argparse.Namespace) -> int:
     return 0
 
 
+def _campaign_star(config: LabConfig, store, task: str) -> None:
+    """One scheduled task's star: tune its reference, take its arms, page it."""
+    from computronium.lab.space import star
+
+    local = config.model_copy(update={"task": task})
+    reference = _tune_reference(local, store)
+    boxes = star(reference, _levels(local, task))
+    epochs = _star_epochs(local)
+    seeds = _seeds(local)
+    boxes = _tune_arms(
+        local,
+        store,
+        boxes,
+        _knobs(argparse.Namespace(knob=None), local, axes=("update",)),
+        seed=seeds[0],
+        epochs=epochs,
+    )
+    _run(
+        local,
+        store,
+        _per_box_specs(local, boxes, seeds, epochs=epochs),
+    )
+    print(_write_report(local, store, task=task, rung=4))
+
+
+def _campaign_state_dir(config: LabConfig) -> Path:
+    """The campaign's state: one directory per store, beside it."""
+    return config.store.with_suffix("") / "state"
+
+
+def _campaign_page(
+    config: LabConfig,
+    store,
+    state,
+    tasks: Sequence[str],
+    rows: Sequence[tuple[str, str]],
+) -> str:
+    """The campaign's one page: its budget, what it spent, and the next task."""
+    from computronium.lab.campaign import loop_cycle
+    from computronium.lab.defects import open_defects
+
+    state_dir = _campaign_state_dir(config)
+    cycle = loop_cycle(state_dir)
+    next_task = tasks[cycle % len(tasks)] if tasks else "—"
+    lines = [
+        f"# Campaign: {len(tasks)} task(s), {state.hours:g} h",
+        "",
+        "- schedule: " + ", ".join(f"{task} ({reason})" for task, reason in rows),
+        f"- budget: {state.hours:g} h in {config.chunk_s / 60.0:.1f} min chunks",
+        f"- spent: {state.spent_s / 3600.0:.3f} h over {state.chunks} chunk(s) "
+        f"({state.timeouts} timeout(s), {state.failures} failure(s))",
+        f"- cells: {len(store.results())}; open defects: {len(open_defects(store))}",
+        f"- next: cycle {cycle} at {next_task}",
+    ]
+    text = "\n".join(lines) + "\n"
+    path = config.store.with_name("campaign.md")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return text
+
+
+def _campaign_supervised(
+    args: argparse.Namespace,
+    config: LabConfig,
+    tasks: tuple[str, ...],
+    rows: Sequence[tuple[str, str]],
+) -> int:
+    """Run the campaign as chunks: the supervisor owns the run, its state
+    and its clock. Each chunk is one child that walks the loop's cycles
+    until the chunk's own clock, and the page sums what they spent."""
+    from computronium.lab.campaign import (
+        CampaignBusyError,
+        CampaignConfig,
+        run_campaign,
+    )
+    from computronium.lab.store import Store
+
+    state_dir = _campaign_state_dir(config)
+    declaration = state_dir / "campaign.json"
+    declaration.parent.mkdir(parents=True, exist_ok=True)
+    declaration.write_text(
+        config.model_copy(
+            update={"task": tasks[0], "tasks": list(tasks)}
+        ).model_dump_json(indent=2),
+        encoding="utf-8",
+    )
+
+    def command(
+        chunk_s: float, _state_dir: Path, schedule: tuple[str, ...]
+    ) -> Sequence[str]:
+        return [
+            sys.executable,
+            "-m",
+            "computronium.lab",
+            "campaign",
+            "--cycle",
+            "--config",
+            str(declaration),
+            "--tasks",
+            ",".join(schedule),
+            "--chunk-s",
+            f"{chunk_s:.1f}",
+        ]
+
+    def report(state, duration_s: float, ok: bool) -> None:
+        print(
+            f"campaign: chunk {state.chunks} {duration_s / 60.0:.1f} min "
+            f"cycle {state.last_cycle} spent {state.spent_s / 60.0:.0f} / "
+            f"{state.budget_s / 60.0:.0f} min{' (failed)' if not ok else ''}",
+            flush=True,
+        )
+
+    try:
+        state = run_campaign(
+            CampaignConfig(
+                state_dir=state_dir,
+                hours=config.hours or 0.0,
+                chunk_s=config.chunk_s,
+                tasks=tasks,
+            ),
+            command,
+            on_chunk=report,
+        )
+    except CampaignBusyError as exc:
+        print(f"campaign: REFUSED: {exc}")
+        return 2
+    print(_campaign_page(config, Store(config.store), state, tasks, rows))
+    return 0
+
+
+def _campaign_cycle(args: argparse.Namespace, config: LabConfig) -> int:
+    """One chunk: walk the loop's cycles until the chunk's own clock.
+
+    The checkpoint is the resume point: a killed chunk's in-progress cycle
+    stays named, and the supervisor's salvage is what moves past it.
+    """
+    import time
+
+    from computronium.lab.campaign import finish_cycle, start_cycle
+    from computronium.lab.store import Store
+
+    store = Store(config.store)
+    tasks = tuple(config.tasks)
+    if not tasks:
+        print("campaign: a cycle names its schedule; --tasks is empty")
+        return 2
+    state_dir = _campaign_state_dir(config)
+    budget_s = config.chunk_s
+    started = time.monotonic()
+    while time.monotonic() - started < budget_s:
+        cycle = start_cycle(state_dir)
+        task = tasks[cycle % len(tasks)]
+        try:
+            _campaign_star(config, store, task)
+        except Exception:
+            finish_cycle(state_dir, cycle, "failed")
+            raise
+        finish_cycle(state_dir, cycle)
+    return 0
+
+
 def _run_campaign(args: argparse.Namespace) -> int:
     from computronium.experiment.registry.task_registry import get_task_registry
     from computronium.lab.schedule import coverage, coverage_schedule
-    from computronium.lab.space import star
     from computronium.lab.store import Store
 
     config = _config(args)
     store = Store(config.store)
     candidates = _check_tasks(config.tasks or list(get_task_registry().task_ids()))
     rows = coverage_schedule(coverage(store), candidates, limit=config.campaign_tasks)
-    tasks = [task for task, _ in rows]
     print(
         "campaign: "
         + ", ".join(f"{task} ({reason})" for task, reason in rows)
         + " (most in need first)",
         flush=True,
     )
+    tasks = tuple(task for task, _ in rows)
+    if args.cycle:
+        return _campaign_cycle(args, config)
+    if args.hours or args.chunk_s:
+        if not config.hours or not tasks:
+            print("campaign: the supervisor needs a budget (--hours) and a task")
+            return 2
+        return _campaign_supervised(args, config, tasks, rows)
     for task in tasks:
         if len(store.results()) >= config.campaign_cells:
             print(f"campaign: cell budget {config.campaign_cells} reached")
             break
-        local = config.model_copy(update={"task": task})
-        reference = _tune_reference(local, store)
-        boxes = star(reference, _levels(local, task))
-        epochs = _star_epochs(local)
-        seeds = _seeds(local)
-        boxes = _tune_arms(
-            local,
-            store,
-            boxes,
-            _knobs(argparse.Namespace(knob=None), local, axes=("update",)),
-            seed=seeds[0],
-            epochs=epochs,
-        )
-        _run(
-            local,
-            store,
-            _per_box_specs(local, boxes, seeds, epochs=epochs),
-        )
-        print(_write_report(local, store, task=task, rung=4))
+        _campaign_star(config, store, task)
     return 0
+
+
+def _query_table(args: argparse.Namespace, config: LabConfig, store) -> str:
+    """One of the query's tables, in md/json/csv: no cell is spent."""
+    from computronium.lab.report import (
+        effect_tensor,
+        metric_for,
+        profiles,
+        render_profiles,
+        render_tensor,
+    )
+
+    results = store.results()
+    tasks = _check_tasks(config.tasks or sorted({row.spec.task for row in results}))
+    metric = config.metric or metric_for(tasks[0])
+    references = {
+        task: _reference(config.model_copy(update={"task": task})) for task in tasks
+    }
+    table = "markdown" if args.format in {None, "md"} else args.format
+    if args.table == "profiles":
+        return render_profiles(
+            profiles(results, tasks, references, metric), format=table
+        )
+    return render_tensor(
+        effect_tensor(results, tasks, references, metric), tasks, format=table
+    )
 
 
 def _run_report(args: argparse.Namespace) -> int:
     from computronium.lab.store import Store
 
     config = _config(args)
-    print(_write_report(config, Store(config.store)))
+    store = Store(config.store)
+    if args.format in {None, "md"} and not args.table:
+        print(_write_report(config, store))
+        return 0
+    if not store.results():
+        print(f"report: no cells in {config.store} to query")
+        return 1
+    print(_query_table(args, config, store))
     return 0
 
 
@@ -1844,30 +2041,23 @@ def _declared(
         return None, 2
 
 
-def _round_run(args: argparse.Namespace, config: LabConfig) -> int:
-    from computronium.lab.round import run, write_outcome
-    from computronium.lab.store import Store
+def _refusal_row(rows: Sequence[CellResult], rule: str) -> CellResult | None:
+    """The row that names the rule: a retest for an illegal box is a refusal."""
+    for row in rows:
+        if (row.error or "").partition(":")[0].strip() == rule:
+            return row
+    return None
 
-    declared, refusal = _declared(args, config)
-    if declared is None:
-        return refusal or 2
-    store = Store(Path(declared.store))
 
-    def sweep_task(task: str) -> None:
-        local = config.model_copy(update={"task": task, "store": Path(declared.store)})
-        _sweep_rows(
-            local,
-            store,
-            [task],
-            axes=declared.axes,
-            seeds=declared.seeds,
-            refresh=False,
-        )
+def _round_retest(
+    config: LabConfig, store, declared
+) -> Callable[[object], tuple[bool, str]]:
+    """The fix lane's retest: a green rerun, or a refusal that names the rule."""
+    from computronium.lab.defects import open_defects, quarantine, resolve_box
+    from computronium.lab.space import Box
+    from computronium.lab.triage import rule_named
 
     def retest(job) -> tuple[bool, str]:
-        from computronium.lab.defects import open_defects, resolve_box
-        from computronium.lab.space import Box
-
         defects = [
             defect
             for defect in open_defects(store, task=job.task or None)
@@ -1891,6 +2081,19 @@ def _round_run(args: argparse.Namespace, config: LabConfig) -> int:
                 ),
                 refresh=True,
             )
+            if rule_named(defect.mechanism) is not None:
+                # An illegal box never measures: its retest is the refusal,
+                # and the quarantine closes only when it names the rule.
+                refusal = _refusal_row(rows, defect.mechanism)
+                closed += quarantine(
+                    store,
+                    defect.task,
+                    defect.box,
+                    mechanism=defect.mechanism,
+                    test_passed=refusal is not None,
+                    refusal=refusal,
+                )
+                continue
             green = [row for row in rows if row.status == "ok"]
             if green:
                 closed += resolve_box(
@@ -1902,6 +2105,30 @@ def _round_run(args: argparse.Namespace, config: LabConfig) -> int:
                 )
         return closed > 0, f"{closed} defect(s) closed by a green retest"
 
+    return retest
+
+
+def _round_run(args: argparse.Namespace, config: LabConfig) -> int:
+    from computronium.lab.round import run, write_outcome
+    from computronium.lab.store import Store
+
+    declared, refusal = _declared(args, config)
+    if declared is None:
+        return refusal or 2
+    store = Store(Path(declared.store))
+
+    def sweep_task(task: str) -> None:
+        local = config.model_copy(update={"task": task, "store": Path(declared.store)})
+        _sweep_rows(
+            local,
+            store,
+            [task],
+            axes=declared.axes,
+            seeds=declared.seeds,
+            refresh=False,
+        )
+
+    retest = _round_retest(config, store, declared)
     outcome = run(declared, store, sweep_task=sweep_task, retest_runner=retest)
     if declared.lane == "measure":
         _write_matrix(config, store.results())
