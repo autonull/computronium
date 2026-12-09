@@ -19,32 +19,37 @@ this untried combination is the next candidate.
 
 The page is a query over the store, not a fixed report.
 
-## Progress (2026-12-09, second pass)
+## Progress (2026-12-09, third pass)
 
 | slice | status | evidence |
 |---|---|---|
 | V0 the first page | **done** | `docs/pilot/todo130/V0.md`; `results/lab/todo130/v0.sqlite3` (12 cells, 31.5 s); ruler, rung, tuned box and cost |
-| V1 all declared knobs | **done** | `docs/pilot/todo130/V1.md`; the search tuned 5 declared knobs at `breast_cancer` and the star at the tuned reference named a contrast (`test_hpo_space_covers_every_declared_knob.py`) |
-| V2 the schedule and the reference per task | **done** | `lab/schedule.py`; the campaign's first two scheduled tasks are the store's own (`test_coverage_schedule_orders_untouched_first.py`, `test_a_reference_is_reserved_per_task.py`) |
-| V3 the supervisor and the HPO schedule | **done** | `comp campaign --hours H --chunk-s S` (state beside the store, one page); successive halving under a cell budget (`test_the_campaign_runs_in_chunks.py`, `test_hpo_uses_successive_halving_under_a_budget.py`, `test_the_campaign_has_nine_locks.py`) |
+| V1 all declared knobs | **done** | `docs/pilot/todo130/V1.md`; the search tuned 5 declared knobs at `breast_cancer` and the star at the tuned reference named a contrast; at five seeds the same contrast reads `coordinate` (n=10, −0.1386 [−0.2719, −0.0246], MDE 0.1532) |
+| V2 the schedule and the reference per task | **done** | `docs/pilot/todo130/V2.md`; the campaign's first three scheduled tasks are the store's own (`cartpole`, `char_ngram`, `cifar10`); `reference.json` holds one tuned box per task |
+| V3 the supervisor and the HPO schedule | **done** | `docs/pilot/todo130/V3.md`; `results/lab/todo130/campaign.md` (4 chunks, 0.733 h of 8 h, 225 cells); the chunk's wait is `min(chunk_s + grace_s, 600)` (`test_a_chunk_never_waits_past_the_ten_minute_ceiling`, `test_a_resume_names_the_state_schedule_not_the_launch`) |
 | V4 the repair | **done** | `docs/pilot/todo130/V4.md`; the ledger names the fix lane's first job (9 cells, 3 defects closed by green retests); an illegal box is quarantined on the rule's refusal (`test_an_illegal_box_is_quarantined.py`, `test_a_round_declares_its_batch.py`) |
-| V5 the query | **done** | `comp report --format md\|json\|csv --table tensor\|profiles`; the tensor, the profiles, defect counts (`test_the_query_spends_no_cell.py`, `test_the_report_renders_every_query_format.py`) |
+| V5 the query | **done** | `docs/pilot/todo130/V5.md`; `comp report --format md\|json\|csv --table tensor\|profiles`; each task's cells are read on their own ruler (`test_a_mixed_store_reads_every_task_on_its_own_ruler`, `test_the_query_spends_no_cell.py`) |
 
 **What remains, in order:**
 
-1. **The live campaign, in ten-minute chunks**: `comp campaign --hours 8
-   --chunk-s 540` over the scheduled tasks. No call waits longer than ten
-   minutes: the supervisor's chunk is the ceiling, its checkpoint is the
-   resume, and the page names the budget, what it spent, and the next
-   cycle. This is the last slice; it needs a host that outlives one
-   session, not one long call.
-2. **The second scheduled task's page**: `acrobot` measured 115.4 s per
-   cell at 10 epochs and landed one cell in the first ten-minute chunk
-   (`docs/pilot/todo130/V1.md`); its bracket is the campaign's chunks,
-   resumed from the store and the study, not one call.
-3. **The star's contrast at 5 seeds**: the first contrast (update=adam,
-   n=6) reads `coordinate` because the paired seeds are 3, not 5. More
-   seeds are a campaign job, not a code change.
+1. **The live campaign, resumed**: the state is
+   `results/lab/todo130/v1/supervisor.json` (4 chunks, 0.733 h of 8 h,
+   4 timeouts, 0 failures) and the run's schedule is frozen at
+   `cartpole`, `char_ngram`, `cifar10`. Resume with `comp campaign
+   --hours 8 --chunk-s 540 --tasks cartpole,char_ngram,cifar10
+   --store results/lab/todo130/v1.sqlite3`: the next cycle is 4 at
+   `char_ngram`, and a second supervisor is refused while one owns
+   `supervisor.pid`. The rest of the budget is more ten-minute chunks,
+   never one long call; the page names what each spent.
+2. **`acrobot`'s bracket**: V1's killed search landed one cell, so the
+   store's own schedule puts 34 untouched tasks before it (V2). Its
+   bracket needs a campaign whose declared set names it (`--tasks
+   acrobot`) and a fresh state — one state per store — after the current
+   run, or a second store for its cells.
+3. **`comp patterns` on a mixed-ruler store**: the tensor and the
+   profiles read each task's own ruler (V5), but `patterns` still reads
+   `metric_for(tasks[0])`, so a mixed store's pool is empty. The next
+   query lock is that pool.
 
 The judgement rows the plan added and the tree now implements: a refusal
 that names a void rule is `illegal` (quarantine; no training retest), and
@@ -249,16 +254,17 @@ renderers. The page is a query; no fixed report. Lock:
 
 ```text
 V0  the first page from the current search + report        DONE (docs/pilot/todo130/V0.md)
-V1  all declared knobs; the same page                      DONE (docs/pilot/todo130/V1.md)
-V2  the coverage schedule; a reference per task            DONE (the store's own schedule)
-V3  the supervisor; successive halving under a total budget DONE (comp campaign --hours/--chunk-s)
+V1  all declared knobs; the same page at 5 seeds           DONE (docs/pilot/todo130/V1.md)
+V2  the coverage schedule; a reference per task            DONE (docs/pilot/todo130/V2.md)
+V3  the supervisor; a chunk that never waits past 600 s     DONE (docs/pilot/todo130/V3.md)
 V4  the first defect, fix and retest                       DONE (docs/pilot/todo130/V4.md)
-V5  the query: effect tensor, profiles, defects            DONE (comp report --format)
+V5  the query: effect tensor, profiles, defects            DONE (docs/pilot/todo130/V5.md)
 ```
 
 and one page per slice. The full loop is the repeat; the first result is
 not the last phase. What is left is the run: one live eight-hour campaign
-whose chunks are the only way it survives a restart.
+whose chunks are the only way it survives a restart (0.733 h of 8 h spent,
+225 cells, next cycle 4 at `char_ngram`).
 
 ## Success metric
 

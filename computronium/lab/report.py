@@ -89,6 +89,21 @@ def direction_for(task: str) -> Literal["minimize", "maximize"]:
     return "minimize" if primary_objective(task)[1] == "minimize" else "maximize"
 
 
+def _ruler_for(results: Sequence[CellResult], task: str, metric: str | None) -> str:
+    """The ruler a task's cells name: the caller's, a row's own, its declaration.
+
+    A store may mix tasks with different rulers (``val_acc`` beside
+    ``mean_reward``); each cell is read on its own scale, so a query over the
+    whole store never reads one task's cells on another task's ruler.
+    """
+    if metric is not None:
+        return metric
+    for result in results:
+        if result.spec.task == task and result.ruler:
+            return result.ruler
+    return metric_for(task)
+
+
 def _mean(values: Sequence[float]) -> float:
     return sum(values) / len(values)
 
@@ -726,13 +741,17 @@ def effect_tensor(
     results: Iterable[CellResult],
     tasks: Sequence[str],
     references: Mapping[str, Box],
-    metric: str,
+    metric: str | None = None,
 ) -> tuple[TensorCell, ...]:
     """The effect tensor: one row per primitive, one column per task.
 
     A cell is a paired one-axis contrast against the task's own reference;
     a primitive absent from a task has no cell, never a zero. The tensor is
     read-only: every contrast comes from the store's existing rows.
+
+    ``metric`` overrides every task's ruler; by default a task's cells are
+    read on the ruler they name, so a store that mixes rulers is still one
+    tensor and no cell is read on another task's scale.
     """
     rows = list(results)
     cells: list[TensorCell] = []
@@ -740,7 +759,8 @@ def effect_tensor(
         reference = references.get(task)
         if reference is None:
             continue
-        for contrast in contrasts(rows, task, reference, metric):
+        ruler = _ruler_for(rows, task, metric)
+        for contrast in contrasts(rows, task, reference, ruler):
             primitive = contrast.label.partition("=")[2] or contrast.label
             cells.append(
                 TensorCell(
@@ -756,7 +776,12 @@ def effect_tensor(
 
 @dataclass(frozen=True, slots=True)
 class Profile:
-    """One primitive's effect across tasks: its mean, vector and cluster."""
+    """One primitive's effect across tasks: its mean, vector and cluster.
+
+    ``mean_effect``, ``vector`` and ``loading`` are in units of each task's
+    margin, so a primitive measured on ``val_acc`` and one on
+    ``mean_reward`` are comparable and one number is one material effect.
+    """
 
     primitive: str
     n: int
@@ -780,7 +805,7 @@ def profiles(
     results: Iterable[CellResult],
     tasks: Sequence[str],
     references: Mapping[str, Box],
-    metric: str,
+    metric: str | None = None,
 ) -> tuple[Profile, ...]:
     """Each primitive's effect profile: mean, SVD loading and cluster.
 
@@ -788,8 +813,14 @@ def profiles(
     is the profile's loading; its sign is the cluster, because a primitive
     whose effect changes sign across tasks is task-dependent, not pooled.
     Missing cells are omitted, so a profile names only measured tasks.
+
+    Each task's effect is divided by its own margin, so the profile's unit
+    is one material effect: a ``mean_effect`` of +2 is two margins better
+    than the reference, whatever ruler the task declares.
     """
     import numpy as np
+
+    from computronium.lab.stats import margin_for
 
     tensor = effect_tensor(results, tasks, references, metric)
     by_primitive: dict[str, dict[str, float]] = {}
@@ -798,6 +829,10 @@ def profiles(
             by_primitive.setdefault(cell.primitive, {})[cell.task] = cell.effect
     if not by_primitive:
         return ()
+    by_primitive = {
+        primitive: {task: effect / margin_for(task) for task, effect in row.items()}
+        for primitive, row in by_primitive.items()
+    }
     columns = [
         task for task in tasks if any(task in row for row in by_primitive.values())
     ]
@@ -904,7 +939,7 @@ def render_profiles(
             ])
         return stream.getvalue()
     lines = [
-        "| primitive | n | mean effect | loading | cluster |",
+        "| primitive | n | mean effect (margins) | loading | cluster |",
         "|---|---:|---:|---:|---:|",
     ]
     for row in rows:

@@ -140,3 +140,47 @@ def test_the_tensor_is_a_page_too(
     page = capsys.readouterr().out
     assert "| primitive | xor | digits |" in page
     assert "| adam |" in page
+
+
+def test_a_mixed_store_reads_every_task_on_its_own_ruler(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A campaign store mixes rulers: each cell keeps its task's scale."""
+    store_path = tmp_path / "mixed.sqlite3"
+    store = Store(store_path)
+    rows: list[CellResult] = []
+    for task, ruler in (("digits", "val_acc"), ("acrobot", "mean_reward")):
+        for seed in range(3):
+            for box, value in ((Box(), 0.5), (Box(update="adam"), 0.8)):
+                rows.append(
+                    CellResult(
+                        spec=CellSpec(box=box, task=task, seed=seed, epochs=1),
+                        status="ok",
+                        metrics={ruler: value},
+                        ruler=ruler,
+                        direction="maximize",
+                        bar=0.1,
+                    )
+                )
+    store.append_many(rows)
+    assert cli.main(["report", "--store", str(store_path), "--format", "json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert {(cell["primitive"], cell["task"]) for cell in payload} == {
+        ("adam", "digits"),
+        ("adam", "acrobot"),
+    }
+    assert (
+        cli.main([
+            "report",
+            "--store",
+            str(store_path),
+            "--format",
+            "csv",
+            "--table",
+            "profiles",
+        ])
+        == 0
+    )
+    rows = [row for row in csv.reader(io.StringIO(capsys.readouterr().out)) if row]
+    assert [row[0] for row in rows[1:]] == ["adam"]
+    assert abs(float(rows[1][2]) - 30.0) < 1e-9

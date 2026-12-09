@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     from typing import TextIO
 
 __all__ = [
+    "CEILING_S",
     "DEFAULT_CHUNK_S",
     "LAUNCH_LOCKS",
     "MIN_CHUNK_S",
@@ -60,6 +61,8 @@ MIN_CHUNK_S: Final = 60.0
 MAX_FAILURES: Final = 3
 #: The grace a chunk gets past its deadline to exit before it is killed.
 GRACE_S: Final = 180.0
+#: The ceiling one chunk's process may wait: a tool call caps at ten minutes.
+CEILING_S: Final = 600.0
 #: The grace a killed chunk gets between SIGTERM and SIGKILL.
 KILL_GRACE_S: Final = 10.0
 #: The exit code of a chunk killed at its deadline.
@@ -128,6 +131,7 @@ class CampaignState:
     timeouts: int = 0
     last_cycle: int = 0
     tasks: tuple[str, ...] = ()
+    schedule: tuple[tuple[str, str], ...] = ()
     updated_at: str = ""
 
     @property
@@ -176,8 +180,20 @@ class CampaignState:
             timeouts=int(data.get("timeouts", 0)),  # type: ignore[arg-type]
             last_cycle=int(data.get("last_cycle", 0)),  # type: ignore[arg-type]
             tasks=tuple(str(task) for task in data.get("tasks") or ()),  # type: ignore[union-attr]
+            schedule=_schedule(data.get("schedule")),
             updated_at=str(data.get("updated_at", "")),
         )
+
+
+def _schedule(data: object) -> tuple[tuple[str, str], ...]:
+    """The persisted schedule: task/reason pairs, skipping a malformed row."""
+    if not isinstance(data, list):
+        return ()
+    return tuple(
+        (str(pair[0]), str(pair[1]))
+        for pair in data
+        if isinstance(pair, list) and len(pair) >= 2
+    )
 
 
 def _alive(pid: int) -> bool:
@@ -331,8 +347,9 @@ def _exec(
         env=env,
         start_new_session=True,
     )
+    deadline = min(chunk_s + grace_s, CEILING_S)
     try:
-        return child.wait(timeout=chunk_s + grace_s)
+        return child.wait(timeout=deadline)
     except subprocess.TimeoutExpired:
         child.terminate()
         try:
@@ -351,6 +368,7 @@ class CampaignConfig:
     hours: float
     chunk_s: float
     tasks: tuple[str, ...] = ()
+    schedule: tuple[tuple[str, str], ...] = ()
     log_path: Path | None = None
     cwd: Path | None = None
     min_chunk_s: float = MIN_CHUNK_S
@@ -387,7 +405,16 @@ def run_campaign(
     )
     state = _load(state_path, config.hours)
     if not state.tasks:
-        state = replace(state, tasks=config.tasks)
+        state = replace(
+            state, tasks=config.tasks, schedule=config.schedule or state.schedule
+        )
+    elif not state.schedule:
+        reasons = dict(config.schedule)
+        if all(task in reasons for task in state.tasks):
+            state = replace(
+                state,
+                schedule=tuple((task, reasons[task]) for task in state.tasks),
+            )
     lock = CampaignLock(config.state_dir.parent / OWNER_FILE).acquire()
     stop = {"now": False}
 

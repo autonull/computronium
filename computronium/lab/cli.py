@@ -1232,7 +1232,7 @@ def _campaign_star(config: LabConfig, store, task: str) -> None:
         store,
         _per_box_specs(local, boxes, seeds, epochs=epochs),
     )
-    print(_write_report(local, store, task=task, rung=4))
+    print(_write_report(local, store, task=task, rung=3))
 
 
 def _campaign_state_dir(config: LabConfig) -> Path:
@@ -1244,20 +1244,25 @@ def _campaign_page(
     config: LabConfig,
     store,
     state,
-    tasks: Sequence[str],
     rows: Sequence[tuple[str, str]],
 ) -> str:
-    """The campaign's one page: its budget, what it spent, and the next task."""
+    """The campaign's one page: its budget, what it spent, and the next task.
+
+    The page names the state's schedule, not the launch's: a resume keeps the
+    task set it started with, so the page cannot drift onto a newer order.
+    """
     from computronium.lab.campaign import loop_cycle
     from computronium.lab.defects import open_defects
 
     state_dir = _campaign_state_dir(config)
+    schedule = state.schedule or tuple(rows)
+    tasks = tuple(task for task, _ in schedule)
     cycle = loop_cycle(state_dir)
     next_task = tasks[cycle % len(tasks)] if tasks else "—"
     lines = [
         f"# Campaign: {len(tasks)} task(s), {state.hours:g} h",
         "",
-        "- schedule: " + ", ".join(f"{task} ({reason})" for task, reason in rows),
+        "- schedule: " + ", ".join(f"{task} ({reason})" for task, reason in schedule),
         f"- budget: {state.hours:g} h in {config.chunk_s / 60.0:.1f} min chunks",
         f"- spent: {state.spent_s / 3600.0:.3f} h over {state.chunks} chunk(s) "
         f"({state.timeouts} timeout(s), {state.failures} failure(s))",
@@ -1329,6 +1334,7 @@ def _campaign_supervised(
                 hours=config.hours or 0.0,
                 chunk_s=config.chunk_s,
                 tasks=tasks,
+                schedule=tuple(rows),
             ),
             command,
             on_chunk=report,
@@ -1336,7 +1342,7 @@ def _campaign_supervised(
     except CampaignBusyError as exc:
         print(f"campaign: REFUSED: {exc}")
         return 2
-    print(_campaign_page(config, Store(config.store), state, tasks, rows))
+    print(_campaign_page(config, Store(config.store), state, rows))
     return 0
 
 
@@ -1406,7 +1412,6 @@ def _query_table(args: argparse.Namespace, config: LabConfig, store) -> str:
     """One of the query's tables, in md/json/csv: no cell is spent."""
     from computronium.lab.report import (
         effect_tensor,
-        metric_for,
         profiles,
         render_profiles,
         render_tensor,
@@ -1414,17 +1419,16 @@ def _query_table(args: argparse.Namespace, config: LabConfig, store) -> str:
 
     results = store.results()
     tasks = _check_tasks(config.tasks or sorted({row.spec.task for row in results}))
-    metric = config.metric or metric_for(tasks[0])
     references = {
         task: _reference(config.model_copy(update={"task": task})) for task in tasks
     }
     table = "markdown" if args.format in {None, "md"} else args.format
     if args.table == "profiles":
         return render_profiles(
-            profiles(results, tasks, references, metric), format=table
+            profiles(results, tasks, references, config.metric), format=table
         )
     return render_tensor(
-        effect_tensor(results, tasks, references, metric), tasks, format=table
+        effect_tensor(results, tasks, references, config.metric), tasks, format=table
     )
 
 

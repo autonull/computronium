@@ -9,7 +9,9 @@ about the run lives only in the parent's memory.
 
 from __future__ import annotations
 
+import io
 import json
+import subprocess
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -118,3 +120,70 @@ def test_the_supervisor_needs_a_budget(
     ])
     assert code == 2
     assert "needs a budget (--hours)" in capsys.readouterr().out
+
+
+def test_a_resume_names_the_state_schedule_not_the_launch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A resume keeps its task set: the page cannot drift onto a newer order."""
+
+    def _supervise(config, command, on_chunk=None):
+        return CampaignState(
+            hours=config.hours,
+            spent_s=600.0,
+            chunks=1,
+            tasks=("cartpole",),
+            schedule=(("cartpole", "untouched"),),
+            last_cycle=1,
+        )
+
+    monkeypatch.setattr(campaign_module, "run_campaign", _supervise)
+    code = cli.main([
+        "campaign",
+        "--tasks",
+        "cifar10,circles",
+        "--store",
+        str(tmp_path / "run8h.sqlite3"),
+        "--hours",
+        "1",
+        "--chunk-s",
+        "540",
+    ])
+    assert code == 0
+    page = (tmp_path / "campaign.md").read_text(encoding="utf-8")
+    assert "# Campaign: 1 task(s), 1 h" in page
+    assert "- schedule: cartpole (untouched)" in page
+    assert "- next: cycle 0 at cartpole" in page
+
+
+def test_a_chunk_never_waits_past_the_ten_minute_ceiling(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The chunk's grace may not push the supervisor's call past 600 s."""
+    waits: list[float | None] = []
+
+    class Child:
+        def wait(self, timeout: float | None = None) -> int:
+            waits.append(timeout)
+            if len(waits) == 1:
+                raise subprocess.TimeoutExpired("chunk", timeout)
+            return 0
+
+        def terminate(self) -> None: ...
+
+        def kill(self) -> None: ...
+
+    monkeypatch.setattr(
+        campaign_module.subprocess, "Popen", lambda *_args, **_kwargs: Child()
+    )
+    code = campaign_module._exec(
+        ["true"],
+        io.StringIO(),
+        cwd=None,
+        chunk_s=540.0,
+        grace_s=180.0,
+        kill_grace_s=10.0,
+    )
+    assert code == campaign_module.TIMEOUT_EXIT
+    assert waits[0] is not None
+    assert waits[0] <= campaign_module.CEILING_S
