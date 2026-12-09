@@ -2146,7 +2146,7 @@ def _round_retest(
                     defect.task,
                     defect.box,
                     test_passed=True,
-                    retest=green[-1],
+                    retests=green,
                 )
         return closed > 0, f"{closed} defect(s) closed by a green retest"
 

@@ -5,7 +5,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from computronium.lab.cell import CellResult, CellSpec
-from computronium.lab.defects import Defect, open_defects, record, resolve_box
+from computronium.lab.defects import (
+    Defect,
+    open_defects,
+    record,
+    reopen,
+    resolve_box,
+)
 from computronium.lab.space import Box
 from computronium.lab.store import Store
 
@@ -39,7 +45,9 @@ def test_a_green_rerun_with_its_lock_resolves_the_defect(tmp_path: Path) -> None
     spec = CellSpec(box=Box(), task="xor", seed=1, epochs=1, threads=1)
     retest = CellResult(spec=spec, status="ok", metrics={"val_acc": 0.9})
     store.append(retest)
-    closed = resolve_box(store, "xor", Box().to_dict(), test_passed=True, retest=retest)
+    closed = resolve_box(
+        store, "xor", Box().to_dict(), test_passed=True, retests=[retest]
+    )
     assert closed == 1
     assert open_defects(store) == []
 
@@ -50,7 +58,8 @@ def test_a_failed_rerun_does_not_resolve(tmp_path: Path) -> None:
     spec = CellSpec(box=Box(), task="xor", seed=1, epochs=1, threads=1)
     retest = CellResult(spec=spec, status="error", error="still broken")
     assert (
-        resolve_box(store, "xor", Box().to_dict(), test_passed=True, retest=retest) == 0
+        resolve_box(store, "xor", Box().to_dict(), test_passed=True, retests=[retest])
+        == 0
     )
     assert len(open_defects(store)) == 1
 
@@ -63,7 +72,21 @@ def test_a_passing_lock_without_a_green_retest_does_not_resolve(
     spec = CellSpec(box=Box(), task="xor", seed=1, epochs=1, threads=1)
     retest = CellResult(spec=spec, status="error", error="still broken")
     assert (
-        resolve_box(store, "xor", Box().to_dict(), test_passed=False, retest=retest)
+        resolve_box(store, "xor", Box().to_dict(), test_passed=False, retests=[retest])
         == 0
     )
     assert len(open_defects(store)) == 1
+
+
+def test_a_false_close_is_reopened(tmp_path: Path) -> None:
+    """An audit reopens the ledger row whose retest did not move the cell."""
+    store = Store(tmp_path / "lab.sqlite3")
+    key = record(store, _defect())
+    spec = CellSpec(box=Box(), task="xor", seed=1, epochs=1, threads=1)
+    retest = CellResult(spec=spec, status="ok", metrics={"val_acc": 0.9})
+    resolve_box(store, "xor", Box().to_dict(), test_passed=True, retests=[retest])
+    assert open_defects(store) == []
+
+    assert reopen(store, key, "the retest sat at its bar")
+    assert [defect.key for defect in open_defects(store)] == [key]
+    assert not reopen(store, key, "already open")

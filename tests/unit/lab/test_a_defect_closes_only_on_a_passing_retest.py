@@ -40,7 +40,7 @@ def test_a_fix_with_a_failed_retest_stays_open(tmp_path: Path) -> None:
     record(store, _defect())
     assert (
         resolve_box(
-            store, "xor", Box().to_dict(), test_passed=True, retest=_retest(False)
+            store, "xor", Box().to_dict(), test_passed=True, retests=[_retest(False)]
         )
         == 0
     )
@@ -52,7 +52,7 @@ def test_a_fix_with_a_green_retest_closes(tmp_path: Path) -> None:
     record(store, _defect())
     assert (
         resolve_box(
-            store, "xor", Box().to_dict(), test_passed=True, retest=_retest(True)
+            store, "xor", Box().to_dict(), test_passed=True, retests=[_retest(True)]
         )
         == 1
     )
@@ -95,3 +95,48 @@ def test_the_campaign_marks_a_fix_done_only_after_its_retest(
         retest_runner=lambda _job: (True, "green"),
     )
     assert passed.jobs_done == ("adam",)
+
+
+def _below() -> Defect:
+    return Defect(
+        task="xor",
+        box=Box().to_dict(),
+        cause="ok",
+        mechanism="the law's best declared point on this task",
+        probe="uv run comp ladder --task xor",
+        test="tests/unit/lab/test_triage.py::test_below_the_best_point_is_a_defect",
+    )
+
+
+def _scored(score: float, bar: float) -> CellResult:
+    return CellResult(
+        spec=CellSpec(box=Box(), task="xor", seed=0, epochs=1),
+        status="ok",
+        metrics={"val_acc": score},
+        ruler="val_acc",
+        direction="maximize",
+        bar=bar,
+    )
+
+
+def test_a_rerun_at_the_bar_is_not_a_fix(tmp_path: Path) -> None:
+    """The same below-bar row is the same defect, not a green retest."""
+    store = Store(tmp_path / "lab.sqlite3")
+    record(store, _below())
+    retest = _scored(0.6316, 0.6316)
+    assert (
+        resolve_box(store, "xor", Box().to_dict(), test_passed=True, retests=[retest])
+        == 0
+    )
+    assert len(open_defects(store)) == 1
+
+
+def test_a_rerun_that_clears_its_bar_closes(tmp_path: Path) -> None:
+    store = Store(tmp_path / "lab.sqlite3")
+    record(store, _below())
+    retest = _scored(0.94, 0.6316)
+    assert (
+        resolve_box(store, "xor", Box().to_dict(), test_passed=True, retests=[retest])
+        == 1
+    )
+    assert open_defects(store) == []

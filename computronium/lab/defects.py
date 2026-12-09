@@ -15,12 +15,20 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
     from computronium.lab.cell import CellResult
     from computronium.lab.store import Store
 
-__all__ = ["Defect", "open_defects", "quarantine", "record", "resolve", "resolve_box"]
+__all__ = [
+    "Defect",
+    "open_defects",
+    "quarantine",
+    "record",
+    "reopen",
+    "resolve",
+    "resolve_box",
+]
 
 TABLE = """
 CREATE TABLE IF NOT EXISTS defects (
@@ -139,24 +147,73 @@ def resolve(store: Store, key: str, evidence: str) -> bool:
     return bool(changed)
 
 
+def _passes(defect: Defect, retests: Sequence[CellResult]) -> bool:
+    """Whether the retest moved the defect's cause, on every seed.
+
+    A failed row's fix is a row that runs. A below-bar row's fix is a row
+    that clears its own bar: a re-measure at the bar is the same defect
+    (measured 2026-12-09: the V4 lane closed a 0.6316 retest against its
+    own 0.6316 bar, so three "green retests" were two). Every seed must
+    move: one cleared seed beside two at the bar is not the box's fix.
+    """
+    if not retests:
+        return False
+    for retest in retests:
+        if retest.status != "ok":
+            return False
+        if defect.cause == "ok":
+            if retest.bar is None or retest.ruler is None:
+                return False
+            value = retest.score(retest.ruler)
+            if value is None:
+                return False
+            cleared = (
+                value > retest.bar
+                if retest.direction == "maximize"
+                else value < retest.bar
+            )
+            if not cleared:
+                return False
+    return True
+
+
+def reopen(store: Store, key: str, reason: str) -> bool:
+    """Reopen a resolved defect whose evidence did not move the cell.
+
+    A defect closed by an unmoved retest is a false close: the ledger
+    shrinks while the law is unchanged, which reads as progress. The audit
+    reopens it with the reason, so the count is honest and the fix lane
+    sees it again (measured 2026-12-09: 2 of V4's 3 closes sat at the bar).
+    """
+    with store.connect() as connection:
+        connection.executescript(TABLE)
+        changed = connection.execute(
+            "UPDATE defects SET status = 'open', resolved = NULL, evidence = ? "
+            "WHERE key = ? AND status = 'resolved'",
+            (f"reopened: {reason}", key),
+        ).rowcount
+    return bool(changed)
+
+
 def resolve_box(
     store: Store,
     task: str,
     box: dict[str, object],
     *,
     test_passed: bool,
-    retest: CellResult | None,
+    retests: Sequence[CellResult],
 ) -> int:
     """Close every open defect for one box after a passing retest.
 
     A fix closes only when both its lock passes and a fresh rerun of the box
-    is green: a green row before the fix is the failure the defect names, and
-    a passing lock without a retest is a claim about the fix, not evidence.
-    The retest is the evidence row; a failed retest closes nothing.
+    moves the cause on every seed: a green row before the fix is the failure
+    the defect names, and a below-bar row at the bar is the same defect. The
+    first retest is the evidence row; a failed or unmoved retest closes
+    nothing.
     """
-    if not test_passed or retest is None or retest.status != "ok":
+    if not test_passed or not retests:
         return 0
-    return _close(store, task, box, lambda _defect: True, retest)
+    return _close(store, task, box, lambda defect: _passes(defect, retests), retests[0])
 
 
 def quarantine(
