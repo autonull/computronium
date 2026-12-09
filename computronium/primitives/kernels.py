@@ -18,8 +18,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from computronium.primitives.registry import REGISTRY
-
 if TYPE_CHECKING:
     from computronium.primitives.protocol import PrimitiveCase, StepResult
 
@@ -73,6 +71,8 @@ def _step(primitive_id: str, case: PrimitiveCase) -> StepResult:
             "reference fallback"
         )
         raise RuntimeError(msg) from exc
+    from computronium.primitives.registry import REGISTRY
+
     return cases.step(REGISTRY[primitive_id], case)
 
 

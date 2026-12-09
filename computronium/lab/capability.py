@@ -186,9 +186,6 @@ def _primitives_section() -> dict[str, Any]:
             "summary": spec.summary,
             "invariants_notes": spec.invariants_notes,
             "tags": list(spec.tags),
-            "compatible_geometries": list(spec.compatible_geometries),
-            "compatible_dynamics": list(spec.compatible_dynamics),
-            "requires_readout_error": spec.requires_readout_error,
         }
     return section
 

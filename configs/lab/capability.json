@@ -8736,14 +8736,6 @@
       "available": true,
       "axis": "credit",
       "capability_card": "Eligibility traces; temporal credit assignment",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "recurrent"
-      ],
       "config_factory": "computronium.ontology.credit.CreditAssignmentConfig.eligibility_prop",
       "equations": "",
       "invariants": [
@@ -8759,7 +8751,6 @@
       "name": "Eligibility Prop",
       "ontology_class": "computronium.ontology.credit.EligibilityPropCredit",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Eligibility propagation credit assignment.",
       "supported_backends": [
         "reference"
@@ -8774,14 +8765,6 @@
       "available": true,
       "axis": "credit",
       "capability_card": "Forward-mode autograd; no backward pass",
-      "compatible_dynamics": [
-        "instantaneous"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent"
-      ],
       "config_factory": "computronium.ontology.credit.CreditAssignmentConfig.forward_tangent",
       "equations": "",
       "invariants": [
@@ -8796,7 +8779,6 @@
       "name": "Forward Tangent",
       "ontology_class": "computronium.ontology.credit.ForwardTangentCredit",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Forward-mode tangent credit assignment.",
       "supported_backends": [
         "reference"
@@ -8811,14 +8793,6 @@
       "available": true,
       "axis": "credit",
       "capability_card": "Exact backprop; upper bound for all local credits",
-      "compatible_dynamics": [
-        "instantaneous"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent"
-      ],
       "config_factory": "computronium.ontology.credit.CreditAssignmentConfig.gradient",
       "equations": "",
       "invariants": [
@@ -8833,7 +8807,6 @@
       "name": "Gradient",
       "ontology_class": "computronium.ontology.credit.GradientCredit",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Exact backpropagation gradient credit assignment.",
       "supported_backends": [
         "reference",
@@ -8856,27 +8829,6 @@
       "available": true,
       "axis": "credit",
       "capability_card": "Error-blind homeostasis; maintains activity without label access",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling",
-        "error_predictive_coding",
-        "lazy",
-        "diffusion"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "graph",
-        "attention",
-        "causal_transformer",
-        "routing",
-        "tile",
-        "tile_mesh",
-        "ntm",
-        "spatial_lattice"
-      ],
       "config_factory": "computronium.ontology.credit.CreditAssignmentConfig.homeostatic",
       "equations": "",
       "invariants": [
@@ -8892,7 +8844,6 @@
       "name": "Homeostatic",
       "ontology_class": "computronium.ontology.credit.HomeostaticCredit",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Error-blind homeostatic regulation of neural activity.",
       "supported_backends": [
         "reference"
@@ -8909,14 +8860,6 @@
       "available": true,
       "axis": "credit",
       "capability_card": "Hybrid trunk + exact head; partial weight transport",
-      "compatible_dynamics": [
-        "instantaneous"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent"
-      ],
       "config_factory": "computronium.ontology.credit.CreditAssignmentConfig.hybrid",
       "equations": "",
       "invariants": [
@@ -8931,7 +8874,6 @@
       "name": "Hybrid",
       "ontology_class": "computronium.ontology.credit.HybridCredit",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Hybrid lockstep trunk with exact head credit assignment.",
       "supported_backends": [
         "reference"
@@ -8946,17 +8888,6 @@
       "available": true,
       "axis": "credit",
       "capability_card": "Local contrastive targets; no backward weight transport",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "graph",
-        "attention"
-      ],
       "config_factory": "computronium.ontology.credit.CreditAssignmentConfig.local_contrastive",
       "equations": "",
       "invariants": [
@@ -8971,7 +8902,6 @@
       "name": "Local Contrastive",
       "ontology_class": "computronium.ontology.credit.LocalContrastiveCredit",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Local contrastive credit assignment.",
       "supported_backends": [
         "reference"
@@ -8985,16 +8915,6 @@
       "available": true,
       "axis": "credit",
       "capability_card": "Layerwise greedy learning; each layer optimizes local goodness",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "attention"
-      ],
       "config_factory": "computronium.ontology.credit.CreditAssignmentConfig.local_goodness",
       "equations": "",
       "invariants": [
@@ -9010,7 +8930,6 @@
       "name": "Local Goodness",
       "ontology_class": "computronium.ontology.credit.LocalGoodnessCredit",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": true,
       "summary": "Layerwise greedy learning with local goodness targets.",
       "supported_backends": [
         "reference",
@@ -9027,14 +8946,6 @@
       "available": true,
       "axis": "credit",
       "capability_card": "Auxiliary layer targets; local learning signals",
-      "compatible_dynamics": [
-        "instantaneous"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent"
-      ],
       "config_factory": "computronium.ontology.credit.CreditAssignmentConfig.local_supervision",
       "equations": "",
       "invariants": [
@@ -9049,7 +8960,6 @@
       "name": "Local Supervision",
       "ontology_class": "computronium.ontology.credit.LocalSupervisionCredit",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Local supervision with auxiliary targets.",
       "supported_backends": [
         "reference"
@@ -9064,14 +8974,6 @@
       "available": true,
       "axis": "credit",
       "capability_card": "Predictive coding with Almeida-Pineda; separates inference from learning",
-      "compatible_dynamics": [
-        "energy_minimization",
-        "pc_alm"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "graph"
-      ],
       "config_factory": "computronium.ontology.credit.CreditAssignmentConfig.pc_alm",
       "equations": "",
       "invariants": [
@@ -9087,7 +8989,6 @@
       "name": "Pc Alm",
       "ontology_class": "computronium.ontology.credit.PCALMCredit",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Predictive Coding with local targets and Almeida-Pineda mean-field.",
       "supported_backends": [
         "reference"
@@ -9103,13 +9004,6 @@
       "available": true,
       "axis": "credit",
       "capability_card": "PEPITA learned feedback; transport-free reconstruction",
-      "compatible_dynamics": [
-        "instantaneous"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv"
-      ],
       "config_factory": "computronium.ontology.credit.CreditAssignmentConfig.pepita",
       "equations": "",
       "invariants": [
@@ -9124,7 +9018,6 @@
       "name": "Pepita",
       "ontology_class": "computronium.ontology.credit.PepitaCredit",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "PEPITA credit assignment with learned feedback.",
       "supported_backends": [
         "reference",
@@ -9139,27 +9032,6 @@
       "available": true,
       "axis": "credit",
       "capability_card": "Feedback alignment with fixed random matrices; works without weight transport; biologically plausible",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling",
-        "error_predictive_coding",
-        "lazy",
-        "diffusion"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "graph",
-        "attention",
-        "causal_transformer",
-        "routing",
-        "tile",
-        "tile_mesh",
-        "ntm",
-        "spatial_lattice"
-      ],
       "config_factory": "computronium.ontology.credit.CreditAssignmentConfig.random_projections",
       "equations": "",
       "invariants": [
@@ -9175,7 +9047,6 @@
       "name": "Random Projections",
       "ontology_class": "computronium.ontology.credit.RandomProjectionsCredit",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Fixed random feedback matrix credit assignment (Feedback Alignment).",
       "supported_backends": [
         "reference",
@@ -9192,12 +9063,6 @@
       "available": true,
       "axis": "credit",
       "capability_card": "RTRL reference; full Jacobian computation",
-      "compatible_dynamics": [
-        "instantaneous"
-      ],
-      "compatible_geometries": [
-        "recurrent"
-      ],
       "config_factory": "computronium.ontology.credit.CreditAssignmentConfig.rtrl_reference",
       "equations": "",
       "invariants": [
@@ -9212,7 +9077,6 @@
       "name": "Rtrl Reference",
       "ontology_class": "computronium.ontology.credit.RTRLReference",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "RTRL reference implementation.",
       "supported_backends": [
         "reference"
@@ -9227,14 +9091,6 @@
       "available": true,
       "axis": "credit",
       "capability_card": "Score function estimator; works on discrete outputs",
-      "compatible_dynamics": [
-        "instantaneous"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent"
-      ],
       "config_factory": "computronium.ontology.credit.CreditAssignmentConfig.score_function",
       "equations": "",
       "invariants": [
@@ -9249,7 +9105,6 @@
       "name": "Score Function",
       "ontology_class": "computronium.ontology.credit.ScoreFunctionCredit",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Score function (REINFORCE-style) credit assignment.",
       "supported_backends": [
         "reference"
@@ -9265,13 +9120,6 @@
       "available": true,
       "axis": "credit",
       "capability_card": "Surrogate gradients for non-differentiable ops",
-      "compatible_dynamics": [
-        "instantaneous"
-      ],
-      "compatible_geometries": [
-        "routing",
-        "feedforward"
-      ],
       "config_factory": "computronium.ontology.credit.CreditAssignmentConfig.surrogate",
       "equations": "",
       "invariants": [
@@ -9286,7 +9134,6 @@
       "name": "Surrogate",
       "ontology_class": "computronium.ontology.credit.SurrogateCredit",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Surrogate gradient credit assignment.",
       "supported_backends": [
         "reference"
@@ -9302,19 +9149,6 @@
       "available": true,
       "axis": "credit",
       "capability_card": "Target propagation via inverse mapping; layerwise targets; no backprop",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "attention",
-        "routing",
-        "tile"
-      ],
       "config_factory": "computronium.ontology.credit.CreditAssignmentConfig.target_inversion",
       "equations": "",
       "invariants": [
@@ -9330,7 +9164,6 @@
       "name": "Target Inversion",
       "ontology_class": "computronium.ontology.credit.TargetInversionCredit",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Target Propagation with transpose feedback for local target propagation.",
       "supported_backends": [
         "reference",
@@ -9347,14 +9180,6 @@
       "available": true,
       "axis": "credit",
       "capability_card": "Eligibility traces for temporal credit assignment; STDP-inspired",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "recurrent"
-      ],
       "config_factory": "computronium.ontology.credit.CreditAssignmentConfig.temporal_trace",
       "equations": "",
       "invariants": [
@@ -9370,7 +9195,6 @@
       "name": "Temporal Trace",
       "ontology_class": "computronium.ontology.credit.TemporalTraceCredit",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "STDP-style eligibility trace credit assignment.",
       "supported_backends": [
         "reference",
@@ -9386,15 +9210,6 @@
       "available": true,
       "axis": "credit",
       "capability_card": "Contrastive learning via symmetric perturbation; equilibrium propagation family",
-      "compatible_dynamics": [
-        "energy_minimization",
-        "instantaneous"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "recurrent",
-        "attention"
-      ],
       "config_factory": "computronium.ontology.credit.CreditAssignmentConfig.thermodynamic_contrast",
       "equations": "",
       "invariants": [
@@ -9410,7 +9225,6 @@
       "name": "Thermodynamic Contrast",
       "ontology_class": "computronium.ontology.credit.ThermodynamicContrastCredit",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Contrastive free energy minimization via symmetric perturbation.",
       "supported_backends": [
         "reference",
@@ -9427,12 +9241,6 @@
       "available": true,
       "axis": "credit",
       "capability_card": "Unbiased RTRL; exact online gradient",
-      "compatible_dynamics": [
-        "instantaneous"
-      ],
-      "compatible_geometries": [
-        "recurrent"
-      ],
       "config_factory": "computronium.ontology.credit.CreditAssignmentConfig.unbiased_rtrl",
       "equations": "",
       "invariants": [
@@ -9447,7 +9255,6 @@
       "name": "Unbiased Rtrl",
       "ontology_class": "computronium.ontology.credit.UnbiasedOnlineRTRLCredit",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Unbiased online RTRL credit assignment.",
       "supported_backends": [
         "reference"
@@ -9462,27 +9269,6 @@
       "available": true,
       "axis": "credit",
       "capability_card": "Finite-difference gradients; no autograd needed",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling",
-        "error_predictive_coding",
-        "lazy",
-        "diffusion"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "graph",
-        "attention",
-        "causal_transformer",
-        "routing",
-        "tile",
-        "tile_mesh",
-        "ntm",
-        "spatial_lattice"
-      ],
       "config_factory": "computronium.ontology.credit.CreditAssignmentConfig.zeroth_order",
       "equations": "",
       "invariants": [
@@ -9497,7 +9283,6 @@
       "name": "Zeroth Order",
       "ontology_class": "computronium.ontology.credit.ZerothOrderCredit",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Zeroth-order (finite-difference) credit assignment.",
       "supported_backends": [
         "reference"
@@ -9513,14 +9298,6 @@
       "available": true,
       "axis": "geometry",
       "capability_card": "Attention-based routing; dynamic connectivity",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling"
-      ],
-      "compatible_geometries": [
-        "attention"
-      ],
       "config_factory": "computronium.ontology.geometry.GeometryConfig.attention",
       "equations": "",
       "invariants": [
@@ -9536,7 +9313,6 @@
       "name": "Attention",
       "ontology_class": "computronium.ontology.geometry.AttentionGeometry",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Attention-based geometry.",
       "supported_backends": [
         "reference"
@@ -9552,13 +9328,6 @@
       "available": true,
       "axis": "geometry",
       "capability_card": "Causal transformer; autoregressive generation",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization"
-      ],
-      "compatible_geometries": [
-        "causal_transformer"
-      ],
       "config_factory": "computronium.ontology.geometry.GeometryConfig.causal_transformer",
       "equations": "",
       "invariants": [
@@ -9574,7 +9343,6 @@
       "name": "Causal Transformer",
       "ontology_class": "computronium.ontology.geometry.TransformerGeometry",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Causal transformer geometry.",
       "supported_backends": [
         "reference"
@@ -9590,16 +9358,6 @@
       "available": true,
       "axis": "geometry",
       "capability_card": "Convolutional spatial weight sharing; translation equivariant; standard CNN topology",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling",
-        "error_predictive_coding",
-        "lazy"
-      ],
-      "compatible_geometries": [
-        "conv"
-      ],
       "config_factory": "computronium.ontology.geometry.GeometryConfig.conv",
       "equations": "",
       "invariants": [
@@ -9615,7 +9373,6 @@
       "name": "Conv",
       "ontology_class": "computronium.ontology.geometry.ConvGeometry",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Convolutional geometry with spatial weight sharing.",
       "supported_backends": [
         "reference"
@@ -9629,17 +9386,6 @@
       "available": true,
       "axis": "geometry",
       "capability_card": "Standard feedforward DAG; compatible with all credits/dynamics/updates; depth/width configurable",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling",
-        "error_predictive_coding",
-        "lazy",
-        "diffusion"
-      ],
-      "compatible_geometries": [
-        "feedforward"
-      ],
       "config_factory": "computronium.ontology.geometry.GeometryConfig.feedforward",
       "equations": "",
       "invariants": [
@@ -9655,7 +9401,6 @@
       "name": "Feedforward",
       "ontology_class": "computronium.ontology.geometry.FeedforwardGeometry",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Standard feedforward DAG topology (MLP/CNN) with configurable depth and width.",
       "supported_backends": [
         "reference"
@@ -9677,14 +9422,6 @@
       "available": true,
       "axis": "geometry",
       "capability_card": "Graph message passing; node/edge features; compatible with graph tasks",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "diffusion"
-      ],
-      "compatible_geometries": [
-        "graph"
-      ],
       "config_factory": "computronium.ontology.geometry.GeometryConfig.graph",
       "equations": "",
       "invariants": [
@@ -9700,7 +9437,6 @@
       "name": "Graph",
       "ontology_class": "computronium.ontology.geometry.GraphGeometry",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Graph geometry with message passing over edge_index.",
       "supported_backends": [
         "reference"
@@ -9714,13 +9450,6 @@
       "available": true,
       "axis": "geometry",
       "capability_card": "Neural cellular automata; local update rules; spatial patterns",
-      "compatible_dynamics": [
-        "energy_minimization",
-        "instantaneous"
-      ],
-      "compatible_geometries": [
-        "nca"
-      ],
       "config_factory": "computronium.ontology.geometry.GeometryConfig.nca",
       "equations": "",
       "invariants": [
@@ -9736,7 +9465,6 @@
       "name": "NCA",
       "ontology_class": "computronium.ontology.geometry.NcaGeometry",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Neural Cellular Automata geometry.",
       "supported_backends": [
         "reference"
@@ -9751,13 +9479,6 @@
       "available": true,
       "axis": "geometry",
       "capability_card": "Neural Turing Machine; external memory; algorithmic tasks",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization"
-      ],
-      "compatible_geometries": [
-        "ntm"
-      ],
       "config_factory": "computronium.ontology.geometry.GeometryConfig.ntm",
       "equations": "",
       "invariants": [
@@ -9773,7 +9494,6 @@
       "name": "NTM",
       "ontology_class": "computronium.ontology.geometry.NtmGeometry",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Neural Turing Machine geometry with external memory.",
       "supported_backends": [
         "reference"
@@ -9788,16 +9508,6 @@
       "available": true,
       "axis": "geometry",
       "capability_card": "Recurrent sequential processing; hidden state carry",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling",
-        "error_predictive_coding",
-        "lazy"
-      ],
-      "compatible_geometries": [
-        "recurrent"
-      ],
       "config_factory": "computronium.ontology.geometry.GeometryConfig.recurrent",
       "equations": "",
       "invariants": [
@@ -9813,7 +9523,6 @@
       "name": "Recurrent",
       "ontology_class": "computronium.ontology.geometry.RecurrentGeometry",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Recurrent geometry with sequential state.",
       "supported_backends": [
         "reference"
@@ -9828,14 +9537,6 @@
       "available": true,
       "axis": "geometry",
       "capability_card": "Dynamic routing; mixture of experts style",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling"
-      ],
-      "compatible_geometries": [
-        "routing"
-      ],
       "config_factory": "computronium.ontology.geometry.GeometryConfig.routing",
       "equations": "",
       "invariants": [
@@ -9851,7 +9552,6 @@
       "name": "Routing",
       "ontology_class": "computronium.ontology.geometry.RoutingGeometry",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Routing geometry with dynamic connectivity.",
       "supported_backends": [
         "reference"
@@ -9867,14 +9567,6 @@
       "available": true,
       "axis": "geometry",
       "capability_card": "3D spatial lattice; volumetric processing",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "diffusion"
-      ],
-      "compatible_geometries": [
-        "spatial_lattice"
-      ],
       "config_factory": "computronium.ontology.geometry.GeometryConfig.spatial_lattice",
       "equations": "",
       "invariants": [
@@ -9890,7 +9582,6 @@
       "name": "Spatial Lattice",
       "ontology_class": "computronium.ontology.geometry.SpatialLattice3DGeometry",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "3D spatial lattice geometry.",
       "supported_backends": [
         "reference"
@@ -9905,14 +9596,6 @@
       "available": true,
       "axis": "geometry",
       "capability_card": "Tile-based local connectivity; scalable to large widths",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling"
-      ],
-      "compatible_geometries": [
-        "tile"
-      ],
       "config_factory": "computronium.ontology.geometry.GeometryConfig.tile",
       "equations": "",
       "invariants": [
@@ -9928,7 +9611,6 @@
       "name": "Tile",
       "ontology_class": "computronium.ontology.geometry.TileGeometry",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Tile-based geometry with local connectivity.",
       "supported_backends": [
         "reference"
@@ -9944,14 +9626,6 @@
       "available": true,
       "axis": "geometry",
       "capability_card": "Tile mesh block structure; hierarchical locality",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling"
-      ],
-      "compatible_geometries": [
-        "tile_mesh"
-      ],
       "config_factory": "computronium.ontology.geometry.GeometryConfig.tile_mesh",
       "equations": "",
       "invariants": [
@@ -9967,7 +9641,6 @@
       "name": "Tile Mesh",
       "ontology_class": "computronium.ontology.geometry.TileGeometry",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Tile mesh geometry with block structure.",
       "supported_backends": [
         "reference",
@@ -9984,30 +9657,6 @@
       "available": true,
       "axis": "update",
       "capability_card": "Memory-efficient factored second moments; transformer training",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling",
-        "error_predictive_coding",
-        "pc_alm",
-        "diffusion",
-        "lazy",
-        "spike_integration"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "graph",
-        "attention",
-        "causal_transformer",
-        "routing",
-        "tile",
-        "tile_mesh",
-        "ntm",
-        "spatial_lattice",
-        "nca"
-      ],
       "config_factory": "computronium.ontology.update.ParameterUpdateConfig.adafactor",
       "equations": "",
       "invariants": [
@@ -10023,7 +9672,6 @@
       "name": "Adafactor",
       "ontology_class": "computronium.ontology.update.FactoredSecondMomentUpdate",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Adafactor optimizer with factored second moments.",
       "supported_backends": [
         "reference"
@@ -10040,30 +9688,6 @@
       "available": true,
       "axis": "update",
       "capability_card": "Adaptive per-parameter learning rates; de facto default for deep learning",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling",
-        "error_predictive_coding",
-        "pc_alm",
-        "diffusion",
-        "lazy",
-        "spike_integration"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "graph",
-        "attention",
-        "causal_transformer",
-        "routing",
-        "tile",
-        "tile_mesh",
-        "ntm",
-        "spatial_lattice",
-        "nca"
-      ],
       "config_factory": "computronium.ontology.update.ParameterUpdateConfig.adam",
       "equations": "",
       "invariants": [
@@ -10079,7 +9703,6 @@
       "name": "Adam",
       "ontology_class": "computronium.ontology.update.AdamUpdate",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Adaptive moment estimation optimizer.",
       "supported_backends": [
         "reference"
@@ -10098,30 +9721,6 @@
       "available": true,
       "axis": "update",
       "capability_card": "Bayesian posterior updates; uncertainty quantification",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling",
-        "error_predictive_coding",
-        "pc_alm",
-        "diffusion",
-        "lazy",
-        "spike_integration"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "graph",
-        "attention",
-        "causal_transformer",
-        "routing",
-        "tile",
-        "tile_mesh",
-        "ntm",
-        "spatial_lattice",
-        "nca"
-      ],
       "config_factory": "computronium.ontology.update.ParameterUpdateConfig.bayesian_online",
       "equations": "",
       "invariants": [
@@ -10137,7 +9736,6 @@
       "name": "Bayesian Online",
       "ontology_class": "computronium.ontology.update.BayesianOnlineUpdate",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Bayesian online parameter update.",
       "supported_backends": [
         "reference"
@@ -10152,30 +9750,6 @@
       "available": true,
       "axis": "update",
       "capability_card": "Multi-timescale plasticity; synaptic cascades",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling",
-        "error_predictive_coding",
-        "pc_alm",
-        "diffusion",
-        "lazy",
-        "spike_integration"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "graph",
-        "attention",
-        "causal_transformer",
-        "routing",
-        "tile",
-        "tile_mesh",
-        "ntm",
-        "spatial_lattice",
-        "nca"
-      ],
       "config_factory": "computronium.ontology.update.ParameterUpdateConfig.cascade_synapse",
       "equations": "",
       "invariants": [
@@ -10191,7 +9765,6 @@
       "name": "Cascade Synapse",
       "ontology_class": "computronium.ontology.update.CascadeSynapseUpdate",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Cascade synapse plasticity update.",
       "supported_backends": [
         "reference"
@@ -10207,30 +9780,6 @@
       "available": true,
       "axis": "update",
       "capability_card": "EWC regularization; catastrophic forgetting mitigation",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling",
-        "error_predictive_coding",
-        "pc_alm",
-        "diffusion",
-        "lazy",
-        "spike_integration"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "graph",
-        "attention",
-        "causal_transformer",
-        "routing",
-        "tile",
-        "tile_mesh",
-        "ntm",
-        "spatial_lattice",
-        "nca"
-      ],
       "config_factory": "computronium.ontology.update.ParameterUpdateConfig.elastic_consolidation",
       "equations": "",
       "invariants": [
@@ -10246,7 +9795,6 @@
       "name": "Elastic Consolidation",
       "ontology_class": "computronium.ontology.update.ElasticConsolidationUpdate",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Elastic weight consolidation update.",
       "supported_backends": [
         "reference"
@@ -10260,30 +9808,6 @@
       "available": true,
       "axis": "update",
       "capability_card": "SGD with momentum; standard baseline optimizer",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling",
-        "error_predictive_coding",
-        "pc_alm",
-        "diffusion",
-        "lazy",
-        "spike_integration"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "graph",
-        "attention",
-        "causal_transformer",
-        "routing",
-        "tile",
-        "tile_mesh",
-        "ntm",
-        "spatial_lattice",
-        "nca"
-      ],
       "config_factory": "computronium.ontology.update.ParameterUpdateConfig.euclidean",
       "equations": "",
       "invariants": [
@@ -10298,7 +9822,6 @@
       "name": "Euclidean",
       "ontology_class": "computronium.ontology.update.EuclideanUpdate",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Euclidean (SGD) parameter update.",
       "supported_backends": [
         "reference"
@@ -10320,30 +9843,6 @@
       "available": true,
       "axis": "update",
       "capability_card": "Sign-based momentum; memory efficient; transformer-friendly",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling",
-        "error_predictive_coding",
-        "pc_alm",
-        "diffusion",
-        "lazy",
-        "spike_integration"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "graph",
-        "attention",
-        "causal_transformer",
-        "routing",
-        "tile",
-        "tile_mesh",
-        "ntm",
-        "spatial_lattice",
-        "nca"
-      ],
       "config_factory": "computronium.ontology.update.ParameterUpdateConfig.lion",
       "equations": "",
       "invariants": [
@@ -10359,7 +9858,6 @@
       "name": "Lion",
       "ontology_class": "computronium.ontology.update.LionUpdate",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Lion optimizer with sign-based momentum.",
       "supported_backends": [
         "reference"
@@ -10376,30 +9874,6 @@
       "available": true,
       "axis": "update",
       "capability_card": "Per-parameter Adam; no cross-layer coupling",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling",
-        "error_predictive_coding",
-        "pc_alm",
-        "diffusion",
-        "lazy",
-        "spike_integration"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "graph",
-        "attention",
-        "causal_transformer",
-        "routing",
-        "tile",
-        "tile_mesh",
-        "ntm",
-        "spatial_lattice",
-        "nca"
-      ],
       "config_factory": "computronium.ontology.update.ParameterUpdateConfig.local_adam",
       "equations": "",
       "invariants": [
@@ -10415,7 +9889,6 @@
       "name": "Local Adam",
       "ontology_class": "computronium.ontology.update.LocalAdamUpdate",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Local Adam with per-parameter adaptation.",
       "supported_backends": [
         "reference"
@@ -10432,30 +9905,6 @@
       "available": true,
       "axis": "update",
       "capability_card": "Mean-normalized gradients; scale invariance",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling",
-        "error_predictive_coding",
-        "pc_alm",
-        "diffusion",
-        "lazy",
-        "spike_integration"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "graph",
-        "attention",
-        "causal_transformer",
-        "routing",
-        "tile",
-        "tile_mesh",
-        "ntm",
-        "spatial_lattice",
-        "nca"
-      ],
       "config_factory": "computronium.ontology.update.ParameterUpdateConfig.mean_norm",
       "equations": "",
       "invariants": [
@@ -10471,7 +9920,6 @@
       "name": "Mean Norm",
       "ontology_class": "computronium.ontology.update.MeanNormUpdate",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Mean-norm normalized gradient update.",
       "supported_backends": [
         "reference"
@@ -10488,30 +9936,6 @@
       "available": true,
       "axis": "update",
       "capability_card": "Riemannian orthogonal update; preserves spectral properties of matrices",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling",
-        "error_predictive_coding",
-        "pc_alm",
-        "diffusion",
-        "lazy",
-        "spike_integration"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "graph",
-        "attention",
-        "causal_transformer",
-        "routing",
-        "tile",
-        "tile_mesh",
-        "ntm",
-        "spatial_lattice",
-        "nca"
-      ],
       "config_factory": "computronium.ontology.update.ParameterUpdateConfig.muon",
       "equations": "",
       "invariants": [
@@ -10527,7 +9951,6 @@
       "name": "Muon",
       "ontology_class": "computronium.ontology.update.RiemannianOrthogonalUpdate",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Muon (Riemannian Orthogonal Update) for matrix parameters.",
       "supported_backends": [
         "reference",
@@ -10545,30 +9968,6 @@
       "available": true,
       "axis": "update",
       "capability_card": "Fisher-preconditioned; invariance to reparameterization",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling",
-        "error_predictive_coding",
-        "pc_alm",
-        "diffusion",
-        "lazy",
-        "spike_integration"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "graph",
-        "attention",
-        "causal_transformer",
-        "routing",
-        "tile",
-        "tile_mesh",
-        "ntm",
-        "spatial_lattice",
-        "nca"
-      ],
       "config_factory": "computronium.ontology.update.ParameterUpdateConfig.natural_gradient",
       "equations": "",
       "invariants": [
@@ -10584,7 +9983,6 @@
       "name": "Natural Gradient",
       "ontology_class": "computronium.ontology.update.NaturalGradientUpdate",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Natural gradient update with Fisher information.",
       "supported_backends": [
         "reference"
@@ -10601,30 +9999,6 @@
       "available": true,
       "axis": "update",
       "capability_card": "Orthogonalized Adam; stable matrix updates",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling",
-        "error_predictive_coding",
-        "pc_alm",
-        "diffusion",
-        "lazy",
-        "spike_integration"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "graph",
-        "attention",
-        "causal_transformer",
-        "routing",
-        "tile",
-        "tile_mesh",
-        "ntm",
-        "spatial_lattice",
-        "nca"
-      ],
       "config_factory": "computronium.ontology.update.ParameterUpdateConfig.ortho_adam",
       "equations": "",
       "invariants": [
@@ -10640,7 +10014,6 @@
       "name": "Ortho Adam",
       "ontology_class": "computronium.ontology.update.OrthoAdamUpdate",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "OrthoAdam orthogonalized update.",
       "supported_backends": [
         "reference"
@@ -10657,30 +10030,6 @@
       "available": true,
       "axis": "update",
       "capability_card": "Quantized optimizer states; memory efficient",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling",
-        "error_predictive_coding",
-        "pc_alm",
-        "diffusion",
-        "lazy",
-        "spike_integration"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "graph",
-        "attention",
-        "causal_transformer",
-        "routing",
-        "tile",
-        "tile_mesh",
-        "ntm",
-        "spatial_lattice",
-        "nca"
-      ],
       "config_factory": "computronium.ontology.update.ParameterUpdateConfig.quantized_adam",
       "equations": "",
       "invariants": [
@@ -10696,7 +10045,6 @@
       "name": "Quantized Adam",
       "ontology_class": "computronium.ontology.update.QuantizedStateUpdate",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Quantized Adam state update.",
       "supported_backends": [
         "reference"
@@ -10712,30 +10060,6 @@
       "available": true,
       "axis": "update",
       "capability_card": "Riemannian optimization on Stiefel manifold",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling",
-        "error_predictive_coding",
-        "pc_alm",
-        "diffusion",
-        "lazy",
-        "spike_integration"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "graph",
-        "attention",
-        "causal_transformer",
-        "routing",
-        "tile",
-        "tile_mesh",
-        "ntm",
-        "spatial_lattice",
-        "nca"
-      ],
       "config_factory": "computronium.ontology.update.ParameterUpdateConfig.riemannian_orthogonal",
       "equations": "",
       "invariants": [
@@ -10751,7 +10075,6 @@
       "name": "Riemannian Orthogonal",
       "ontology_class": "computronium.ontology.update.RiemannianOrthogonalUpdate",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Riemannian orthogonal update.",
       "supported_backends": [
         "reference"
@@ -10768,30 +10091,6 @@
       "available": true,
       "axis": "update",
       "capability_card": "Role-separated updates; forward/backward weight separation",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling",
-        "error_predictive_coding",
-        "pc_alm",
-        "diffusion",
-        "lazy",
-        "spike_integration"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "graph",
-        "attention",
-        "causal_transformer",
-        "routing",
-        "tile",
-        "tile_mesh",
-        "ntm",
-        "spatial_lattice",
-        "nca"
-      ],
       "config_factory": "computronium.ontology.update.ParameterUpdateConfig.role_split",
       "equations": "",
       "invariants": [
@@ -10807,7 +10106,6 @@
       "name": "Role Split",
       "ontology_class": "computronium.ontology.update.RoleSplitUpdate",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Role-split parameter update.",
       "supported_backends": [
         "reference"
@@ -10823,30 +10121,6 @@
       "available": true,
       "axis": "update",
       "capability_card": "Schedule-free learning rates; no LR schedule needed",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling",
-        "error_predictive_coding",
-        "pc_alm",
-        "diffusion",
-        "lazy",
-        "spike_integration"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "graph",
-        "attention",
-        "causal_transformer",
-        "routing",
-        "tile",
-        "tile_mesh",
-        "ntm",
-        "spatial_lattice",
-        "nca"
-      ],
       "config_factory": "computronium.ontology.update.ParameterUpdateConfig.schedule_free",
       "equations": "",
       "invariants": [
@@ -10862,7 +10136,6 @@
       "name": "Schedule Free",
       "ontology_class": "computronium.ontology.update.ScheduleFreeUpdate",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Schedule-free adaptive learning rate.",
       "supported_backends": [
         "reference"
@@ -10879,30 +10152,6 @@
       "available": true,
       "axis": "update",
       "capability_card": "Spectral norm constraint; stability guarantee",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling",
-        "error_predictive_coding",
-        "pc_alm",
-        "diffusion",
-        "lazy",
-        "spike_integration"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "graph",
-        "attention",
-        "causal_transformer",
-        "routing",
-        "tile",
-        "tile_mesh",
-        "ntm",
-        "spatial_lattice",
-        "nca"
-      ],
       "config_factory": "computronium.ontology.update.ParameterUpdateConfig.spectral_constrained",
       "equations": "",
       "invariants": [
@@ -10918,7 +10167,6 @@
       "name": "Spectral Constrained",
       "ontology_class": "computronium.ontology.update.SpectralConstrainedUpdate",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Spectral norm constrained update.",
       "supported_backends": [
         "reference"
@@ -10935,30 +10183,6 @@
       "available": true,
       "axis": "update",
       "capability_card": "Synaptic importance; online importance weighting",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling",
-        "error_predictive_coding",
-        "pc_alm",
-        "diffusion",
-        "lazy",
-        "spike_integration"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "graph",
-        "attention",
-        "causal_transformer",
-        "routing",
-        "tile",
-        "tile_mesh",
-        "ntm",
-        "spatial_lattice",
-        "nca"
-      ],
       "config_factory": "computronium.ontology.update.ParameterUpdateConfig.synaptic_intelligence",
       "equations": "",
       "invariants": [
@@ -10974,7 +10198,6 @@
       "name": "Synaptic Intelligence",
       "ontology_class": "computronium.ontology.update.SynapticIntelligenceUpdate",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Synaptic intelligence update.",
       "supported_backends": [
         "reference"
@@ -10988,15 +10211,6 @@
       "available": true,
       "axis": "plasticity",
       "capability_card": "Closed-form ridge regression; exact solution per step",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent"
-      ],
       "config_factory": "computronium.state.PlasticityConfig.closed_form_ridge",
       "equations": "",
       "invariants": [
@@ -11012,7 +10226,6 @@
       "name": "Closed Form Ridge",
       "ontology_class": "computronium.core.plasticity.closed_form.ClosedFormRidgePlasticity",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Closed-form ridge regression plasticity.",
       "supported_backends": [
         "reference"
@@ -11028,15 +10241,6 @@
       "available": true,
       "axis": "plasticity",
       "capability_card": "Conflict-adaptive \u03c8; handles interference",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent"
-      ],
       "config_factory": "computronium.state.PlasticityConfig.conflict_adaptive",
       "equations": "",
       "invariants": [
@@ -11052,7 +10256,6 @@
       "name": "Conflict Adaptive",
       "ontology_class": "computronium.core.plasticity.adaptive_psi.ConflictAdaptivePsiPlasticity",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Conflict-adaptive \u03c8 plasticity.",
       "supported_backends": [
         "reference"
@@ -11066,14 +10269,6 @@
       "available": true,
       "axis": "plasticity",
       "capability_card": "Hebbian outer-product updates; short-term memory; compatible with sequence tasks",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization"
-      ],
-      "compatible_geometries": [
-        "recurrent",
-        "feedforward"
-      ],
       "config_factory": "computronium.state.PlasticityConfig.fast_weights",
       "equations": "",
       "invariants": [
@@ -11089,7 +10284,6 @@
       "name": "Fast Weights",
       "ontology_class": "computronium.core.plasticity.fast_weights.FastWeightPlasticity",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Fast weights plasticity with outer-product Hebbian updates.",
       "supported_backends": [
         "reference"
@@ -11105,30 +10299,6 @@
       "available": true,
       "axis": "plasticity",
       "capability_card": "Ablation baseline; zero updates; measures credit contribution in isolation",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling",
-        "error_predictive_coding",
-        "pc_alm",
-        "diffusion",
-        "lazy",
-        "spike_integration"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "graph",
-        "attention",
-        "causal_transformer",
-        "routing",
-        "tile",
-        "tile_mesh",
-        "ntm",
-        "spatial_lattice",
-        "nca"
-      ],
       "config_factory": "computronium.state.PlasticityConfig.null",
       "equations": "",
       "invariants": [
@@ -11143,7 +10313,6 @@
       "name": "Null",
       "ontology_class": "computronium.state.NullPlasticity",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Null plasticity \u2014 no parameter updates (ablation baseline).",
       "supported_backends": [
         "reference"
@@ -11165,17 +10334,6 @@
       "available": true,
       "axis": "plasticity",
       "capability_card": "Routing weight plasticity; dynamic connectivity",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling"
-      ],
-      "compatible_geometries": [
-        "routing",
-        "feedforward",
-        "conv",
-        "recurrent"
-      ],
       "config_factory": "computronium.state.PlasticityConfig.routing",
       "equations": "",
       "invariants": [
@@ -11191,7 +10349,6 @@
       "name": "Routing",
       "ontology_class": "computronium.core.plasticity.routing.RoutingPlasticity",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Routing plasticity with dynamic connectivity.",
       "supported_backends": [
         "reference"
@@ -11207,30 +10364,6 @@
       "available": true,
       "axis": "plasticity",
       "capability_card": "Rule-state dependent; meta-plasticity",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling",
-        "error_predictive_coding",
-        "pc_alm",
-        "diffusion",
-        "lazy",
-        "spike_integration"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "graph",
-        "attention",
-        "causal_transformer",
-        "routing",
-        "tile",
-        "tile_mesh",
-        "ntm",
-        "spatial_lattice",
-        "nca"
-      ],
       "config_factory": "computronium.state.PlasticityConfig.rule_state",
       "equations": "",
       "invariants": [
@@ -11246,7 +10379,6 @@
       "name": "Rule State",
       "ontology_class": "computronium.core.plasticity.rule_state.RuleStatePlasticity",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Rule-state dependent plasticity.",
       "supported_backends": [
         "reference"
@@ -11262,30 +10394,6 @@
       "available": true,
       "axis": "plasticity",
       "capability_card": "Substrate-coupled; neuromorphic/analog native plasticity",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling",
-        "error_predictive_coding",
-        "pc_alm",
-        "diffusion",
-        "lazy",
-        "spike_integration"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "graph",
-        "attention",
-        "causal_transformer",
-        "routing",
-        "tile",
-        "tile_mesh",
-        "ntm",
-        "spatial_lattice",
-        "nca"
-      ],
       "config_factory": "computronium.state.PlasticityConfig.substrate_coupled",
       "equations": "",
       "invariants": [
@@ -11301,7 +10409,6 @@
       "name": "Substrate Coupled",
       "ontology_class": "computronium.core.plasticity.substrate_coupled.SubstrateCoupledPlasticity",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Substrate-coupled plasticity for neuromorphic/analog.",
       "supported_backends": [
         "reference"
@@ -11316,14 +10423,6 @@
       "available": true,
       "axis": "plasticity",
       "capability_card": "Temporal \u03c8 updates; eligibility traces for plasticity",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization"
-      ],
-      "compatible_geometries": [
-        "recurrent",
-        "feedforward"
-      ],
       "config_factory": "computronium.state.PlasticityConfig.temporal_psi",
       "equations": "",
       "invariants": [
@@ -11339,7 +10438,6 @@
       "name": "Temporal Psi",
       "ontology_class": "computronium.core.plasticity.temporal_psi.TemporalPsiPlasticity",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Temporal \u03c8 plasticity with eligibility traces.",
       "supported_backends": [
         "reference"
@@ -11356,16 +10454,6 @@
       "available": true,
       "axis": "dynamics",
       "capability_card": "Diffusion dynamics; continuous-time state evolution",
-      "compatible_dynamics": [
-        "diffusion"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "graph",
-        "spatial_lattice"
-      ],
       "config_factory": "computronium.ontology.dynamics.StateDynamicsConfig.diffusion",
       "equations": "",
       "invariants": [
@@ -11380,7 +10468,6 @@
       "name": "Diffusion",
       "ontology_class": "computronium.ontology.dynamics.DiffusionDynamics",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Diffusion-based state dynamics.",
       "supported_backends": [
         "reference"
@@ -11395,22 +10482,6 @@
       "available": true,
       "axis": "dynamics",
       "capability_card": "Energy-based settling; gradient descent on free energy; convergent",
-      "compatible_dynamics": [
-        "energy_minimization"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "graph",
-        "attention",
-        "routing",
-        "tile",
-        "tile_mesh",
-        "ntm",
-        "spatial_lattice",
-        "nca"
-      ],
       "config_factory": "computronium.ontology.dynamics.StateDynamicsConfig.energy_minimization",
       "equations": "",
       "invariants": [
@@ -11426,7 +10497,6 @@
       "name": "Energy Minimization",
       "ontology_class": "computronium.ontology.dynamics.EnergyMinimizationDynamics",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Energy-based settling via gradient descent on free energy.",
       "supported_backends": [
         "reference",
@@ -11444,14 +10514,6 @@
       "available": true,
       "axis": "dynamics",
       "capability_card": "Error predictive coding; reverse-mode AD to every error unit",
-      "compatible_dynamics": [
-        "error_predictive_coding"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent"
-      ],
       "config_factory": "computronium.ontology.dynamics.StateDynamicsConfig.error_predictive_coding",
       "equations": "",
       "invariants": [
@@ -11467,7 +10529,6 @@
       "name": "Error Predictive Coding",
       "ontology_class": "computronium.ontology.dynamics.ErrorPredictiveCodingDynamics",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Error-parameterized predictive coding: reverse-mode AD carries loss gradient to every error.",
       "supported_backends": [
         "reference"
@@ -11481,23 +10542,6 @@
       "available": true,
       "axis": "dynamics",
       "capability_card": "Single-pass feedforward; compatible with gradient and local credits; baseline for settling dynamics",
-      "compatible_dynamics": [
-        "instantaneous"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "graph",
-        "attention",
-        "causal_transformer",
-        "routing",
-        "tile",
-        "tile_mesh",
-        "ntm",
-        "spatial_lattice",
-        "nca"
-      ],
       "config_factory": "computronium.ontology.dynamics.StateDynamicsConfig.instantaneous",
       "equations": "",
       "invariants": [
@@ -11513,7 +10557,6 @@
       "name": "Instantaneous",
       "ontology_class": "computronium.ontology.dynamics.InstantaneousDynamics",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Single-pass feedforward dynamics for Backprop and Forward-Forward algorithms.",
       "supported_backends": [
         "reference"
@@ -11534,14 +10577,6 @@
       "available": true,
       "axis": "dynamics",
       "capability_card": "Lazy dynamics; minimal computation per step",
-      "compatible_dynamics": [
-        "lazy"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent"
-      ],
       "config_factory": "computronium.ontology.dynamics.StateDynamicsConfig.lazy",
       "equations": "",
       "invariants": [
@@ -11556,7 +10591,6 @@
       "name": "Lazy",
       "ontology_class": "computronium.ontology.dynamics.LazyStateDynamics",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Lazy state dynamics with minimal computation.",
       "supported_backends": [
         "reference"
@@ -11572,13 +10606,6 @@
       "available": true,
       "axis": "dynamics",
       "capability_card": "PC-ALM dynamics; Almeida-Pineda mean-field; local targets",
-      "compatible_dynamics": [
-        "pc_alm"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "graph"
-      ],
       "config_factory": "computronium.ontology.dynamics.StateDynamicsConfig.pc_alm",
       "equations": "",
       "invariants": [
@@ -11594,7 +10621,6 @@
       "name": "Pc Alm",
       "ontology_class": "computronium.ontology.dynamics.PCALMDynamics",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "PC-ALM dynamics with Almeida-Pineda mean-field.",
       "supported_backends": [
         "reference"
@@ -11608,14 +10634,6 @@
       "available": true,
       "axis": "dynamics",
       "capability_card": "Predictive coding dynamics; separate error and value units; free/nudged phases",
-      "compatible_dynamics": [
-        "predictive_settling"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent"
-      ],
       "config_factory": "computronium.ontology.dynamics.StateDynamicsConfig.predictive_settling",
       "equations": "",
       "invariants": [
@@ -11631,7 +10649,6 @@
       "name": "Predictive Settling",
       "ontology_class": "computronium.ontology.dynamics.PredictiveSettlingDynamics",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Predictive coding settling with separate error and value units.",
       "supported_backends": [
         "reference"
@@ -11647,13 +10664,6 @@
       "available": true,
       "axis": "dynamics",
       "capability_card": "Spike integration; neuromorphic temporal dynamics",
-      "compatible_dynamics": [
-        "spike_integration"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "recurrent"
-      ],
       "config_factory": "computronium.ontology.dynamics.StateDynamicsConfig.spike_integration",
       "equations": "",
       "invariants": [
@@ -11668,7 +10678,6 @@
       "name": "Spike Integration",
       "ontology_class": "computronium.ontology.dynamics.SpikeIntegrationDynamics",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Spike integration dynamics for neuromorphic substrates.",
       "supported_backends": [
         "reference"
@@ -11684,30 +10693,6 @@
       "available": true,
       "axis": "substrate",
       "capability_card": "Analog continuous dynamics; noise and drift modeled",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling",
-        "error_predictive_coding",
-        "pc_alm",
-        "diffusion",
-        "lazy",
-        "spike_integration"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "graph",
-        "attention",
-        "causal_transformer",
-        "routing",
-        "tile",
-        "tile_mesh",
-        "ntm",
-        "spatial_lattice",
-        "nca"
-      ],
       "config_factory": "computronium.ontology.substrate.SubstrateConfig.analog",
       "equations": "",
       "invariants": [
@@ -11723,7 +10708,6 @@
       "name": "Analog",
       "ontology_class": "computronium.ontology.substrate.AnalogSubstrate",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Analog substrate with continuous-valued dynamics.",
       "supported_backends": [
         "reference"
@@ -11738,30 +10722,6 @@
       "available": true,
       "axis": "substrate",
       "capability_card": "Complex-valued; phase/amplitude; wave-like dynamics",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling",
-        "error_predictive_coding",
-        "pc_alm",
-        "diffusion",
-        "lazy",
-        "spike_integration"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "graph",
-        "attention",
-        "causal_transformer",
-        "routing",
-        "tile",
-        "tile_mesh",
-        "ntm",
-        "spatial_lattice",
-        "nca"
-      ],
       "config_factory": "computronium.ontology.substrate.SubstrateConfig.complex",
       "equations": "",
       "invariants": [
@@ -11777,7 +10737,6 @@
       "name": "Complex",
       "ontology_class": "computronium.ontology.substrate.ComplexSubstrate",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Complex-valued substrate.",
       "supported_backends": [
         "reference"
@@ -11792,30 +10751,6 @@
       "available": true,
       "axis": "substrate",
       "capability_card": "Standard float32 digital compute; no quantization; reference baseline",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling",
-        "error_predictive_coding",
-        "pc_alm",
-        "diffusion",
-        "lazy",
-        "spike_integration"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "graph",
-        "attention",
-        "causal_transformer",
-        "routing",
-        "tile",
-        "tile_mesh",
-        "ntm",
-        "spatial_lattice",
-        "nca"
-      ],
       "config_factory": "computronium.ontology.substrate.SubstrateConfig.digital",
       "equations": "",
       "invariants": [
@@ -11831,7 +10766,6 @@
       "name": "Digital",
       "ontology_class": "computronium.ontology.substrate.DigitalSubstrate",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Standard digital substrate (float32, no constraints).",
       "supported_backends": [
         "reference"
@@ -11852,30 +10786,6 @@
       "available": true,
       "axis": "substrate",
       "capability_card": "Memristive conductance; non-volatile; device physics",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling",
-        "error_predictive_coding",
-        "pc_alm",
-        "diffusion",
-        "lazy",
-        "spike_integration"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "graph",
-        "attention",
-        "causal_transformer",
-        "routing",
-        "tile",
-        "tile_mesh",
-        "ntm",
-        "spatial_lattice",
-        "nca"
-      ],
       "config_factory": "computronium.ontology.substrate.SubstrateConfig.memristive",
       "equations": "",
       "invariants": [
@@ -11891,7 +10801,6 @@
       "name": "Memristive",
       "ontology_class": "computronium.ontology.substrate.MemristiveSubstrate",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Memristive substrate with conductance dynamics.",
       "supported_backends": [
         "reference"
@@ -11906,17 +10815,6 @@
       "available": true,
       "axis": "substrate",
       "capability_card": "Event-driven spikes; asynchronous; low power",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "spike_integration"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "recurrent",
-        "graph",
-        "spatial_lattice"
-      ],
       "config_factory": "computronium.ontology.substrate.SubstrateConfig.neuromorphic",
       "equations": "",
       "invariants": [
@@ -11932,7 +10830,6 @@
       "name": "Neuromorphic",
       "ontology_class": "computronium.ontology.substrate.NeuromorphicSubstrate",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Neuromorphic substrate with event-driven spikes.",
       "supported_backends": [
         "reference"
@@ -11948,30 +10845,6 @@
       "available": true,
       "axis": "substrate",
       "capability_card": "Gaussian noise injection; robustness training; regularization",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling",
-        "error_predictive_coding",
-        "pc_alm",
-        "diffusion",
-        "lazy",
-        "spike_integration"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "graph",
-        "attention",
-        "causal_transformer",
-        "routing",
-        "tile",
-        "tile_mesh",
-        "ntm",
-        "spatial_lattice",
-        "nca"
-      ],
       "config_factory": "computronium.ontology.substrate.SubstrateConfig.noisy",
       "equations": "",
       "invariants": [
@@ -11987,7 +10860,6 @@
       "name": "Noisy",
       "ontology_class": "computronium.ontology.substrate.NoisySubstrate",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Noisy substrate with additive Gaussian noise.",
       "supported_backends": [
         "reference"
@@ -12006,30 +10878,6 @@
       "available": true,
       "axis": "substrate",
       "capability_card": "Optical interference; photonic; speed of light compute",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling",
-        "error_predictive_coding",
-        "pc_alm",
-        "diffusion",
-        "lazy",
-        "spike_integration"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "graph",
-        "attention",
-        "causal_transformer",
-        "routing",
-        "tile",
-        "tile_mesh",
-        "ntm",
-        "spatial_lattice",
-        "nca"
-      ],
       "config_factory": "computronium.ontology.substrate.SubstrateConfig.optical",
       "equations": "",
       "invariants": [
@@ -12045,7 +10893,6 @@
       "name": "Optical",
       "ontology_class": "computronium.ontology.substrate.OpticalSubstrate",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Optical substrate with photonic interference.",
       "supported_backends": [
         "reference"
@@ -12060,30 +10907,6 @@
       "available": true,
       "axis": "substrate",
       "capability_card": "Quantum amplitudes; superposition; exponential state space",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling",
-        "error_predictive_coding",
-        "pc_alm",
-        "diffusion",
-        "lazy",
-        "spike_integration"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "graph",
-        "attention",
-        "causal_transformer",
-        "routing",
-        "tile",
-        "tile_mesh",
-        "ntm",
-        "spatial_lattice",
-        "nca"
-      ],
       "config_factory": "computronium.ontology.substrate.SubstrateConfig.quantum",
       "equations": "",
       "invariants": [
@@ -12099,7 +10922,6 @@
       "name": "Quantum",
       "ontology_class": "computronium.ontology.substrate.QuantumSubstrate",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Quantum substrate with amplitude evolution.",
       "supported_backends": [
         "reference"
@@ -12113,30 +10935,6 @@
       "available": true,
       "axis": "substrate",
       "capability_card": "Sparse connectivity; structured pruning; efficient compute",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling",
-        "error_predictive_coding",
-        "pc_alm",
-        "diffusion",
-        "lazy",
-        "spike_integration"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "graph",
-        "attention",
-        "causal_transformer",
-        "routing",
-        "tile",
-        "tile_mesh",
-        "ntm",
-        "spatial_lattice",
-        "nca"
-      ],
       "config_factory": "computronium.ontology.substrate.SubstrateConfig.sparse",
       "equations": "",
       "invariants": [
@@ -12152,7 +10950,6 @@
       "name": "Sparse",
       "ontology_class": "computronium.ontology.substrate.SparseSubstrate",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Sparse substrate with structured connectivity.",
       "supported_backends": [
         "reference"
@@ -12168,30 +10965,6 @@
       "available": true,
       "axis": "substrate",
       "capability_card": "Ternary weights {-1,0,1}; 2-bit quantization; efficient inference",
-      "compatible_dynamics": [
-        "instantaneous",
-        "energy_minimization",
-        "predictive_settling",
-        "error_predictive_coding",
-        "pc_alm",
-        "diffusion",
-        "lazy",
-        "spike_integration"
-      ],
-      "compatible_geometries": [
-        "feedforward",
-        "conv",
-        "recurrent",
-        "graph",
-        "attention",
-        "causal_transformer",
-        "routing",
-        "tile",
-        "tile_mesh",
-        "ntm",
-        "spatial_lattice",
-        "nca"
-      ],
       "config_factory": "computronium.ontology.substrate.SubstrateConfig.ternary",
       "equations": "",
       "invariants": [
@@ -12207,7 +10980,6 @@
       "name": "Ternary",
       "ontology_class": "computronium.ontology.substrate.TernarySubstrate",
       "reference_entrypoint": "computronium.primitives.cases.step",
-      "requires_readout_error": false,
       "summary": "Ternary substrate with {-1, 0, 1} weights.",
       "supported_backends": [
         "reference"
