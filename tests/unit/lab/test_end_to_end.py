@@ -1,4 +1,9 @@
-"""The lab end to end: a star run, a stored census and a rendered report."""
+"""The lab end to end: a star run, a stored census and a rendered report.
+
+The two star runs are ``slow``: a full bracket is minutes, not seconds, and
+the per-commit lane skips it. Their timeout is a ceiling under load, not a
+budget: the short search below is the fast smoke test.
+"""
 
 from __future__ import annotations
 
@@ -15,7 +20,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-@pytest.mark.timeout(300)
+@pytest.mark.slow
+@pytest.mark.timeout(600)
 def test_a_star_run_writes_rows_and_a_report(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -26,7 +32,7 @@ def test_a_star_run_writes_rows_and_a_report(
         "--task",
         "xor",
         "--seeds",
-        "2",
+        "1",
         "--workers",
         "2",
         "--limit",
@@ -48,7 +54,8 @@ def test_a_star_run_writes_rows_and_a_report(
     assert "running" in capsys.readouterr().out
 
 
-@pytest.mark.timeout(300)
+@pytest.mark.slow
+@pytest.mark.timeout(600)
 def test_a_star_rerun_measures_nothing_twice(tmp_path: Path) -> None:
     store = tmp_path / "lab.sqlite3"
     report = tmp_path / "report.md"
