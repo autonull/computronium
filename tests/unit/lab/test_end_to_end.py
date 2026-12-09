@@ -84,7 +84,6 @@ def test_a_short_search_carries_its_best_box() -> None:
             workers=2,
             epochs=1,
             batch_limit=1,
-            promote=1,
             promotion_epochs=1,
             timeout_s=120,
         ),

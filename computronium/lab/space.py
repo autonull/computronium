@@ -155,21 +155,17 @@ def star(reference: Box, levels: Mapping[str, Sequence[str]]) -> list[Box]:
     return boxes
 
 
-def seed_plan(master: int, n: int, *, confirmation: bool = False) -> tuple[int, ...]:
-    """The replicate seeds every box runs at; matched boxes share a seed.
+def seed_plan(_master: int, n: int, *, confirmation: bool = False) -> tuple[int, ...]:
+    """The replicate seeds every box runs at: ``0..n-1``, shared across boxes.
 
     The seed belongs to the replicate index, never to the box: box A and box
-    B at replicate 0 are a pair. Confirmation seeds are disjoint from the
-    discovery sequence, so a confirmation is a new sample, not a rerun.
+    B at replicate 0 are a pair. A derived master sequence gave 226 boxes 29
+    distinct seeds (TODO123 D2), so pairing was impossible; the small fixed
+    sequence is the pair. Confirmation seeds follow it, so a confirmation is
+    a new sample, not a rerun.
     """
-    from computronium.experiment.registry.seed import SeedContext
-
     if n <= 0:
         msg = f"a seed plan needs at least one replicate, got {n}"
         raise ValueError(msg)
-    context = SeedContext(int(master))
-    return (
-        context.confirmation_replicate_seeds(n)
-        if confirmation
-        else context.replicate_seeds(n)
-    )
+    start = n if confirmation else 0
+    return tuple(range(start, start + n))

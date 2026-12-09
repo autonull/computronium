@@ -1,0 +1,71 @@
+"""The lab's schedule: spend the next cycle where the store is thinnest.
+
+An untouched task leads, a task below the runnable median follows, and a dense
+task waits; the counts are the store's own census, never a hand tuple. Thin
+means below the median runnable task, so the rule carries no magic count.
+"""
+
+from __future__ import annotations
+
+import statistics
+from typing import TYPE_CHECKING, Final
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Mapping
+
+    from computronium.lab.store import Store
+
+__all__ = ["REASONS", "coverage", "coverage_schedule"]
+
+#: The coverage state each scheduled task is in, most in need first.
+REASONS: Final[tuple[str, str, str]] = ("untouched", "thin", "dense")
+
+
+def coverage(store: Store) -> dict[str, int]:
+    """The number of cells measured per task, from the store alone."""
+    from collections import Counter
+
+    return dict(Counter(result.spec.task for result in store.results()))
+
+
+def coverage_schedule(
+    counts: Mapping[str, int],
+    available: Iterable[str],
+    *,
+    limit: int | None = None,
+) -> tuple[tuple[str, str], ...]:
+    """Order the runnable tasks by the store's coverage deficit.
+
+    Args:
+        counts: Cells measured per task, from :func:`coverage`.
+        available: Task ids the caller can run.
+        limit: Keep at most this many tasks.
+
+    Returns:
+        ``(task, reason)`` pairs, most in need first. An untouched task leads;
+        then the tasks below the runnable median, thinnest first; then the
+        dense rest, so a covered task still runs when nothing thin is left.
+    """
+    runnable = sorted(set(available))
+    thin_bar = statistics.median([counts.get(task, 0) for task in runnable] or [0])
+    ordered = sorted(
+        runnable,
+        key=lambda task: (
+            counts.get(task, 0) != 0,
+            counts.get(task, 0) > thin_bar,
+            counts.get(task, 0),
+            task,
+        ),
+    )
+    rows = [
+        (
+            task,
+            REASONS[0]
+            if counts.get(task, 0) == 0
+            else REASONS[1]
+            if counts.get(task, 0) <= thin_bar
+            else REASONS[2],
+        )
+        for task in ordered
+    ]
+    return tuple(rows if limit is None else rows[:limit])

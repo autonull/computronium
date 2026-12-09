@@ -33,12 +33,13 @@ def test_a_defect_is_recorded_once_and_listed(tmp_path: Path) -> None:
     assert listed[0].mechanism == "the law raised on one_hot"
 
 
-def test_a_green_rerun_resolves_the_defect(tmp_path: Path) -> None:
+def test_a_green_rerun_with_its_lock_resolves_the_defect(tmp_path: Path) -> None:
     store = Store(tmp_path / "lab.sqlite3")
     record(store, _defect())
     spec = CellSpec(box=Box(), task="xor", seed=1, epochs=1, threads=1)
-    store.append(CellResult(spec=spec, status="ok", metrics={"val_acc": 0.9}))
-    closed = resolve_box(store, "xor", Box().to_dict())
+    retest = CellResult(spec=spec, status="ok", metrics={"val_acc": 0.9})
+    store.append(retest)
+    closed = resolve_box(store, "xor", Box().to_dict(), test_passed=True, retest=retest)
     assert closed == 1
     assert open_defects(store) == []
 
@@ -47,6 +48,22 @@ def test_a_failed_rerun_does_not_resolve(tmp_path: Path) -> None:
     store = Store(tmp_path / "lab.sqlite3")
     record(store, _defect())
     spec = CellSpec(box=Box(), task="xor", seed=1, epochs=1, threads=1)
-    store.append(CellResult(spec=spec, status="error", error="still broken"))
-    assert resolve_box(store, "xor", Box().to_dict()) == 0
+    retest = CellResult(spec=spec, status="error", error="still broken")
+    assert (
+        resolve_box(store, "xor", Box().to_dict(), test_passed=True, retest=retest) == 0
+    )
+    assert len(open_defects(store)) == 1
+
+
+def test_a_passing_lock_without_a_green_retest_does_not_resolve(
+    tmp_path: Path,
+) -> None:
+    store = Store(tmp_path / "lab.sqlite3")
+    record(store, _defect())
+    spec = CellSpec(box=Box(), task="xor", seed=1, epochs=1, threads=1)
+    retest = CellResult(spec=spec, status="error", error="still broken")
+    assert (
+        resolve_box(store, "xor", Box().to_dict(), test_passed=False, retest=retest)
+        == 0
+    )
     assert len(open_defects(store)) == 1

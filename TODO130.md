@@ -19,6 +19,34 @@ this untried combination is the next candidate.
 
 The page is a query over the store, not a fixed report.
 
+## Progress (2026-12-09)
+
+| slice | status | evidence |
+|---|---|---|
+| V0 the first page | **done** | `docs/pilot/todo130/V0.md`; `results/lab/todo130/v0.sqlite3` (12 cells, 31.5 s); report names ruler, rung, tuned box and cost |
+| V1 all declared knobs | **done** | `comp search` uses `knobs.declared()`; `tests/unit/lab/test_hpo_space_covers_every_declared_knob.py` |
+| V2 the schedule and the reference per task | **done** | `lab/schedule.py`; `comp campaign` uses `coverage_schedule`; `tests/unit/lab/test_coverage_schedule_orders_untouched_first.py`, `test_a_reference_is_reserved_per_task.py` |
+| V3 the supervisor and the HPO schedule | **code done** | successive halving under a cell budget (`test_hpo_uses_successive_halving_under_a_budget.py`); fixed seeds `0..n-1` (`test_seeds_are_fixed_per_box.py`); nine locks (`test_the_campaign_has_nine_locks.py`) |
+| V4 the repair | **code done** | a defect closes only when its lock and a green retest pass (`test_a_defect_closes_only_on_a_passing_retest.py`); `round.run` takes `retest_runner` |
+| V5 the query | **code done** | effect tensor, profiles, MD/JSON/CSV (`test_the_query_spends_no_cell.py`); `patterns` keeps the mixed-effects pool |
+
+**What remains, in order:**
+
+1. **The first all-knob campaign**: run `comp search` on the first two
+   scheduled tasks with `--trials 32 --epochs 10`; save its page beside
+   `V0.md` as `V1.md`. The page must name a tuned box and a contrast,
+   not only the defect census V0 shows.
+2. **Wire the supervisor into the campaign command**: `comp campaign` still
+   loops stars in-process; the chunked supervisor is a library. Give it a
+   `--chunk-s`/`--hours` surface and one page.
+3. **The first repair page**: run the defect query, a fix, its lock and its
+   retest on a real store; save `V4.md`. No fix closes without it.
+4. **The query surface in the CLI**: expose `effect_tensor` and `profiles`
+   as `comp report --format md|json|csv`; V5 is a library today.
+5. **The live eight-hour campaign**: only after 1–4; the supervisor's
+   chunks are the only way a run survives a restart.
+
+
 ## The ideal architecture
 
 One-way dependencies; each fact has one home:
@@ -212,12 +240,12 @@ renderers. The page is a query; no fixed report. Lock:
 ## Definition of done
 
 ```text
-V0  the first page from the current search + report        today
-V1  all declared knobs; the same page
-V2  the coverage schedule; a reference per task
-V3  the supervisor; successive halving under a total budget
-V4  the first defect, fix and retest
-V5  the query: effect tensor, profiles, defects; no cell spent
+V0  the first page from the current search + report        DONE (docs/pilot/todo130/V0.md)
+V1  all declared knobs; the same page                       CODE DONE; first page next
+V2  the coverage schedule; a reference per task             CODE DONE; campaign wired
+V3  the supervisor; successive halving under a total budget  CODE DONE; CLI surface next
+V4  the first defect, fix and retest                        CODE DONE; first page next
+V5  the query: effect tensor, profiles, defects             CODE DONE; CLI format next
 ```
 
 and one page per slice, with the first today. The full loop is the

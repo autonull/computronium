@@ -61,7 +61,6 @@ class LabConfig(BaseModel):
     param_budget: PositiveInt = 50_000
     trials: PositiveInt = 32
     level_limit: NonNegativeInt = 0
-    promote: NonNegativeInt = 4
     promotion_epochs: PositiveInt = 3
     timeout_s: float | None = None
     device: str = "auto"

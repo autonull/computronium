@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
+    from computronium.lab.cell import CellResult
     from computronium.lab.store import Store
 
 __all__ = ["Defect", "open_defects", "record", "resolve"]
@@ -136,20 +137,24 @@ def resolve(store: Store, key: str, evidence: str) -> bool:
     return bool(changed)
 
 
-def resolve_box(store: Store, task: str, box: dict[str, object]) -> int:
-    """Close every open defect for one box after a green re-run.
+def resolve_box(
+    store: Store,
+    task: str,
+    box: dict[str, object],
+    *,
+    test_passed: bool,
+    retest: CellResult | None,
+) -> int:
+    """Close every open defect for one box after a passing retest.
 
-    The evidence is the box's own latest row: a defect is resolved by the
-    measurement that failed before, never by a sentence.
+    A fix closes only when both its lock passes and a fresh rerun of the box
+    is green: a green row before the fix is the failure the defect names, and
+    a passing lock without a retest is a claim about the fix, not evidence.
+    The retest is the evidence row; a failed retest closes nothing.
     """
-    rows = [
-        result
-        for result in store.results(task=task)
-        if result.spec.box.to_dict() == box and result.status == "ok"
-    ]
-    if not rows:
+    if not test_passed or retest is None or retest.status != "ok":
         return 0
-    evidence = rows[-1].spec.key()
+    evidence = retest.spec.key()
     closed = 0
     for defect in open_defects(store, task=task):
         if defect.box != box:

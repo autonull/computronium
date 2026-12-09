@@ -9,12 +9,13 @@ distribution, the clustering and the extremes are read before any "cannot".
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from statistics import median
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Sequence
+    from collections.abc import Iterable, Mapping, Sequence
 
     from computronium.lab.cell import CellResult
     from computronium.lab.space import Box
@@ -22,20 +23,26 @@ if TYPE_CHECKING:
     from computronium.lab.store import Store
 
 __all__ = [
+    "RUNG_NAMES",
     "BoxSummary",
+    "Profile",
     "RanRow",
+    "TensorCell",
     "census",
     "clusters",
     "contrasts",
     "direction_for",
+    "effect_tensor",
     "extremes",
     "findings",
     "gap",
     "metric_for",
     "pareto",
     "primary_objective",
+    "profiles",
     "ran",
     "render",
+    "render_tensor",
     "top_boxes",
 ]
 
@@ -46,6 +53,15 @@ AXIS_NAMES = (
     "plasticity",
     "credit",
     "update",
+)
+
+#: The promotion ladder: a report names the rung it reads, never a bare number.
+RUNG_NAMES = (
+    "wired",
+    "trains",
+    "viable",
+    "pre-registered claim",
+    "HPO",
 )
 
 
@@ -462,9 +478,7 @@ def pareto(results: Iterable[CellResult], task: str, metric: str) -> list[Fronti
 def _box_label(box: Box, reference: Box | None = None) -> str:
     if reference is not None:
         difference = _difference(box, reference)
-        if not difference:
-            return "**reference**"
-        label = _contrast_label(difference)
+        label = "**reference**" if not difference else _contrast_label(difference)
     else:
         label = f"{box.geometry}/{box.credit}/{box.update}"
     params = box.params_dict()
@@ -687,6 +701,182 @@ def _gap_section(
     lines += ["", "## The gap", "", *(f"- {item}" for item in missing)]
 
 
+@dataclass(frozen=True, slots=True)
+class TensorCell:
+    """One effect-tensor cell: a primitive's effect at one task."""
+
+    primitive: str
+    task: str
+    verdict: str
+    effect: float | None
+    n: int
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "primitive": self.primitive,
+            "task": self.task,
+            "verdict": self.verdict,
+            "effect": self.effect,
+            "n": self.n,
+        }
+
+
+def effect_tensor(
+    results: Iterable[CellResult],
+    tasks: Sequence[str],
+    references: Mapping[str, Box],
+    metric: str,
+) -> tuple[TensorCell, ...]:
+    """The effect tensor: one row per primitive, one column per task.
+
+    A cell is a paired one-axis contrast against the task's own reference;
+    a primitive absent from a task has no cell, never a zero. The tensor is
+    read-only: every contrast comes from the store's existing rows.
+    """
+    rows = list(results)
+    cells: list[TensorCell] = []
+    for task in tasks:
+        reference = references.get(task)
+        if reference is None:
+            continue
+        for contrast in contrasts(rows, task, reference, metric):
+            primitive = contrast.label.partition("=")[2] or contrast.label
+            cells.append(
+                TensorCell(
+                    primitive=primitive,
+                    task=task,
+                    verdict=contrast.verdict,
+                    effect=contrast.effect,
+                    n=contrast.n,
+                )
+            )
+    return tuple(cells)
+
+
+@dataclass(frozen=True, slots=True)
+class Profile:
+    """One primitive's effect across tasks: its mean, vector and cluster."""
+
+    primitive: str
+    n: int
+    mean_effect: float
+    vector: tuple[float, ...]
+    loading: float
+    cluster: int
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "primitive": self.primitive,
+            "n": self.n,
+            "mean_effect": self.mean_effect,
+            "vector": list(self.vector),
+            "loading": self.loading,
+            "cluster": self.cluster,
+        }
+
+
+def profiles(
+    results: Iterable[CellResult],
+    tasks: Sequence[str],
+    references: Mapping[str, Box],
+    metric: str,
+) -> tuple[Profile, ...]:
+    """Each primitive's effect profile: mean, SVD loading and cluster.
+
+    The first right singular vector of the centred primitive-by-task matrix
+    is the profile's loading; its sign is the cluster, because a primitive
+    whose effect changes sign across tasks is task-dependent, not pooled.
+    Missing cells are omitted, so a profile names only measured tasks.
+    """
+    import numpy as np
+
+    tensor = effect_tensor(results, tasks, references, metric)
+    by_primitive: dict[str, dict[str, float]] = {}
+    for cell in tensor:
+        if cell.effect is not None:
+            by_primitive.setdefault(cell.primitive, {})[cell.task] = cell.effect
+    if not by_primitive:
+        return ()
+    columns = [
+        task for task in tasks if any(task in row for row in by_primitive.values())
+    ]
+    matrix = np.array(
+        [
+            [row.get(task, math.nan) for task in columns]
+            for row in by_primitive.values()
+        ],
+        dtype=float,
+    )
+    filled = np.nan_to_num(matrix, nan=0.0)
+    if filled.shape[0] > 1 and filled.shape[1] > 1:
+        _, _, right = np.linalg.svd(filled - filled.mean(axis=0), full_matrices=False)
+        vector = right[0]
+    else:
+        vector = np.ones(filled.shape[1] if filled.shape[1] else 1)
+    out: list[Profile] = []
+    for index, (primitive, row) in enumerate(by_primitive.items()):
+        values = [row[task] for task in columns if task in row]
+        loading = float(np.dot(filled[index], vector)) if len(vector) else 0.0
+        out.append(
+            Profile(
+                primitive=primitive,
+                n=len(values),
+                mean_effect=sum(values) / len(values),
+                vector=tuple(row[task] for task in columns if task in row),
+                loading=loading,
+                cluster=0 if loading == 0 else (1 if loading > 0 else -1),
+            )
+        )
+    return tuple(out)
+
+
+def render_tensor(
+    cells: Sequence[TensorCell],
+    tasks: Sequence[str],
+    *,
+    format: Literal["markdown", "json", "csv"] = "markdown",
+) -> str:
+    """Render the effect tensor in one of the query's three formats."""
+    import csv
+    import io
+    import json
+
+    rows = list(cells)
+    if format == "json":
+        return json.dumps([cell.to_dict() for cell in rows], indent=2)
+    if format == "csv":
+        stream = io.StringIO()
+        writer = csv.writer(stream)
+        writer.writerow(["primitive", "task", "verdict", "effect", "n"])
+        for cell in rows:
+            writer.writerow([
+                cell.primitive,
+                cell.task,
+                cell.verdict,
+                cell.effect,
+                cell.n,
+            ])
+        return stream.getvalue()
+    lines = [
+        "| primitive | " + " | ".join(tasks) + " |",
+        "|---|" + "---|" * len(tasks),
+    ]
+    by_primitive: dict[str, dict[str, TensorCell]] = {}
+    for cell in rows:
+        by_primitive.setdefault(cell.primitive, {})[cell.task] = cell
+    for primitive, columns in sorted(by_primitive.items()):
+        rendered = [
+            (
+                "—"
+                if task not in columns
+                else f"{columns[task].verdict} {_fmt(columns[task].effect)}"
+            )
+            for task in tasks
+        ]
+        lines.append(f"| {primitive} | " + " | ".join(rendered) + " |")
+    return "\n".join(lines)
+
+
 def render(
     results: Iterable[CellResult],
     task: str,
@@ -695,8 +885,9 @@ def render(
     metric: str | None = None,
     top: int = 10,
     store: Store | None = None,
+    rung: int | None = None,
 ) -> str:
-    """The markdown report: every table names its ruler and its n."""
+    """The markdown report: every table names its ruler, its rung and its n."""
     from computronium.experiment.registry.task_registry import (
         get_task_registry,
         primary_pass_bar,
@@ -706,12 +897,20 @@ def render(
     ruler = metric or metric_for(task)
     bar = primary_pass_bar(get_task_registry().get(task))
     bar_text = f"{bar.value:.3f} ({bar.direction})" if bar else "no declared bar"
+    rung_text = (
+        "not declared (read-only query)"
+        if rung is None
+        else f"{rung} ({RUNG_NAMES[rung] if 0 <= rung < len(RUNG_NAMES) else 'unknown'})"
+    )
+    cost_s = sum(result.walltime_s for result in rows)
     lines = [
         f"# Lab report: {task}",
         "",
         f"- ruler: `{ruler}` (bar {bar_text})",
+        f"- rung: {rung_text}",
         f"- reference box: `{reference.key()}`",
         f"- cells: {len(rows)}",
+        f"- cost: {cost_s:.1f} s wall clock across {len(rows)} cells",
         "",
     ]
     _census_section(lines, rows)

@@ -542,14 +542,17 @@ def run(  # ruff: ignore[too-many-arguments] - the lane's two executors and its 
     *,
     sweep_task: Callable[[str], None] | None = None,
     fix_runner: Callable[[str], tuple[bool, str]] | None = None,
+    retest_runner: Callable[[Job], tuple[bool, str]] | None = None,
     clock: Callable[[], float] = time.monotonic,
 ) -> RunOutcome:
     """Run the declared batch, measuring only what the store lacks.
 
     The measure lane walks each job's task through the sweep (which resumes
     from the store's keys and is never refreshed here); the fix lane runs
-    each job's lock. A budget is checked between jobs: a job that crosses
-    it finishes, and the rest are named, never silently dropped.
+    each job's lock, then its retest. A fix closes only when both pass:
+    a passing lock without a green retest is a claim about the fix, not
+    evidence. A budget is checked between jobs: a job that crosses it
+    finishes, and the rest are named, never silently dropped.
     """
     started = clock()
     before = store.keys()
@@ -583,6 +586,10 @@ def run(  # ruff: ignore[too-many-arguments] - the lane's two executors and its 
                 done.append(job.label)
             else:
                 ok, detail = (fix_runner or _pytest)(job.test)
+                if ok and retest_runner is not None:
+                    ok, detail = retest_runner(job)
+                elif ok:
+                    ok, detail = False, "lock passed; no retest was declared"
                 fixes.append((job.label, ok, detail))
                 if ok:
                     done.append(job.label)

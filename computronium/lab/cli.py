@@ -37,7 +37,6 @@ if TYPE_CHECKING:
 __all__ = [
     "COMMANDS",
     "COMMAND_HELP",
-    "DEFAULT_CAMPAIGN",
     "FALLBACK_WATCHDOG_S",
     "levels_for_task",
     "main",
@@ -46,8 +45,6 @@ __all__ = [
 #: The watchdog a box gets when its own pilot cannot complete: a safety cap,
 #: never a budget, so the cell records its own failure instead of the run dying.
 FALLBACK_WATCHDOG_S = 600.0
-#: The tasks a campaign walks when none is named, thinnest first.
-DEFAULT_CAMPAIGN = ("xor", "digits", "copy_task")
 
 #: The lab's commands and their one-line purpose, in parser order.
 COMMAND_HELP: dict[str, str] = {
@@ -554,9 +551,7 @@ def _run(
     *,
     refresh: bool = False,
 ) -> list[CellResult]:
-    """Run the specs, append each row, and close the defects a green cell fixes."""
-    from computronium.lab.defects import resolve_box
-
+    """Run the specs and append each row; a fix closes defects, not a measure."""
     pending = list(specs) if refresh else store.pending(specs)
     if not pending:
         print(f"nothing to run: {len(specs)} declarations are measured", flush=True)
@@ -577,11 +572,6 @@ def _run(
             f"{result.status} {_primary(result)}",
             flush=True,
         )
-    for box in {result.spec.box.key() for result in rows}:
-        spec = next(result.spec for result in rows if result.spec.box.key() == box)
-        closed = resolve_box(store, config.task, spec.box.to_dict())
-        if closed:
-            print(f"  resolved {closed} defect(s) for {box}", flush=True)
     return rows
 
 
@@ -786,7 +776,12 @@ def _timeout(
     )
 
 
-def _write_report(config: LabConfig, store, task: str | None = None) -> str:
+def _write_report(
+    config: LabConfig,
+    store,
+    task: str | None = None,
+    rung: int | None = None,
+) -> str:
     from computronium.lab.report import render
 
     target = task or config.task
@@ -796,6 +791,7 @@ def _write_report(config: LabConfig, store, task: str | None = None) -> str:
         _reference(config),
         metric=config.metric,
         store=store,
+        rung=rung,
     )
     config.report_path.parent.mkdir(parents=True, exist_ok=True)
     config.report_path.write_text(text, encoding="utf-8")
@@ -920,7 +916,7 @@ def _run_probe(args: argparse.Namespace) -> int:
     result = _run(config, store, [train])
     if result:
         _print_triage(result, rung=1)
-    _write_report(config, store)
+    _write_report(config, store, rung=1)
     return 0
 
 
@@ -977,7 +973,7 @@ def _run_ladder(args: argparse.Namespace) -> int:
         flush=True,
     )
     _print_triage([best], rung=2)
-    _write_report(config, store)
+    _write_report(config, store, rung=2)
     return 0
 
 
@@ -1012,7 +1008,7 @@ def _run_star(args: argparse.Namespace) -> int:
         _per_box_specs(config, boxes, seeds, epochs=epochs),
     )
     _print_triage(rows, rung=3)
-    print(_write_report(config, store))
+    print(_write_report(config, store, rung=3))
     return 0
 
 
@@ -1085,7 +1081,7 @@ def _run_claim(args: argparse.Namespace) -> int:
     print(json.dumps(contrast.to_dict(), indent=2))
     gate = registration.gate(reg, config.task)
     print(f"claim: {gate} on {config.task}")
-    print(_write_report(local, store))
+    print(_write_report(local, store, rung=3))
     return 0 if contrast.verdict == "claim" else 1
 
 
@@ -1098,7 +1094,7 @@ def _run_search(args: argparse.Namespace) -> int:
     report = search(
         config.task,
         _reference(config),
-        _knobs(args, config, axes=("update",)),
+        _knobs(args, config),
         SearchPlan(
             trials=config.trials,
             workers=config.workers,
@@ -1110,8 +1106,9 @@ def _run_search(args: argparse.Namespace) -> int:
             batch_limit=config.batch_limit,
             param_budget=config.param_budget,
             metric=config.metric,
-            promote=config.promote,
             promotion_epochs=config.promotion_epochs,
+            storage=f"sqlite:///{config.store.with_name('study.sqlite3')}",
+            study_name=f"{config.task}-{config.store.stem}",
         ),
     )
     store.append_many(report.results)
@@ -1120,7 +1117,7 @@ def _run_search(args: argparse.Namespace) -> int:
         f"at {report.metric} ({report.direction})",
         flush=True,
     )
-    print(_write_report(config, store))
+    print(_write_report(config, store, rung=4))
     return 0
 
 
@@ -1149,7 +1146,7 @@ def _run_pilot(args: argparse.Namespace) -> int:
 
 
 def _run_triage(args: argparse.Namespace) -> int:
-    from computronium.lab.defects import Defect, record, resolve_box
+    from computronium.lab.defects import Defect, record
     from computronium.lab.store import Store
     from computronium.lab.triage import triage
 
@@ -1159,9 +1156,6 @@ def _run_triage(args: argparse.Namespace) -> int:
     if not rows:
         print(f"triage: no cells for {config.task!r}")
         return 0
-    closed = 0
-    for box in {row.spec.box for row in rows if row.status == "ok"}:
-        closed += resolve_box(store, config.task, box.to_dict())
     for result in rows:
         verdict = triage(result, rung=3)
         if not verdict.is_work:
@@ -1178,7 +1172,7 @@ def _run_triage(args: argparse.Namespace) -> int:
             ),
         )
     _print_triage(rows, rung=3)
-    print(f"\ntriage: {closed} defect(s) resolved by a green re-run")
+    print("\ntriage: defects stay open until a fix's lock and retest pass")
     return 0
 
 
@@ -1202,15 +1196,22 @@ def _run_defects(args: argparse.Namespace) -> int:
 
 
 def _run_campaign(args: argparse.Namespace) -> int:
-    from computronium.lab.breadth import thin_tasks
+    from computronium.experiment.registry.task_registry import get_task_registry
+    from computronium.lab.schedule import coverage, coverage_schedule
     from computronium.lab.space import star
     from computronium.lab.store import Store
 
     config = _config(args)
     store = Store(config.store)
-    candidates = _check_tasks(config.tasks or list(DEFAULT_CAMPAIGN))
-    tasks = thin_tasks(store, candidates, limit=config.campaign_tasks)
-    print(f"campaign: {', '.join(tasks)} (thinnest first)", flush=True)
+    candidates = _check_tasks(config.tasks or list(get_task_registry().task_ids()))
+    rows = coverage_schedule(coverage(store), candidates, limit=config.campaign_tasks)
+    tasks = [task for task, _ in rows]
+    print(
+        "campaign: "
+        + ", ".join(f"{task} ({reason})" for task, reason in rows)
+        + " (most in need first)",
+        flush=True,
+    )
     for task in tasks:
         if len(store.results()) >= config.campaign_cells:
             print(f"campaign: cell budget {config.campaign_cells} reached")
@@ -1233,7 +1234,7 @@ def _run_campaign(args: argparse.Namespace) -> int:
             store,
             _per_box_specs(local, boxes, seeds, epochs=epochs),
         )
-        print(_write_report(local, store, task=task))
+        print(_write_report(local, store, task=task, rung=4))
     return 0
 
 
@@ -1863,7 +1864,45 @@ def _round_run(args: argparse.Namespace, config: LabConfig) -> int:
             refresh=False,
         )
 
-    outcome = run(declared, store, sweep_task=sweep_task)
+    def retest(job) -> tuple[bool, str]:
+        from computronium.lab.defects import open_defects, resolve_box
+        from computronium.lab.space import Box
+
+        defects = [
+            defect
+            for defect in open_defects(store, task=job.task or None)
+            if defect.box.get(job.axis) == job.primitive
+        ]
+        if not defects:
+            return False, f"no open defect for {job.axis}={job.primitive}"
+        closed = 0
+        for defect in defects:
+            local = config.model_copy(
+                update={"task": defect.task, "store": Path(declared.store)}
+            )
+            rows = _run(
+                local,
+                store,
+                _per_box_specs(
+                    local,
+                    [Box.from_dict(defect.box)],
+                    _seeds(local),
+                    epochs=_star_epochs(local),
+                ),
+                refresh=True,
+            )
+            green = [row for row in rows if row.status == "ok"]
+            if green:
+                closed += resolve_box(
+                    store,
+                    defect.task,
+                    defect.box,
+                    test_passed=True,
+                    retest=green[-1],
+                )
+        return closed > 0, f"{closed} defect(s) closed by a green retest"
+
+    outcome = run(declared, store, sweep_task=sweep_task, retest_runner=retest)
     if declared.lane == "measure":
         _write_matrix(config, store.results())
     path = _round_path(config)

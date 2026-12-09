@@ -173,8 +173,10 @@ def test_a_fix_lane_runs_the_class_lock(tmp_path: Path) -> None:
         seen.append(test)
         return True, "1 passed"
 
-    outcome = round_module.run(plan, store, fix_runner=runner)
+    outcome = round_module.run(
+        plan, store, fix_runner=runner, retest_runner=lambda _job: (True, "green")
+    )
 
     assert seen == ["lock-a"]
     assert outcome.jobs_done == ("adam",)
-    assert outcome.fix_results == (("adam", True, "1 passed"),)
+    assert outcome.fix_results == (("adam", True, "green"),)
