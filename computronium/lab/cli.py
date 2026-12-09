@@ -1386,15 +1386,15 @@ def _run_campaign(args: argparse.Namespace) -> int:
     store = Store(config.store)
     candidates = _check_tasks(config.tasks or list(get_task_registry().task_ids()))
     rows = coverage_schedule(coverage(store), candidates, limit=config.campaign_tasks)
+    tasks = tuple(task for task, _ in rows)
+    if args.cycle:
+        return _campaign_cycle(args, config)
     print(
         "campaign: "
         + ", ".join(f"{task} ({reason})" for task, reason in rows)
         + " (most in need first)",
         flush=True,
     )
-    tasks = tuple(task for task, _ in rows)
-    if args.cycle:
-        return _campaign_cycle(args, config)
     if args.hours or args.chunk_s:
         if not config.hours or not tasks:
             print("campaign: the supervisor needs a budget (--hours) and a task")
