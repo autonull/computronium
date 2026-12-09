@@ -2190,9 +2190,11 @@ def _declared(
 
 
 def _refusal_row(rows: Sequence[CellResult], rule: str) -> CellResult | None:
-    """The row that names the rule: a retest for an illegal box is a refusal."""
+    """The row that breaks the rule: a retest for an illegal box is a refusal."""
+    from computronium.lab.triage import rule_for_row
+
     for row in rows:
-        if (row.error or "").partition(":")[0].strip() == rule:
+        if rule_for_row(row) == rule:
             return row
     return None
 
@@ -2203,7 +2205,7 @@ def _round_retest(
     """The fix lane's retest: a green rerun, or a refusal that names the rule."""
     from computronium.lab.defects import open_defects, quarantine, resolve_box
     from computronium.lab.space import Box
-    from computronium.lab.triage import rule_named
+    from computronium.lab.triage import rule_for_box, rule_named
 
     def retest(job) -> tuple[bool, str]:
         named = open_defects(store, task=job.task or None)
@@ -2232,15 +2234,16 @@ def _round_retest(
                 ),
                 refresh=True,
             )
-            if rule_named(defect.mechanism) is not None:
+            rule = rule_named(defect.mechanism) or rule_for_box(defect.box)
+            if rule is not None:
                 # An illegal box never measures: its retest is the refusal,
                 # and the quarantine closes only when it names the rule.
-                refusal = _refusal_row(rows, defect.mechanism)
+                refusal = _refusal_row(rows, rule)
                 closed += quarantine(
                     store,
                     defect.task,
                     defect.box,
-                    mechanism=defect.mechanism,
+                    mechanism=rule,
                     test_passed=refusal is not None,
                     refusal=refusal,
                 )

@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Literal
 if TYPE_CHECKING:
     from computronium.lab.cell import CellResult
 
-__all__ = ["Triage", "rule_named", "triage"]
+__all__ = ["Triage", "rule_for_box", "rule_for_row", "rule_named", "triage"]
 
 GAP_TOKENS = ("not implemented", "unavailable", "unsupported", "no module")
 TEST_DIR = "tests/unit/lab"
@@ -83,6 +83,51 @@ def rule_named(message: str) -> str | None:
     return name
 
 
+def rule_for_box(box: dict[str, object]) -> str | None:
+    """The registry's void rule a box refuses, read over its six names.
+
+    A message names a rule only when the composer raises the rule's own
+    name; a duplicate check in ``validate`` raises a value message instead
+    (``credit.credit_type='gradient' is incompatible``), so a message
+    prefix is not the judge's source. The registry's void rules are: the
+    same rules the search space refuses, evaluated over the box's own six
+    axes, so a quarantine is classified by the rule it breaks and never
+    by the wording that broke it (TODO128 R3, V4's rule).
+    """
+    from computronium.experiment.legality.dsl import CoordinateContext, evaluate
+    from computronium.experiment.legality.engine import void_rules
+    from computronium.experiment.schema.coordinate import Coordinate
+    from computronium.experiment.schema.seed_registries import seed_all_registries
+    from computronium.lab.space import AXES
+
+    names = {axis: str(box.get(axis, "")) for axis in AXES}
+    if not all(names.values()):
+        return None
+    seed_all_registries()
+    context = CoordinateContext(Coordinate(**names, params={}))
+    for rule in void_rules():
+        if not evaluate(rule.predicate, context):
+            return rule.name
+    return None
+
+
+def rule_for_row(result: CellResult) -> str | None:
+    """The rule a row breaks: its message's name, else an illegal box's.
+
+    A refusal names a rule in its message only when the composer raised
+    the rule itself; a duplicate check raises a value message, and a row
+    recorded before the rule was named still carries that message. The
+    box answers only for a row the freeze refused (``cause == "illegal"``):
+    an error that never reached the freeze is not the rule's refusal.
+    """
+    named = rule_named(result.error or "")
+    if named is not None:
+        return named
+    if result.cause != "illegal":
+        return None
+    return rule_for_box(result.spec.box.to_dict())
+
+
 def _status_triage(result: CellResult) -> Triage | None:
     """Classify a cell that did not complete: instrument, timeout, crash, error."""
     from computronium.experiment.schema.record import FailureCause
@@ -120,7 +165,7 @@ def _status_triage(result: CellResult) -> Triage | None:
 def _error_triage(result: CellResult) -> Triage:
     """Classify a raised cell: a refusal is illegal, a message is its own."""
     message = result.error or ""
-    rule = rule_named(message)
+    rule = rule_for_row(result)
     if rule is not None:
         # The law never ran: this is the freeze's refusal, so the action is
         # a quarantine of the box, not a training probe that cannot pass.

@@ -67,6 +67,7 @@ _ADOPTED_DECLARED_RULES: Final[frozenset[str]] = frozenset({
     "local_goodness_energy_minimization",
     "random_projections_layered_geometry",
     "ntm_substrate_inert",
+    "diffusion_dynamics_credit",
 })
 
 # Declared structural voids: credits that assume sample-mode activations cannot
@@ -563,7 +564,6 @@ class SystemConfig:
         # Geometry-Dynamics compatibility
         self._validate_recurrent_geometry_dynamics()
         self._validate_nonlayered_geometry_dynamics()
-        self._validate_diffusion_dynamics_credit()
         self._validate_diffusion_dynamics_geometry()
         self._validate_spike_integration_credit()
         self._validate_predictive_settling_credit()
@@ -699,16 +699,6 @@ class SystemConfig:
             axis_name="dynamics.dynamics_type",
             actual_value=self.dynamics.dynamics_type,
             context=f"{self.geometry.topology_type!r} geometry cannot host settling dynamics",
-        )
-
-    def _validate_diffusion_dynamics_credit(self) -> None:
-        """Diffusion settle produces non-differentiable state; gradient/backprop unsupported."""
-        self._forbid_when(
-            condition=self.dynamics.dynamics_type == "diffusion",
-            forbidden_values={"gradient", "backprop"},
-            axis_name="credit.credit_type",
-            actual_value=self.credit.credit_type,
-            context="diffusion dynamics produce non-differentiable settled state",
         )
 
     def _validate_diffusion_dynamics_geometry(self) -> None:

@@ -19,7 +19,7 @@ this untried combination is the next candidate.
 
 The page is a query over the store, not a fixed report.
 
-## Progress (2026-12-09, fifth pass)
+## Progress (2026-12-09, sixth pass)
 
 | slice | status | evidence |
 |---|---|---|
@@ -34,6 +34,7 @@ The page is a query over the store, not a fixed report.
 | V8 the campaign's first cycle | **done** | `docs/pilot/todo130/V8.md`; `results/lab/todo130/digits-campaign.sqlite3` (25 cells): 1 cycle closed in 109 s, 1 repeated, 2 quarantine defects, 0 timeouts, `stopped: no work left`; a no-op cycle stops the campaign (`test_a_cycle_that_spends_no_cell_stops_the_cycle_walk`), the page is written per chunk (`test_the_page_names_the_closed_and_skipped_cycles`), and the judge is in the cycle (`test_the_judge_is_part_of_the_cycle.py`) |
 | V9 the retest must move the cell | **done** | `docs/pilot/todo130/V9.md`; the v1 store's 3 below-bar closes: 1 clears its bar, 2 sit exactly at it; the audit reopens the 2 (v1 reads 20 open, 2 resolved); `resolve_box` reads every retest seed against its own bar (`test_a_rerun_at_the_bar_is_not_a_fix`, `test_a_rerun_that_clears_its_bar_closes`, `test_a_false_close_is_reopened`) |
 | V10 the cycle's jobs | **done** | `docs/pilot/todo130/V10.md`; `results/lab/todo130/jobs.sqlite3` (18 cells, 2 chunks: `cartpole` closed its first cycle, 0 timeouts, 0 skipped) and `results/lab/todo130/jobs-20.sqlite3` (18 cells, 3 chunks: a 20 s chunk stops at `job judge` and the next resumes the same cycle); `test_a_cycle_resumes_at_its_next_job`, `test_a_finished_job_is_not_run_again` |
+| V11 the rule's lock | **done** | `docs/pilot/todo130/V11.md`; `results/lab/todo130/digits.sqlite3` reads 41 open and 2 resolved (from 43/0): both quarantines closed on the rule's fresh refusal, 0 new cell keys; the duplicate credit check is deleted and `diffusion_dynamics_credit` is adopted (`test_a_duplicate_refusal_names_its_rule.py`) |
 
 **What remains, in order:**
 
@@ -49,14 +50,14 @@ The page is a query over the store, not a fixed report.
    cycle at its next job, not a new one. The campaign stops when its
    schedule is exhausted (`repeat`); a timeout is a job that outgrew the
    chunk, and the salvage names its cycle `skipped`.
-2. **The defect queue**: 43 open at `digits` in the V6 store, 41 of them
-   the ladder class and 2 quarantines; the campaign's own 2 quarantines
-   are the same boxes. The fix lane's first job is
-   `comp ladder --task digits`; a fix closes only on a passing retest, and
-   a quarantine only on the rule's fresh refusal. The queue is the ledger,
-   not a new table: `comp defects --task digits` reads it, the round's
-   planner takes its first class. The 41-cell class needs a law fix per
-   arm, not a retune: each arm already ran its own ladder.
+2. **The defect queue**: 41 open at `digits` in the V6 store, all of
+   them the ladder class (the 2 quarantines closed on the rule's fresh
+   refusal, V11). A fix closes only on a passing retest; the queue is the
+   ledger, not a new table: `comp defects --task digits` reads it, the
+   round's planner takes its first class. The 41-cell class needs a law
+   fix per arm, not a retune: each arm already ran its own ladder, and
+   the fix lane resumes at the first one (`comp round --lane fix
+   --class I --plan --task digits`).
 3. **The v1 audit's 2 reopened defects**: they sit exactly at their bars
    (V9), so they close only when an arm's retest clears its bar — the
    same law fix, read through the ledger.
@@ -243,6 +244,7 @@ renderers. The page is a query; no fixed report. Lock:
 - `tests/unit/lab/test_the_pool_reads_each_task_on_its_own_ruler.py`
 - `tests/unit/lab/test_the_judge_is_part_of_the_cycle.py`
 - `tests/unit/lab/test_a_cycle_resumes_at_its_next_job.py`
+- `tests/unit/lab/test_a_duplicate_refusal_names_its_rule.py`
 
 ## Bans (enforced by scan, not intention)
 
@@ -268,6 +270,8 @@ renderers. The page is a query; no fixed report. Lock:
   holds its cells.
 - No salvage of a cycle that ended on its clock: salvage is for a chunk
   killed inside a job.
+- No generated lock path for a void rule: the rule owns one lock, and the
+  judge reads the rule from the registry, never from a message pattern.
 
 ## Definition of done
 
@@ -283,6 +287,7 @@ V7  the pool: each task's ruler, 3 pooled of 17       DONE (docs/pilot/todo130/V
 V8  the campaign's first cycle: digits, 1 closed in 109 s  DONE (docs/pilot/todo130/V8.md)
 V9  the retest must move the cell: 2 false closes refused  DONE (docs/pilot/todo130/V9.md)
 V10 the cycle's jobs: a chunk ends at a job, resumes it   DONE (docs/pilot/todo130/V10.md)
+V11 the rule's lock: a duplicate refusal names its rule   DONE (docs/pilot/todo130/V11.md)
 ```
 
 and one page per slice. The full loop is the repeat; the first result is
@@ -308,8 +313,8 @@ supervisor, V4 closes a defect by its retest (a refusal's retest is the
 rule's own refusal), V6 lands the first claim, V5–V7 answer an
 arbitrary query without spending a cell, V8 closes a campaign cycle
 inscribing its cells and its defects, V9 refuses a retest that did
-not move the cell, and V10 closes an expensive cycle by resuming its
-jobs across chunks.
+not move the cell, V10 closes an expensive cycle by resuming its jobs
+across chunks, and V11 closes a quarantine on the rule's fresh refusal.
 
 ## What is not in this plan
 

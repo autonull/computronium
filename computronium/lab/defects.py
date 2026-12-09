@@ -230,16 +230,29 @@ def quarantine(
     An illegal box can never produce a green row, so a training retest
     would hold its defect open forever. The retest is the refusal itself:
     the quarantine closes only when its lock passes and the fresh refusal
-    names the same rule. The rule is the defect's mechanism, so the defect's
-    cause stays the row's status: one home decides the action.
+    names the same rule. The rule is the defect's own: its message's name,
+    else the rule its box breaks, so a row recorded before the composer
+    named its rule still closes on that rule's fresh refusal.
     """
+    from computronium.lab.triage import rule_for_row
+
     if not test_passed or refusal is None:
         return 0
-    if (refusal.error or "").partition(":")[0].strip() != mechanism:
+    if rule_for_row(refusal) != mechanism:
         return 0
-    return _close(
-        store, task, box, lambda defect: defect.mechanism == mechanism, refusal
-    )
+    return _close(store, task, box, lambda defect: mechanism == _rule(defect), refusal)
+
+
+def _rule(defect: Defect) -> str | None:
+    """The rule a defect breaks: its message's name, else its box's.
+
+    A row recorded before the composer named its rule carries a value
+    message as its mechanism; the box is the same box, so the registry
+    still answers which rule it breaks (V11).
+    """
+    from computronium.lab.triage import rule_for_box, rule_named
+
+    return rule_named(defect.mechanism) or rule_for_box(defect.box)
 
 
 def _close(

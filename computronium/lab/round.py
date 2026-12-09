@@ -332,9 +332,13 @@ def ledger_work(defects: Sequence[Defect]) -> list[Work]:
 
     A named defect outranks a health row: it already carries its mechanism,
     its probe and its lock, and its key is the retest's own handle. The
-    ledger is the judge's, so the plan is the query the plan promised.
+    ledger is the judge's, so the plan is the query the plan promised. An
+    illegal box's lock is the rule's, not the row's: a row recorded before
+    the composer named its rule carries a generated path no test answers,
+    so the plan reads the registry's rule and its one lock (V11).
     """
     from computronium.lab.queue import Work
+    from computronium.lab.triage import QUARANTINE_LOCK, rule_for_box
 
     return [
         Work(
@@ -345,7 +349,7 @@ def ledger_work(defects: Sequence[Defect]) -> list[Work]:
             leverage=0,
             mechanism=defect.mechanism,
             probe=defect.probe,
-            test=defect.test,
+            test=QUARANTINE_LOCK if rule_for_box(defect.box) else defect.test,
             defect=defect.key,
         )
         for defect in defects
