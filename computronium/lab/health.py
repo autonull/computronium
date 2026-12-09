@@ -293,10 +293,12 @@ def _kind(result: CellResult, value: float | None, control: float | None) -> Hea
     # device's own words in their error text; a re-read names them
     # instrument instead of reading a machine failure as a broken
     # primitive (TODO128 B6; measured 8 such rows in sweep126).
+    # Uncaused rows re-read the same way: sweep128's sticky-context
+    # fallout was stored with no cause at all (measured 825 rows).
     from computronium.lab.instrument import is_instrument_text
 
     if result.cause == FailureCause.INSTRUMENT or (
-        result.cause == FailureCause.RUNTIME_ERROR
+        (result.cause is None or result.cause == FailureCause.RUNTIME_ERROR)
         and result.error
         and is_instrument_text(result.error)
     ):

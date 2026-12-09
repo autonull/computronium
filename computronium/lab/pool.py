@@ -20,6 +20,12 @@ tolerance 1e-6) died by SIGKILL ~121 s into a 577 s budget under
 shared-machine load, and that row is the machine's, not the primitive's
 (measured 2026-12-08, `scripts/probes/lazy_tolerance.py`; TODO128 R0). Any
 other worker loss is a ``crash`` with its exit code.
+
+A worker whose CUDA context a device-side assert poisoned is discarded
+at the next chunk boundary: the trigger row stands as its own verdict
+and no later cell schedules into the sticky context (measured
+2026-12-08 on sweep128: 825 fallout rows at ``epochs=0`` before the
+discard existed; TODO128 R0 follow-up).
 """
 
 from __future__ import annotations
@@ -183,63 +189,104 @@ class Pool:
             except Exception:  # ruff: ignore[blind-except, try-except-continue] - a broken import is a cell row, not a campaign
                 continue
 
-    def _run(self, specs: list[CellSpec]) -> Iterator[CellResult]:
+    def _discard(self, pool) -> None:
+        """Drop a pool: forget it under the lock, then stop it best-effort."""
+        with self._lock:
+            if self._pool is pool:
+                self._pool = None
+        try:
+            pool.stop()  # type: ignore[attr-defined]
+            pool.join()  # type: ignore[attr-defined]
+        except Exception:  # ruff: ignore[blind-except, try-except-pass] - discarding must not raise
+            pass
+
+    @staticmethod
+    def _resolve(
+        future, spec: CellSpec, elapsed_s: float, timeout_s: float
+    ) -> tuple[CellResult, bool]:
+        """One scheduled cell's row; the flag says the pool itself broke."""
         from concurrent.futures import TimeoutError as FutureTimeout
         from concurrent.futures.process import BrokenProcessPool
 
         from pebble import ProcessExpired
 
-        from computronium.lab.cell import CellResult, run_cell
+        from computronium.lab.cell import CellResult
 
-        pool = self._ensure_pool(specs)
-        scheduled = []
-        submitted: list[float] = []
-        broken = False
-        for spec in specs:
-            submitted.append(time.monotonic())
-            try:
-                future = pool.schedule(
-                    run_cell,
-                    args=(spec,),
-                    timeout=spec.timeout_s or self._timeout_s,
-                )
-            except (BrokenProcessPool, RuntimeError) as exc:
-                broken = True
-                future = _FailedFuture(exc)
-            scheduled.append((future, spec))
-        for index, (future, spec) in enumerate(scheduled):
-            try:
-                yield future.result()
-            except BrokenProcessPool:
-                broken = True
-                yield CellResult(
+        try:
+            return future.result(), False
+        except BrokenProcessPool:
+            return (
+                CellResult(
                     spec=spec,
                     status="error",
-                    error=f"BrokenProcessPool: no worker survived for {spec.key()}",
-                )
-            except FutureTimeout:
-                yield CellResult(
+                    error=(f"BrokenProcessPool: no worker survived for {spec.key()}"),
+                ),
+                True,
+            )
+        except FutureTimeout:
+            return (
+                CellResult(
                     spec=spec,
                     status="timeout",
                     error=f"no result within {spec.timeout_s:g} s",
-                )
-            except ProcessExpired as exc:
-                yield _expired_row(
-                    spec,
-                    time.monotonic() - submitted[index],
-                    spec.timeout_s or self._timeout_s,
-                    exc,
-                )
-            except Exception as exc:  # ruff: ignore[blind-except] - a cell row, not a campaign
-                yield CellResult(
+                ),
+                False,
+            )
+        except ProcessExpired as exc:
+            return _expired_row(spec, elapsed_s, timeout_s, exc), False
+        except Exception as exc:  # ruff: ignore[blind-except] - a cell row, not a campaign
+            return (
+                CellResult(
                     spec=spec,
                     status="error",
                     error=f"{type(exc).__name__}: {exc}",
+                ),
+                False,
+            )
+
+    def _run(self, specs: list[CellSpec]) -> Iterator[CellResult]:
+        from concurrent.futures.process import BrokenProcessPool
+
+        from computronium.lab.cell import run_cell
+        from computronium.lab.instrument import is_cuda_context_error
+
+        # Cells are scheduled one worker-width at a time: a worker whose
+        # CUDA context an assert poisoned is discarded at the chunk
+        # boundary, so the fallout is bounded by the chunk that met the
+        # trigger instead of the rest of the lane (sweep128: 825 rows
+        # scheduled into one dead context).
+        for start in range(0, len(specs), self._workers):
+            chunk = specs[start : start + self._workers]
+            pool = self._ensure_pool(chunk)
+            scheduled = []
+            submitted: list[float] = []
+            broken = False
+            for spec in chunk:
+                submitted.append(time.monotonic())
+                try:
+                    future = pool.schedule(
+                        run_cell,
+                        args=(spec,),
+                        timeout=spec.timeout_s or self._timeout_s,
+                    )
+                except (BrokenProcessPool, RuntimeError) as exc:
+                    broken = True
+                    future = _FailedFuture(exc)
+                scheduled.append((future, spec))
+            poisoned = False
+            for index, (future, spec) in enumerate(scheduled):
+                result, pool_broke = self._resolve(
+                    future,
+                    spec,
+                    time.monotonic() - submitted[index],
+                    spec.timeout_s or self._timeout_s,
                 )
-        if broken:
-            with self._lock:
-                if self._pool is pool:
-                    self._pool = None
+                broken = broken or pool_broke
+                if result.error and is_cuda_context_error(result.error):
+                    poisoned = True
+                yield result
+            if broken or poisoned:
+                self._discard(pool)
 
 
 class _FailedFuture:

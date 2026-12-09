@@ -121,3 +121,53 @@ def test_a_worker_lost_on_its_own_stays_a_crash() -> None:
 
     assert row.status == "crash"
     assert row.cause is None
+
+
+_ASSERT_TEXT = (
+    "Training failed: CUDA error: device-side assert triggered\n"
+    "Search for `cudaErrorAssert' in https://docs.nvidia.com/cuda/\n"
+)
+_STICKY_TEXT = (
+    "AcceleratorError: CUDA error: device-side assert triggered\n"
+    "CUDA kernel errors might be asynchronously reported at some other API call\n"
+    "Sticky error detected\n"
+    "Returning 710 (CUDA_ERROR_ASSERT) from cuStreamGetCaptureInfo_v3\n"
+)
+
+
+def test_a_device_side_assert_is_the_primitives_runtime_error() -> None:
+    """The trigger cell (measured: sweep128 copy_task #51) is a verdict.
+
+    Its own indexing asserted; the cause names it ``runtime_error`` —
+    never ``None``, never instrument — so the row opens work.
+    """
+
+    assert cause_of(RuntimeError(_ASSERT_TEXT)) == FailureCause.RUNTIME_ERROR
+
+
+def test_a_sticky_cuda_context_is_the_instrument() -> None:
+    """Fallout rows never ran an epoch: the context was already gone.
+
+    Measured on sweep128: 825 cells after the trigger read sticky
+    error 710 with ``epochs=0``; the cell's own code was never reached.
+    """
+
+    assert cause_of(RuntimeError(_STICKY_TEXT)) == FailureCause.INSTRUMENT
+
+
+def test_a_legacy_uncaused_sticky_row_rereads_as_instrument() -> None:
+    """Stored fallout carries cause ``None``; the re-read names it.
+
+    sweep128's 442 breast_cancer rows are stored uncaused with sticky
+    text; an assert-only uncaused row (a trigger stored before the
+    naming) stays ``error``.
+    """
+    fallout = _row(cause=None, error=_STICKY_TEXT)
+    rows = health([fallout], tasks=["digits"], axes=["dynamics"])
+
+    assert [row.kind for row in rows] == ["instrument"]
+    assert not rows[0].is_work
+
+    trigger = _row(cause=None, error=_ASSERT_TEXT)
+    rows = health([trigger], tasks=["digits"], axes=["dynamics"])
+    assert [row.kind for row in rows] == ["error"]
