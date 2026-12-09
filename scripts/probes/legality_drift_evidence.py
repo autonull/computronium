@@ -1,27 +1,30 @@
-"""Adjudicate the two legality homes by the sweep's own outcomes (TODO128 R3).
+"""Adjudicate each declared void rule by the sweep's own outcomes (TODO128 R3).
 
-The census in ``lab/legality_drift.py`` says *which* pairings the homes
-answer differently; this probe says which home the measurements support,
-rule by rule: **corroborated** when a box the rule refuses ran and its
-cells failed, **contradicted** when such a box ran and its cells landed
-``ok``, **untested** when no such box ran.
+The census in ``lab/legality_drift.py`` says *which* pairings the two
+homes answer differently; this probe says which home the measurements
+support, rule by rule: **corroborated** when a box the rule refuses ran
+and its cells failed, **contradicted** when such a box ran and its cells
+landed ``ok``, and **untested** when no such box ran.
 
-Measured 2026-12-09 on ``results/lab/sweep128b.sqlite3`` (1,270 cells;
-30 of the 296 registry-only disagreements ran, in 6 boxes):
+It reads the declared rules, not the census's disagreements: a rule both
+homes now refuse has left the census, and that is exactly the rule whose
+adoption this probe must justify (W1 — the witness prints the number).
+
+Measured 2026-12-09 on ``results/lab/sweep128b.sqlite3`` (1,270 cells):
 
   rule                                        boxes  rows  verdict
   readout_replacing_plasticity_gradient_credit     2    22  corroborated (error x22)
   surrogate_credit_requires_routing_geometry       1     6  corroborated (error x6)
+  sequence_credit_requires_recurrent_geometry      9    27  corroborated (error x27)
   pc_alm_credit_dynamics                           1     6  contradicted (ok x6)
   dynamics_plasticity_compatibility                1     6  contradicted (ok x6)
   complex_substrate_real_compute                   1    14  contradicted (ok x14)
 
-So the 296 holes are not one defect: 2 rules the measurements corroborate
-(28 rows that failed on their own), and 3 the measurements contradict
-(26 rows that trained). An ``ok`` row does not prove the primitive's
-contract held — a credit that silently degrades to autograd trains too —
-so the contradicted rules are a *semantics* question for their own round,
-and the corroborated ones are refusals ``validate`` lacks.
+So the holes are not one defect: rules the measurements corroborate
+refuse boxes that failed on their own, and the contradicted ones refuse
+boxes that trained. An ``ok`` row does not prove the primitive's contract
+held — a credit that silently degrades to autograd trains too — so each
+contradicted rule is a *semantics* question for its own round.
 
 Usage: ``uv run python scripts/probes/legality_drift_evidence.py <store>``
 """
@@ -61,27 +64,25 @@ def _verdict(counts: Counter[str]) -> str:
 
 
 def main(argv: Sequence[str]) -> int:
-    from computronium.lab.legality_drift import drift
-    from computronium.lab.space import AXES, Box
+    from computronium.experiment.legality.dsl import CoordinateContext, evaluate
+    from computronium.experiment.legality.engine import void_rules
+    from computronium.experiment.schema.coordinate import Coordinate
+    from computronium.experiment.schema.seed_registries import seed_all_registries
+    from computronium.lab.space import AXES
 
     store = Path(argv[0]) if argv else ROOT / "results/lab/sweep128b.sqlite3"
     outcomes = _coordinates(store)
-    defaults = {axis: getattr(Box(), axis) for axis in AXES}
+    seed_all_registries()
+    rules = void_rules()
     by_rule: dict[str, Counter[str]] = defaultdict(Counter)
     boxes: dict[str, set[tuple[str, ...]]] = defaultdict(set)
-    for item in drift():
-        if item.registry != "illegal":
-            continue
-        axis_a, axis_b = item.section.split("|")
-        names = dict(defaults)
-        names[axis_a] = item.name_a
-        names[axis_b] = item.name_b
-        key = tuple(names[axis] for axis in AXES)
-        if key not in outcomes:
-            continue
-        for rule in item.rules:
-            by_rule[rule].update(outcomes[key])
-            boxes[rule].add(key)
+    for key, counts in outcomes.items():
+        names = dict(zip(AXES, key, strict=True))
+        context = CoordinateContext(Coordinate(**names, params={}))
+        for rule in rules:
+            if not evaluate(rule.predicate, context):
+                by_rule[rule.name].update(counts)
+                boxes[rule.name].add(key)
     print(f"{'rule':46} {'boxes':>5} {'rows':>5}  verdict")
     for rule, counts in sorted(by_rule.items()):
         detail = ", ".join(f"{status} x{n}" for status, n in sorted(counts.items()))

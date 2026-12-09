@@ -55,12 +55,13 @@ from computronium.state import PlasticityConfig
 #: The constraint registry is the one home for a structural refusal; these
 #: are the rules a sweep corroborated — the boxes they refuse ran, and
 #: every cell there failed on its own (measured 2026-12-09 on
-#: ``sweep128b``: 165 and 45 rows, no ``ok``). A rule the measurements
-#: contradict is *not* adopted here: it is a semantics question for its
-#: own round, and the drift census keeps it counted.
+#: ``sweep128b``: 165, 45 and 27 rows, no ``ok``). A rule the
+#: measurements contradict is *not* adopted here: it is a semantics
+#: question for its own round, and the drift census keeps it counted.
 _ADOPTED_DECLARED_RULES: Final[frozenset[str]] = frozenset({
     "readout_replacing_plasticity_gradient_credit",
     "surrogate_credit_requires_routing_geometry",
+    "sequence_credit_requires_recurrent_geometry",
 })
 
 # Declared structural voids: credits that assume sample-mode activations cannot
@@ -1053,13 +1054,19 @@ class SystemConfig:
         """A temporal credit reads a time-major state; the geometry owns the axis.
 
         The credit's contract is ``x (time, batch, input)`` and
-        ``y (time, batch)`` (TODO93 §19). A geometry that folds the time
-        axis into features has no time axis, so the credit would fail loud
-        inside the cell; refuse the composition here, by name, instead.
+        ``y (time, batch)`` (TODO93 §19). The structural half — the
+        geometry must be recurrent — is declared once in the constraint
+        registry (``sequence_credit_requires_recurrent_geometry``) and
+        evaluated by ``_validate_adopted_declared_rules``. What remains
+        here is the flag the registry cannot read: a recurrent geometry
+        the composer built for its credit must carry ``sequence=True``,
+        or the credit fails loud inside the cell.
         """
         if not self.credit.requires_sequence:
             return
-        if self.geometry.topology_type == "recurrent" and self.geometry.sequence:
+        if self.geometry.topology_type != "recurrent":
+            return
+        if self.geometry.sequence:
             return
         raise StructuralVoidError(
             f"{self.credit.credit_type!r} credit reads a sequence "

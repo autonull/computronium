@@ -400,6 +400,24 @@ def _error_blind_credits() -> tuple[str, ...]:
     )
 
 
+def _sequence_credits() -> tuple[str, ...]:
+    """Credits that declare they read a time-major state, from the class.
+
+    ``requires_sequence`` is the credit implementation's own declaration; the
+    composer reads the same one to give the geometry its time axis, so this
+    list cannot disagree with the cell it refuses.
+    """
+    from computronium.core.system_trainer.spec import sequence_credit
+
+    return tuple(
+        sorted(
+            name
+            for name, _description, _params in _CREDIT_PRIMS
+            if sequence_credit(name)
+        )
+    )
+
+
 def _estimator_coordinate(
     axis: StructuralAxis, name: str
 ) -> tuple[EstimatorKind, BiasReference]:
@@ -1292,6 +1310,30 @@ CONSTRAINTS = [
         predicate=or_(
             not_(eq(var("credit"), const("surrogate"))),
             eq(var("geometry"), const("routing")),
+        ),
+        proof_kind=ProofKind.TYPE_MISMATCH,
+        origin="DECLARED",
+    ),
+    # Credit-Geometry: a time-major credit reads x (time, batch, input), so the
+    # geometry must own the time axis. This is the structural half of the
+    # temporal-credit contract; the composer derives geometry.sequence from
+    # the credit's own declaration, so a composed cell is refused exactly
+    # here, and the raw sequence flag stays the cell path's numeric half.
+    # Measured 2026-12-09 on sweep128b: the nine temporal-credit x
+    # feedforward boxes ran and every cell failed (27 error rows, no ok), so
+    # the rule is corroborated.
+    ConstraintSpec(
+        name="sequence_credit_requires_recurrent_geometry",
+        kind=ConstraintKind.VOID,
+        description=(
+            "A time-major credit ("
+            + ", ".join(_sequence_credits())
+            + ") reads (time, batch, input); only a recurrent geometry owns "
+            "the time axis"
+        ),
+        predicate=or_(
+            not_in(var("credit"), const(list(_sequence_credits()))),
+            eq(var("geometry"), const("recurrent")),
         ),
         proof_kind=ProofKind.TYPE_MISMATCH,
         origin="DECLARED",

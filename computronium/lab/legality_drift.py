@@ -4,11 +4,14 @@
 registry's structural void rules are the search space's. R3 collapses them
 onto one evaluator, but the collapse is a design decision and not a
 mechanical edit: measured 2026-12-09 on the capability freeze's 2,284
-pairings, the two homes disagree on **441** (19%) — 145 ``validate``-only
-(every one in a credit-involving section, where numeric and topology
-checks live that a structural predicate cannot see) and 296
+pairings, the two homes disagree on **165** (7%) — 4 ``validate``-only
+(the raw ``geometry.sequence`` flag the registry cannot read) and 161
 registry-only, of which **30 pairings (6 boxes) were actually run** in the
 repeat sweep — so changing a verdict there re-classifies measured cells.
+
+The corroborated rules leave this census when ``validate`` adopts them:
+the structural half of the temporal-credit contract moved on 2026-12-09
+(``sequence_credit_requires_recurrent_geometry``), closing 141 rows.
 
 Until that decision lands, this module is the census the round's ratchet
 reads: the disagreement may not grow, and a shrink is re-baselined in the

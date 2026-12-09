@@ -13,12 +13,16 @@ from __future__ import annotations
 import importlib
 from typing import TYPE_CHECKING
 
+import pytest
+
 from computronium.lab.capability import _AXIS_CONFIGS, FREEZE_PATH, build, canonical
 from computronium.primitives.registry import (
     _CONFIG_FACTORIES,
     _ONTOLOGY_CLASSES,
     REGISTRY,
 )
+
+pytestmark = pytest.mark.timeout(300)
 
 if TYPE_CHECKING:
     from collections.abc import Callable

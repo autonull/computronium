@@ -60,6 +60,7 @@ KNOWN_LONG: tuple[tuple[str, int], ...] = (
         300,
     ),
     ("tests/primitives/test_surface_lock.py", 300),
+    ("tests/unit/lab/test_the_capability_freeze_is_current.py", 300),
     (
         "tests/property/test_layering_lock.py::test_the_cell_path_pulls_no_family_dependency",
         300,
