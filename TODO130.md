@@ -30,7 +30,7 @@ The page is a query over the store, not a fixed report.
 | V4 the repair | **done** | `docs/pilot/todo130/V4.md`; the ledger names the fix lane's first job (9 cells, 3 defects closed by green retests); an illegal box is quarantined on the rule's refusal (`test_an_illegal_box_is_quarantined.py`, `test_a_round_declares_its_batch.py`) |
 | V5 the query | **done** | `docs/pilot/todo130/V5.md`; `comp report --format md\|json\|csv --table tensor\|profiles`; each task's cells are read on their own ruler (`test_a_mixed_store_reads_every_task_on_its_own_ruler`, `test_the_query_spends_no_cell.py`) |
 | V6 the first claim | **done** | `docs/pilot/todo130/V6.md`; `results/lab/todo130/digits.sqlite3` (113 cells); `geometry=attention` +0.0939 [+0.0356, +0.1483], p=0.0463, MDE 0.0569, 5 paired seeds; 43 defects queued; a zero-variance arm is demoted (`test_identical_paired_differences_are_not_a_verdict`) |
-| V7 the mixed-ruler pool | **done** | `docs/pilot/todo130/V7.md`; `results/lab/todo130/v1.sqlite3` (225 cells, 5 tasks, 3 rulers): one ruler pools 0 of 10 patterns, each task's own ruler pools 3 of 17 (`adam` across 4 tasks, I²=0.00), in material effects (`test_the_pool_reads_each_task_on_its_own_ruler`) |
+| V7 the mixed-ruler pool | **done** | `docs/pilot/todo130/V7.md`; `results/lab/todo130/v1.sqlite3` (225 cells, 5 tasks, 3 rulers): the old one-ruler read pooled 0 of 10 patterns, each task's own ruler pools 3 of 17 (`adam` across 4 tasks, I²=0.00), in material effects (`test_the_pool_reads_each_task_on_its_own_ruler`) |
 
 **What remains, in order:**
 
@@ -280,8 +280,8 @@ illegal boxes quarantined by a rule  : re-measured as defects (target 0)
 The plan succeeds when V0 produces the first page today, V1–V3 make the
 HPO cover every declared knob and every scheduled task under the
 supervisor, V4 closes a defect by its retest (a refusal's retest is the
-rule's own refusal), and V5 answers an arbitrary query without spending a
-cell.
+rule's own refusal), V6 lands the first claim, and V5–V7 answer an
+arbitrary query without spending a cell.
 
 ## What is not in this plan
 
