@@ -124,9 +124,19 @@ lab doctor           refuse to start a lane whose measured memory cannot fit
 - Done when: the next 3-task sweep reports **0** CUBLAS/OOM rows as `error`,
   and today's 205-row matrix keeps its 8 genuine differences and drops 14
   contaminated ones at re-read.
-- **Still owed**: the sweep itself (the plan's first number) and the
-  re-read of the 205-row matrix. `lab doctor` is R1, so an instrument row
-  probes `comp pilot --workers 1` today.
+- **Still owed**: the sweep itself (the plan's first number). The re-read
+  half landed at B5-remainder: the 205-row store is no longer in the tree
+  (superseded by `sweep126`, 1,302 rows), and on that store the legacy
+  contamination is measured — 381 stored errors decompose into 238
+  `illegal`, 68 `runtime_error` and 75 uncaused, of which **8 carry CUBLAS
+  text** (`CUBLAS_STATUS_ALLOC_FAILED`/`NOT_INITIALIZED`). `health._kind`
+  now re-derives the instrument from the stored error text for
+  `runtime_error` rows (one home: `instrument.is_instrument_text`, shared
+  with `cause_of`); the 8 re-read as instrument coordinates, genuine
+  runtime errors stay `error`. Lock:
+  `test_an_instrument_failure_is_not_a_defect.py::test_a_legacy_runtime_error_row_rereads_as_instrument`.
+  `lab doctor` is R1, so an instrument row probes `comp pilot --workers 1`
+  today.
 
 ### R0b — the witness: the ratio is a query (one batch with R0c) — landed
 
@@ -369,18 +379,26 @@ Three sweeps, each with a measured list on the page, no exceptions:
   `test_ruff_config_lock::test_the_lint_gate_parses_and_passes_on_the_checkout`
   (red at 4129 before B5, red at 62 now — the hygiene pass's work), and
   one xdist-flaky `test_task_shape_lock` parametrization that passes alone.
-- **Owed, with census**: `graph_trainer`/`rl_trainer` are *not* outside the
-  closure — `experiment/kernel/evaluate.py:943` selects them lazily by
-  task domain (`_trainer_utils.py:129` special-cases them); deleting them
-  is a kernel behavior change needing its own decision, not a sweep. The
-  five named natives (`deep_hebbian`, `diffusion_eqprop`, `lemma`,
-  `momentum_eqprop`, `research`) sit in the root lazy surface
-  (`computronium/__init__.py` `_LAZY`/`__all__`) and six shared test files'
-  parameter lists — deletion is param-list surgery plus surface wiring,
-  owed as its own batch. The tested outside-closure surface (149 modules
+- **Sweep 2 closed 2026-12-08 (B5 remainder)**: 7 of the 10 named runners
+  deleted (`composite_adapter`, `rungbench`, `multiseed` in the first B5
+  pass; `diffusion_eqprop_native`, `lemma_native`, `momentum_eqprop_native`,
+  `research_native` in the second — root lazy surface, `models/native`
+  exports, README section and six shared test files' parameter lists
+  surgically cleaned; collection green at 3,820). The other 3 are retained
+  on measured evidence, closing the sweep's premise for them:
+  `graph_trainer`/`rl_trainer` are selected lazily by task domain in
+  `experiment/kernel/evaluate.py:943` (`_trainer_utils.py:129`
+  special-cases them), graph/RL are registered lab-domains (cora, pendulum),
+  and both locks pass (10 passed) — deleting them removes working domain
+  capability, not duplication. `deep_hebbian_native` carries face 4
+  (`_oja_readout`) of the shipped F1 failure-manifesto demo
+  (`tests/integration/test_demo_failure_manifesto.py`, gallery manifest) —
+  its deletion is a demo revision with re-measurement, owed as such.
+- **Owed, with census**: the tested outside-closure surface (149 modules
   with importers by AST; 266 outside the AST closure) stays until the
   done-when's "only the modules the freeze names remain" is re-scoped
   against that census — sweeps 1–3 as written never covered tested modules.
+  `deep_hebbian_native` (above) joins it.
 - **Lint consequence**: the deletions flipped five I001 import-sort
   findings in frozen `archive/` files that import deleted modules. The
   baseline they land on was 98.5% archive (4,067 of 4,129 findings);
@@ -466,8 +484,8 @@ and the only GPU sweep is one run that serves every round.
 | B2 | R1 + R4 | done 2026-12-08 | doctor READY or a named refusal; a scratch store writes nothing outside its own directory | ~90 min, CPU |
 | B3 | R2 + R3 | partial 2026-12-08 | the derived registry equals the 777-row transcript; one kind declared once; every pairing answers the same verdict | ~90 min, CPU |
 | B4 | R5 + R8 | done 2026-12-08 | each command's accepted flags equal its declared actions; median `startup_s` ≤ 2 s | ~90 min, CPU |
-| B5 | R6 + R7 | partial 2026-12-08 | `comp`'s closure stays in the core (doctor lock); pooled rows identical to the hand-rolled ones (golden lock); 30 orphan/runner modules deleted, collection green — graph/rl trainers, 5 natives and the tested outside-closure surface owed with census (R6) | ~90 min, CPU |
-| B6 | R0's numbers | owed | 0 instrument rows as `error`; the 205-row re-read keeps 8 and drops 14 | ~1 h, one GPU lane |
+| B5 | R6 + R7 | partial 2026-12-08 | `comp`'s closure stays in the core (doctor lock); pooled rows identical to the hand-rolled ones (golden lock); 34 orphan/runner modules deleted, collection green — sweep 2 closed (7 deleted, graph/rl/deep_hebbian retained on evidence); tested outside-closure surface owed with census (R6) | ~90 min, CPU |
+| B6 | R0's numbers | re-read landed 2026-12-08, sweep owed | legacy re-read names instrument rows instrument (sweep126's 8 CUBLAS rows measured); the 3-task sweep itself still owed | ~1 h, one GPU lane |
 
 R0 is in place
 (`tests/unit/lab/test_an_instrument_failure_is_not_a_defect.py`).
