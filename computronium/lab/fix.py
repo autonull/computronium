@@ -47,27 +47,39 @@ class Fix:
 
 
 def lock(test: str) -> tuple[bool, str]:
-    """Run one declared lock; the tail is the evidence the page cites."""
-    result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - argv list, the declared lock node
-        [sys.executable, "-m", "pytest", test, "-q"],
-        capture_output=True,
-        text=True,
-        timeout=600,
-        check=False,
-    )
+    """Run one declared lock; a lock that cannot run is not a failing test."""
+    try:
+        result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - argv list, the declared lock node
+            [sys.executable, "-m", "pytest", test, "-q"],
+            capture_output=True,
+            text=True,
+            timeout=600,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return False, f"the lock did not run: {exc}"
     tail = (result.stdout + result.stderr).strip().splitlines()
     return result.returncode == 0, "\n".join(tail[-5:])
 
 
 def probe(command: str) -> tuple[bool, str]:
-    """Run the defect's own probe; the tail is the evidence it measured."""
-    result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - the probe is the declared command
-        shlex.split(command),
-        capture_output=True,
-        text=True,
-        timeout=3600,
-        check=False,
-    )
+    """Run the defect's own probe; a malformed probe is a refusal, not a crash."""
+    try:
+        argv = shlex.split(command)
+    except ValueError as exc:
+        return False, f"the probe is not a command: {exc}"
+    if not argv:
+        return False, "the probe is empty"
+    try:
+        result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - the probe is the declared command
+            argv,
+            capture_output=True,
+            text=True,
+            timeout=3600,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return False, f"the probe did not run: {exc}"
     tail = (result.stdout + result.stderr).strip().splitlines()
     return result.returncode == 0, "\n".join(tail[-5:])
 
@@ -114,7 +126,17 @@ def run(
             reason="the lock passes before the fix; a fix needs a failing test",
         )
     start, start_row = cell(store, defect)
-    (probe_runner or probe)(defect.probe)
+    measured, probe_detail = (probe_runner or probe)(defect.probe)
+    if not measured:
+        tail = probe_detail.splitlines()[-1] if probe_detail else "no output"
+        return Fix(
+            defect=defect.key,
+            before=before,
+            after=before,
+            moved=False,
+            closed=False,
+            reason=f"the probe did not run: {tail}",
+        )
     end, end_row = cell(store, defect)
     after_ok, after = run_lock(defect.test)
     moved = (start, start_row) != (end, end_row)

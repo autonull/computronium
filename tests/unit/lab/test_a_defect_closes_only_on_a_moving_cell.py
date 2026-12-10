@@ -113,3 +113,30 @@ def test_a_moved_cell_under_a_passing_retest_closes(tmp_path: Path) -> None:
     assert stored.status == "resolved"
     assert "0.5000" in (stored.evidence or "")
     assert "0.9000" in (stored.evidence or "")
+
+
+def test_a_probe_that_cannot_run_is_a_refusal() -> None:
+    """A malformed or missing probe names its refusal; the lane never crashes."""
+    assert fix.probe("") == (False, "the probe is empty")
+    ok, detail = fix.probe("'unbalanced")
+    assert not ok
+    assert "not a command" in detail
+    ok, detail = fix.probe("no-such-probe-xyz")
+    assert not ok
+    assert "did not run" in detail
+
+
+def test_a_missing_probe_leaves_the_defect_open(tmp_path: Path) -> None:
+    store = Store(tmp_path / "lab.sqlite3")
+    defect = _defect()
+    record(store, defect)
+    store.append(_cell(0.5))
+    outcome = fix.run(
+        defect,
+        store,
+        lock_runner=_scripted(False, True),
+        probe_runner=lambda _command: (False, "the probe did not run: no binary"),
+    )
+    assert not outcome.closed
+    assert "did not run" in outcome.reason
+    assert all_defects(store)[0].status == "open"

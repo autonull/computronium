@@ -104,6 +104,7 @@ def test_an_open_illegal_box_is_a_free_rung(tmp_path: Path) -> None:
     assert question is not None
     assert question.rung == 0
     assert question.free
+    assert Box().key() in question.decision
     assert "legal" in question.decision
 
 
@@ -135,6 +136,37 @@ def test_a_registered_pair_asks_the_claim(tmp_path: Path) -> None:
     assert question is not None
     assert question.rung == 3
     assert question.argv[0] == "claim"
+
+
+def test_a_post_hoc_registration_asks_no_claim(tmp_path: Path) -> None:
+    """A registration written after the pair's cells cannot carry a claim."""
+    from computronium.lab.registration import Registration
+
+    rows = [_cell(Box(), 0, 0.6316)]
+    registered = Registration(
+        claim="attention on digits",
+        task="breast_cancer",
+        kind="axis",
+        metric="val_acc",
+        direction="maximize",
+        margin=0.01,
+        n_max=5,
+        alpha=0.05,
+        reference=Box().to_dict(),
+        treatment=Box().with_(geometry="attention").to_dict(),
+        created="2999-01-01T00:00:00+00:00",
+    )
+    assert (
+        sec.decide(
+            rows,
+            [],
+            tmp_path / "lab.sqlite3",
+            "breast_cancer",
+            "x",
+            registration=registered,
+        )
+        is None
+    )
 
 
 def test_settle_names_the_rung_that_decided() -> None:

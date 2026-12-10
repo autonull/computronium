@@ -167,6 +167,8 @@ The plan's slices are done; the queue is the next cycle, in this order:
 | the climb asks the cheapest rung that settles it | `sec.decide`, `sec.settle` |
 | a fix needs a failing lock and a cell that moved | `fix.run` |
 | a watchdog is the box's price, not one cap for every arm | `cli._price`, `_per_box_specs`; `--timeout` overrides it |
+| a probe that cannot run is a refusal, not a crash | `fix.probe` |
+| a round that raises is a refused row, not a crashed log | `cli._sec_settle` |
 
 ## Bans
 

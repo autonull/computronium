@@ -34,7 +34,9 @@ if TYPE_CHECKING:
     from computronium.lab.registration import Registration
     from computronium.lab.round import RoundPlan
     from computronium.lab.search import Knob
+    from computronium.lab.sec import Learning, Question
     from computronium.lab.space import Box
+    from computronium.lab.store import Store
 
 __all__ = [
     "COMMANDS",
@@ -1214,6 +1216,44 @@ def _claim_detail(
     )
 
 
+def _sec_settle(
+    question: Question,
+    rows: Sequence[CellResult],
+    store: Store,
+    task: str,
+    reg: Registration | None,
+    open_before: set[str],
+) -> Learning:
+    """Run one question's rung and settle it; a crash is a refused row."""
+    from computronium.lab import sec
+    from computronium.lab.defects import open_defects
+
+    failure: str | None = None
+    try:
+        code = 0 if question.free else main(question.argv)
+    except Exception as exc:  # ruff: ignore[blind-except] - the round names its failure; the log is not the crash site
+        code, failure = 2, f"{type(exc).__name__}: {exc}"
+    after = store.results(task=task)
+    if failure is not None:
+        return sec.Learning(
+            question.decision,
+            question.rung,
+            "refused",
+            "refused",
+            f"the round did not run: {failure}",
+            0,
+        )
+    closed = len(open_before - {item.key for item in open_defects(store, task=task)})
+    return sec.settle(
+        question,
+        rows,
+        after,
+        closed=closed,
+        code=code,
+        detail=_claim_detail(reg, after, task) if question.rung == 3 else "",
+    )
+
+
 def _run_sec(args: argparse.Namespace) -> int:
     """Run the SEC loop: decide, climb the cheapest rung, triage, record."""
     from computronium.lab import registration, sec
@@ -1260,19 +1300,7 @@ def _run_sec(args: argparse.Namespace) -> int:
             return 2
         print(f"sec: DECIDE rung {question.rung}: {question.decision}")
         open_before = {item.key for item in open_defects(store, task=task)}
-        code = 0 if question.free else main(question.argv)
-        after = store.results(task=task)
-        closed = len(
-            open_before - {item.key for item in open_defects(store, task=task)}
-        )
-        learning = sec.settle(
-            question,
-            rows,
-            after,
-            closed=closed,
-            code=code,
-            detail=_claim_detail(reg, after, task) if question.rung == 3 else "",
-        )
+        learning = _sec_settle(question, rows, store, task, reg, open_before)
         learned.append(learning)
         print(learning.to_row())
         sec.record(log, learning)

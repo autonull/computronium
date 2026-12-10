@@ -161,7 +161,9 @@ def _free(
         None,
     )
     if illegal is not None:
-        decision = f"is `{illegal.box.get('key', '')}` legal on `{task}`?"
+        from computronium.lab.space import Box
+
+        decision = f"is `{Box.from_dict(illegal.box).key()}` legal on `{task}`?"
         if decision not in skip:
             return Question(decision, 0, task, evidence=illegal.mechanism)
     return None
