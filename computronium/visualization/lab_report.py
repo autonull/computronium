@@ -84,6 +84,39 @@ class _Law:
 
 
 @dataclass(frozen=True, slots=True)
+class _Registered:
+    """One committed registration, its paired contrast and its timestamp check."""
+
+    path: str
+    task: str
+    move: str
+    contrast: Contrast | None
+    post_hoc: bool
+
+
+@dataclass(frozen=True, slots=True)
+class _Claims:
+    """The committed registrations and the claims none of them names."""
+
+    registered: tuple[_Registered, ...]
+    unregistered: tuple[tuple[str, Contrast], ...]
+
+    @property
+    def claims(self) -> int:
+        return sum(
+            1
+            for item in self.registered
+            if item.contrast is not None
+            and item.contrast.verdict == "claim"
+            and not item.post_hoc
+        ) + len(self.unregistered)
+
+    @property
+    def plans(self) -> int:
+        return sum(1 for item in self.registered if item.contrast is None)
+
+
+@dataclass(frozen=True, slots=True)
 class _Library:
     primitives: int
     axes: tuple[tuple[str, int], ...]
@@ -102,6 +135,7 @@ def render_lab_report(  # ruff: ignore[too-many-locals] - the page reads six fig
     references: Mapping[str, Box] | None = None,
     capability: Path | Mapping[str, object] | None = None,
     campaign: Path | None = None,
+    registrations: Path | None = None,
 ) -> LabReport:
     """Render the page and its six figures from the stores.
 
@@ -112,6 +146,8 @@ def render_lab_report(  # ruff: ignore[too-many-locals] - the page reads six fig
             beside the first store.
         capability: The capability freeze; else ``configs/lab/capability.json``.
         campaign: The campaign's store; else the store with the most tasks.
+        registrations: The pre-registrations' directory; else
+            ``registration.DEFAULT_ROOT``.
 
     Returns:
         The rendered :class:`LabReport`; the page is byte-reproducible.
@@ -150,6 +186,7 @@ def render_lab_report(  # ruff: ignore[too-many-locals] - the page reads six fig
         if any(row.spec.task == law.task for row in by_store[path])
     )
     library = _library(rows, freeze)
+    claims = _claims(rows, references, registrations)
 
     figures = (
         _render_effect_tensor(tensor_cells, measured, paths, rows, figure_dir),
@@ -170,7 +207,7 @@ def render_lab_report(  # ruff: ignore[too-many-locals] - the page reads six fig
         paths,
         rows,
         defects,
-        references,
+        claims,
         screen,
         law,
         claim_law,
@@ -755,7 +792,7 @@ def _page(  # ruff: ignore[too-many-arguments, too-many-positional-arguments] - 
     stores: Sequence[Path],
     rows: Sequence[CellResult],
     defects: Sequence[Defect],
-    references: Mapping[str, Box],
+    claims: _Claims,
     screen: Sequence[tuple[str, bool, bool]],
     law: _Law,
     claim_law: _Law,
@@ -767,7 +804,6 @@ def _page(  # ruff: ignore[too-many-arguments, too-many-positional-arguments] - 
     library: _Library,
     figures: Sequence[ReportFigure],
 ) -> str:
-    claim = _first_claim(rows, sorted(references), references)
     screen_agree = sum(1 for arm in screen if arm[1] == arm[2])
     open_total = sum(1 for defect in defects if defect.status == "open")
     campaign_open = sum(1 for defect in campaign_defects if defect.status == "open")
@@ -787,16 +823,22 @@ def _page(  # ruff: ignore[too-many-arguments, too-many-positional-arguments] - 
         f"- cells: {len(rows)}",
         f"- defects: {len(defects)} ({open_total} open)",
         f"- figures: {len(figures)}",
+        f"- registrations: {_registrations(claims)}",
         "- the page is a query over the stores; no cell was spent",
         "",
         "## The remarkable results the report names",
         "",
-        "1. " + _first_claim_sentence(claim),
-        "2. " + _screen_sentence(screen_agree, len(screen)),
-        "3. " + _law_sentence(law, rows),
-        "4. " + _claim_law_sentence(claim_law),
-        "5. " + _library_sentence(library),
-        "6. " + _not_a_result_sentence(campaign_open, timeouts, errors, char_errors),
+    ]
+    results = [
+        *_claim_lines(claims),
+        _screen_sentence(screen_agree, len(screen)),
+        _law_sentence(law, rows),
+        _claim_law_sentence(claim_law),
+        _library_sentence(library),
+        _not_a_result_sentence(campaign_open, timeouts, errors, char_errors),
+    ]
+    lines += [f"{index}. {text}" for index, text in enumerate(results, 1)]
+    lines += [
         "",
         "## The figures",
         "",
@@ -819,6 +861,7 @@ def _page(  # ruff: ignore[too-many-arguments, too-many-positional-arguments] - 
         "",
         "- no fixed report per question: the page is a query over the stores;",
         "- no figure without its store, task, seeds and n;",
+        "- a claim's evidence is its registration, not a reference move;",
         "- no claim at a screen's seeds; no screen at a claim's price.",
         "",
         f"Freeze: `{freeze_source}` names {library.primitives} primitives over "
@@ -831,94 +874,185 @@ def _page(  # ruff: ignore[too-many-arguments, too-many-positional-arguments] - 
     return "\n".join(lines)
 
 
-def _first_claim(
-    rows: Sequence[CellResult], tasks: Sequence[str], references: Mapping[str, Box]
-) -> tuple[str, Contrast] | None:
-    """The reference's one-axis move whose paired contrast is a claim.
+def _claims(
+    rows: Sequence[CellResult],
+    references: Mapping[str, Box],
+    registrations: Path | None,
+) -> _Claims:
+    """The registrations' outcomes and the claims no registration names."""
+    from computronium.lab.registration import DEFAULT_ROOT, contrast, load_all, post_hoc
 
-    A claim is a paired contrast at the reference's own seed, not a pool
-    over every arm that shares a label: the pool's interval is arithmetic,
-    the claim's is evidence (V6).
-    """
-    from computronium.lab.report import reference_clean, ruler_for
-    from computronium.lab.space import AXES
-    from computronium.lab.stats import floor_for, margin_for, paired_contrast
+    source = Path(registrations) if registrations is not None else DEFAULT_ROOT
+    registered: list[_Registered] = []
+    for reg in load_all(source):
+        task_rows = [row for row in rows if row.spec.task == reg.task]
+        registered.append(
+            _Registered(
+                path=str(reg.path(source)),
+                task=reg.task,
+                move=reg.move(),
+                contrast=contrast(reg, task_rows, reg.task),
+                post_hoc=post_hoc(reg, task_rows, reg.task),
+            )
+        )
+    named = {(item.task, item.move) for item in registered if item.contrast is not None}
+    unregistered = tuple(
+        item
+        for item in _reference_claims(rows, references)
+        if (item[0], item[1].label) not in named
+    )
+    return _Claims(registered=tuple(registered), unregistered=unregistered)
+
+
+def _reference_claims(
+    rows: Sequence[CellResult], references: Mapping[str, Box]
+) -> list[tuple[str, Contrast]]:
+    """Every claim the reference's one-axis moves read, registered or not."""
+    from computronium.lab.report import reference_clean
 
     claims: list[tuple[str, Contrast]] = []
-    for task in tasks:
-        reference = references[task]
+    for task, reference in sorted(references.items()):
         task_rows = [row for row in rows if row.spec.task == task]
         if not reference_clean(task_rows, task, reference, None):
             continue
-        ruler = ruler_for(task_rows, task, None)
-        control = {
-            row.spec.seed: row.score(ruler)
-            for row in task_rows
-            if row.spec.box == reference and row.score(ruler) is not None
-        }
-        for axis in AXES:
-            values = sorted({
-                getattr(row.spec.box, axis)
-                for row in task_rows
-                if row.spec.box != reference
-                and getattr(row.spec.box, axis) != getattr(reference, axis)
-            })
-            for value in values:
-                moved = reference.with_(**{axis: value})
-                treatment = {
-                    row.spec.seed: row.score(ruler)
-                    for row in task_rows
-                    if row.spec.box == moved and row.score(ruler) is not None
-                }
-                seeds = sorted(set(control) & set(treatment))
-                treatment_values: list[float] = []
-                control_values: list[float] = []
-                for seed in seeds:
-                    treatment_value = treatment[seed]
-                    control_value = control[seed]
-                    if treatment_value is None or control_value is None:
-                        continue
-                    treatment_values.append(treatment_value)
-                    control_values.append(control_value)
-                if not treatment_values:
-                    continue
-                contrast = paired_contrast(
-                    f"{axis}={value}",
-                    treatment_values,
-                    control_values,
-                    margin=margin_for(task),
-                    floor=floor_for(task),
-                )
-                if contrast.verdict == "claim":
-                    claims.append((task, contrast))
-    if not claims:
-        return None
-    return max(claims, key=lambda item: (item[1].n, abs(item[1].effect or 0.0)))
+        claims += [
+            (task, measured) for measured in _moved_claims(task, reference, task_rows)
+        ]
+    return claims
 
 
-def _first_claim_sentence(claim: tuple[str, Contrast] | None) -> str:
-    if claim is None:
-        return (
-            "**The first claim** — no contrast clears its pre-registration "
-            "in these stores."
-        )
-    task, contrast = claim
-    effect = contrast.effect
-    lo = contrast.lo
-    hi = contrast.hi
-    p_value = contrast.p_value
-    mde = contrast.mde
-    if effect is None or lo is None or hi is None or p_value is None or mde is None:
-        return (
-            f"**The first claim** — `{contrast.label}` at `{task}`: "
-            f"{contrast.n} paired seeds, no complete interval."
-        )
+def _moved_claims(
+    task: str, reference: Box, rows: Sequence[CellResult]
+) -> list[Contrast]:
+    """The reference's one-axis moves whose paired contrast is a claim.
+
+    A pooled interval over every arm that shares a label is arithmetic; a
+    claim is the reference box moved once, at paired seeds (V6).
+    """
+    from computronium.lab.report import ruler_for
+    from computronium.lab.space import AXES
+    from computronium.lab.stats import floor_for, margin_for, paired_contrast
+
+    ruler = ruler_for(rows, task, None)
+    control = _scores(rows, reference, ruler)
+    claims: list[Contrast] = []
+    for axis in AXES:
+        for level in _levels(rows, reference, axis):
+            treatment = _scores(rows, reference.with_(**{axis: level}), ruler)
+            seeds = sorted(control.keys() & treatment.keys())
+            if not seeds:
+                continue
+            measured = paired_contrast(
+                f"{axis}={level}",
+                [treatment[seed] for seed in seeds],
+                [control[seed] for seed in seeds],
+                margin=margin_for(task),
+                floor=floor_for(task),
+            )
+            if measured.verdict == "claim":
+                claims.append(measured)
+    return claims
+
+
+def _scores(rows: Sequence[CellResult], box: Box, ruler: str) -> dict[int, float]:
+    """One box's ruler value per seed, over the cells that measured it."""
+    scores: dict[int, float] = {}
+    for row in rows:
+        value = row.score(ruler)
+        if row.spec.box == box and value is not None:
+            scores[row.spec.seed] = value
+    return scores
+
+
+def _levels(rows: Sequence[CellResult], reference: Box, axis: str) -> list[str]:
+    """The levels of one axis, beside the reference's, that the store measured."""
+    return sorted({
+        str(getattr(row.spec.box, axis))
+        for row in rows
+        if row.spec.box != reference
+        and getattr(row.spec.box, axis) != getattr(reference, axis)
+    })
+
+
+def _registrations(claims: _Claims) -> str:
     return (
-        f"**The first claim** — `{contrast.label}` at `{task}`, "
-        f"{effect:+.4f} [{lo:+.4f}, {hi:+.4f}], "
-        f"p={p_value:.4f}, MDE {mde:.4f}, "
-        f"{contrast.n} paired seeds — the first reference move in the ledger "
-        "with a CI, a p-value and a pre-registration."
+        f"{len(claims.registered)} committed, {claims.claims} claim(s), "
+        f"{claims.plans} without cells, {len(claims.unregistered)} unregistered"
+    )
+
+
+def _claim_lines(claims: _Claims) -> list[str]:
+    """One line per registration and per claim no registration names."""
+    first = next(
+        (
+            item
+            for item in claims.registered
+            if item.contrast is not None
+            and item.contrast.verdict == "claim"
+            and not item.post_hoc
+        ),
+        None,
+    )
+    lines = [
+        f"**{_claim_header(item, item is first)}** — {_claim_text(item)}"
+        for item in claims.registered
+        if item.contrast is not None
+        and item.contrast.verdict == "claim"
+        and not item.post_hoc
+    ]
+    lines += [
+        f"**A claim no registration names** — `{contrast.label}` at `{task}`, "
+        f"{_contrast_text(contrast)} — the interval is measured, the "
+        "registration is missing, so the page names a gap, not a claim."
+        for task, contrast in claims.unregistered
+    ]
+    lines += [
+        f"**{_claim_header(item, False)}** — {_claim_text(item)}"
+        for item in claims.registered
+        if item.contrast is None or item.contrast.verdict != "claim" or item.post_hoc
+    ]
+    return lines
+
+
+def _claim_header(item: _Registered, first: bool) -> str:
+    contrast = item.contrast
+    if contrast is None:
+        return "A pre-registration without cells"
+    if item.post_hoc:
+        return "A post-hoc margin"
+    if contrast.verdict == "claim":
+        return "The first claim" if first else "A pre-registered claim"
+    return "A pre-registration that is not a claim"
+
+
+def _claim_text(item: _Registered) -> str:
+    contrast = item.contrast
+    if contrast is None:
+        return (
+            f"`{item.move}` at `{item.task}`; registered at `{item.path}` — no "
+            "cell measures both arms, so it is a plan, not a claim."
+        )
+    tail = f"; registered at `{item.path}`."
+    if item.post_hoc:
+        return (
+            f"`{item.move}` at `{item.task}`{tail} A cell for these arms "
+            "predates the registration, so its margin cannot carry a claim."
+        )
+    return f"`{item.move}` at `{item.task}`, {_contrast_text(contrast)}{tail}"
+
+
+def _contrast_text(contrast: Contrast) -> str:
+    effect, lo, hi = contrast.effect, contrast.lo, contrast.hi
+    p_value, mde = contrast.p_value, contrast.mde
+    seeds = f"{contrast.n} paired seeds"
+    if effect is None or lo is None or hi is None:
+        return f"{seeds}, verdict {contrast.verdict}"
+    interval = f"{effect:+.4f} [{lo:+.4f}, {hi:+.4f}]"
+    if p_value is None or mde is None:
+        return f"{interval}, {seeds}, verdict {contrast.verdict}"
+    return (
+        f"{interval}, p={p_value:.4f}, MDE {mde:.4f}, {seeds}, "
+        f"verdict {contrast.verdict}"
     )
 
 

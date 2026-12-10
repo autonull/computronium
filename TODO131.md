@@ -15,7 +15,7 @@ names what is remarkable and what is not.
 
 | slice | status | evidence |
 |---|---|---|
-| W0 the example report | **done** | `docs/report/todo131/report.md` (re-rendered after W3: 1251 cells, 183 defects, 6 figures, 0 cells spent); `scripts/reports/todo131_report.py`; `computronium/visualization/lab_report.py`; the three locks in `tests/unit/visualization/`; the six claims: first +0.0939 [+0.0356, +0.1483], p=0.0463, MDE 0.0569, n=5; screen 14 of 14; digits 33 of 41; breast 7 of 20; 75 primitives × 6 axes; 104 open, 0 timeouts, 0 job errors |
+| W0 the example report | **done** | `docs/report/todo131/report.md` (re-rendered after W8: 1267 cells, 183 defects, 6 figures, 0 cells spent); `scripts/reports/todo131_report.py`; `computronium/visualization/lab_report.py`; the locks in `tests/unit/visualization/`; the claims: first +0.4842 [+0.3772, +0.5912], p=0.0043, MDE 0.1080, n=5; the `digits` move +0.0939 as a gap; screen 14 of 14; digits 33 of 41; breast 9 of 20; 75 primitives × 6 axes; 94 open, 0 timeouts, 0 job errors |
 | W1 the 8 `digits` arms | **done** | `docs/pilot/todo131/W1.md`; `results/lab/todo131/w1-screen.log`: `plasticity=closed_form_ridge` at 2 seeds, 8 arms, 16 cells, 0 closed, 8 open; the 8 candidates collapse to 2 read-outs |
 | W2 the `char_ngram` error causes | **done** | `docs/pilot/todo131/W2.md`; `scripts/probes/todo131_raises.py` reproduced 5 real raises; one declared gate + one pool retry; `scripts/probes/todo131_retest.py` closed 35 error causes (`char_ngram` 18, `cartpole` 17): 0 open errors; two locks |
 | W3 the 2 reopened arms | **done** | `docs/pilot/todo131/W3.md`; `results/lab/todo131/w3-screen.log`: `substrate=analog` at 2 seeds, 2 arms, 4 cells, 0 closed, 13 open; the two stay open, no claim |
@@ -23,7 +23,8 @@ names what is remarkable and what is not.
 | W5 the crossing screen | **done** | `docs/pilot/todo131/W5.md`; `results/lab/todo131/w5-screen.log`: `geometry=attention x substrate=analog` at 2 seeds, 2 arms, 4 cells, 1 of 2 seeds cleared, 0 closed, 13 open |
 | W6 the update screen | **done** | `docs/pilot/todo131/W6.md`; `results/lab/todo131/w6-screen.log`: `update=ortho_adam` at 2 seeds, 2 arms collapse to 1 box, 2 cells, 2/2 seeds cleared, 2 closed, 11 open; the 5-seed claim is post-hoc |
 | W7 the pre-registered claim | **done** | `docs/pilot/todo131/W7.md`; `results/lab/todo131/w7-claim.log`: `ortho_adam` vs euclidean at `step_size=2e-05`, 10 cells, +0.4842 [+0.3772, +0.5912], p=0.0043, MDE 0.1080, n=5, verdict claim; registration `configs/lab/breast_cancer_5aa28504203bf290_567ae13db51c8d81.json` |
-| W8 the page's registration reader | **next** | `_first_claim` reads the reference's one-axis move, not a parameter claim; the page names 1 of 2 pre-registered claims |
+| W8 the page's registration reader | **done** | `docs/pilot/todo131/W8.md`; `registration.contrast` + `registration.load_all` are the claim's one home, shared by `comp claim` and the page; `docs/report/todo131/report.md` names 2 of 2 committed registrations: 1 claim (`ortho_adam` at `breast_cancer`, +0.4842), 1 plan (`geometry=attention x substrate=analog` at `digits`, no cell), 1 gap (`geometry=attention` at `digits`, +0.0939, no registration); 5 locks in `test_the_page_reads_the_registrations.py`, 4 in `test_registration.py` |
+| W9 the digits attention gap | next | the interval is measured (+0.0939, p=0.0463, n=5) and no registration names it; a registration written now is post-hoc (a cell exists at both arms), so the gap closes only on a fresh store whose pair is registered before its first cell |
 
 What W0 learned while rendering (the page exposed it):
 
@@ -52,6 +53,9 @@ What W0 learned while rendering (the page exposed it):
 | a mechanism names each axis once; the evidence is the moved box | `cli._law_moves`, `cli._law_arms`; `defects.law_fix` |
 | one moved box closes every original arm it explains | `defects.law_fix` takes the original boxes |
 | a screen's cells are post-hoc for its claim | `registration.post_hoc`; register before the screen |
+| a claim is its registration's pair, not a reference move | `registration.contrast`; `comp claim` and the page share it |
+| a directory's files are not all registrations | `registration.load_all` |
+| a claim no registration names is a gap, not a claim | `_Claims.unregistered`; the page names it |
 | a closure names its n; the evidence is the moved row | `defects._close`, `_campaign_page` |
 | a timeout is named, never a closed cycle | `_campaign_page` |
 | a training retest closes no rule's refusal | `defects._training` |
@@ -67,7 +71,7 @@ Four lessons were defects found *by* the execution: a retune could close
 a below-bar arm on an unmoved cell (V9, `defects.law_fix`), `resolve_box`
 closed a rule's refusal on a green row (`defects._training`), a moved box
 closed only its first original arm, and a screen's cells predated its
-claim. The other eleven held.
+claim. The other fifteen held.
 
 ## W0 — the example report, with plots (1 day)
 
@@ -296,16 +300,66 @@ verdict: claim
 
 The claim is a paired contrast at five seeds, pre-registered before
 the first cell. The W6 screen at `1e-05` motivated the fresh pair at
-`2e-05`; the page's `_first_claim` reads the reference's one-axis move
-at the reference's own knobs, so it names the `digits` claim, not this
-parameter claim. W8 is the page's registration reader
-(`docs/pilot/todo131/W7.md`).
+`2e-05`; the page's `_first_claim` read the reference's one-axis move
+at the reference's own knobs, so it named the `digits` claim, not this
+parameter claim. W8 read it: the page names this claim and the `digits`
+move, the latter as a gap (`docs/pilot/todo131/W8.md`).
+
+## W8 — the page's registration reader (1 day) — DONE
+
+W0's page read a claim the way V6 did — the reference box moved once, at five
+paired seeds — and said "a pre-registration" without checking that one
+existed. The ledger has one claim the committed pair does not name, one
+registration without a cell, and one claim whose registration is committed:
+the page named 1 of 2 registrations, and named the unregistered one as if it
+were the other.
+
+`registration.contrast` is now the claim's one home: the two registered boxes
+at their matched seeds, read at the registration's own metric, margin and
+alpha. `comp claim` and the page both call it, so the page cannot read a
+claim differently from the run that licensed it. `registration.load_all`
+reads the directory (a freeze and a campaign declaration are not
+registrations); `registration.post_hoc` takes rows, not the store.
+
+Executed (2026-12-10):
+
+```text
+uv run python scripts/reports/todo131_report.py \
+  --store results/lab/todo130/v1.sqlite3 \
+  --store results/lab/todo130/digits.sqlite3 \
+  --out docs/report/todo131
+wrote docs/report/todo131/report.md and 6 figures
+```
+
+| line | registration | read |
+|---|---|---|
+| 1 | `breast_cancer_5aa28504203bf290_567ae13db51c8d81` | claim: `update=ortho_adam`, +0.4842 [+0.3772, +0.5912], p=0.0043, MDE 0.1080, n=5 |
+| 2 | none | a gap: `geometry=attention` at `digits`, +0.0939 [+0.0356, +0.1483], p=0.0463, MDE 0.0569, n=5 |
+| 3 | `digits_33efaac81b0d6423_04cebdb5e5a5c60e` | a plan: `geometry=attention x substrate=analog`, no cell |
+
+`- registrations: 2 committed, 2 claim(s), 1 without cells, 1 unregistered`.
+
+The digits interval is measured and the page names it: not as a claim, but as
+the gap it is. Its registration names the crossing, and the crossing has no
+cell, so it is a plan. W9 is that gap: a fresh store whose pair is registered
+before its first cell, since a registration written against these cells is
+post-hoc (`docs/pilot/todo131/W8.md`).
+
+## W9 — the digits attention gap (1 day) — NEXT
+
+The measured interval at `digits` (attention over feedforward, +0.0939 at five
+paired seeds) has no pre-registration, and none can be written against this
+store: a cell exists at both of its arms, so `registration.post_hoc` refuses
+the margin. The slice is a fresh store: register the pair, then run its claim
+at five seeds, then render the page over both stores. The page names it as a
+claim only when its registration is committed before its first cell.
 
 ## Bans
 
 - No fixed report per question; a report is a query over the stores.
 - No figure without its store, task, seeds and n.
 - No claim at a screen's seeds; no screen at a claim's price.
+- No claim without its registration; an interval without one is a gap.
 
 ## Definition of done
 
@@ -318,7 +372,8 @@ W4 a resume only if W1-W3 needs cells                                 not needed
 W5 the crossing: screened at 2 seeds; a claim only if it clears       DONE (0 closed, 2 refused)
 W6 the update screen: screened at 2 seeds; a claim only if it clears  DONE (2 closed; claim post-hoc)
 W7 the pre-registered claim: a fresh pair at 5 seeds                  DONE (claim +0.4842, p=0.0043)
-W8 the page reads the registration, not one reference move            next
+W8 the page reads the registration, not one reference move            DONE (2 of 2 named: 1 claim, 1 plan, 1 gap)
+W9 the digits attention gap: a fresh store, pair registered first      next
 ```
 
 ## Success metric
@@ -329,4 +384,6 @@ figures naming store/task/seeds/n      : figures without        (target 0)
 screen verdicts disagreeing with 5     : arms read at both       (target 0)
 char_ngram error causes open          : fixed or quarantined     (target 0 of 35)
 library boxes resolving in the freeze : unresolved              (target 0)
+committed registrations the page names : unnamed                 (target 0)
+claims the page names without one     : named as a gap           (target 0)
 ```

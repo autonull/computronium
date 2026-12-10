@@ -64,7 +64,30 @@ def _defect(store: Store, box: Box, evidence: str | None = None) -> None:
         resolve(store, defect.key, evidence)
 
 
-def _sources(tmp_path: Path) -> tuple[Path, dict[str, object]]:
+def _register(tmp_path: Path, reference: Box, moved: Box) -> Path:
+    from computronium.lab.registration import Registration, register
+
+    root = tmp_path / "registrations"
+    register(
+        Registration(
+            claim="geometry=attention beats the feedforward control on digits",
+            task="digits",
+            kind="axis",
+            metric="val_acc",
+            direction="maximize",
+            margin=0.01,
+            n_max=5,
+            alpha=0.05,
+            reference=reference.to_dict(),
+            treatment=moved.to_dict(),
+            created="2026-01-01T00:00:00+00:00",
+        ),
+        root,
+    )
+    return root
+
+
+def _sources(tmp_path: Path) -> tuple[Path, dict[str, object], Path]:
     store_path = tmp_path / "lab.sqlite3"
     store = Store(store_path)
     reference = Box()
@@ -90,19 +113,20 @@ def _sources(tmp_path: Path) -> tuple[Path, dict[str, object]]:
     _defect(store, reference, own_cell.spec.key())
     open_box = reference.with_(update="adam")
     _defect(store, open_box)
-    return store_path, FREEZE
+    return store_path, FREEZE, _register(tmp_path, reference, moved)
 
 
 @pytest.fixture
 def render_report(tmp_path: Path) -> Callable[[str], LabReport]:
     """Render the same store into a named directory, with the same inputs."""
-    store, freeze = _sources(tmp_path)
+    store, freeze, registrations = _sources(tmp_path)
 
     def render(name: str = "out") -> LabReport:
         return render_lab_report(
             [store],
             tmp_path / name,
             capability=freeze,
+            registrations=registrations,
         )
 
     return render

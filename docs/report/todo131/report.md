@@ -4,16 +4,19 @@
 - cells: 1267
 - defects: 183 (102 open)
 - figures: 6
+- registrations: 2 committed, 2 claim(s), 1 without cells, 1 unregistered
 - the page is a query over the stores; no cell was spent
 
 ## The remarkable results the report names
 
-1. **The first claim** — `geometry=attention` at `digits`, +0.0939 [+0.0356, +0.1483], p=0.0463, MDE 0.0569, 5 paired seeds — the first reference move in the ledger with a CI, a p-value and a pre-registration.
-2. **The screen is a valid dev unit** — the 2-seed verdict agrees with the claim's 5-seed verdict on **14 of 14** arms read at both — the reason a screen can spend 40 % of a claim's cells.
-3. **A chance-level ladder point learns under a moved law** — `digits`: 33 of 41 arms closed (8 open, by axis: unmoved 1, update 7) and `schedule_free` at `step_size=0.1` read 0.0917 under feedforward and 0.6806 under attention.
-4. **The law fix at a claim-strength read** — `breast_cancer`: 9 of 20 arms closed at five seeds (11 open).
-5. **The library is closed under its index** — 75 primitives over 6 axes resolve in the freeze, 0 unresolved boxes.
-6. **What is not a result** — 94 open defects, 0 timeouts, 0 job errors — the queue is work, not a page. No error cause is open: the queue is the below-bar arms, not a claim.
+1. **The first claim** — `update=ortho_adam` at `breast_cancer`, +0.4842 [+0.3772, +0.5912], p=0.0043, MDE 0.1080, 5 paired seeds, verdict claim; registered at `configs/lab/breast_cancer_5aa28504203bf290_567ae13db51c8d81.json`.
+2. **A claim no registration names** — `geometry=attention` at `digits`, +0.0939 [+0.0356, +0.1483], p=0.0463, MDE 0.0569, 5 paired seeds, verdict claim — the interval is measured, the registration is missing, so the page names a gap, not a claim.
+3. **A pre-registration without cells** — `geometry=attention x substrate=analog` at `digits`; registered at `configs/lab/digits_33efaac81b0d6423_04cebdb5e5a5c60e.json` — no cell measures both arms, so it is a plan, not a claim.
+4. **The screen is a valid dev unit** — the 2-seed verdict agrees with the claim's 5-seed verdict on **14 of 14** arms read at both — the reason a screen can spend 40 % of a claim's cells.
+5. **A chance-level ladder point learns under a moved law** — `digits`: 33 of 41 arms closed (8 open, by axis: unmoved 1, update 7) and `schedule_free` at `step_size=0.1` read 0.0917 under feedforward and 0.6806 under attention.
+6. **The law fix at a claim-strength read** — `breast_cancer`: 9 of 20 arms closed at five seeds (11 open).
+7. **The library is closed under its index** — 75 primitives over 6 axes resolve in the freeze, 0 unresolved boxes.
+8. **What is not a result** — 94 open defects, 0 timeouts, 0 job errors — the queue is work, not a page. No error cause is open: the queue is the below-bar arms, not a claim.
 
 ## The figures
 
@@ -81,6 +84,7 @@
 
 - no fixed report per question: the page is a query over the stores;
 - no figure without its store, task, seeds and n;
+- a claim's evidence is its registration, not a reference move;
 - no claim at a screen's seeds; no screen at a claim's price.
 
 Freeze: `configs/lab/capability.json` names 75 primitives over 35 tasks and 6 axes.

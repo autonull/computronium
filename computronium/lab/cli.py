@@ -1099,7 +1099,6 @@ def _run_star(args: argparse.Namespace) -> int:
 def _run_claim(args: argparse.Namespace) -> int:
     from computronium.lab import registration
     from computronium.lab.space import seed_plan
-    from computronium.lab.stats import floor_for, paired_contrast
     from computronium.lab.store import Store
 
     config = _config(args)
@@ -1115,7 +1114,8 @@ def _run_claim(args: argparse.Namespace) -> int:
         return 2
     local = config.model_copy(update={"task": config.task})
     store = Store(config.store)
-    if registration.post_hoc(reg, store, task=config.task):
+    task_rows = store.results(task=config.task)
+    if registration.post_hoc(reg, task_rows, task=config.task):
         print(
             "claim: REFUSED: a cell for these arms predates the registration; "
             "a post-hoc margin cannot carry a claim"
@@ -1132,41 +1132,15 @@ def _run_claim(args: argparse.Namespace) -> int:
             epochs=_star_epochs(local),
         ),
     )
-    stored = store.results(task=config.task)
-    ruler = reg.metric
-    control = {
-        result.spec.seed: result.score(ruler)
-        for result in stored
-        if result.spec.box.key() == reg.reference_box().key()
-    }
-    treatment = {
-        result.spec.seed: result.score(ruler)
-        for result in stored
-        if result.spec.box.key() == reg.treatment_box().key()
-    }
-    pairs: list[tuple[float, float]] = []
-    for seed in seeds:
-        arm = treatment.get(seed)
-        ruler_value = control.get(seed)
-        if arm is None or ruler_value is None:
-            continue
-        pairs.append((arm, ruler_value))
-    if not pairs:
+    measured = registration.contrast(reg, store.results(task=config.task), config.task)
+    if measured is None:
         print("claim: no paired seed measured both arms")
         return 1
-    contrast = paired_contrast(
-        reg.claim,
-        [pair[0] for pair in pairs],
-        [pair[1] for pair in pairs],
-        margin=reg.margin,
-        alpha=reg.alpha,
-        floor=floor_for(config.task),
-    )
-    print(json.dumps(contrast.to_dict(), indent=2))
+    print(json.dumps(measured.to_dict(), indent=2))
     gate = registration.gate(reg, config.task)
     print(f"claim: {gate} on {config.task}")
     print(_write_report(local, store, rung=3))
-    return 0 if contrast.verdict == "claim" else 1
+    return 0 if measured.verdict == "claim" else 1
 
 
 def _run_search(args: argparse.Namespace) -> int:

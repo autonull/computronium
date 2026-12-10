@@ -15,13 +15,19 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from computronium.lab.cell import CellResult
     from computronium.lab.space import Box
+    from computronium.lab.stats import Contrast
 
 __all__ = [
     "DEFAULT_ROOT",
     "Registration",
+    "contrast",
     "gate",
     "load",
+    "load_all",
     "path_for",
     "post_hoc",
     "register",
@@ -30,6 +36,21 @@ __all__ = [
 DEFAULT_ROOT = Path("configs/lab")
 MIN_SEEDS = 5
 AXES = ("substrate", "geometry", "dynamics", "plasticity", "credit", "update")
+
+#: A committed registration carries all of these; a plan, a freeze or a
+#: campaign declaration carries none of them.
+_REQUIRED = frozenset({
+    "claim",
+    "task",
+    "kind",
+    "metric",
+    "direction",
+    "margin",
+    "n_max",
+    "alpha",
+    "reference",
+    "treatment",
+})
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,6 +93,16 @@ class Registration:
 
     def path(self, root: Path = DEFAULT_ROOT) -> Path:
         return path_for(self, root)
+
+    def move(self) -> str:
+        """The axes the pair moves, named once each.
+
+        A law fix names one axis; a mechanism names the crossing its claim
+        needs (``geometry=attention x substrate=analog``).
+        """
+        return " x ".join(
+            f"{axis}={level}" for axis, level in sorted(self.difference().items())
+        )
 
     def verify(self) -> None:
         """Refuse a registration that cannot carry the claim it names.
@@ -174,18 +205,77 @@ def gate(reg: Registration, task: str) -> Literal["replicated", "single-task"]:
     return "replicated" if task == reg.replicate else "single-task"
 
 
-def post_hoc(reg: Registration, store: object, task: str | None = None) -> bool:
+def post_hoc(
+    reg: Registration, results: Iterable[CellResult], task: str | None = None
+) -> bool:
     """Whether a cell for either arm predates the registration."""
-    from computronium.lab.store import Store
+    arms = {reg.reference_box().key(), reg.treatment_box().key()}
+    name = task or reg.task
+    return any(
+        result.spec.task == name
+        and result.spec.box.key() in arms
+        and result.created < reg.created
+        for result in results
+    )
 
-    if not isinstance(store, Store):
-        msg = f"post_hoc expects a Store, got {type(store).__name__}"
-        raise TypeError(msg)
+
+def load_all(root: Path = DEFAULT_ROOT) -> list[Registration]:
+    """Every committed registration under ``root``, oldest first.
+
+    ``configs/lab`` holds a capability freeze and a campaign declaration
+    beside the registrations; a file that is not one is not a claim, so a
+    reader names the claims rather than the directory's contents.
+    """
+    from dataclasses import fields as dataclass_fields
+
+    names = frozenset(item.name for item in dataclass_fields(Registration))
+    found: list[Registration] = []
+    for path in sorted(Path(root).glob("*.json")):
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(payload, dict):
+            continue
+        if not _REQUIRED <= payload.keys() <= names:
+            continue
+        found.append(Registration.from_dict(payload))
+    return sorted(found, key=lambda reg: (reg.created, reg.path(root).name))
+
+
+def contrast(
+    reg: Registration, results: Iterable[CellResult], task: str | None = None
+) -> Contrast | None:
+    """The registration's paired effect over ``results``, or None unmeasured.
+
+    The evidence is the two registered boxes at their matched seeds, read at
+    the registration's own metric, margin and alpha. A pool over every arm
+    that shares a label is arithmetic; the registration's interval is
+    evidence (V6). The claim is fixed-n: a seventh paired seed is a new
+    run's, not this registration's.
+    """
+    from computronium.lab.stats import floor_for, paired_contrast
+
+    name = task or reg.task
     reference = reg.reference_box().key()
     treatment = reg.treatment_box().key()
-    for result in store.results(task=task or reg.task):
-        if result.spec.box.key() not in {reference, treatment}:
+    control: dict[int, float] = {}
+    moved: dict[int, float] = {}
+    for result in results:
+        if result.spec.task != name:
             continue
-        if result.created < reg.created:
-            return True
-    return False
+        key = result.spec.box.key()
+        if key not in {reference, treatment}:
+            continue
+        value = result.score(reg.metric)
+        if value is None:
+            continue
+        (moved if key == treatment else control)[result.spec.seed] = value
+    seeds = sorted(control.keys() & moved.keys())[: reg.n_max]
+    if not seeds:
+        return None
+    return paired_contrast(
+        reg.move(),
+        [moved[seed] for seed in seeds],
+        [control[seed] for seed in seeds],
+        margin=reg.margin,
+        alpha=reg.alpha,
+        floor=floor_for(name),
+    )
