@@ -50,6 +50,9 @@ screen closed 33 of the 41 arms at two seeds (82 cells, ~45 min) and the
 
 **What remains, in order (the price in cells, not ambition):**
 
+0. **The report (TODO131.md, W0)**: the pages are tables; one example
+   report renders the effect tensor, the profiles, the 2-vs-5 agreement
+   and the campaign with plots, and names the remarkable results.
 1. **The `digits` queue's 8 open arms**: the library names 424 legal
    one-axis moves for them (53 per arm, all on substrate, geometry,
    plasticity and dynamics). The next run screens one named candidate at
@@ -61,9 +64,40 @@ screen closed 33 of the 41 arms at two seeds (82 cells, ~45 min) and the
 3. **The v1 campaign's page**: done — 993 cells, 0 errors, 0 timeouts,
    131 open defects (V16). The next mechanisms are V15's 424 candidates,
    screened at two seeds before a claim.
+4. **The `char_ngram` 18 error causes**: three distinct raises are real
+   code defects (`size of tensor a (96) must match b (32)` x2, `a Tensor
+   with 4 elements cannot be converted to Scalar` x2, `Unexpected error
+   within the Pool` x1); TODO131 W2 reproduces each with one cell and
+   fixes or quarantines its box.
 4. **The two reopened arms**: their geometry move clears 2 of 5 seeds,
    so they close only on a new mechanism that moves every seed — the
    same work as the 8, screened before it is claimed.
+
+## What the execution taught (2026-12-10)
+
+| lesson | one home |
+|---|---|
+| a screen spends 2 seeds, a claim 5 | `space.SCREEN_SEEDS`, `stats.MIN_SEEDS`; `report` refuses n<5 |
+| a closure names its n; the evidence is the moved row | `defects._close`, `_campaign_page` |
+| a timeout is named, never a closed cycle | `_campaign_page` (V9) |
+| a training retest closes no rule's refusal | `defects._training` (V11) |
+| the library is the index: a task row, a primitive row per axis | the freeze; V14's 0 gaps over 870 boxes |
+| an illegal box is quarantined, never trained | `triage.rule_for_box`, `quarantine` |
+| the queue's price is the box's, not the arm's | V15: 53 legal moves per arm, 424 in all |
+| a partial retest is the defect it was | `CellResult.clears` (V13) |
+
+Two of the eight were defects the execution found, not predictions: a
+retune closed a below-bar arm on an unmoved cell (`law_fix`, V9), and
+`resolve_box` closed a rule's refusal on a green row (`_training`).
+The other six held. The V6 claim (+0.0939) and V7's pool (3 of 17,
+I²=0.00) are the only two results with a CI and a p-value; the rest of
+the ledger is coordinates, refusals and work.
+
+**The next plan is `TODO131.md` — the report: a page with its plots.**
+The pages here are tables; the remarkable results are scattered over 16
+files. TODO131 renders one example report (effect tensor, profiles, the
+screen's 14 of 14 agreement, the campaign's 993 cells, the library's 0
+gaps) and names what is remarkable and what is not.
 
 The judgement rows the plan added and the tree now implements: a refusal
 that names a void rule is `illegal` (quarantine; no training retest), and
