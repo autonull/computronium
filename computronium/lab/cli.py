@@ -28,6 +28,7 @@ if TYPE_CHECKING:
 
     from computronium.lab.cell import CellResult, CellSpec
     from computronium.lab.config import LabConfig
+    from computronium.lab.defects import Defect
     from computronium.lab.health import Health
     from computronium.lab.pilot import Price
     from computronium.lab.round import RoundPlan
@@ -51,6 +52,7 @@ COMMAND_HELP: dict[str, str] = {
     "preflight": "run rung 0 on the reference box and name what is missing",
     "probe": "run rungs 0 and 1: wired, then trains above the bar",
     "ladder": "run rung 2: a 3-point ladder on the primary knob",
+    "law": "move each open arm's law on one axis and retest it",
     "star": "run the reference and one-axis moves at matched seeds",
     "claim": "run rung 3: the pre-registered paired claim",
     "search": "search the knobs with TPE, then promote the best",
@@ -227,6 +229,7 @@ _COMMAND_SPECIFIC = {
     "preflight": (),
     "probe": (),
     "ladder": ("knob", "pilot"),
+    "law": (),
     "star": ("pilot",),
     "claim": ("registration", "pilot"),
     "search": ("knob", "trials", "pilot"),
@@ -1235,6 +1238,105 @@ def _run_triage(args: argparse.Namespace) -> int:
     print(
         f"\ntriage: {queued} work row(s) queued; "
         "defects stay open until a fix's lock and retest pass"
+    )
+    return 0
+
+
+def _one_law(declarations: Sequence[str]) -> tuple[str, str]:
+    """The declared law move: one axis and one level, or a refusal."""
+    from computronium.lab.space import AXES
+
+    declared = list(declarations)
+    if len(declared) != 1:
+        msg = (
+            "name one law move with --level axis:value "
+            f"(e.g. --level geometry:attention), got {declared}"
+        )
+        raise ValueError(msg)
+    axis, _, level = declared[0].partition(":")
+    if axis not in AXES or not level:
+        msg = f"--level needs one of {AXES} and a value, got {declared[0]!r}"
+        raise ValueError(msg)
+    return axis, level
+
+
+def _law_arms(
+    defects: Sequence[Defect], axis: str, level: str
+) -> dict[str, tuple[Box, list[Defect]]]:
+    """The open arms, grouped by the moved box their law fix retests.
+
+    An arm already at the declared level has no law move, so it is not a job
+    here: its fix is its ladder's, not the law's.
+    """
+    from computronium.lab.space import Box
+
+    arms: dict[str, tuple[Box, list[Defect]]] = {}
+    for defect in defects:
+        arm = Box.from_dict(defect.box)
+        moved = arm.with_(**{axis: level})
+        if moved != arm:
+            arms.setdefault(moved.key(), (moved, []))[1].append(defect)
+    return arms
+
+
+def _run_law(args: argparse.Namespace) -> int:
+    """Move each open arm's law on one axis and close what its retest clears.
+
+    A ladder point below the task's best point is not closed by its own
+    retune: the same box returns the same score, and ``_passes`` refuses it.
+    The fix is the law: every arm's box moved on one axis (V6's
+    ``geometry=attention``), retested on every seed at the moved box. The
+    closure names the moved row (``defects.law_fix``), so the ledger reads
+    the law it moved to.
+    """
+    from computronium.lab.defects import law_fix, open_defects
+    from computronium.lab.store import Store
+
+    config = _config(args)
+    try:
+        axis, level = _one_law(args.level or ())
+    except ValueError as exc:
+        print(f"law: REFUSED: {exc}")
+        return 2
+    store = Store(config.store)
+    open_now = [
+        defect
+        for defect in open_defects(store, task=config.task)
+        if defect.cause == "ok"
+    ]
+    arms = _law_arms(open_now, axis, level)
+    if not arms:
+        print(f"law: no open defect moves on {axis}={level}")
+        return 1
+    moved = [box for box, _ in arms.values()]
+    _run(
+        config,
+        store,
+        _per_box_specs(config, moved, _seeds(config), epochs=_star_epochs(config)),
+    )
+    seeds = set(_seeds(config))
+    keys = {box.key() for box in moved}
+    rows = [
+        row
+        for row in store.results(task=config.task)
+        if row.spec.box.key() in keys and row.spec.seed in seeds
+    ]
+    closed = 0
+    print("| arm | seeds | cleared | closed |")
+    print("|---|---:|---:|---:|")
+    for box, defects in arms.values():
+        retests = [row for row in rows if row.spec.box == box]
+        count = law_fix(
+            store, defects[0].task, defects[0].box, axis=axis, retests=retests
+        )
+        closed += count
+        cleared = sum(1 for row in retests if row.clears())
+        print(f"| {box.key()} | {len(retests)} | {cleared} | {count} |")
+    left = len(open_defects(store, task=config.task))
+    print(
+        f"law: {len(arms)} arm(s) at {axis}={level}, {len(rows)} cell(s), "
+        f"{closed} closed, {left} open",
+        flush=True,
     )
     return 0
 
@@ -2301,6 +2403,7 @@ _COMMANDS = {
     "preflight": _run_preflight,
     "probe": _run_probe,
     "ladder": _run_ladder,
+    "law": _run_law,
     "star": _run_star,
     "claim": _run_claim,
     "search": _run_search,

@@ -36,35 +36,27 @@ The page is a query over the store, not a fixed report.
 | V10 the cycle's jobs | **done** | `docs/pilot/todo130/V10.md`; `results/lab/todo130/jobs.sqlite3` (18 cells, 2 chunks: `cartpole` closed its first cycle, 0 timeouts, 0 skipped) and `results/lab/todo130/jobs-20.sqlite3` (18 cells, 3 chunks: a 20 s chunk stops at `job judge` and the next resumes the same cycle); `test_a_cycle_resumes_at_its_next_job`, `test_a_finished_job_is_not_run_again` |
 | V11 the rule's lock | **done** | `docs/pilot/todo130/V11.md`; `results/lab/todo130/digits.sqlite3` reads 41 open and 2 resolved (from 43/0): both quarantines closed on the rule's fresh refusal, 0 new cell keys; the duplicate credit check is deleted and `diffusion_dynamics_credit` is adopted (`test_a_duplicate_refusal_names_its_rule.py`) |
 | V12 the judge is its jobs | **done** | `docs/pilot/todo130/V12.md`; a judge retest is one arm per job (`test_a_judge_retest_is_its_own_job`); the v1 run closed cycle 4 |
+| V13 the law fix | **running** | `docs/pilot/todo130/V13.md`; `breast_cancer`: 20 arms, 100 cells, 7 closed on a moved law (`geometry=attention`, 5 seeds each; 2 reopened arms clear 2 of 5 and stay open); `digits`: 41 arms, 205 cells, in progress |
 
-**Current run (2026-12-10):** chunks are removed. The campaign is one
-continuous process for `--hours`; the store is the checkpoint, SQLite is
-the lock, and a task that raises is logged in `errors.log` while the next
-task starts. A measured cell is skipped by its key.
+**Current run (2026-12-10):** the v1 campaign is one continuous
+process (4 workers, `--hours 8`, `results/lab/todo130/run.log`): the store
+is the checkpoint, a task that raises is logged in `errors.log` while the
+next task starts, and a measured cell is skipped by its key. The `digits`
+law fix runs beside it (`results/lab/todo130/law-digits.log`): 41 arms × 5
+seeds at `geometry=attention`, the store as the checkpoint.
 
 **What remains, in order:**
 
-1. **The v1 campaign's run**: one continuous process, no chunk:
-   `uv run python -m computronium.lab campaign --store
-   results/lab/todo130/v1.sqlite3 --tasks cartpole,char_ngram,cifar10
-   --hours 8`. It runs until the budget expires; a task that raises is
-   logged in `results/lab/todo130/errors.log` and the next task starts.
-   The store is the checkpoint: cycle 4 is already `done`, and a measured
-   cell is skipped. A `cifar10` cell is slow, but the run does not kill
-   it; the page reports cells, open defects and errors.
-2. **The defect queue**: 41 open at `digits` in the V6 store, all of
-   them the ladder class (the 2 quarantines closed on the rule's fresh
-   refusal, V11). A fix closes only on a passing retest; the queue is the
-   ledger, not a new table: `comp defects --task digits` reads it, the
-   round's planner takes its first class. The 41-cell class needs a law
-   fix per arm, not a retune: each arm already ran its own ladder, so a
-   retest of its best declared point returns the same below-bar score and
-   `_passes` refuses it. That is the remaining experimental work, not a
-   lane run: the first claim's `geometry=attention` is the shape of such
-   a law change per arm.
-3. **The v1 audit's 2 reopened defects**: they sit exactly at their bars
-   (V9), so they close only when an arm's retest clears its bar — the
-   same law fix, read through the ledger.
+1. **The v1 campaign's run**: running; its page reports cells, open
+   defects and errors when the budget expires. A `cifar10` cell is slow,
+   but the run does not kill it.
+2. **The `digits` queue**: the law fix is running (205 cells, ~2.4 h at
+   the priced attention cell). A closing needs every seed to clear its
+   own bar: a partial retest is the defect it was (V13, `9ba1e60f` and
+   `82445bc6` clear 2 of 5 and stay open).
+3. **The two reopened arms**: their geometry move clears 2 of 5 seeds, so
+   they close only on a law change that moves every seed — a new
+   mechanism, not another geometry retest (V13).
 
 The judgement rows the plan added and the tree now implements: a refusal
 that names a void rule is `illegal` (quarantine; no training retest), and
@@ -238,6 +230,7 @@ renderers. The page is a query; no fixed report. Lock:
 - `tests/unit/lab/test_seeds_are_fixed_per_box.py`
 - `tests/unit/lab/test_a_low_cell_is_not_a_verdict.py`
 - `tests/unit/lab/test_a_defect_closes_only_on_a_passing_retest.py`
+- `tests/unit/lab/test_a_law_fix_closes_on_a_moved_retest.py`
 - `tests/unit/lab/test_the_query_spends_no_cell.py`
 - `tests/unit/lab/test_a_report_names_the_ruler_and_rung.py`
 - `tests/unit/lab/test_coverage_schedule_orders_untouched_first.py`
@@ -287,6 +280,7 @@ V9  the retest must move the cell: 2 false closes refused  DONE (docs/pilot/todo
 V10 the cycle's jobs: a chunk ends at a job, resumes it   DONE (docs/pilot/todo130/V10.md)
 V11 the rule's lock: a duplicate refusal names its rule   DONE (docs/pilot/todo130/V11.md)
 V12 the judge is its jobs: a retest per arm               DONE (docs/pilot/todo130/V12.md)
+V13 the law fix: a moved law closes an arm               RUNNING (docs/pilot/todo130/V13.md)
 ```
 
 and one page per slice. The full loop is the repeat; the first result is

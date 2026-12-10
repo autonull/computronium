@@ -142,6 +142,19 @@ class CellResult:
         """The named metric when the cell ran, else ``None``."""
         return self.metrics.get(metric) if self.status == "ok" else None
 
+    def clears(self) -> bool:
+        """Whether the cell clears its own bar: its ruler, direction and bar.
+
+        A below-bar row at its own bar is the same defect, not a fix
+        (measured 2026-12-09: V4's three "green retests" were two at the bar).
+        """
+        if self.status != "ok" or self.bar is None or self.ruler is None:
+            return False
+        value = self.score(self.ruler)
+        if value is None:
+            return False
+        return value > self.bar if self.direction == "maximize" else value < self.bar
+
     def to_dict(self) -> dict[str, object]:
         return {
             "spec": self.spec.to_dict(),

@@ -22,6 +22,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "Defect",
+    "law_fix",
     "open_defects",
     "quarantine",
     "record",
@@ -161,19 +162,8 @@ def _passes(defect: Defect, retests: Sequence[CellResult]) -> bool:
     for retest in retests:
         if retest.status != "ok":
             return False
-        if defect.cause == "ok":
-            if retest.bar is None or retest.ruler is None:
-                return False
-            value = retest.score(retest.ruler)
-            if value is None:
-                return False
-            cleared = (
-                value > retest.bar
-                if retest.direction == "maximize"
-                else value < retest.bar
-            )
-            if not cleared:
-                return False
+        if defect.cause == "ok" and not retest.clears():
+            return False
     return True
 
 
@@ -212,6 +202,44 @@ def resolve_box(
     nothing.
     """
     if not test_passed or not retests:
+        return 0
+    return _close(store, task, box, lambda defect: _passes(defect, retests), retests[0])
+
+
+def law_fix(
+    store: Store,
+    task: str,
+    box: dict[str, object],
+    *,
+    axis: str,
+    retests: Sequence[CellResult],
+) -> int:
+    """Close an arm's below-bar defect when its law, moved on one axis, clears.
+
+    The arm's ladder already ran, so a retune of its own box returns the same
+    below-bar score and `_passes` refuses it: the ledger would be a circle.
+    The fix is the law: the arm's box moved on one axis (V6's
+    ``geometry=attention``), retested on every seed at the moved box, so the
+    closure names the moved row as its evidence and the arm's own bar decides.
+
+    Args:
+        store: The ledger.
+        task: The arm's task.
+        box: The arm's box, as the defect records it.
+        axis: The one axis the fix moves; a knob is not a law.
+        retests: The rows measured at the moved box, one per seed.
+
+    Returns:
+        The number of defects this arm's moved law closed.
+    """
+    from computronium.lab.space import AXES, Box
+
+    if axis not in AXES or not retests:
+        return 0
+    arm = Box.from_dict(box)
+    level = getattr(retests[0].spec.box, axis)
+    moved = arm.with_(**{axis: level})
+    if moved == arm or any(retest.spec.box != moved for retest in retests):
         return 0
     return _close(store, task, box, lambda defect: _passes(defect, retests), retests[0])
 

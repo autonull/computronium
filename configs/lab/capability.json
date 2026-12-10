@@ -3537,9 +3537,7 @@
   },
   "comp_flags": {
     "campaign": [
-      "chunk_s",
       "config",
-      "cycle",
       "device",
       "epochs",
       "hours",
@@ -3639,6 +3637,22 @@
       "level",
       "limit",
       "pilot",
+      "report",
+      "seed",
+      "seeds",
+      "store",
+      "task",
+      "tasks",
+      "threads",
+      "timeout",
+      "workers"
+    ],
+    "law": [
+      "config",
+      "device",
+      "epochs",
+      "level",
+      "limit",
       "report",
       "seed",
       "seeds",
