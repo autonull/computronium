@@ -1547,7 +1547,10 @@ def _run_defects(args: argparse.Namespace) -> int:
     from computronium.lab.store import Store
 
     config = _config(args)
-    defects = open_defects(Store(config.store), task=config.task)
+    # The ledger lists every task unless the flag names one: the command's
+    # step 0 must not read the config's default task and report an empty
+    # queue on a ledger with 81 open defects (measured 2026-12-10).
+    defects = open_defects(Store(config.store), task=args.task)
     if not defects:
         print("no open defects")
         return 0

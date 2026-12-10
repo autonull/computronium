@@ -18,6 +18,8 @@ from computronium.lab.store import Store
 if TYPE_CHECKING:
     from pathlib import Path
 
+    import pytest
+
 
 def _defect() -> Defect:
     return Defect(
@@ -28,6 +30,33 @@ def _defect() -> Defect:
         probe="uv run comp probe --task xor",
         test="tests/unit/lab/test_rungs.py::test_a_zero_update_is_a_defect",
     )
+
+
+def test_the_ledger_lists_every_task_unless_one_is_named(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The command's step 0 reads the ledger, not the config's default task."""
+    from computronium.lab.cli import main
+
+    store = Store(tmp_path / "lab.sqlite3")
+    record(store, _defect())
+    record(
+        store,
+        Defect(
+            task="breast_cancer",
+            box=Box().to_dict(),
+            cause="ok",
+            mechanism="the law's best declared point on this task",
+            probe="uv run comp ladder --task breast_cancer",
+            test="tests/unit/lab/test_triage.py",
+        ),
+    )
+    assert main(["defects", "--store", str(store.path)]) == 0
+    out = capsys.readouterr().out
+    assert "xor" in out
+    assert "breast_cancer" in out
+    assert main(["defects", "--store", str(store.path), "--task", "xor"]) == 0
+    assert "breast_cancer" not in capsys.readouterr().out
 
 
 def test_a_defect_is_recorded_once_and_listed(tmp_path: Path) -> None:
