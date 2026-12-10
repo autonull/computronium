@@ -20,6 +20,7 @@ names what is remarkable and what is not.
 | W2 the `char_ngram` error causes | **done** | `docs/pilot/todo131/W2.md`; `scripts/probes/todo131_raises.py` reproduced 5 real raises; one declared gate + one pool retry; `scripts/probes/todo131_retest.py` closed 35 error causes (`char_ngram` 18, `cartpole` 17): 0 open errors; two locks |
 | W3 the 2 reopened arms | **done** | `docs/pilot/todo131/W3.md`; `results/lab/todo131/w3-screen.log`: `substrate=analog` at 2 seeds, 2 arms, 4 cells, 0 closed, 13 open; the two stay open, no claim |
 | W4 a resume | not needed | W3 spent its 4 cells; the two arms stay open for the next named mechanism |
+| W5 the crossing screen | **done** | `docs/pilot/todo131/W5.md`; `results/lab/todo131/w5-screen.log`: `geometry=attention x substrate=analog` at 2 seeds, 2 arms, 4 cells, 1 of 2 seeds cleared, 0 closed, 13 open |
 
 What W0 learned while rendering (the page exposed it):
 
@@ -45,6 +46,7 @@ What W0 learned while rendering (the page exposed it):
 |---|---|
 | a screen spends 2 seeds, a claim 5 | `space.SCREEN_SEEDS`, `stats.MIN_SEEDS`; `report` refuses n<5 |
 | a screen names its arms; a typo prices no queue | `cli._select_defects`; `comp law --defect` |
+| a mechanism names each axis once; the evidence is the moved box | `cli._law_moves`, `cli._law_arms`; `defects.law_fix` |
 | a closure names its n; the evidence is the moved row | `defects._close`, `_campaign_page` |
 | a timeout is named, never a closed cycle | `_campaign_page` |
 | a training retest closes no rule's refusal | `defects._training` |
@@ -59,7 +61,7 @@ What W0 learned while rendering (the page exposed it):
 Two lessons were defects found *by* the execution: a retune could close
 a below-bar arm on an unmoved cell (V9, `defects.law_fix`), and
 `resolve_box` closed a rule's refusal on a green row (`defects._training`).
-The other ten held.
+The other eleven held.
 
 ## W0 — the example report, with plots (1 day)
 
@@ -203,6 +205,37 @@ cells, so W1–W3 never re-run an 8 h campaign to answer one screen. W3
 spent its 4 cells; the two reopened arms stay open for the next named
 mechanism, not for a resume.
 
+## W5 — the crossing screen (1 day) — DONE
+
+W3's refusal named the report's first-claim crossing,
+`geometry=attention x substrate=analog`, at two seeds. It is the first
+two-axis screen: `comp law` now accepts repeated `--level`
+declarations, and `defects.law_fix` reads the moved box as its evidence
+instead of one axis.
+
+Executed (2026-12-10):
+
+```text
+uv run comp law --store results/lab/todo130/v1.sqlite3 \
+  --task breast_cancer --level geometry:attention \
+  --level substrate:analog --seeds 2 \
+  --defect 82445bc6 --defect 9ba1e60f
+| arm | seeds | cleared | closed |
+|---|---:|---:|---:|
+| f849676e934d5270 | 2 | 1 | 0 |
+| 112c47200f7af531 | 2 | 1 | 0 |
+law: 2 arm(s) at geometry=attention x substrate=analog, 4 cell(s), 0 closed, 13 open
+```
+
+The adam arm reads 0.2895 and 0.8860; the euclidean arm 0.2281 and
+0.8509, against the 0.6316 bar. Seed 1 clears, seed 0 is far below it,
+so the crossing does not move every seed. The screen refuses, no
+five-seed claim runs, and the two defects stay open
+(`82445bc6b38170aeeab4`, `9ba1e60f6aed09bc6dce`). The one- and two-axis
+moves with a prior on these arms are spent; the next screen names a new
+mechanism from the report's effect tensor
+(`docs/pilot/todo131/W5.md`).
+
 ## Bans
 
 - No fixed report per question; a report is a query over the stores.
@@ -217,6 +250,7 @@ W1 the 8 digits arms: one named mechanism, screened at 2 seeds    DONE (0 closed
 W2 the error causes: fixed or quarantined                         DONE (0 of 35 open)
 W3 the two reopened arms: screened; a claim only if it clears     DONE (0 closed, 2 refused)
 W4 a resume only if W1-W3 needs cells                             not needed
+W5 the crossing: screened at 2 seeds; a claim only if it clears     DONE (0 closed, 2 refused)
 ```
 
 ## Success metric

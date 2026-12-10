@@ -52,7 +52,7 @@ COMMAND_HELP: dict[str, str] = {
     "preflight": "run rung 0 on the reference box and name what is missing",
     "probe": "run rungs 0 and 1: wired, then trains above the bar",
     "ladder": "run rung 2: a 3-point ladder on the primary knob",
-    "law": "move each open arm's law on one axis and retest it",
+    "law": "move the named arms' law on the declared axes and retest them",
     "star": "run the reference and one-axis moves at matched seeds",
     "claim": "run rung 3: the pre-registered paired claim",
     "search": "search the knobs with TPE, then promote the best",
@@ -1247,22 +1247,36 @@ def _run_triage(args: argparse.Namespace) -> int:
     return 0
 
 
-def _one_law(declarations: Sequence[str]) -> tuple[str, str]:
-    """The declared law move: one axis and one level, or a refusal."""
+def _law_moves(declarations: Sequence[str]) -> dict[str, str]:
+    """The declared mechanism: one or more axis moves, or a refusal.
+
+    A law fix names one axis; a mechanism names the crossing its claim needs
+    (W5's ``geometry=attention x substrate=analog``). Each axis is named
+    once: a repeated axis is one move written twice, not a mechanism.
+    """
     from computronium.lab.space import AXES
 
-    declared = list(declarations)
-    if len(declared) != 1:
+    moves: dict[str, str] = {}
+    for declaration in declarations:
+        axis, _, level = declaration.partition(":")
+        if axis not in AXES or not level:
+            msg = f"--level needs one of {AXES} and a value, got {declaration!r}"
+            raise ValueError(msg)
+        if axis in moves:
+            msg = f"--level names {axis!r} twice; a mechanism moves each axis once"
+            raise ValueError(msg)
+        moves[axis] = level
+    if not moves:
         msg = (
-            "name one law move with --level axis:value "
-            f"(e.g. --level geometry:attention), got {declared}"
+            "name a law move with --level axis:value (e.g. --level geometry:attention)"
         )
         raise ValueError(msg)
-    axis, _, level = declared[0].partition(":")
-    if axis not in AXES or not level:
-        msg = f"--level needs one of {AXES} and a value, got {declared[0]!r}"
-        raise ValueError(msg)
-    return axis, level
+    return moves
+
+
+def _move_label(moves: Mapping[str, str]) -> str:
+    """The declared mechanism as one label, in declaration order."""
+    return " x ".join(f"{axis}={level}" for axis, level in moves.items())
 
 
 def _select_defects(
@@ -1290,11 +1304,11 @@ def _select_defects(
 
 
 def _law_arms(
-    defects: Sequence[Defect], axis: str, level: str
+    defects: Sequence[Defect], moves: Mapping[str, str]
 ) -> dict[str, tuple[Box, list[Defect]]]:
-    """The open arms, grouped by the moved box their law fix retests.
+    """The open arms, grouped by the moved box their mechanism retests.
 
-    An arm already at the declared level has no law move, so it is not a job
+    An arm already at the declared levels has no law move, so it is not a job
     here: its fix is its ladder's, not the law's.
     """
     from computronium.lab.space import Box
@@ -1302,29 +1316,29 @@ def _law_arms(
     arms: dict[str, tuple[Box, list[Defect]]] = {}
     for defect in defects:
         arm = Box.from_dict(defect.box)
-        moved = arm.with_(**{axis: level})
+        moved = arm.with_(**moves)
         if moved != arm:
             arms.setdefault(moved.key(), (moved, []))[1].append(defect)
     return arms
 
 
 def _run_law(args: argparse.Namespace) -> int:
-    """Move each open arm's law on one axis and close what its retest clears.
+    """Move the selected arms' law and close what their retests clear.
 
     A ladder point below the task's best point is not closed by its own
     retune: the same box returns the same score, and ``_passes`` refuses it.
-    The fix is the law: the arm's box moved on one axis (V6's
-    ``geometry=attention``), retested on every seed at the moved box. The
-    closure names the moved row (``defects.law_fix``), so the ledger reads
-    the law it moved to. ``--defect`` names the arms a screen prices; without
-    it the command reads the task's whole queue.
+    The fix is the law: the arm's box moved on one or more declared axes
+    (V6's ``geometry=attention``; W5's crossing), retested on every seed at
+    the moved box. The closure names the moved row (``defects.law_fix``), so
+    the ledger reads the law it moved to. ``--defect`` names the arms a
+    screen prices; without it the command reads the task's whole queue.
     """
     from computronium.lab.defects import law_fix, open_defects
     from computronium.lab.store import Store
 
     config = _config(args)
     try:
-        axis, level = _one_law(args.level or ())
+        moves = _law_moves(args.level or ())
     except ValueError as exc:
         print(f"law: REFUSED: {exc}")
         return 2
@@ -1341,9 +1355,9 @@ def _run_law(args: argparse.Namespace) -> int:
     except ValueError as exc:
         print(f"law: REFUSED: {exc}")
         return 2
-    arms = _law_arms(selected, axis, level)
+    arms = _law_arms(selected, moves)
     if not arms:
-        print(f"law: no open defect moves on {axis}={level}")
+        print(f"law: no open defect moves on {_move_label(moves)}")
         return 1
     moved = [box for box, _ in arms.values()]
     _run(
@@ -1364,14 +1378,14 @@ def _run_law(args: argparse.Namespace) -> int:
     for box, defects in arms.values():
         retests = [row for row in rows if row.spec.box == box]
         count = law_fix(
-            store, defects[0].task, defects[0].box, axis=axis, retests=retests
+            store, defects[0].task, defects[0].box, moved=box, retests=retests
         )
         closed += count
         cleared = sum(1 for row in retests if row.clears())
         print(f"| {box.key()} | {len(retests)} | {cleared} | {count} |")
     left = len(open_defects(store, task=config.task))
     print(
-        f"law: {len(arms)} arm(s) at {axis}={level}, {len(rows)} cell(s), "
+        f"law: {len(arms)} arm(s) at {_move_label(moves)}, {len(rows)} cell(s), "
         f"{closed} closed, {left} open",
         flush=True,
     )

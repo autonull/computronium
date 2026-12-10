@@ -56,7 +56,7 @@ def test_a_retune_of_the_arm_is_not_a_law_fix(tmp_path: Path) -> None:
             store,
             "xor",
             arm.to_dict(),
-            axis="geometry",
+            moved=arm,
             retests=[_scored(arm, 0.94)],
         )
         == 0
@@ -74,7 +74,7 @@ def test_a_law_move_that_clears_the_bar_closes(tmp_path: Path) -> None:
             store,
             "xor",
             arm.to_dict(),
-            axis="geometry",
+            moved=moved,
             retests=[_scored(moved, 0.94)],
         )
         == 1
@@ -93,7 +93,7 @@ def test_a_law_move_below_the_bar_stays_open(tmp_path: Path) -> None:
             store,
             "xor",
             arm.to_dict(),
-            axis="geometry",
+            moved=moved,
             retests=[_scored(moved, 0.092)],
         )
         == 0
@@ -101,7 +101,8 @@ def test_a_law_move_below_the_bar_stays_open(tmp_path: Path) -> None:
     assert len(open_defects(store)) == 1
 
 
-def test_a_move_of_two_axes_is_not_one_law_fix(tmp_path: Path) -> None:
+def test_a_two_axis_retest_is_not_a_one_axis_fix(tmp_path: Path) -> None:
+    """The fix and its evidence name the same moved box, not one axis of it."""
     store = Store(tmp_path / "lab.sqlite3")
     arm = Box()
     record(store, _below(arm))
@@ -111,27 +112,27 @@ def test_a_move_of_two_axes_is_not_one_law_fix(tmp_path: Path) -> None:
             store,
             "xor",
             arm.to_dict(),
-            axis="geometry",
+            moved=arm.with_(geometry="attention"),
             retests=[_scored(moved, 0.94)],
         )
         == 0
     )
 
 
-def test_an_unknown_axis_closes_nothing(tmp_path: Path) -> None:
+def test_a_two_axis_move_closes_on_its_own_retest(tmp_path: Path) -> None:
     store = Store(tmp_path / "lab.sqlite3")
     arm = Box()
     record(store, _below(arm))
-    moved = arm.with_(params={"update.step_size": 0.1})
+    moved = arm.with_(geometry="attention", substrate="analog")
     assert (
         law_fix(
             store,
             "xor",
             arm.to_dict(),
-            axis="knob",
+            moved=moved,
             retests=[_scored(moved, 0.94)],
         )
-        == 0
+        == 1
     )
 
 
@@ -159,7 +160,7 @@ def test_a_law_fix_never_closes_a_rules_refusal(tmp_path: Path) -> None:
             store,
             "xor",
             arm.to_dict(),
-            axis="geometry",
+            moved=arm.with_(geometry="attention"),
             retests=[_scored(arm.with_(geometry="attention"), 0.94)],
         )
         == 0
