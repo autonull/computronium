@@ -121,54 +121,26 @@ name. Delivered in this order:
 
 The plan's slices are done; the queue is the next cycle, in this order:
 
-1. **one failing lock per mechanism (done).** 81 defects are open, and
-   the locks the ledger named already passed (`comp fix` refused the first
-   with `1 passed in 8.66s`), so the lane closed none before it spent a
-   cell. The lock was the defect, not the mechanism: a measured row's
-   condition is its box's latest cell against its bar, and the store
-   answers it (`fix.verdict`; `defects.measured`). The 81 rows now name no
-   test: `triage` leaves `test` empty, and `comp fix` judges the store,
-   then re-measures the row's own box at a fresh seed in its own store
-   (`cli._remeasure`; the copied probe wrote the default store, so the
-   row's cell never moved). `comp fix --defect 4dd8c365` on
-   `breast_cancer`: lock before `val_acc=0.6316 vs bar 0.6316`, lock after
-   `val_acc=0.3684`, row still open — a fresh seed reads the arm at
-   chance, so the move is the law's (V13), not the lane's.
-2. **the registration's first task is claimed (done).** The digits
-   crossing replicates on `copy_task` (+0.0265 [+0.0107, +0.0415],
-   p=0.0076, n=5). The crossing on `digits` was not a claim: `comp claim`
-   read `nothing to run` and a post-hoc coordinate (+0.0317, p=0.1206,
-   n=5), and a fresh registration on the same pair was refused by the
-   ledger (`a cell for these arms predates the registration in the
-   ledger (5 store(s))`) — the control at `step_size=0.1` is reused by
-   every pair, so reusing it is the circle. A new pair at
-   `step_size=0.02`, both arms unmeasured, registered before its first
-   seed (`configs/lab/digits_81833ed493c8d5ee_311321e97b7ce6fc.json`),
-   read a claim: `geometry=conv` +0.8072 [+0.7744, +0.8350], p=0.0076,
-   MDE 0.0306, n=5, single-task on `digits`.
-3. **cheap-first breadth (done).** `cli._sec_tasks` started a fresh store
-   at the registry's alphabetical first task (`acrobot`, 115 s per cell),
-   not the cheapest: `schedule.coverage_schedule` now takes the pilot's
-   price and an unpriced task sorts after every priced one
-   (`cli._pilot_prices`), so breadth is a gate, not a bill.
-4. **the lattice cell's fixed-point (done).** The primitive now composes a
-   vision input, but every `spatial_lattice` cell without an explicit
-   `lattice_dims` was refused: a box's params are floats, so a tuple
-   dimension cannot be declared in one (2 of 3 cifar10 cells at 1 epoch
-   read `spatial_lattice topology requires lattice_dims`). The builder now
-   starts from `DEFAULT_LATTICE_DIMS` and the budget constrains depth,
-   then width (`_constrain_spatial_lattice_dims`), so the ladder is
-   `--param_budget` and `comp cell` measures a declared box
-   (`results/lab/todo131/lattice.sqlite3`, cifar10, 1 epoch, seed 0):
+1. **the 81 open arms are the law's work.** 73 at `breast_cancer`, 8 at
+   `digits`, every one at chance at its own box: a fresh seed reads
+   `0.6316 -> 0.3684` (`comp fix --defect 4dd8c365`), so the lane closes
+   none. One axis move at five seeds closes an arm only when every seed
+   clears (`comp law --level <axis>:<primitive> --seeds 5 --defect <key>`);
+   the unmoved candidates are already named by axis (unmoved 1, update 7 on
+   `digits`).
+2. **the next `comp sec` batch.** `sec.log` holds 5 rounds; the two
+   refusals price the next rung-2 screen, not the same arms.
+3. **the claim on `digits` is single-task.** `geometry=conv`, +0.8072
+   [+0.7744, +0.8350], n=5. A replicated claim needs the same pair on its
+   `replicate` task (about 13-109 s a cell on `copy_task`).
+4. **one duplicated fact.** `(4, 4, 4)` sits in
+   `_geometry_builders.DEFAULT_LATTICE_DIMS` and
+   `capability._PROBE_ARGS["lattice_dims"]`; the probe should read the
+   builder's declaration.
 
-   | budget | val_acc | walltime s |
-   |---:|---:|---:|
-   | 5,000 | 0.1744 | 24.0 |
-   | 50,000 | 0.3676 | 33.7 |
-   | 200,000 | 0.4123 | 74.2 |
-
-   Every rung clears the 0.1 bar, so the field learns; the old read (0.1 at
-   the bar) was the refusal's row, not the lattice's.
+An unregistered claim stays a gap: `geometry=attention` at `digits`
+(+0.0939) has cells that predate any registration, so only a new pair can
+claim it, never a re-read.
 
 ## Lessons (enforced, not re-learned)
 
@@ -265,4 +237,9 @@ library boxes resolving in the freeze           : unresolved    (target 0)
 | W13 the fix lane | a passing lock refuses before a cell; a moved cell closes | `computronium/lab/fix.py`; `tests/unit/lab/test_a_defect_closes_only_on_a_moving_cell.py` |
 | W14 the replication | the digits crossing on `copy_task`: +0.0265 [+0.0107, +0.0415], p=0.0076, n=5 | `docs/report/todo131/report.md`; `results/lab/todo131/replicate.sqlite3` |
 | W15 the quarantine lane | 15 error causes closed: 13 quarantined, the graph box on its declared rule, the lattice box measured at 1 epoch | `results/lab/todo130/v1.sqlite3`; `comp fix` |
+| W16 the lattice | the vision input shapes it: 0.1744 / 0.3676 / 0.4123 at 5k / 50k / 200k, above the 0.1 bar | `results/lab/todo131/lattice.sqlite3`; `tests/unit/experiment/test_the_vision_input_shapes_the_lattice.py` |
+| W17 the measured lock | the store judges a measured row; the lane re-measures its own box | `fix.verdict`; `tests/unit/lab/test_a_measured_lock_is_the_store.py` |
+| W18 cheap-first breadth | an untouched task leads by the pilot's price; an unpriced one sorts last | `schedule.coverage_schedule`; `cli._pilot_prices` |
+| W19 the digits claim | `geometry=conv` at `step_size=0.02`: +0.8072 [+0.7744, +0.8350], p=0.0076, n=5 | `docs/report/todo131/report.md`; `configs/lab/digits_81833ed493c8d5ee_311321e97b7ce6fc.json` |
+| W20 the declared cell | `comp cell --box` measures a dimension no knob walks | `computronium/lab/cli.py` |
 | the loop | 5 recorded rounds: 3 screens, a rung 1 climb, a rung 3 claim | `results/lab/todo131/sec.log` |
