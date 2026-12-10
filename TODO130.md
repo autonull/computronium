@@ -37,6 +37,7 @@ The page is a query over the store, not a fixed report.
 | V11 the rule's lock | **done** | `docs/pilot/todo130/V11.md`; `results/lab/todo130/digits.sqlite3` reads 41 open and 2 resolved (from 43/0): both quarantines closed on the rule's fresh refusal, 0 new cell keys; the duplicate credit check is deleted and `diffusion_dynamics_credit` is adopted (`test_a_duplicate_refusal_names_its_rule.py`) |
 | V12 the judge is its jobs | **done** | `docs/pilot/todo130/V12.md`; a judge retest is one arm per job (`test_a_judge_retest_is_its_own_job`); the v1 run closed cycle 4 |
 | V14 the library | **done** | `docs/pilot/todo130/V14.md`; `scripts/probes/todo130_library_audit.py` reads 7 stores: 870 boxes and 5 tasks resolve, 0 gaps; the freeze declares 75 primitives over six axes |
+| V15 the next mechanism | **done** | `docs/pilot/todo130/V15.md`; `scripts/probes/todo130_candidates.py`: 8 open arms, 424 legal one-axis moves (53 per arm) on substrate 7, geometry 11, plasticity 4, dynamics 2; update and credit are closed |
 | V13 the law fix | **done** | `docs/pilot/todo130/V13.md`; `digits`: 41 arms, 82 cells (2 seeds), 33 closed, 8 open; the 2-seed verdict matches the 5-seed one on 14 of 14 arms measured at both; `breast_cancer`: 20 arms, 100 cells (5 seeds), 7 closed; the 2 reopened stay open at 2 of 5 |
 
 **Current run (2026-12-10):** the v1 campaign is one continuous
@@ -48,10 +49,11 @@ screen closed 33 of the 41 arms at two seeds (82 cells, ~45 min) and the
 
 **What remains, in order (the price in cells, not ambition):**
 
-1. **The `digits` queue's 8 open arms**: their geometry move clears 0
-   or 1 of 2 seeds, so they need a new mechanism, not another retest.
-   A screen (2 seeds) prices each mechanism first; a claim (5) only
-   after a screen closes the arm.
+1. **The `digits` queue's 8 open arms**: the library names 424 legal
+   one-axis moves for them (53 per arm, all on substrate, geometry,
+   plasticity and dynamics). The next run screens one named candidate at
+   two seeds (`space.SCREEN_SEEDS`) and prices it; a claim (5) only
+   after the screen closes the arm.
 2. **The library's next rows**: each new mechanism is a primitive row
    plus a price plus a lock, and the audit (V14) proves every stored box
    resolves before a cell is spent.
