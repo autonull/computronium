@@ -17,8 +17,6 @@ names the rest as the next batch.
 from __future__ import annotations
 
 import json
-import subprocess  # ruff: ignore[suspicious-subprocess-import] - the fix lane runs its declared lock
-import sys
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -556,19 +554,6 @@ def render_closed(plan: RoundPlan, outcome: RunOutcome | None, page: str) -> str
     return text + "\n" + page
 
 
-def _pytest(test: str) -> tuple[bool, str]:
-    """Run one job's lock; the tail is the evidence the page cites."""
-    result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - argv list, the declared lock node
-        [sys.executable, "-m", "pytest", test, "-q"],
-        capture_output=True,
-        text=True,
-        timeout=600,
-        check=False,
-    )
-    tail = (result.stdout + result.stderr).strip().splitlines()
-    return result.returncode == 0, "\n".join(tail[-5:])
-
-
 def _misdeclared(job: Job, sweep_task: Callable[[str], None] | None) -> str | None:
     """Why this job cannot run as declared, named before the try block."""
     if job.kind == "measure" and sweep_task is None:
@@ -596,6 +581,8 @@ def run(  # ruff: ignore[too-many-arguments] - the lane's two executors and its 
     evidence. A budget is checked between jobs: a job that crosses it
     finishes, and the rest are named, never silently dropped.
     """
+    from computronium.lab.fix import lock
+
     started = clock()
     before = store.keys()
     done: list[str] = []
@@ -627,7 +614,7 @@ def run(  # ruff: ignore[too-many-arguments] - the lane's two executors and its 
                 sweep_task(job.task)  # type: ignore[union-attr]
                 done.append(job.label)
             else:
-                ok, detail = (fix_runner or _pytest)(job.test)
+                ok, detail = (fix_runner or lock)(job.test)
                 if ok and retest_runner is not None:
                     ok, detail = retest_runner(job)
                 elif ok:

@@ -5,3 +5,5 @@
 | does `update:ortho_adam` close d4ce0a3b,f93f0c4c? | 2 | refused | n_max | 0 | 0 of 6 arm(s) closed, exit 0 |
 | does `update:ortho_adam` close 094c9885,85ad54eb? | 2 | refused | n_max | 0 | 0 of 6 arm(s) closed, exit 0 |
 | does `update:ortho_adam` close 4dd8c365,b22dd00b? | 2 | coordinate | verdict | 2 | 1 of 6 arm(s) closed, exit 0 |
+| does `447f4b8eb128ef3c` train on `breast_cancer`? | 1 | coordinate | verdict | 2 | 447f4b8eb128ef3c ok at 2 epoch(s), 447f4b8eb128ef3c ok at 1 epoch(s) |
+| does update=ortho_adam hold on `breast_cancer`? | 3 | claim | verdict | 10 | +0.5368 [+0.4298, +0.5930], p=0.0076, MDE 0.0823, n=5 |

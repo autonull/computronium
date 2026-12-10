@@ -31,6 +31,7 @@ if TYPE_CHECKING:
     from computronium.lab.defects import Defect
     from computronium.lab.health import Health
     from computronium.lab.pilot import Price
+    from computronium.lab.registration import Registration
     from computronium.lab.round import RoundPlan
     from computronium.lab.search import Knob
     from computronium.lab.space import Box
@@ -60,6 +61,7 @@ COMMAND_HELP: dict[str, str] = {
     "pilot": "measure one cell and price its watchdog",
     "triage": "classify the stored cells and record the defects",
     "defects": "list the open defects and their probes",
+    "fix": "run one defect's probe under its failing lock and close it only if it moves",
     "campaign": "run the star on the thinnest tasks, in store order",
     "report": "render the stored cells",
     "patterns": "pool each axis move across tasks and test heterogeneity",
@@ -249,6 +251,7 @@ _COMMAND_SPECIFIC = {
     "pilot": ("pilot",),
     "triage": (),
     "defects": (),
+    "fix": ("defect",),
     "campaign": ("pilot", "hours"),
     "report": ("format", "table"),
     "patterns": (),
@@ -1170,57 +1173,106 @@ def _run_claim(args: argparse.Namespace) -> int:
     return 0 if measured.verdict == "claim" else 1
 
 
+def _sec_tasks(args: argparse.Namespace, config: LabConfig, store) -> list[str]:
+    """The atlas's task order: an untouched task leads, the census is the set.
+
+    ``--task`` names one subject; ``--tasks`` names the set the atlas orders.
+    With neither, the atlas reads the store's own census, and the registry is
+    the first cycle's breadth. The order is the atlas's, never the flag's.
+    """
+    from computronium.experiment.registry.task_registry import get_task_registry
+    from computronium.lab.schedule import coverage, coverage_schedule
+
+    if args.task:
+        return [config.task]
+    available = (
+        list(config.tasks)
+        if config.tasks
+        else sorted({result.spec.task for result in store.results()})
+        or list(get_task_registry().task_ids())
+    )
+    return [task for task, _ in coverage_schedule(coverage(store), available)]
+
+
+def _claim_detail(
+    reg: Registration | None, rows: Sequence[CellResult], task: str
+) -> str:
+    """The claim's own numbers, named in its row: CI, p, MDE and n."""
+    from computronium.lab.registration import contrast
+
+    measured = contrast(reg, rows, task) if reg is not None else None
+    if measured is None or measured.effect is None:
+        return ""
+    return (
+        f"{measured.effect:+.4f} [{measured.lo:+.4f}, {measured.hi:+.4f}], "
+        f"p={measured.p_value:.4f}, MDE {measured.mde:.4f}, n={measured.n}"
+        if measured.lo is not None
+        and measured.hi is not None
+        and measured.p_value is not None
+        and measured.mde is not None
+        else f"effect {measured.effect:+.4f}, n={measured.n}"
+    )
+
+
 def _run_sec(args: argparse.Namespace) -> int:
     """Run the SEC loop: decide, climb the cheapest rung, triage, record."""
-    from computronium.lab import sec
+    from computronium.lab import registration, sec
     from computronium.lab.defects import all_defects, open_defects
     from computronium.lab.store import Store
 
     config = _config(args)
     store = Store(config.store)
     log = Path(args.log) if args.log else Path(config.store).parent / "sec.log"
+    known = registration.load_all(
+        config.registration.parent if config.registration else registration.DEFAULT_ROOT
+    )
+    level = args.level[0] if args.level else ""
     learned: list[sec.Learning] = []
     for _ in range(args.rounds or 1):
-        rows = store.results(task=config.task)
-        before = len(rows)
-        if not (args.level or ()):
-            print("sec: --level names the mechanism the round screens")
-            return 2
-        question = sec.decide(
-            rows,
-            all_defects(store, task=config.task),
-            config.store,
-            config.task,
-            level=args.level[0],
-            skip=sec.answered(log),
-        )
-        if question is None:
-            print("sec: nothing to decide; the queue is empty")
-            break
-        print(f"sec: DECIDE rung {question.rung}: {question.decision}")
-        if question.free:
-            learning = sec.Learning(
-                decision=question.decision,
-                rung=question.rung,
-                verdict="defect",
-                stop="verdict",
-                evidence=sec.seed_defect(rows, config.task) or "the store repeats",
-                cells=0,
+        answered = sec.answered(log)
+        for task in _sec_tasks(args, config, store):
+            rows = store.results(task=task)
+            reg = (
+                registration.load(config.registration)
+                if config.registration is not None
+                else next(
+                    (item for item in known if task in {item.task, item.replicate}),
+                    None,
+                )
             )
+            question = sec.decide(
+                rows,
+                all_defects(store, task=task),
+                config.store,
+                task,
+                level=level,
+                skip=answered,
+                reference=_reference(config.model_copy(update={"task": task})),
+                registration=reg,
+            )
+            if question is not None:
+                break
         else:
-            open_keys = {d.key for d in open_defects(store, task=config.task)}
-            code = main(question.argv)
-            closed = len(
-                open_keys - {d.key for d in open_defects(store, task=config.task)}
-            )
-            learning = sec.Learning(
-                decision=question.decision,
-                rung=question.rung,
-                verdict="coordinate" if closed else "refused",
-                stop="verdict" if closed else "n_max",
-                evidence=(f"{closed} of {len(open_keys)} arm(s) closed, exit {code}"),
-                cells=len(store.results(task=config.task)) - before,
-            )
+            print("sec: nothing to decide; the atlas is covered")
+            break
+        if question.rung == 2 and not level:
+            print("sec: --level names the mechanism a rung 2 screen moves")
+            return 2
+        print(f"sec: DECIDE rung {question.rung}: {question.decision}")
+        open_before = {item.key for item in open_defects(store, task=task)}
+        code = 0 if question.free else main(question.argv)
+        after = store.results(task=task)
+        closed = len(
+            open_before - {item.key for item in open_defects(store, task=task)}
+        )
+        learning = sec.settle(
+            question,
+            rows,
+            after,
+            closed=closed,
+            code=code,
+            detail=_claim_detail(reg, after, task) if question.rung == 3 else "",
+        )
         learned.append(learning)
         print(learning.to_row())
         sec.record(log, learning)
@@ -1705,6 +1757,36 @@ def _run_report(args: argparse.Namespace) -> int:
         return 1
     print(_query_table(args, config, store))
     return 0
+
+
+def _run_fix(args: argparse.Namespace) -> int:
+    """Run one defect's probe under its failing lock; close only on a move."""
+    from computronium.lab import fix
+    from computronium.lab.defects import all_defects
+    from computronium.lab.store import Store
+
+    config = _config(args)
+    named = args.defect or ()
+    if len(named) != 1:
+        print("fix: --defect names exactly one open defect")
+        return 2
+    store = Store(config.store)
+    prefix = named[0]
+    matches = [item for item in all_defects(store) if item.key.startswith(prefix)]
+    if len(matches) != 1:
+        print(
+            f"fix: {prefix!r} names {len(matches)} defects; one fix is one defect"
+            if matches
+            else f"fix: no defect matches {prefix!r}"
+        )
+        return 2
+    defect = matches[0]
+    if defect.status != "open":
+        print(f"fix: {defect.key} is already {defect.status}; nothing to fix")
+        return 2
+    outcome = fix.run(defect, store)
+    print(outcome.to_rows())
+    return 0 if outcome.closed else 1
 
 
 def _run_patterns(args: argparse.Namespace) -> int:
@@ -2551,6 +2633,7 @@ _COMMANDS = {
     "pilot": _run_pilot,
     "triage": _run_triage,
     "defects": _run_defects,
+    "fix": _run_fix,
     "campaign": _run_campaign,
     "report": _run_report,
     "health": _run_health,

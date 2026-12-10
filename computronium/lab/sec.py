@@ -7,7 +7,11 @@ answered it, and records what was learned. That is this module: a decision over
 the store's own rows, then one command, then a record line.
 
 The order is the stance's: a free check first (a five-seed arm that reads two
-values is a seed defect, not seed noise), then the cheapest cell rung.
+values is a seed defect, not seed noise), then the cheapest cell rung that can
+settle the same question — one cell to ask whether the box trains, two seeds
+to screen it, and the pre-registered claim only when its registration was
+written before the pair's first cell. The climb stops at the first rung whose
+verdict is definitive.
 """
 
 from __future__ import annotations
@@ -17,10 +21,22 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from computronium.lab.cell import CellResult
     from computronium.lab.defects import Defect
+    from computronium.lab.registration import Registration
+    from computronium.lab.space import Box
 
-__all__ = ["Learning", "Question", "answered", "decide", "record", "render"]
+__all__ = [
+    "Learning",
+    "Question",
+    "answered",
+    "decide",
+    "record",
+    "render",
+    "settle",
+]
 
 #: The seed floor where a repeated value is a defect, not noise.
 MIN_SEEDS = 3
@@ -37,6 +53,8 @@ class Question:
     task: str
     #: The command that answers it; empty when the store already answers it.
     argv: tuple[str, ...] = ()
+    #: The store's own evidence for a free rung; a cell rung reads its rows.
+    evidence: str = ""
 
     @property
     def free(self) -> bool:
@@ -62,7 +80,7 @@ class Learning:
 
 
 def _scores(
-    rows: list[CellResult], task: str
+    rows: Sequence[CellResult], task: str
 ) -> dict[tuple[str, int], dict[int, set[float]]]:
     """Each box's ruler values per seed, at one budget: the cell's own epochs.
 
@@ -87,7 +105,7 @@ def _scores(
     return values
 
 
-def seed_defect(rows: list[CellResult], task: str) -> str | None:
+def seed_defect(rows: Sequence[CellResult], task: str) -> str | None:
     """One arm where every seed reads the same value: the seed never arrived.
 
     The test is exact repetition, not a thin spread: ``breast_cancer``'s ruler
@@ -107,6 +125,48 @@ def seed_defect(rows: list[CellResult], task: str) -> str | None:
     return None
 
 
+def _free(
+    rows: Sequence[CellResult],
+    defects: Sequence[Defect],
+    task: str,
+    reference: Box,
+    skip: set[str] | frozenset[str],
+) -> Question | None:
+    """Rung 0: what the store already answers, at no cell.
+
+    Three free checks, cheapest first: the declared space's own refusal for
+    the reference box (the composer's rule, never a measurement), exact
+    repetition across seeds (the seed never reached the trainer), and an
+    illegal box still open in the ledger (the rule's refusal is the fix).
+    """
+    from computronium.lab.cell import CellSpec
+    from computronium.lab.rungs import compatibility_rule
+
+    refusal = compatibility_rule(CellSpec(box=reference, task=task, seed=0, epochs=2))
+    if refusal is not None:
+        decision = f"is `{reference.key()}` legal in the declared space?"
+        if decision not in skip:
+            return Question(decision, 0, task, evidence=refusal)
+    repeated = seed_defect(rows, task)
+    if repeated is not None and "is the seed wired into the trainer?" not in skip:
+        return Question(
+            "is the seed wired into the trainer?", 0, task, evidence=repeated
+        )
+    illegal = next(
+        (
+            defect
+            for defect in defects
+            if defect.cause == "illegal" and defect.status == "open"
+        ),
+        None,
+    )
+    if illegal is not None:
+        decision = f"is `{illegal.box.get('key', '')}` legal on `{task}`?"
+        if decision not in skip:
+            return Question(decision, 0, task, evidence=illegal.mechanism)
+    return None
+
+
 def decide(
     rows: list[CellResult],
     defects: list[Defect],
@@ -115,25 +175,39 @@ def decide(
     level: str,
     arms: int = MAX_ARMS,
     skip: set[str] | frozenset[str] = frozenset(),
+    *,
+    reference: Box | None = None,
+    registration: Registration | None = None,
 ) -> Question | None:
-    """The next question: a free defect first, then the cheapest screen.
+    """The next question, at the cheapest rung that can settle it.
 
-    A named defect outranks a cell rung: it costs no cell to read and it is
-    the fix lane's job. The screen is the cheapest rung that can close an arm.
+    The climb is rung 0 (free) -> rung 1 (one cell, one seed: does the box
+    train?) -> rung 2 (a 2-seed screen) -> rung 3 (the claim, only from a
+    registration written before its first cell). The first rung that can
+    answer is the one asked; a cheaper rung that already answered settles it
+    and the climb never starts.
     """
-    repeated = seed_defect(rows, task)
-    if repeated is not None:
-        return Question(
-            decision="is the seed wired into the trainer?",
-            rung=0,
-            task=task,
-            argv=(),
-        )
+    from computronium.lab.space import Box
+
+    reference = reference or Box()
+    free = _free(rows, defects, task, reference, skip)
+    if free is not None:
+        return free
+    measured = {row.spec.box.key() for row in rows}
+    if reference.key() not in measured:
+        decision = f"does `{reference.key()}` train on `{task}`?"
+        if decision not in skip:
+            return Question(
+                decision,
+                1,
+                task,
+                ("probe", "--store", str(store), "--task", task),
+            )
     open_arms = [
         defect for defect in defects if defect.cause == "ok" and defect.status == "open"
     ]
     if not open_arms:
-        return None
+        return _claim(registration, rows, store, task, skip)
     # One refusal is remembered, so the next round prices the next batch: a
     # screen that refused is answered, not re-asked (measured 2026-12-10: the
     # loop re-priced the same two arms and learned nothing twice).
@@ -144,7 +218,7 @@ def decide(
         if decision not in skip:
             break
     else:
-        return None
+        return _claim(registration, rows, store, task, skip)
     return Question(
         decision=decision,
         rung=2,
@@ -161,6 +235,112 @@ def decide(
             "2",
             *[flag for defect in batch for flag in ("--defect", defect.key[:8])],
         ),
+    )
+
+
+def _claim(
+    registration: Registration | None,
+    rows: Sequence[CellResult],
+    store: Path,
+    task: str,
+    skip: set[str] | frozenset[str],
+) -> Question | None:
+    """Rung 3: the claim, only from a registration with no pair yet.
+
+    A registration written after a cell is post-hoc and cannot carry a claim,
+    and a pair the store already covers is a query, not a question.
+    """
+    from computronium.lab.registration import contrast, post_hoc
+
+    if registration is None or task not in {registration.task, registration.replicate}:
+        return None
+    if post_hoc(registration, rows, task) or contrast(registration, rows, task):
+        return None
+    decision = f"does {registration.move()} hold on `{task}`?"
+    if decision in skip:
+        return None
+    return Question(
+        decision,
+        3,
+        task,
+        (
+            "claim",
+            "--store",
+            str(store),
+            "--task",
+            task,
+            "--registration",
+            str(registration.path()),
+        ),
+    )
+
+
+def settle(
+    question: Question,
+    before: Sequence[CellResult],
+    after: Sequence[CellResult],
+    *,
+    closed: int = 0,
+    code: int = 0,
+    detail: str = "",
+) -> Learning:
+    """What the round's rung decided, read from the rows it measured.
+
+    A rung 1 verdict is definitive: the box trains or it does not. A screen
+    that closed no arm is a refusal at n_max; a claim is a verdict, and a
+    claim command that refused is a refusal. Rung 0 costs no cell.
+    """
+    seen = {row.spec.key() for row in before}
+    fresh = [row for row in after if row.spec.key() not in seen]
+    cells = len(fresh)
+    match question.rung:
+        case 0:
+            return Learning(
+                question.decision,
+                0,
+                "defect",
+                "verdict",
+                question.evidence or "the store repeats",
+                0,
+            )
+        case 1:
+            ok = any(row.status == "ok" for row in fresh)
+            return Learning(
+                question.decision,
+                1,
+                "coordinate" if ok else "defect",
+                "verdict",
+                detail or _fresh(fresh),
+                cells,
+            )
+        case 3:
+            return Learning(
+                question.decision,
+                3,
+                "claim" if code == 0 else "refused",
+                "verdict" if code == 0 else "n_max",
+                detail or f"the registration's claim, exit {code}",
+                cells,
+            )
+        case _:
+            return Learning(
+                question.decision,
+                2,
+                "coordinate" if closed else "refused",
+                "verdict" if closed else "n_max",
+                detail or f"{closed} arm(s) closed, exit {code}",
+                cells,
+            )
+
+
+def _fresh(rows: Sequence[CellResult]) -> str:
+    """The rows one rung measured, named by their box, status and epochs."""
+    return (
+        ", ".join(
+            f"{row.spec.box.key()} {row.status} at {row.spec.epochs} epoch(s)"
+            for row in rows
+        )
+        or "no new cell"
     )
 
 

@@ -8,7 +8,7 @@ repetition across seeds is the defect — and it is rung 0, which costs no cell.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from computronium.lab import sec
 from computronium.lab.cell import CellResult, CellSpec
@@ -21,11 +21,17 @@ if TYPE_CHECKING:
 SCORES = {0: 0.6316, 1: 0.6316, 2: 0.6316}
 
 
-def _cell(box: Box, seed: int, score: float, epochs: int = 10) -> CellResult:
+def _cell(
+    box: Box,
+    seed: int,
+    score: float,
+    epochs: int = 10,
+    status: Literal["ok", "error"] = "ok",
+) -> CellResult:
     spec = CellSpec(box=box, task="breast_cancer", seed=seed, epochs=epochs)
     return CellResult(
         spec=spec,
-        status="ok",
+        status=status,
         metrics={"val_acc": score},
         ruler="val_acc",
         direction="maximize",
@@ -67,6 +73,84 @@ def test_a_neighbouring_value_is_quantization_not_a_defect(tmp_path: Path) -> No
     assert question.rung == 2
     assert not question.free
     assert question.argv[0] == "law"
+
+
+def test_an_unmeasured_box_asks_rung_one(tmp_path: Path) -> None:
+    """A box no store row has measured is asked once, at one seed."""
+    question = sec.decide([], [], tmp_path / "lab.sqlite3", "breast_cancer", "x")
+    assert question is not None
+    assert question.rung == 1
+    assert not question.free
+    assert question.argv[0] == "probe"
+
+
+def test_an_open_illegal_box_is_a_free_rung(tmp_path: Path) -> None:
+    """A box the declared space refuses costs no cell: rung 0 names the rule."""
+    defect = Defect(
+        task="breast_cancer",
+        box=Box().to_dict(),
+        cause="illegal",
+        mechanism="the target lane rule",
+        probe="uv run comp triage --task breast_cancer",
+        test="tests/unit/lab/test_an_illegal_box_is_quarantined.py",
+    )
+    question = sec.decide(
+        [_cell(Box(), 0, 0.6316)],
+        [defect],
+        tmp_path / "lab.sqlite3",
+        "breast_cancer",
+        "x",
+    )
+    assert question is not None
+    assert question.rung == 0
+    assert question.free
+    assert "legal" in question.decision
+
+
+def test_a_registered_pair_asks_the_claim(tmp_path: Path) -> None:
+    """A pair with a committed registration is rung 3, not a second screen."""
+    from computronium.lab.registration import Registration
+
+    registered = Registration(
+        claim="attention on digits",
+        task="breast_cancer",
+        kind="axis",
+        metric="val_acc",
+        direction="maximize",
+        margin=0.01,
+        n_max=5,
+        alpha=0.05,
+        reference=Box().to_dict(),
+        treatment=Box().with_(geometry="attention").to_dict(),
+    )
+    rows = [_cell(Box(), 0, 0.6316)]
+    question = sec.decide(
+        rows,
+        [],
+        tmp_path / "lab.sqlite3",
+        "breast_cancer",
+        "x",
+        registration=registered,
+    )
+    assert question is not None
+    assert question.rung == 3
+    assert question.argv[0] == "claim"
+
+
+def test_settle_names_the_rung_that_decided() -> None:
+    """A rung 1 verdict is definitive: the box trained, or it did not."""
+    green = sec.settle(
+        sec.Question("does the box train?", 1, "breast_cancer"),
+        [],
+        [_cell(Box(), 0, 0.6316)],
+    )
+    assert (green.verdict, green.stop, green.cells) == ("coordinate", "verdict", 1)
+    failed = sec.settle(
+        sec.Question("does the box train?", 1, "breast_cancer"),
+        [],
+        [_cell(Box(), 0, 0.6316, status="error")],
+    )
+    assert (failed.verdict, failed.stop) == ("defect", "verdict")
 
 
 def test_a_budget_is_part_of_the_cell_not_the_seed() -> None:

@@ -15,7 +15,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from computronium.lab import health, pilot, record, registration, sec
+    from computronium.lab import fix, health, pilot, record, registration, sec
     from computronium.lab.cell import CellResult, CellSpec, run_cell
     from computronium.lab.pool import Pool
     from computronium.lab.space import AXES, Box, seed_plan, star
@@ -30,6 +30,7 @@ __all__ = [
     "Contrast",
     "Pool",
     "Store",
+    "fix",
     "health",
     "margin_for",
     "paired_contrast",
@@ -57,7 +58,14 @@ _SYMBOL_TO_MODULE: dict[str, str] = {  # ruff: ignore[non-empty-init-module] - l
     "Store": "computronium.lab.store",
 }
 
-_SUBMODULES = frozenset({"health", "pilot", "record", "registration", "sec"})  # ruff: ignore[non-empty-init-module] - lazy PEP 562 map
+_SUBMODULES = frozenset({  # ruff: ignore[non-empty-init-module] - lazy PEP 562 map
+    "fix",
+    "health",
+    "pilot",
+    "record",
+    "registration",
+    "sec",
+})
 
 
 def __getattr__(name: str) -> Any:

@@ -1,0 +1,149 @@
+"""The fix lane: one defect's failing lock, its probe, and the cell that moves.
+
+A fix is one named mechanism, one failing test and one cell whose value
+moves. The lane runs the defect's own lock first: a lock that already passes
+proves nothing about the mechanism, so the lane refuses before it spends a
+cell. It then runs the defect's probe, re-reads the cell, and runs the lock
+again. The defect closes only when the lock failed before, passes after, and
+the cell's value moved; the resolve row carries both values.
+"""
+
+from __future__ import annotations
+
+import shlex
+import subprocess  # ruff: ignore[suspicious-subprocess-import] - the lane runs the defect's own probe and lock
+import sys
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from computronium.lab.defects import Defect
+    from computronium.lab.store import Store
+
+__all__ = ["Fix", "cell", "lock", "probe", "run"]
+
+
+@dataclass(frozen=True, slots=True)
+class Fix:
+    """What one fix attempt found: its lock before, its probe, its lock after."""
+
+    defect: str
+    before: str
+    after: str
+    moved: bool
+    closed: bool
+    reason: str
+
+    def to_rows(self) -> str:
+        return "\n".join([
+            f"fix: defect {self.defect}",
+            f"  lock before: {self.before.splitlines()[-1] if self.before else 'no output'}",
+            f"  lock after:  {self.after.splitlines()[-1] if self.after else 'no output'}",
+            f"  cell: {self.reason}",
+            f"  closed: {'yes' if self.closed else 'no'}",
+        ])
+
+
+def lock(test: str) -> tuple[bool, str]:
+    """Run one declared lock; the tail is the evidence the page cites."""
+    result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - argv list, the declared lock node
+        [sys.executable, "-m", "pytest", test, "-q"],
+        capture_output=True,
+        text=True,
+        timeout=600,
+        check=False,
+    )
+    tail = (result.stdout + result.stderr).strip().splitlines()
+    return result.returncode == 0, "\n".join(tail[-5:])
+
+
+def probe(command: str) -> tuple[bool, str]:
+    """Run the defect's own probe; the tail is the evidence it measured."""
+    result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - the probe is the declared command
+        shlex.split(command),
+        capture_output=True,
+        text=True,
+        timeout=3600,
+        check=False,
+    )
+    tail = (result.stdout + result.stderr).strip().splitlines()
+    return result.returncode == 0, "\n".join(tail[-5:])
+
+
+def cell(store: Store, defect: Defect) -> tuple[float | None, str]:
+    """The defect's box as the store last read it: its score and its row."""
+    from computronium.lab.report import ruler_for
+    from computronium.lab.space import Box
+
+    rows = store.results(task=defect.task)
+    key = Box.from_dict(defect.box).key()
+    along = [row for row in rows if row.spec.box.key() == key]
+    if not along:
+        return None, "no cell"
+    row = along[-1]
+    value = row.score(ruler_for(rows, defect.task, None))
+    return value, f"{row.status} at {row.spec.epochs} epoch(s)"
+
+
+def run(
+    defect: Defect,
+    store: Store,
+    *,
+    lock_runner: Callable[[str], tuple[bool, str]] | None = None,
+    probe_runner: Callable[[str], tuple[bool, str]] | None = None,
+) -> Fix:
+    """Try one defect's fix: a failing lock, its probe, a passing retest.
+
+    A green lock before the probe is not a fix: the test never failed, so
+    nothing names the mechanism. A cell that does not move is not a fix
+    either, even when both locks pass (V9's retune closed a below-bar arm on
+    an unmoved cell). Only a lock that failed then passed, beside a moved
+    cell, closes the defect, and the resolve row carries both values.
+    """
+    run_lock = lock_runner or lock
+    before_ok, before = run_lock(defect.test)
+    if before_ok:
+        return Fix(
+            defect=defect.key,
+            before=before,
+            after=before,
+            moved=False,
+            closed=False,
+            reason="the lock passes before the fix; a fix needs a failing test",
+        )
+    start, start_row = cell(store, defect)
+    (probe_runner or probe)(defect.probe)
+    end, end_row = cell(store, defect)
+    after_ok, after = run_lock(defect.test)
+    moved = (start, start_row) != (end, end_row)
+    reason = f"{_value(start, start_row)} -> {_value(end, end_row)}"
+    if not (after_ok and moved):
+        return Fix(
+            defect=defect.key,
+            before=before,
+            after=after,
+            moved=moved,
+            closed=False,
+            reason=(
+                reason
+                if not after_ok
+                else f"{reason}; the cell did not move, so no fix is claimed"
+            ),
+        )
+    from computronium.lab.defects import resolve
+
+    resolve(store, defect.key, f"lock {defect.test} failed then passed; cell {reason}")
+    return Fix(
+        defect=defect.key,
+        before=before,
+        after=after,
+        moved=True,
+        closed=True,
+        reason=reason,
+    )
+
+
+def _value(score: float | None, row: str) -> str:
+    return row if score is None else f"{row}={score:.4f}"
