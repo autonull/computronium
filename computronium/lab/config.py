@@ -16,7 +16,6 @@ from pydantic import (
     ConfigDict,
     Field,
     NonNegativeInt,
-    PositiveFloat,
     PositiveInt,
     field_validator,
     model_validator,
@@ -87,7 +86,6 @@ class LabConfig(BaseModel):
     campaign_cells: PositiveInt = 60
     #: The campaign's budget in hours; none is one in-process pass.
     hours: float | None = None
-    chunk_s: PositiveFloat = 540.0
 
     @field_validator("tasks", mode="before")
     @classmethod

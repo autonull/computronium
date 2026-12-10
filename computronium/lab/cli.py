@@ -174,10 +174,8 @@ _SPECIFIC_FLAGS = {
         "help": "time budget for fix lane (minutes)",
     },
     "check": {"action": "store_true", "help": "check only, do not spend cells"},
-    "chunk_s": {"type": float, "default": None, "help": "chunk seconds (default 540)"},
     "close": {"action": "store_true", "help": "close the declared round"},
     "coordinate": {"action": "store_true", "help": "coordinate multiple nodes"},
-    "cycle": {"action": "store_true", "help": "run cycles until the chunk's clock"},
     "fix_class": {"dest": "fix_class", "default": None, "help": "defect class to fix"},
     "format": {
         "choices": ("md", "json", "csv"),
@@ -235,7 +233,7 @@ _COMMAND_SPECIFIC = {
     "pilot": ("pilot",),
     "triage": (),
     "defects": (),
-    "campaign": ("pilot", "hours", "chunk_s", "cycle"),
+    "campaign": ("pilot", "hours"),
     "report": ("format", "table"),
     "patterns": (),
     "health": (
@@ -346,7 +344,6 @@ def _config(args: argparse.Namespace) -> LabConfig:
         ("registration", "registration"),
         ("pilot", "pilot"),
         ("hours", "hours"),
-        ("chunk_s", "chunk_s"),
     ):
         value = getattr(args, attribute, None)
         if value is not None:
@@ -1261,27 +1258,31 @@ def _run_defects(args: argparse.Namespace) -> int:
     return 0
 
 
-def _campaign_star(config: LabConfig, store, task: str) -> None:
-    """One scheduled task's star in one process: every job, then the page."""
+def _campaign_star(
+    config: LabConfig, store, task: str, *, deadline: float | None = None
+) -> None:
+    """One scheduled task's experiments, stopping at the budget's job edge.
+
+    The store holds every finished cell, so a star that stops at the
+    budget continues from its next unmeasured job on the next pass.
+    """
+    import time
+
     for _name, job in _cycle_jobs(config, store, task):
+        if deadline is not None and time.monotonic() >= deadline:
+            return
         job()
 
 
 def _cycle_jobs(
     config: LabConfig, store, task: str
 ) -> Iterator[tuple[str, Callable[[], None]]]:
-    """One task's cycle as its jobs: the tune, one per arm, one judge per
-    arm, then the page.
+    """One task's experiments in order: the tune, one per arm, one judge
+    per arm, then the page.
 
-    A job is what the chunk's clock holds: the reference's ladder, one
-    arm's ladder, one arm's rung-3 retest, or the page — never the whole
-    design (measured 2026-12-09: no expensive task's cycle closed, because
-    a cycle is hours of ladders and the chunk is nine minutes). The judge
-    first ran every arm's retest in one job; it started after the arms and
-    was killed in its grace, so the cycle was salvaged and repeated. Each
-    arm's retest is now its own job, and the page is a read. The jobs are
-    read lazily, so an arm derives from the tuned reference, and each job
-    reads the store: a resume spends no cell it already measured.
+    Each job saves its cells to the store and reads the store for what is
+    already measured. A job that raises is logged by the campaign, and the
+    next task starts; the store is the checkpoint.
     """
     from computronium.lab.space import star
 
@@ -1338,201 +1339,61 @@ def _cycle_jobs(
     yield "judge", judge
 
 
-def _campaign_state_dir(config: LabConfig) -> Path:
-    """The campaign's state: one directory per store, beside it."""
-    return config.store.with_suffix("") / "state"
+def _campaign_run(config: LabConfig, store, rows: Sequence[tuple[str, str]]) -> int:
+    """Run each task's experiments until the budget expires.
 
-
-def _next_job(config: LabConfig, store, task: str, done: Sequence[str]) -> str:
-    """The job a cycle starts at: the first one the chunk did not finish."""
-    return next(
-        (name for name, _job in _cycle_jobs(config, store, task) if name not in done),
-        "—",
-    )
-
-
-def _campaign_page(
-    config: LabConfig,
-    store,
-    state,
-    rows: Sequence[tuple[str, str]],
-) -> str:
-    """The campaign's one page: its budget, what it spent, and the next task.
-
-    The page names the state's schedule, not the launch's: a resume keeps the
-    task set it started with, so the page cannot drift onto a newer order.
-    """
-    from computronium.lab.campaign import checkpoint, cycle_jobs, loop_cycle
-    from computronium.lab.defects import open_defects
-
-    state_dir = _campaign_state_dir(config)
-    schedule = state.schedule or tuple(rows)
-    tasks = tuple(task for task, _ in schedule)
-    cycle = loop_cycle(state_dir)
-    next_task = tasks[cycle % len(tasks)] if tasks else "—"
-    job = _next_job(config, store, next_task, cycle_jobs(state_dir))
-    statuses = checkpoint(state_dir).get("cycle_status")
-    statuses = statuses if isinstance(statuses, dict) else {}
-    closed = sum(1 for status in statuses.values() if status == "done")
-    repeated = sum(1 for status in statuses.values() if status == "repeat")
-    skipped = sum(1 for status in statuses.values() if status == "skipped")
-    running = sum(1 for status in statuses.values() if status == "running")
-    lines = [
-        f"# Campaign: {len(tasks)} task(s), {state.hours:g} h",
-        "",
-        "- schedule: " + ", ".join(f"{task} ({reason})" for task, reason in schedule),
-        f"- budget: {state.hours:g} h in {config.chunk_s / 60.0:.1f} min chunks",
-        f"- spent: {state.spent_s / 3600.0:.3f} h over {state.chunks} chunk(s) "
-        f"({state.timeouts} timeout(s), {state.failures} failure(s))",
-        f"- cycles: {closed} closed, {repeated} repeated, {skipped} skipped, "
-        f"{running} interrupted",
-        f"- cells: {len(store.results())}; open defects: {len(open_defects(store))}",
-        f"- next: cycle {cycle} at {next_task}, job {job}",
-        f"- stopped: {state.stopped or '—'}",
-    ]
-    text = "\n".join(lines) + "\n"
-    path = config.store.with_name("campaign.md")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-    return text
-
-
-def _campaign_supervised(
-    args: argparse.Namespace,
-    config: LabConfig,
-    tasks: tuple[str, ...],
-    rows: Sequence[tuple[str, str]],
-) -> int:
-    """Run the campaign as chunks: the supervisor owns the run, its state
-    and its clock. Each chunk is one child that walks the loop's cycles
-    until the chunk's own clock, and the page sums what they spent."""
-    from computronium.lab.campaign import (
-        CampaignBusyError,
-        CampaignConfig,
-        run_campaign,
-    )
-    from computronium.lab.store import Store
-
-    state_dir = _campaign_state_dir(config)
-    declaration = state_dir / "campaign.json"
-    declaration.parent.mkdir(parents=True, exist_ok=True)
-    declaration.write_text(
-        config.model_copy(
-            update={"task": tasks[0], "tasks": list(tasks)}
-        ).model_dump_json(indent=2),
-        encoding="utf-8",
-    )
-
-    def command(
-        chunk_s: float, _state_dir: Path, schedule: tuple[str, ...]
-    ) -> Sequence[str]:
-        return [
-            sys.executable,
-            "-m",
-            "computronium.lab",
-            "campaign",
-            "--cycle",
-            "--config",
-            str(declaration),
-            "--tasks",
-            ",".join(schedule),
-            "--chunk-s",
-            f"{chunk_s:.1f}",
-        ]
-
-    def report(state, duration_s: float, ok: bool) -> None:
-        print(
-            f"campaign: chunk {state.chunks} {duration_s / 60.0:.1f} min "
-            f"cycle {state.last_cycle} spent {state.spent_s / 60.0:.0f} / "
-            f"{state.budget_s / 60.0:.0f} min{' (failed)' if not ok else ''}",
-            flush=True,
-        )
-        # The page is a chunk's result: a killed supervisor must not lose
-        # the chunk it completed, so each chunk writes it.
-        _campaign_page(config, Store(config.store), state, rows)
-
-    try:
-        state = run_campaign(
-            CampaignConfig(
-                state_dir=state_dir,
-                hours=config.hours or 0.0,
-                chunk_s=config.chunk_s,
-                tasks=tasks,
-                schedule=tuple(rows),
-            ),
-            command,
-            on_chunk=report,
-        )
-    except CampaignBusyError as exc:
-        print(f"campaign: REFUSED: {exc}")
-        return 2
-    print(_campaign_page(config, Store(config.store), state, rows))
-    return 0
-
-
-def _campaign_cycle(args: argparse.Namespace, config: LabConfig) -> int:
-    """One chunk: walk the loop's jobs until the chunk's own clock.
-
-    The chunk is the ceiling and the checkpoint is the resume. A cycle is
-    a list of jobs, so a chunk that ends between jobs leaves its cycle
-    ``running`` with the jobs it finished named, and the next chunk
-    resumes that cycle at its next job instead of skipping its work. A
-    chunk killed in a job is the supervisor's salvage: the cycle is
-    ``skipped`` and the jobs are forgotten.
+    A task's star is the experiments; a cycle is not a timing unit. A star
+    that raises is logged, and the next task starts. The store is the
+    checkpoint and SQLite is the lock: a cell already measured is skipped.
     """
     import time
+    import traceback
+    from datetime import UTC, datetime
 
-    from computronium.lab.campaign import (
-        NO_WORK_EXIT,
-        advance_job,
-        cycle_jobs,
-        finish_cycle,
-        start_cycle,
-    )
-    from computronium.lab.store import Store
+    from computronium.lab.defects import open_defects
 
-    store = Store(config.store)
-    tasks = tuple(config.tasks)
-    if not tasks:
-        print("campaign: a cycle names its schedule; --tasks is empty")
-        return 2
-    state_dir = _campaign_state_dir(config)
-    deadline = time.monotonic() + config.chunk_s
-    while time.monotonic() < deadline:
-        cycle = start_cycle(state_dir)
-        task = tasks[cycle % len(tasks)]
-        before = len(store.results())
-        done = cycle_jobs(state_dir)
-        complete = True
-        jobs = 0
-        try:
-            for name, job in _cycle_jobs(config, store, task):
-                if name in done:
-                    continue
-                # A chunk starts at least one job: a clock shorter than a
-                # job would otherwise spend no cell and make no progress.
-                if jobs and time.monotonic() >= deadline:
-                    complete = False
-                    break
-                job()
-                advance_job(state_dir, cycle, name)
-                jobs += 1
-        except Exception:
-            finish_cycle(state_dir, cycle, "failed")
-            raise
-        if not complete:
-            return 0
-        if done and len(store.results()) == before:
-            # The last job ended the previous chunk: its cells are the
-            # previous chunk's spend, so the cycle closed, not repeated.
-            finish_cycle(state_dir, cycle)
-            continue
-        if len(store.results()) == before:
-            # A cycle that spent no cell is not a measurement: the
-            # schedule is exhausted, and the next cycle would repeat it.
-            finish_cycle(state_dir, cycle, "repeat")
-            return NO_WORK_EXIT
-        finish_cycle(state_dir, cycle)
+    hours = config.hours or 0.0
+    deadline = time.monotonic() + hours * 3600.0 if hours else None
+    errors = 0
+    last_error = ""
+    error_path = config.store.with_name("errors.log")
+    while True:
+        progressed = False
+        for task, _reason in rows:
+            if deadline is not None and time.monotonic() >= deadline:
+                break
+            local = config.model_copy(update={"task": task, "store": config.store})
+            before = len(store.results())
+            try:
+                _campaign_star(local, store, task, deadline=deadline)
+            except Exception as exc:  # ruff: ignore[blind-except] - one task's error is reported, not fatal
+                errors += 1
+                last_error = f"{task}: {exc!r}"
+                print(f"campaign: {last_error}", flush=True)
+                error_path.parent.mkdir(parents=True, exist_ok=True)
+                with error_path.open("a", encoding="utf-8") as handle:
+                    handle.write(f"--- {task} at {datetime.now(UTC).isoformat()}\n")
+                    handle.write(traceback.format_exc())
+                    handle.write("\n")
+            progressed = progressed or len(store.results()) > before
+        if deadline is None or time.monotonic() >= deadline:
+            break
+        if not progressed:
+            time.sleep(1.0)
+    lines = [
+        f"# Campaign: {len(rows)} task(s), {config.hours:g} h"
+        if config.hours
+        else f"# Campaign: {len(rows)} task(s), one pass",
+        "",
+        "- schedule: " + ", ".join(f"{task} ({reason})" for task, reason in rows),
+        f"- cells: {len(store.results())}; open defects: {len(open_defects(store))}",
+        f"- errors: {errors}" + (f"; last: {last_error}" if last_error else ""),
+    ]
+    page = "\n".join(lines) + "\n"
+    path = config.store.with_name("campaign.md")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(page, encoding="utf-8")
+    print(page, end="")
     return 0
 
 
@@ -1546,20 +1407,18 @@ def _run_campaign(args: argparse.Namespace) -> int:
     candidates = _check_tasks(config.tasks or list(get_task_registry().task_ids()))
     rows = coverage_schedule(coverage(store), candidates, limit=config.campaign_tasks)
     tasks = tuple(task for task, _ in rows)
-    if args.cycle:
-        return _campaign_cycle(args, config)
     print(
         "campaign: "
         + ", ".join(f"{task} ({reason})" for task, reason in rows)
         + " (most in need first)",
         flush=True,
     )
-    if args.hours or args.chunk_s:
+    if args.hours:
         if not config.hours or not tasks:
-            print("campaign: the supervisor needs a budget (--hours) and a task")
+            print("campaign: needs a budget (--hours) and a task")
             return 2
-        return _campaign_supervised(args, config, tasks, rows)
-    for task in tasks:
+        return _campaign_run(config, store, rows)
+    for task, _reason in rows:
         if len(store.results()) >= config.campaign_cells:
             print(f"campaign: cell budget {config.campaign_cells} reached")
             break

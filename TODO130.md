@@ -35,29 +35,23 @@ The page is a query over the store, not a fixed report.
 | V9 the retest must move the cell | **done** | `docs/pilot/todo130/V9.md`; the v1 store's 3 below-bar closes: 1 clears its bar, 2 sit exactly at it; the audit reopens the 2 (v1 reads 20 open, 2 resolved); `resolve_box` reads every retest seed against its own bar (`test_a_rerun_at_the_bar_is_not_a_fix`, `test_a_rerun_that_clears_its_bar_closes`, `test_a_false_close_is_reopened`) |
 | V10 the cycle's jobs | **done** | `docs/pilot/todo130/V10.md`; `results/lab/todo130/jobs.sqlite3` (18 cells, 2 chunks: `cartpole` closed its first cycle, 0 timeouts, 0 skipped) and `results/lab/todo130/jobs-20.sqlite3` (18 cells, 3 chunks: a 20 s chunk stops at `job judge` and the next resumes the same cycle); `test_a_cycle_resumes_at_its_next_job`, `test_a_finished_job_is_not_run_again` |
 | V11 the rule's lock | **done** | `docs/pilot/todo130/V11.md`; `results/lab/todo130/digits.sqlite3` reads 41 open and 2 resolved (from 43/0): both quarantines closed on the rule's fresh refusal, 0 new cell keys; the duplicate credit check is deleted and `diffusion_dynamics_credit` is adopted (`test_a_duplicate_refusal_names_its_rule.py`) |
-| V12 the judge is its jobs | **done** | `docs/pilot/todo130/V12.md`; the v1 run's first four chunks died in the judge's grace; a judge retest is now one arm per job (`test_a_judge_retest_is_its_own_job`); chunk 6 closed cycle 4 (`done`), then skipped cycle 5 (a `cifar10` cell outgrew the 60 s the 540 s chunk leaves inside the 600 s cap); the run reads 1.054 h / 8 h, 1 closed, 5 skipped |
+| V12 the judge is its jobs | **done** | `docs/pilot/todo130/V12.md`; a judge retest is one arm per job (`test_a_judge_retest_is_its_own_job`); the v1 run closed cycle 4 |
+
+**Current run (2026-12-10):** chunks are removed. The campaign is one
+continuous process for `--hours`; the store is the checkpoint, SQLite is
+the lock, and a task that raises is logged in `errors.log` while the next
+task starts. A measured cell is skipped by its key.
 
 **What remains, in order:**
 
-1. **The v1 campaign's run**: the cycle is now its jobs (V10) and the
-   judge is its jobs (V12), so the state at
-   `results/lab/todo130/v1/supervisor.json` resumes; a full-star cycle is
-   the reference's ladder, 67 arm ladders, 68 judge retests and the page,
-   so each cycle is more than a chunk and the run is hours, not one pass.
-   The launch keeps the state's schedule:
+1. **The v1 campaign's run**: one continuous process, no chunk:
    `uv run python -m computronium.lab campaign --store
    results/lab/todo130/v1.sqlite3 --tasks cartpole,char_ngram,cifar10
-   --hours 8 --chunk-s 540`. Cycle 4 is the first the new judge closed:
-   chunk 5 ran 553 s and 53 judge jobs with no timeout; chunk 6 finished
-   the rest (`done`), then skipped cycle 5: a `cifar10` cell outgrew the
-   60 s grace a 540 s chunk leaves inside the 600 s cap. The run now reads
-   1.054 h / 8 h, 1 closed, 5 skipped, 421 cells, 49 defects, next cycle
-   6 at `cartpole`. The four timeouts in the first five chunks are the
-   old judge; the fifth is the grace. The next launch uses a 420 s chunk
-   (`min(420 + 180, 600) = 600`), or the child's deadline is capped at
-   `600 - grace`; the campaign stops when its schedule is exhausted
-   (`repeat`), and a timeout is a cell that outgrew the grace and is
-   salvaged as `skipped`.
+   --hours 8`. It runs until the budget expires; a task that raises is
+   logged in `results/lab/todo130/errors.log` and the next task starts.
+   The store is the checkpoint: cycle 4 is already `done`, and a measured
+   cell is skipped. A `cifar10` cell is slow, but the run does not kill
+   it; the page reports cells, open defects and errors.
 2. **The defect queue**: 41 open at `digits` in the V6 store, all of
    them the ladder class (the 2 quarantines closed on the rule's fresh
    refusal, V11). A fix closes only on a passing retest; the queue is the
@@ -247,13 +241,10 @@ renderers. The page is a query; no fixed report. Lock:
 - `tests/unit/lab/test_the_query_spends_no_cell.py`
 - `tests/unit/lab/test_a_report_names_the_ruler_and_rung.py`
 - `tests/unit/lab/test_coverage_schedule_orders_untouched_first.py`
-- `tests/unit/lab/test_the_campaign_has_nine_locks.py`
-- `tests/unit/lab/test_the_campaign_runs_in_chunks.py`
 - `tests/unit/lab/test_an_illegal_box_is_quarantined.py`
 - `tests/unit/lab/test_the_report_renders_every_query_format.py`
 - `tests/unit/lab/test_the_pool_reads_each_task_on_its_own_ruler.py`
 - `tests/unit/lab/test_the_judge_is_part_of_the_cycle.py`
-- `tests/unit/lab/test_a_cycle_resumes_at_its_next_job.py`
 - `tests/unit/lab/test_a_duplicate_refusal_names_its_rule.py`
 
 ## Bans (enforced by scan, not intention)
@@ -272,14 +263,11 @@ renderers. The page is a query; no fixed report. Lock:
 - No fix without a named mechanism, a failing test and a passing retest.
 - No second search, sampler, statistics or health kind.
 - No "fix" that makes two copies agree in a test.
-- No run longer than ten minutes: the supervisor's chunk is the ceiling
-  and the checkpoint is the resume; a longer budget is more chunks.
-- No cycle larger than its chunk: a cycle is its jobs, and a chunk ends
-  at a job boundary; a job that outgrows a chunk is a defect.
-- No re-run of a finished job: the checkpoint names it and the store
-  holds its cells.
-- No salvage of a cycle that ended on its clock: salvage is for a chunk
-  killed inside a job.
+- No chunk and no timed kill: the run is one process for its `--hours`;
+  a slow cell is not a crash.
+- No custom campaign lock: SQLite's WAL and busy timeout are the lock.
+- No re-run of a measured experiment: the store's key skips it.
+- No fatal task: a task that raises is logged, and the next task starts.
 - No generated lock path for a void rule: the rule owns one lock, and the
   judge reads the rule from the registry, never from a message pattern.
 
@@ -298,16 +286,16 @@ V8  the campaign's first cycle: digits, 1 closed in 109 s  DONE (docs/pilot/todo
 V9  the retest must move the cell: 2 false closes refused  DONE (docs/pilot/todo130/V9.md)
 V10 the cycle's jobs: a chunk ends at a job, resumes it   DONE (docs/pilot/todo130/V10.md)
 V11 the rule's lock: a duplicate refusal names its rule   DONE (docs/pilot/todo130/V11.md)
-V12 the judge is its jobs: a retest per arm, no timeout   DONE (docs/pilot/todo130/V12.md)
+V12 the judge is its jobs: a retest per arm               DONE (docs/pilot/todo130/V12.md)
 ```
 
 and one page per slice. The full loop is the repeat; the first result is
 not the last phase. The first result is `digits`: one claim, 17
 coordinates, 43 defects queued. The cheap campaign closed its first
-cycle in one chunk (page V8), and the expensive task's cycle now closes
-in chunks because a cycle is its jobs (page V10) and the judge is its
-jobs (page V12); what is left is the run: the v1 campaign's hours, and
-the defect queue's law fix per arm.
+cycle in one chunk (page V8), the expensive task's cycle is its jobs
+(page V10) and the judge is its jobs (page V12); what is left is the
+run: one continuous campaign for its hours, and the defect queue's law
+fix per arm.
 
 ## Success metric
 
@@ -316,7 +304,7 @@ vertical slices with a page          : slices without one    (V0 first)
 declared knobs in the HPO space      : outside it            (target 0)
 defects closed by a moved retest     : fixes without one     (target 0)
 illegal boxes quarantined by a rule  : re-measured as defects (target 0)
-cycles closed across a chunk         : cycles killed in a job (target 0)
+experiments saved to the store       : experiments lost      (target 0)
 ```
 
 The plan succeeds when V0 produces the first page today, V1–V3 make the
