@@ -25,7 +25,8 @@ names what is remarkable and what is not.
 | W7 the pre-registered claim | **done** | `docs/pilot/todo131/W7.md`; `results/lab/todo131/w7-claim.log`: `ortho_adam` vs euclidean at `step_size=2e-05`, 10 cells, +0.4842 [+0.3772, +0.5912], p=0.0043, MDE 0.1080, n=5, verdict claim; registration `configs/lab/breast_cancer_5aa28504203bf290_567ae13db51c8d81.json` |
 | W8 the page's registration reader | **done** | `docs/pilot/todo131/W8.md`; `registration.contrast` + `registration.load_all` are the claim's one home, shared by `comp claim` and the page; `docs/report/todo131/report.md` names 2 of 2 committed registrations: 1 claim (`ortho_adam` at `breast_cancer`, +0.4842), 1 plan (`geometry=attention x substrate=analog` at `digits`, no cell), 1 gap (`geometry=attention` at `digits`, +0.0939, no registration); 5 locks in `test_the_page_reads_the_registrations.py`, 4 in `test_registration.py` |
 | W9 the digits attention gap | **done (refused)** | `docs/pilot/todo131/w9-claim.log`; a fresh store at `results/lab/todo131/w9.sqlite3`, pair registered before its first cell, 10 cells, 144.9 s: +0.0939 [+0.0356, +0.1483], p=0.0463, MDE 0.0569 — V6's interval to the fourth decimal; the page refuses it as post-hoc (a cell for these arms predates the registration in `digits.sqlite3`), so the registration was reverted; `comp claim`'s report now reads the registration's reference box |
-| W10 the replication, and the guard's scope | next | `digits`' claim names `replicate: copy_task` and `copy_task` has no cell, so a margin on it is written before its first seed; separately, `comp claim`'s post-hoc guard reads one store while the page reads the ledger, so a known pair passes the guard and is refused by the page |
+| W10 the guard's scope | **done** | `docs/pilot/todo131/W10.md`; `results/lab/todo131/w10-guard.log`: `comp claim --ledger results/lab/todo130` refuses the W9 pair before a cell (`a cell for these arms predates the registration in the ledger (8 store(s))`); `cli._ledger` reads the ledger (`--ledger`, repeatable; default the claim store's directory); 2 locks |
+| W11 the replication at `copy_task` | next | `digits`' claim names `replicate: copy_task` and `copy_task` has no cell; the slice prices the pair first (`copy_task` attention: 19 s/epoch measured) and answers what a cross-task replication carries and whether the page reads `reg.replicate` |
 
 What W0 learned while rendering (the page exposed it):
 
@@ -60,6 +61,7 @@ What W0 learned while rendering (the page exposed it):
 | a post-hoc margin names no claim, so the gap stays named | `_Claims.named` skips a post-hoc registration |
 | a fresh store is not a fresh pair | `registration.post_hoc` reads every store the page names |
 | a claim's report reads the registration's control | `_run_claim`'s rung-3 report |
+| a claim's guard reads the ledger, not one store | `cli._ledger`; `--ledger` is the scope |
 | a closure names its n; the evidence is the moved row | `defects._close`, `_campaign_page` |
 | a timeout is named, never a closed cycle | `_campaign_page` |
 | a training retest closes no rule's refusal | `defects._training` |
@@ -75,7 +77,7 @@ Four lessons were defects found *by* the execution: a retune could close
 a below-bar arm on an unmoved cell (V9, `defects.law_fix`), `resolve_box`
 closed a rule's refusal on a green row (`defects._training`), a moved box
 closed only its first original arm, and a screen's cells predated its
-claim. The other eighteen held.
+claim. The other nineteen held.
 
 ## W0 — the example report, with plots (1 day)
 
@@ -362,15 +364,38 @@ reverted. The attempt did fix the claim's own report, which read the store's
 fallback box and printed a control that was never missing
 (`docs/pilot/todo131/W9.md`).
 
-## W10 — the replication, and the guard's scope (1 day) — NEXT
+## W10 — the guard's scope (1 day) — DONE
 
-The pair is known, so no registration of it can claim. Its atlas entry is the
-second task: `digits`' claim names `replicate: copy_task`, and `copy_task`
-has no cell, so a margin on it is written before its first seed. The claim's
-evidence is then two tasks, one registered pair. Separately, the guard and
-the reader disagree on scope: `comp claim`'s post-hoc guard reads the store
-it was given, so a pair measured in another store passes the guard and is
-refused by the page; the guard must read the ledger the page reads.
+W9 found the divergence: the guard read the store it was given and passed a
+pair the page refused. `comp claim` now reads the ledger: `--ledger` is
+repeatable (a store file or a directory of stores) and defaults to the claim
+store's directory; the refusal names how many stores it read.
+
+Executed (2026-12-10):
+
+```text
+uv run comp claim --store results/lab/todo131/w9.sqlite3 --task digits \
+  --registration /tmp/opencode/w10-regs/digits_e5c0130870a74d8b_8836ded77acef1e6.json \
+  --ledger results/lab/todo130
+claim: REFUSED: a cell for these arms predates the registration in the ledger
+(8 store(s)); a post-hoc margin cannot carry a claim
+```
+
+0 cells spent. The locks are `test_the_claim_guard_reads_the_ledger.py`'s two:
+the pair measured in another store is refused, and the default ledger is the
+claim store's directory (`docs/pilot/todo131/W10.md`).
+
+## W11 — the replication at `copy_task` (1 day) — NEXT
+
+`digits`' claim names `replicate: copy_task`, and `copy_task` has no cell, so
+a margin on it is written before its first seed. Two questions decide the
+slice: which knobs a cross-task replication carries (the registered pair is
+tuned for the claim's task, so the replication takes its own task's reference
+and moves the same axis), and whether the page reads `reg.replicate` at all —
+today it reads `reg.task` only, so a replicated claim would be measured and
+not named. The pair is priced before a cell: `copy_task`'s attention geometry
+measured 19 s/epoch against the feedforward cell's 2.4 s, and its attention
+cells have timed out before.
 
 ## Bans
 
@@ -392,7 +417,8 @@ W6 the update screen: screened at 2 seeds; a claim only if it clears  DONE (2 cl
 W7 the pre-registered claim: a fresh pair at 5 seeds                  DONE (claim +0.4842, p=0.0043)
 W8 the page reads the registration, not one reference move            DONE (2 of 2 named: 1 claim, 1 plan, 1 gap)
 W9 the digits attention gap: a fresh store                           DONE (refused: 10 cells, post-hoc)
-W10 the replication at copy_task; the guard reads the ledger           next
+W10 the guard's scope: the ledger, not one store                        DONE (refused before a cell)
+W11 the replication at `copy_task`: the pair priced, the reader extended  next
 ```
 
 ## Success metric
@@ -406,4 +432,5 @@ library boxes resolving in the freeze : unresolved              (target 0)
 committed registrations the page names : unnamed                 (target 0)
 claims the page names without one     : named as a gap           (target 0)
 stores a post-hoc margin names as a claim: registered            (target 0)
+stores the guard reads                   : stores the page reads  (target 0 unread)
 ```

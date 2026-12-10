@@ -191,6 +191,11 @@ _SPECIFIC_FLAGS = {
     },
     "host_id": {"default": None, "help": "node host identifier"},
     "hours": {"type": float, "default": None, "help": "campaign budget (hours)"},
+    "ledger": {
+        "action": "append",
+        "default": None,
+        "help": "a store or directory a claim's guard reads (repeatable)",
+    },
     "into": {
         "type": Path,
         "default": None,
@@ -236,7 +241,7 @@ _COMMAND_SPECIFIC = {
     "ladder": ("knob", "pilot"),
     "law": ("defect",),
     "star": ("pilot",),
-    "claim": ("registration", "pilot"),
+    "claim": ("registration", "pilot", "ledger"),
     "search": ("knob", "trials", "pilot"),
     "pilot": ("pilot",),
     "triage": (),
@@ -1096,6 +1101,21 @@ def _run_star(args: argparse.Namespace) -> int:
     return 0
 
 
+def _ledger(store: Path, named: Sequence[Path] | None) -> list[Path]:
+    """The stores a claim's guard reads: the ledger, else the store's siblings.
+
+    A pair measured in another store is post-hoc for a margin written now, and
+    the page reads every store it is given. A guard that reads only the claim's
+    own store passes a pair the page refuses (W9), so the default is the
+    store's directory and ``--ledger`` names the rest.
+    """
+    roots = [Path(item) for item in named] if named else [Path(store).parent]
+    paths: list[Path] = [Path(store)]
+    for root in roots:
+        paths += sorted(root.glob("*.sqlite3")) if root.is_dir() else [root]
+    return list(dict.fromkeys(paths))
+
+
 def _run_claim(args: argparse.Namespace) -> int:
     from computronium.lab import registration
     from computronium.lab.space import seed_plan
@@ -1114,11 +1134,13 @@ def _run_claim(args: argparse.Namespace) -> int:
         return 2
     local = config.model_copy(update={"task": config.task})
     store = Store(config.store)
-    task_rows = store.results(task=config.task)
-    if registration.post_hoc(reg, task_rows, task=config.task):
+    ledger = _ledger(config.store, args.ledger)
+    guard = [row for path in ledger for row in Store(path).results(task=config.task)]
+    if registration.post_hoc(reg, guard, task=config.task):
         print(
-            "claim: REFUSED: a cell for these arms predates the registration; "
-            "a post-hoc margin cannot carry a claim"
+            "claim: REFUSED: a cell for these arms predates the registration in "
+            f"the ledger ({len(ledger)} store(s)); a post-hoc margin cannot "
+            "carry a claim"
         )
         return 1
     seeds = seed_plan(config.seed, reg.n_max)
