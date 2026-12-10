@@ -732,11 +732,17 @@ def _warm_composition(
     The compose path's first call in a process consumes RNG that no cell
     declared, so the first cell's weights are not its seed's. Warming it
     once makes ``seed -> compose`` the only path to a cell's weights.
+
+    A refused box warms nothing: the cell's own compose raises the same
+    refusal as an ``illegal`` row, so the warm-up only swallows it.
     """
     if "compose" in _WARMED:
         return
     _WARMED.add("compose")
-    _compose_cell(coordinate, geometry, shape, param_budget, task)
+    try:
+        _compose_cell(coordinate, geometry, shape, param_budget, task)
+    except EvaluationError:
+        pass
 
 
 def _evaluate_cell(
@@ -827,23 +833,30 @@ def _compose_cell(
 ) -> ComposedCell:
     """Compose a cell system from coordinate and task shape.
 
+    The registry's refusal is asked first, then the declared task-shape
+    rules: a box that composes but cannot read this task's input (a token
+    geometry on a flat sample) is refused by the same rule the planner
+    never proposes it with, so the composer and the space agree.
+
     Raises:
         EvaluationError: ``cause="illegal"`` when the ontology refuses the box
-            as declared — a pairing ``SystemConfig.validate`` forbids, or a
-            topology whose parameters the cell does not supply. That is a
-            property of the box, not of the primitive: the health matrix reads
-            the cause and records the row as inapplicable instead of opening a
-            defect for a primitive the registry already knows cannot compose
-            this way (TODO127 D17).
+            as declared — a pairing ``SystemConfig.validate`` forbids, a
+            topology whose parameters the cell does not supply, or a
+            ``search_space.task_refusal``. That is a property of the box, not
+            of the primitive: the health matrix reads the cause and records the
+            row as inapplicable instead of opening a defect for a primitive the
+            registry already knows cannot compose this way (TODO127 D17).
 
             The refusal is a type, so a plain ``ValueError`` stays an ordinary
             ``error`` row: a typo'd parameter is work, and reading it as "the
             ontology refuses this box" ranked it as design (TODO127 I1).
     """
     from computronium.core.exceptions import StructuralVoidError
+    from computronium.experiment.kernel.search_space import task_refusal
+    from computronium.experiment.schema.record import FailureCause
 
     try:
-        return compose_cell_system(
+        cell = compose_cell_system(
             coordinate=coordinate,
             geometry=dict(geometry or {}),
             input_shape=shape.input_shape,
@@ -852,9 +865,11 @@ def _compose_cell(
             task=task,
         )
     except StructuralVoidError as exc:
-        from computronium.experiment.schema.record import FailureCause
-
         raise EvaluationError(FailureCause.ILLEGAL, str(exc)) from exc
+    refusal = task_refusal(coordinate, shape, getattr(task, "name", None))
+    if refusal is not None:
+        raise EvaluationError(FailureCause.ILLEGAL, refusal)
+    return cell
 
 
 def _needs_stability(params: Mapping[str, Any] | None) -> bool:

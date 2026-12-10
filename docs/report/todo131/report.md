@@ -1,8 +1,8 @@
 # The lab report: a page with its figures
 
 - stores: `results/lab/todo130/v1.sqlite3`, `results/lab/todo130/digits.sqlite3`
-- cells: 1231
-- defects: 183 (139 open)
+- cells: 1247
+- defects: 183 (104 open)
 - figures: 6
 - the page is a query over the stores; no cell was spent
 
@@ -13,7 +13,7 @@
 3. **A chance-level ladder point learns under a moved law** — `digits`: 33 of 41 arms closed (8 open, by axis: unmoved 1, update 7) and `schedule_free` at `step_size=0.1` read 0.0917 under feedforward and 0.6806 under attention.
 4. **The law fix at a claim-strength read** — `breast_cancer`: 7 of 20 arms closed at five seeds (13 open).
 5. **The library is closed under its index** — 75 primitives over 6 axes resolve in the freeze, 0 unresolved boxes.
-6. **What is not a result** — 131 open defects, 0 timeouts, 0 job errors — the queue is work, not a page. The `char_ngram` 18 error causes are the next defects, not a claim.
+6. **What is not a result** — 96 open defects, 0 timeouts, 0 job errors — the queue is work, not a page. No error cause is open: the queue is the below-bar arms, not a claim.
 
 ## The figures
 
@@ -32,7 +32,7 @@
 - store(s): `results/lab/todo130/v1.sqlite3`, `results/lab/todo130/digits.sqlite3`
 - task(s): `breast_cancer`, `cartpole`, `char_ngram`, `cifar10`, `digits`
 - seeds: 0, 1, 2, 3, 4
-- n: 1056
+- n: 1072
 - shows: each task's ruler distribution against its declared bar
 
 ![The profiles](figures/profiles.png)

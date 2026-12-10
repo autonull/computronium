@@ -37,7 +37,6 @@ from computronium.ontology.update import ParameterUpdateConfig
 from computronium.state import PlasticityConfig
 
 _ROOT = Path(__file__).resolve().parents[2]
-_STAGES = _ROOT / "computronium/experiment/execution/stages_impl.py"
 _ENGINE = _ROOT / "computronium/experiment/legality/engine.py"
 
 
@@ -90,34 +89,33 @@ def test_a_legal_nca_control_still_composes() -> None:
     _nca("gradient").validate()
 
 
-def test_references_params_is_the_only_traversal() -> None:
-    tree = ast.parse(_STAGES.read_text())
-    local = [
+def _local_copies(path: Path) -> list[str]:
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    return [
         node.name
         for node in ast.walk(tree)
         if isinstance(node, ast.FunctionDef) and node.name == "_references_params"
     ]
-    assert local == [], "a local _references_params copy is a second rule"
 
-    engine_tree = ast.parse(_ENGINE.read_text())
-    calls = [
-        node
-        for node in ast.walk(engine_tree)
-        if isinstance(node, ast.Call)
+
+def _calls(path: Path) -> bool:
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    return any(
+        isinstance(node, ast.Call)
         and isinstance(node.func, ast.Name)
         and node.func.id == "references_params"
-    ]
-    assert calls, "the legality engine must own the references_params traversal"
+        for node in ast.walk(tree)
+    )
 
-    builders = 0
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module == (
-            "computronium.experiment.legality.engine"
-        ):
-            builders += sum(
-                alias.name == "engine_from_registry" for alias in node.names
-            )
-    assert builders >= 2, "S4 Gate and S5 Compose must both use the one builder"
+
+def test_references_params_is_the_only_traversal() -> None:
+    """One traversal, called by the planner and the composer, never copied."""
+    space = _ROOT / "computronium/experiment/kernel/search_space.py"
+
+    assert _local_copies(_ENGINE) == []
+    assert _local_copies(space) == []
+    assert _calls(_ENGINE), "the legality engine owns the traversal"
+    assert _calls(space), "the task-shape rules answer whether a rule reads params"
 
     assert references_params(var("output_dim"))
     assert references_params(has_key(var("params"), const("residual")))

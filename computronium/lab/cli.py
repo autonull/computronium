@@ -2227,7 +2227,7 @@ def _round_retest(
                 ),
                 refresh=True,
             )
-            rule = rule_named(defect.mechanism) or rule_for_box(defect.box)
+            rule = rule_named(defect.mechanism) or rule_for_box(defect.box, defect.task)
             if rule is not None:
                 # An illegal box never measures: its retest is the refusal,
                 # and the quarantine closes only when it names the rule.

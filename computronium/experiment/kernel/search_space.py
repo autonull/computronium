@@ -284,15 +284,11 @@ def _is_geometry_task_compatible(
     if domain == "graph" or geometry == "graph":
         return domain == "graph" and geometry == "graph"
 
-    # conv unfolds a 2-D/3-D grid. A flat feature vector is viewed as one
-    # sample per element (measured: cora's 2708x1433 input died in unfold).
-    if geometry == "conv":
-        return rank >= 3
-
-    # nca updates a cell grid, so it needs the task's real H and W. A flat
-    # feature vector has no grid: sizing 28x28 from a constant ignored a
-    # 21-feature task and died at the first update (measured: copy_task).
-    if geometry == "nca":
+    # conv unfolds a 2-D/3-D grid, nca updates a cell grid, and a spatial
+    # lattice is a (depth, height, width) field: a flat feature vector has
+    # no grid. Measured 2026-12-10: cora's 2708x1433 input died in unfold;
+    # a flat char_ngram/cartpole input died in the first flatten.
+    if geometry in {"conv", "nca", "spatial_lattice"}:
         return rank >= 3
 
     # The token lane is a property of both sides: the task declares token ids
@@ -324,6 +320,7 @@ def _task_domain(task_id: str | None) -> str | None:
 
 TARGET_LANE_RULE: Final = "class-index primitive on a continuous-target task"
 BATCH_LAYOUT_RULE: Final = "credit × task batch-layout disagreement"
+GEOMETRY_TASK_RULE: Final = "geometry × task shape disagreement"
 TOKEN_LANE_RULE: Final = (  # ruff: ignore[hardcoded-password-string] - a rule name, not a credential
     "geometry × task token-lane disagreement"
 )
@@ -507,6 +504,36 @@ def _structural_rejection(
     if rejections is not None:
         rejections[reason] += 1
     return reason
+
+
+TASK_RULES: Final = (
+    TOKEN_LANE_RULE,
+    GEOMETRY_TASK_RULE,
+    TARGET_LANE_RULE,
+    BATCH_LAYOUT_RULE,
+)
+
+
+def task_refusal(
+    coordinate: Coordinate, task_shape: TaskShape, task_id: str | None = None
+) -> str | None:
+    """The declared task-shape rule a box breaks, else ``None``.
+
+    One home for the four rules the planner applies to a coordinate, so the
+    composer refuses the same box the planner never proposes: a box that
+    trains into a shape raise is not a measurement failure, it is a box the
+    declared space already refuses (measured 2026-12-10: four conv and
+    causal-transformer cells on flat tasks died inside the first batch).
+    """
+    token = _token_lane_rule(coordinate, task_shape)
+    if token is not None:
+        return token
+    if not _is_geometry_task_compatible(coordinate.geometry, task_shape, task_id):
+        return GEOMETRY_TASK_RULE
+    lane = _target_lane_rule(coordinate, task_shape.target_kind)
+    if lane is not None:
+        return lane
+    return _batch_layout_rule(coordinate, task_shape.batch_layout)
 
 
 class VoidCache:
@@ -1575,37 +1602,14 @@ def iter_candidates(  # ruff: ignore[complex-structure]
         if rejection is not None:
             continue
 
-        # Explicit geometry-task compatibility filter
+        # The declared task-shape rules: the same four the composer refuses.
         if shape is not None:
-            task_shape = shape(task)
-            token = _token_lane_rule(coordinate, task_shape)
-            if token is not None:
+            refusal = task_refusal(coordinate, shape(task), schedule.task_id)
+            if refusal is not None:
                 if use_void_cache and void_cache:
                     void_cache.record_void(coordinate, schedule.task_id)
                 if rejections is not None:
-                    rejections[token] += 1
-                continue
-            if not _is_geometry_task_compatible(
-                coordinate.geometry, task_shape, schedule.task_id
-            ):
-                if use_void_cache and void_cache:
-                    void_cache.record_void(coordinate, schedule.task_id)
-                if rejections is not None:
-                    rejections["geometry x task"] += 1
-                continue
-            lane = _target_lane_rule(coordinate, task_shape.target_kind)
-            if lane is not None:
-                if use_void_cache and void_cache:
-                    void_cache.record_void(coordinate, schedule.task_id)
-                if rejections is not None:
-                    rejections[lane] += 1
-                continue
-            layout = _batch_layout_rule(coordinate, task_shape.batch_layout)
-            if layout is not None:
-                if use_void_cache and void_cache:
-                    void_cache.record_void(coordinate, schedule.task_id)
-                if rejections is not None:
-                    rejections[layout] += 1
+                    rejections[refusal] += 1
                 continue
 
         if check_composable and shape is not None:
@@ -1656,5 +1660,6 @@ __all__ = [
     "iter_candidates",
     "narrow_domain",
     "search_space_from_spec",
+    "task_refusal",
     "void_refusal",
 ]

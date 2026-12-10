@@ -320,7 +320,7 @@ def _rule(defect: Defect) -> str | None:
     """
     from computronium.lab.triage import rule_for_box, rule_named
 
-    return rule_named(defect.mechanism) or rule_for_box(defect.box)
+    return rule_named(defect.mechanism) or rule_for_box(defect.box, defect.task)
 
 
 def _close(

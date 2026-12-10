@@ -269,9 +269,21 @@ class Pool:
                         args=(spec,),
                         timeout=spec.timeout_s or self._timeout_s,
                     )
-                except (BrokenProcessPool, RuntimeError) as exc:
-                    broken = True
-                    future = _FailedFuture(exc)
+                except BrokenProcessPool, RuntimeError:
+                    # A pool that died before scheduling measured nothing:
+                    # drop it and resubmit on a fresh worker, so the row is a
+                    # cell's outcome, not the manager's corpse (TODO131 W2).
+                    self._discard(pool)
+                    pool = self._ensure_pool(chunk)
+                    try:
+                        future = pool.schedule(
+                            run_cell,
+                            args=(spec,),
+                            timeout=spec.timeout_s or self._timeout_s,
+                        )
+                    except (BrokenProcessPool, RuntimeError) as exc:
+                        broken = True
+                        future = _FailedFuture(exc)
                 scheduled.append((future, spec))
             poisoned = False
             for index, (future, spec) in enumerate(scheduled):

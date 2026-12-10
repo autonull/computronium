@@ -15,11 +15,11 @@ names what is remarkable and what is not.
 
 | slice | status | evidence |
 |---|---|---|
-| W0 the example report | **done** | `docs/report/todo131/report.md` (1231 cells, 183 defects, 6 figures, 0 cells spent); `scripts/reports/todo131_report.py`; `computronium/visualization/lab_report.py`; the three locks in `tests/unit/visualization/`; the six claims: first +0.0939 [+0.0356, +0.1483], p=0.0463, MDE 0.0569, n=5; screen 14 of 14; digits 33 of 41; breast 7 of 20; 75 primitives × 6 axes; 131 open, 0 timeouts, 0 job errors |
-| W1 the 8 `digits` arms | **next** | the 8 open arms are `update` moves: `bayesian_online`, `cascade_synapse`, `elastic_consolidation`, `local_adam`, `mean_norm`, `natural_gradient` at 1e-4 and 1e-5, plus the unmoved reference; screen one named candidate per arm at 2 seeds |
-| W2 the 18 `char_ngram` error causes | **next** | the 18 open error defects include tensor-size ×2 and `Pool` ×1; `cartpole` adds the 4-element scalar ×2; the other 13 are rule refusals; fix the three real raises or quarantine each box with a lock |
-| W3 the 2 reopened arms | **next** | `law_fix` closes only when every retest seed clears; the two V9 arms clear 2 of 5, so they need a new mechanism, screened at 2 seeds before a claim |
-| W4 a resume | after W1–W3 | the store is the checkpoint; a resume spends only the pending cells |
+| W0 the example report | **done** | `docs/report/todo131/report.md` (re-rendered after W2: 1247 cells, 183 defects, 6 figures, 0 cells spent); `scripts/reports/todo131_report.py`; `computronium/visualization/lab_report.py`; the three locks in `tests/unit/visualization/`; the six claims: first +0.0939 [+0.0356, +0.1483], p=0.0463, MDE 0.0569, n=5; screen 14 of 14; digits 33 of 41; breast 7 of 20; 75 primitives × 6 axes; 104 open, 0 timeouts, 0 job errors |
+| W1 the 8 `digits` arms | **done** | `docs/pilot/todo131/W1.md`; `results/lab/todo131/w1-screen.log`: `plasticity=closed_form_ridge` at 2 seeds, 8 arms, 16 cells, 0 closed, 8 open; the 8 candidates collapse to 2 read-outs |
+| W2 the `char_ngram` error causes | **done** | `docs/pilot/todo131/W2.md`; `scripts/probes/todo131_raises.py` reproduced 5 real raises; one declared gate + one pool retry; `scripts/probes/todo131_retest.py` closed 35 error causes (`char_ngram` 18, `cartpole` 17): 0 open errors; two locks |
+| W3 the 2 reopened arms | **next** | `geometry=attention` clears 2 of 5; a different move screened at 2 seeds, then a claim at 5 |
+| W4 a resume | after W3 | the store is the checkpoint; a resume spends only the pending cells |
 
 What W0 learned while rendering (the page exposed it):
 
@@ -51,6 +51,9 @@ What W0 learned while rendering (the page exposed it):
 | an illegal box is quarantined, never trained | `triage.rule_for_box`, `quarantine` |
 | the queue's price is the box's, not the arm's | V15's 53 legal moves per arm |
 | a partial retest is the defect it was | `CellResult.clears` |
+| the composer asks the declared space before it composes | `search_space.task_refusal`, `evaluate._compose_cell` |
+| a lane refusal is named by its rule, not by its batch message | `triage.rule_named`, `rule_for_box(box, task)` |
+| a dead pool is a fresh pool, not a cell's row | `pool._run`; `test_a_dead_pool_is_not_a_cell_error.py` |
 
 The first two lessons were defects found *by* the execution: a retune
 could close a below-bar arm on an unmoved cell (V9, `defects.law_fix`), and
@@ -110,7 +113,7 @@ Locks:
 - `test_a_figure_names_its_store_task_and_seeds.py`
 - `test_the_report_is_byte_identical_to_the_stores.py`
 
-## W1 — the screen for the 8 open `digits` arms (1 day)
+## W1 — the screen for the 8 open `digits` arms (1 day) — DONE
 
 V15 names 424 legal one-axis moves (53 per arm, all on substrate,
 geometry, plasticity and dynamics). Name one candidate per arm — the
@@ -118,9 +121,18 @@ cheapest legal screen — run it at `space.SCREEN_SEEDS` (2), and close or
 refuse each. A claim (5) only after a screen closes the arm. The probe is
 `scripts/probes/todo130_candidates.py`.
 
-## W2 — the 18 `char_ngram` error causes (1–2 days)
+Executed (2026-12-10): `comp law --task digits --level
+plasticity:closed_form_ridge --seeds 2` — 8 arms, 16 cells, 0 closed,
+8 open (`docs/pilot/todo131/W1.md`). The candidate is the move with the
+best prior (0.8917 at five seeds on the reference) and the cheapest
+measured cell (4.7 s); it refuses because it replaces the readout (the
+8 boxes read 2 rows), so the arm's `update` law no longer moves the
+score. The next screen names `substrate=analog` — the reference's 0.3656
+at five seeds — since `plasticity` and `geometry=attention` are spent.
 
-Three distinct raises are real code defects, not ledger work:
+## W2 — the 35 error causes at `char_ngram` and `cartpole` (1–2 days) — DONE
+
+Five real raises, not 35:
 
 ```text
 the size of tensor a (96) must match the size of tensor b (32)   x2
@@ -128,16 +140,30 @@ Training failed: a Tensor with 4 elements cannot be converted   x2
 RuntimeError: Unexpected error within the Pool                   x1
 ```
 
-Reproduce each with a probe that spends one cell, fix it or quarantine
-its box with a lock, and close the defect on a moved retest. The other 15
-error causes are rule refusals (`predictive_settling_credit`, …) — already
-quarantined, keep.
+All four tensor/shape raises are one layout: a flat sample folded into
+rows by `conv`/`causal_transformer`, and the Pool row is a dead pool at
+`scheduled` time. The declared space already refuses the four boxes
+(`geometry × task shape`, `geometry × task token-lane`); the composer
+did not ask, so one gate (`search_space.task_refusal`) now runs there,
+the task-rule names are `illegal` in `triage`, and a dead pool is
+discarded and resubmitted once.
+
+Executed (2026-12-10): `todo131_raises.py` reproduced each raise with
+one cell; `todo131_retest.py` closed 35 error causes (`char_ngram` 18,
+`cartpole` 17) — 0 error causes open (`docs/pilot/todo131/W2.md`). The
+locks are `test_task_shape_refusal_lock.py` and
+`test_a_dead_pool_is_not_a_cell_error.py`; the remaining opens at both
+tasks are the below-bar arms (11 and 49), which the law fix owns.
 
 ## W3 — the two reopened arms (1 day)
 
 Their geometry move clears 2 of 5 seeds, so they close only on a law
-change that moves every seed — a new mechanism, screened (W1) before its
-claim.
+change that moves every seed — a new mechanism, screened before its
+claim. W1 spent `plasticity=closed_form_ridge` and `geometry=attention`;
+the next named candidate is `substrate=analog` (0.3656 on the reference
+at five seeds) at `space.SCREEN_SEEDS` on the two reopened boxes, then a
+claim at 5 only if every screen seed clears. The two reopened defects
+are `82445bc6` and `9ba1e60f` in `results/lab/todo130/v1.sqlite3`.
 
 ## W4 — a resume, only if needed
 
@@ -154,10 +180,10 @@ cells, so W1–W3 never re-run an 8 h campaign to answer one screen.
 
 ```text
 W0 the example report: report.md + figures, every claim named    DONE
-W1 the 8 digits arms: one named mechanism, screened at 2 seeds    next
-W2 the 18 char_ngram error causes: fixed or quarantined, one lock each  next
+W1 the 8 digits arms: one named mechanism, screened at 2 seeds    DONE (0 closed, 8 refused)
+W2 the error causes: fixed or quarantined                         DONE (0 of 35 open)
 W3 the two reopened arms: a law change screened, claimed at 5     next
-W4 a resume only if W1-W3 needs cells                            after W1-W3
+W4 a resume only if W1-W3 needs cells                            after W3
 ```
 
 ## Success metric
@@ -166,6 +192,6 @@ W4 a resume only if W1-W3 needs cells                            after W1-W3
 claims in the report with CI, p, MDE, n : claims without one     (target 0)
 figures naming store/task/seeds/n      : figures without        (target 0)
 screen verdicts disagreeing with 5     : arms read at both       (target 0)
-char_ngram error causes open          : fixed or quarantined     (target 0 of 18)
+char_ngram error causes open          : fixed or quarantined     (target 0 of 35)
 library boxes resolving in the freeze : unresolved              (target 0)
 ```

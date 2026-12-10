@@ -776,7 +776,9 @@ def _page(  # ruff: ignore[too-many-arguments, too-many-positional-arguments] - 
     char_errors = sum(
         1
         for defect in campaign_defects
-        if defect.task == "char_ngram" and defect.cause == "error"
+        if defect.task == "char_ngram"
+        and defect.status == "open"
+        and defect.cause == "error"
     )
     lines = [
         "# The lab report: a page with its figures",
@@ -996,11 +998,16 @@ def _library_sentence(library: _Library) -> str:
 def _not_a_result_sentence(
     open_total: int, timeouts: int, errors: int, char_errors: int
 ) -> str:
+    tail = (
+        f"The `char_ngram` {char_errors} error causes are the next defects, not "
+        "a claim."
+        if char_errors
+        else "No error cause is open: the queue is the below-bar arms, not a claim."
+    )
     return (
         "**What is not a result** — "
         f"{open_total} open defects, {timeouts} timeouts, {errors} job errors "
-        "— the queue is work, not a page. The `char_ngram` "
-        f"{char_errors} error causes are the next defects, not a claim."
+        f"— the queue is work, not a page. {tail}"
     )
 
 

@@ -67,24 +67,29 @@ def rule_named(message: str) -> str | None:
 
     A refused box is not a failed measurement: the law never ran, so the
     training probe can never pass and the retest is the refusal itself.
-    The rule is read from the one registry, never from a message pattern.
+    The rule is read from the one registry, never from a message pattern;
+    the declared task-shape rules are the space's own names, and the
+    composer refuses a box with them (TODO131 W2).
     """
+    from computronium.experiment.kernel.search_space import TASK_RULES
     from computronium.experiment.schema.registries import (
         CONSTRAINTS_REGISTRY,
         ConstraintKind,
     )
     from computronium.experiment.schema.seed_registries import seed_all_registries
 
-    seed_all_registries()
     name = message.partition(":")[0].strip()
+    if name in TASK_RULES:
+        return name
+    seed_all_registries()
     spec = CONSTRAINTS_REGISTRY.get(name)
     if spec is None or spec.kind is not ConstraintKind.VOID:
         return None
     return name
 
 
-def rule_for_box(box: dict[str, object]) -> str | None:
-    """The registry's void rule a box refuses, read over its six names.
+def rule_for_box(box: dict[str, object], task: str | None = None) -> str | None:
+    """The void rule a box refuses, read over its six names and the task.
 
     A message names a rule only when the composer raises the rule's own
     name; a duplicate check in ``validate`` raises a value message instead
@@ -93,6 +98,11 @@ def rule_for_box(box: dict[str, object]) -> str | None:
     same rules the search space refuses, evaluated over the box's own six
     axes, so a quarantine is classified by the rule it breaks and never
     by the wording that broke it (TODO128 R3, V4's rule).
+
+    With a task, the declared task-shape rules are asked first: the box's
+    six names alone cannot say whether a geometry reads this task's input
+    (TODO131 W2), and the threshold that refused the box is the rule its
+    quarantine names.
     """
     from computronium.experiment.legality.dsl import CoordinateContext, evaluate
     from computronium.experiment.legality.engine import void_rules
@@ -103,8 +113,16 @@ def rule_for_box(box: dict[str, object]) -> str | None:
     names = {axis: str(box.get(axis, "")) for axis in AXES}
     if not all(names.values()):
         return None
+    coordinate = Coordinate(**names, params={})
+    if task is not None:
+        from computronium.experiment.kernel.evaluate import task_shape
+        from computronium.experiment.kernel.search_space import task_refusal
+
+        refusal = task_refusal(coordinate, task_shape(task), task)
+        if refusal is not None:
+            return rule_named(refusal) or refusal
     seed_all_registries()
-    context = CoordinateContext(Coordinate(**names, params={}))
+    context = CoordinateContext(coordinate)
     for rule in void_rules():
         if not evaluate(rule.predicate, context):
             return rule.name
@@ -125,7 +143,7 @@ def rule_for_row(result: CellResult) -> str | None:
         return named
     if result.cause != "illegal":
         return None
-    return rule_for_box(result.spec.box.to_dict())
+    return rule_for_box(result.spec.box.to_dict(), result.spec.task)
 
 
 def _status_triage(result: CellResult) -> Triage | None:
