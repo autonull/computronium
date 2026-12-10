@@ -15,11 +15,11 @@ names what is remarkable and what is not.
 
 | slice | status | evidence |
 |---|---|---|
-| W0 the example report | **done** | `docs/report/todo131/report.md` (re-rendered after W2: 1247 cells, 183 defects, 6 figures, 0 cells spent); `scripts/reports/todo131_report.py`; `computronium/visualization/lab_report.py`; the three locks in `tests/unit/visualization/`; the six claims: first +0.0939 [+0.0356, +0.1483], p=0.0463, MDE 0.0569, n=5; screen 14 of 14; digits 33 of 41; breast 7 of 20; 75 primitives × 6 axes; 104 open, 0 timeouts, 0 job errors |
+| W0 the example report | **done** | `docs/report/todo131/report.md` (re-rendered after W3: 1251 cells, 183 defects, 6 figures, 0 cells spent); `scripts/reports/todo131_report.py`; `computronium/visualization/lab_report.py`; the three locks in `tests/unit/visualization/`; the six claims: first +0.0939 [+0.0356, +0.1483], p=0.0463, MDE 0.0569, n=5; screen 14 of 14; digits 33 of 41; breast 7 of 20; 75 primitives × 6 axes; 104 open, 0 timeouts, 0 job errors |
 | W1 the 8 `digits` arms | **done** | `docs/pilot/todo131/W1.md`; `results/lab/todo131/w1-screen.log`: `plasticity=closed_form_ridge` at 2 seeds, 8 arms, 16 cells, 0 closed, 8 open; the 8 candidates collapse to 2 read-outs |
 | W2 the `char_ngram` error causes | **done** | `docs/pilot/todo131/W2.md`; `scripts/probes/todo131_raises.py` reproduced 5 real raises; one declared gate + one pool retry; `scripts/probes/todo131_retest.py` closed 35 error causes (`char_ngram` 18, `cartpole` 17): 0 open errors; two locks |
-| W3 the 2 reopened arms | **next** | `geometry=attention` clears 2 of 5; a different move screened at 2 seeds, then a claim at 5 |
-| W4 a resume | after W3 | the store is the checkpoint; a resume spends only the pending cells |
+| W3 the 2 reopened arms | **done** | `docs/pilot/todo131/W3.md`; `results/lab/todo131/w3-screen.log`: `substrate=analog` at 2 seeds, 2 arms, 4 cells, 0 closed, 13 open; the two stay open, no claim |
+| W4 a resume | not needed | W3 spent its 4 cells; the two arms stay open for the next named mechanism |
 
 What W0 learned while rendering (the page exposed it):
 
@@ -44,6 +44,7 @@ What W0 learned while rendering (the page exposed it):
 | lesson | one home |
 |---|---|
 | a screen spends 2 seeds, a claim 5 | `space.SCREEN_SEEDS`, `stats.MIN_SEEDS`; `report` refuses n<5 |
+| a screen names its arms; a typo prices no queue | `cli._select_defects`; `comp law --defect` |
 | a closure names its n; the evidence is the moved row | `defects._close`, `_campaign_page` |
 | a timeout is named, never a closed cycle | `_campaign_page` |
 | a training retest closes no rule's refusal | `defects._training` |
@@ -55,10 +56,10 @@ What W0 learned while rendering (the page exposed it):
 | a lane refusal is named by its rule, not by its batch message | `triage.rule_named`, `rule_for_box(box, task)` |
 | a dead pool is a fresh pool, not a cell's row | `pool._run`; `test_a_dead_pool_is_not_a_cell_error.py` |
 
-The first two lessons were defects found *by* the execution: a retune
-could close a below-bar arm on an unmoved cell (V9, `defects.law_fix`), and
+Two lessons were defects found *by* the execution: a retune could close
+a below-bar arm on an unmoved cell (V9, `defects.law_fix`), and
 `resolve_box` closed a rule's refusal on a green row (`defects._training`).
-The other five held.
+The other ten held.
 
 ## W0 — the example report, with plots (1 day)
 
@@ -155,7 +156,7 @@ locks are `test_task_shape_refusal_lock.py` and
 `test_a_dead_pool_is_not_a_cell_error.py`; the remaining opens at both
 tasks are the below-bar arms (11 and 49), which the law fix owns.
 
-## W3 — the two reopened arms (1 day)
+## W3 — the two reopened arms (1 day) — DONE
 
 Their geometry move clears 2 of 5 seeds, so they close only on a law
 change that moves every seed — a new mechanism, screened before its
@@ -165,10 +166,42 @@ at five seeds) at `space.SCREEN_SEEDS` on the two reopened boxes, then a
 claim at 5 only if every screen seed clears. The two reopened defects
 are `82445bc6` and `9ba1e60f` in `results/lab/todo130/v1.sqlite3`.
 
-## W4 — a resume, only if needed
+Executed (2026-12-10):
+
+```text
+uv run comp law --store results/lab/todo130/v1.sqlite3 \
+  --task breast_cancer --level substrate:analog --seeds 2 \
+  --defect 82445bc6 --defect 9ba1e60f
+| arm | seeds | cleared | closed |
+|---|---:|---:|---:|
+| 3dd1f38685b12ed0 | 2 | 0 | 0 |
+| dfd94b7269bafdc7 | 2 | 0 | 0 |
+law: 2 arm(s) at substrate=analog, 4 cell(s), 0 closed, 13 open
+```
+
+The candidate reads 0.6053 and 0.3596 on the adam box and 0.5965 and
+0.3596 on the euclidean box, against the 0.6316 bar: seed 0 is close,
+seed 1 is far, and no seed clears. The screen refuses, so the five-seed
+claim does not run and no registration is written: a registration after
+these cells would be post-hoc for the same treatment box. The two
+defects stay open (`82445bc6b38170aeeab4`,
+`9ba1e60f6aed09bc6dce`). The next screen names the first claim's
+crossing (`geometry=attention x substrate=analog`) at two seeds; it needs
+a two-axis screen. The one-axis moves with a prior on this task are
+spent.
+
+`comp law --defect` is the guard this screen added: a prefix selects
+the named open defects' arms, and a prefix matching none or several is
+refused before a cell runs. Without it the screen prices all 13 open
+`breast_cancer` arms (26 cells); with it, 4 cells
+(`docs/pilot/todo131/W3.md`).
+
+## W4 — a resume, only if needed — NOT NEEDED
 
 The campaign's store is the checkpoint. A resume spends only the pending
-cells, so W1–W3 never re-run an 8 h campaign to answer one screen.
+cells, so W1–W3 never re-run an 8 h campaign to answer one screen. W3
+spent its 4 cells; the two reopened arms stay open for the next named
+mechanism, not for a resume.
 
 ## Bans
 
@@ -182,8 +215,8 @@ cells, so W1–W3 never re-run an 8 h campaign to answer one screen.
 W0 the example report: report.md + figures, every claim named    DONE
 W1 the 8 digits arms: one named mechanism, screened at 2 seeds    DONE (0 closed, 8 refused)
 W2 the error causes: fixed or quarantined                         DONE (0 of 35 open)
-W3 the two reopened arms: a law change screened, claimed at 5     next
-W4 a resume only if W1-W3 needs cells                            after W3
+W3 the two reopened arms: screened; a claim only if it clears     DONE (0 closed, 2 refused)
+W4 a resume only if W1-W3 needs cells                             not needed
 ```
 
 ## Success metric

@@ -3649,6 +3649,7 @@
     ],
     "law": [
       "config",
+      "defect",
       "device",
       "epochs",
       "level",

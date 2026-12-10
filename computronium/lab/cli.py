@@ -178,6 +178,11 @@ _SPECIFIC_FLAGS = {
     "check": {"action": "store_true", "help": "check only, do not spend cells"},
     "close": {"action": "store_true", "help": "close the declared round"},
     "coordinate": {"action": "store_true", "help": "coordinate multiple nodes"},
+    "defect": {
+        "action": "append",
+        "default": None,
+        "help": "open defect key or unique prefix to fix (repeatable)",
+    },
     "fix_class": {"dest": "fix_class", "default": None, "help": "defect class to fix"},
     "format": {
         "choices": ("md", "json", "csv"),
@@ -229,7 +234,7 @@ _COMMAND_SPECIFIC = {
     "preflight": (),
     "probe": (),
     "ladder": ("knob", "pilot"),
-    "law": (),
+    "law": ("defect",),
     "star": ("pilot",),
     "claim": ("registration", "pilot"),
     "search": ("knob", "trials", "pilot"),
@@ -1260,6 +1265,30 @@ def _one_law(declarations: Sequence[str]) -> tuple[str, str]:
     return axis, level
 
 
+def _select_defects(
+    defects: Sequence[Defect], selected: Sequence[str] | None
+) -> list[Defect]:
+    """The named open defects; a prefix must name exactly one, or refuse.
+
+    A law fix spends cells on every arm it reads, so an unnamed selection is
+    the whole queue. A screen names its arms by the defect that proves them,
+    and a prefix that matches none or several is refused before a cell runs:
+    a typo must not silently price the task.
+    """
+    if not selected:
+        return list(defects)
+    chosen: list[Defect] = []
+    for prefix in dict.fromkeys(selected):
+        matches = [defect for defect in defects if defect.key.startswith(prefix)]
+        if len(matches) != 1:
+            named = ", ".join(defect.key for defect in matches) or "none"
+            msg = f"--defect {prefix!r} names {len(matches)} open defects: {named}"
+            raise ValueError(msg)
+        if matches[0] not in chosen:
+            chosen.append(matches[0])
+    return chosen
+
+
 def _law_arms(
     defects: Sequence[Defect], axis: str, level: str
 ) -> dict[str, tuple[Box, list[Defect]]]:
@@ -1284,10 +1313,11 @@ def _run_law(args: argparse.Namespace) -> int:
 
     A ladder point below the task's best point is not closed by its own
     retune: the same box returns the same score, and ``_passes`` refuses it.
-    The fix is the law: every arm's box moved on one axis (V6's
+    The fix is the law: the arm's box moved on one axis (V6's
     ``geometry=attention``), retested on every seed at the moved box. The
     closure names the moved row (``defects.law_fix``), so the ledger reads
-    the law it moved to.
+    the law it moved to. ``--defect`` names the arms a screen prices; without
+    it the command reads the task's whole queue.
     """
     from computronium.lab.defects import law_fix, open_defects
     from computronium.lab.store import Store
@@ -1299,12 +1329,19 @@ def _run_law(args: argparse.Namespace) -> int:
         print(f"law: REFUSED: {exc}")
         return 2
     store = Store(config.store)
-    open_now = [
-        defect
-        for defect in open_defects(store, task=config.task)
-        if defect.cause == "ok"
-    ]
-    arms = _law_arms(open_now, axis, level)
+    try:
+        selected = _select_defects(
+            [
+                defect
+                for defect in open_defects(store, task=config.task)
+                if defect.cause == "ok"
+            ],
+            args.defect,
+        )
+    except ValueError as exc:
+        print(f"law: REFUSED: {exc}")
+        return 2
+    arms = _law_arms(selected, axis, level)
     if not arms:
         print(f"law: no open defect moves on {axis}={level}")
         return 1
