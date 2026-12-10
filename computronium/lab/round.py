@@ -335,8 +335,9 @@ def ledger_work(defects: Sequence[Defect]) -> list[Work]:
     the composer named its rule carries a generated path no test answers,
     so the plan reads the registry's rule and its one lock (V11).
     """
+    from computronium.lab.defects import rule_of
     from computronium.lab.queue import Work
-    from computronium.lab.triage import QUARANTINE_LOCK, rule_for_box
+    from computronium.lab.triage import QUARANTINE_LOCK
 
     return [
         Work(
@@ -347,11 +348,7 @@ def ledger_work(defects: Sequence[Defect]) -> list[Work]:
             leverage=0,
             mechanism=defect.mechanism,
             probe=defect.probe,
-            test=(
-                QUARANTINE_LOCK
-                if rule_for_box(defect.box, defect.task)
-                else defect.test
-            ),
+            test=QUARANTINE_LOCK if rule_of(defect) else defect.test,
             defect=defect.key,
         )
         for defect in defects

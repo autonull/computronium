@@ -2461,9 +2461,8 @@ def _round_retest(
     config: LabConfig, store, declared
 ) -> Callable[[object], tuple[bool, str]]:
     """The fix lane's retest: a green rerun, or a refusal that names the rule."""
-    from computronium.lab.defects import open_defects, quarantine, resolve_box
+    from computronium.lab.defects import open_defects, quarantine, resolve_box, rule_of
     from computronium.lab.space import Box
-    from computronium.lab.triage import rule_for_box, rule_named
 
     def retest(job) -> tuple[bool, str]:
         named = open_defects(store, task=job.task or None)
@@ -2492,7 +2491,7 @@ def _round_retest(
                 ),
                 refresh=True,
             )
-            rule = rule_named(defect.mechanism) or rule_for_box(defect.box, defect.task)
+            rule = rule_of(defect)
             if rule is not None:
                 # An illegal box never measures: its retest is the refusal,
                 # and the quarantine closes only when it names the rule.
