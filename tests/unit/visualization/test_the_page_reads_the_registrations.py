@@ -152,6 +152,7 @@ def test_a_cell_before_the_registration_cannot_carry_a_claim(render) -> None:
     page = render(late).markdown
     assert "**A post-hoc margin**" in page
     assert "**The first claim**" not in page
+    assert "**A claim no registration names**" in page
 
 
 def test_a_claim_no_registration_names_is_a_gap(render) -> None:

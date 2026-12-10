@@ -895,7 +895,11 @@ def _claims(
                 post_hoc=post_hoc(reg, task_rows, reg.task),
             )
         )
-    named = {(item.task, item.move) for item in registered if item.contrast is not None}
+    named = {
+        (item.task, item.move)
+        for item in registered
+        if item.contrast is not None and not item.post_hoc
+    }
     unregistered = tuple(
         item
         for item in _reference_claims(rows, references)
