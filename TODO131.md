@@ -1,6 +1,6 @@
 # TODO131 — the loop that repairs the system, then reports it
 
-The lab is a working loop: 1320 cells, 183 defects (81 open), 6 figures, and a page
+The lab is a working loop: 1357 cells, 206 defects (76 open), 6 figures, and a page
 that names every claim with its registration. This plan is the loop's own
 page: what runs, what each rung costs, and the state the last rounds left.
 The report is the loop's last step, not its work.
@@ -52,7 +52,7 @@ arms closed. The rules it enforces:
 | the claim on `digits` | a new pair at `step_size=0.02`, registered before its seed | `configs/lab/digits_81833ed493c8d5ee_311321e97b7ce6fc.json` |
 | the report | rendered from three stores, byte-reproducible | `docs/report/todo131/report.md` |
 | the replication | the digits crossing is a claim on `copy_task` | `results/lab/todo131/replicate.sqlite3` |
-| the ledger | 81 open defects, 0 error causes | `docs/report/todo131/report.md`; `comp defects` |
+| the ledger | 76 open defects (W21 closes 28, reopens 15), 0 error causes | `docs/report/todo131/report.md`; `comp defects` |
 | the next task | the atlas's choice; `--task` narrows | `cli._sec_tasks`; `schedule.coverage_schedule` |
 
 ## The work, in the order it repairs the system
