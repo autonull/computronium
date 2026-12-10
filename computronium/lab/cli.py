@@ -1811,9 +1811,8 @@ def _refusal_retest(
 def _run_fix(args: argparse.Namespace) -> int:
     """Run one defect's probe under its failing lock; close only on a move."""
     from computronium.lab import fix
-    from computronium.lab.defects import all_defects
+    from computronium.lab.defects import all_defects, rule_of
     from computronium.lab.store import Store
-    from computronium.lab.triage import rule_named
 
     config = _config(args)
     named = args.defect or ()
@@ -1834,7 +1833,7 @@ def _run_fix(args: argparse.Namespace) -> int:
     if defect.status != "open":
         print(f"fix: {defect.key} is already {defect.status}; nothing to fix")
         return 2
-    rule = rule_named(defect.mechanism)
+    rule = rule_of(defect)
     outcome = (
         fix.quarantine(
             defect,

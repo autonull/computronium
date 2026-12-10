@@ -848,6 +848,16 @@ def build_geometry_config_dispatch(  # ruff: ignore[complex-structure, too-many-
         if "patch_embed_dim" not in geometry:
             geometry["patch_embed_dim"] = 0  # Will use d_model in builder
 
+    # A vision input is a (C, H, W) field, so a lattice topology reads it as
+    # one lattice per channel when the box names no shape. Measured
+    # 2026-12-10: cifar10's spatial_lattice cell raised "requires
+    # lattice_dims" for a shape its own input already carried.
+    if topology == "spatial_lattice" and "lattice_dims" not in geometry:
+        if len(input_shape) == 3:
+            geometry["lattice_dims"] = tuple(int(dim) for dim in input_shape)
+        elif len(input_shape) == 2:
+            geometry["lattice_dims"] = (1, *(int(dim) for dim in input_shape))
+
     _check_geometry_input_compat(topology, input_shape, required_input, geometry)
     _validate_geometry_keys(topology, geometry)
 

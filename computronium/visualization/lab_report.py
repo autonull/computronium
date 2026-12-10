@@ -816,15 +816,10 @@ def _page(  # ruff: ignore[too-many-arguments, too-many-positional-arguments] - 
 ) -> str:
     screen_agree = sum(1 for arm in screen if arm[1] == arm[2])
     open_total = sum(1 for defect in defects if defect.status == "open")
-    campaign_open = sum(1 for defect in campaign_defects if defect.status == "open")
     timeouts = sum(1 for row in campaign_rows if row.status == "timeout")
     errors = sum(1 for row in campaign_rows if row.status == "crash")
-    char_errors = sum(
-        1
-        for defect in campaign_defects
-        if defect.task == "char_ngram"
-        and defect.status == "open"
-        and defect.cause == "error"
+    error_causes = sum(
+        1 for defect in defects if defect.status == "open" and defect.cause != "ok"
     )
     lines = [
         "# The lab report: a page with its figures",
@@ -845,7 +840,7 @@ def _page(  # ruff: ignore[too-many-arguments, too-many-positional-arguments] - 
         _law_sentence(law, rows),
         _claim_law_sentence(claim_law),
         _library_sentence(library),
-        _not_a_result_sentence(campaign_open, timeouts, errors, char_errors),
+        _not_a_result_sentence(open_total, timeouts, errors, error_causes),
     ]
     lines += [f"{index}. {text}" for index, text in enumerate(results, 1)]
     lines += [
@@ -1154,12 +1149,12 @@ def _library_sentence(library: _Library) -> str:
 
 
 def _not_a_result_sentence(
-    open_total: int, timeouts: int, errors: int, char_errors: int
+    open_total: int, timeouts: int, errors: int, error_causes: int
 ) -> str:
     tail = (
-        f"The `char_ngram` {char_errors} error causes are the next defects, not "
-        "a claim."
-        if char_errors
+        f"The {error_causes} open error cause(s) are the next defects: a "
+        "composer's missing shape or a rule's refusal, not a claim."
+        if error_causes
         else "No error cause is open: the queue is the below-bar arms, not a claim."
     )
     return (

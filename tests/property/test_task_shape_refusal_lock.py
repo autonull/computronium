@@ -52,6 +52,10 @@ class _Task:
     name = "char_ngram"
 
 
+class _Cifar:
+    name = "cifar10"
+
+
 def _coordinate(task: str, geometry: str) -> Coordinate:
     return Coordinate(
         substrate="digital",
@@ -79,6 +83,32 @@ def test_the_composer_refuses_the_same_box_by_name() -> None:
         )
     assert raised.value.cause == "illegal"
     assert rule_named(str(raised.value)) == TOKEN_LANE_RULE
+
+
+def test_the_composer_refuses_a_graph_box_on_a_vision_task_by_name() -> None:
+    """The declared rule is asked before the builder, so its name wins."""
+    coordinate = _coordinate("cifar10", "graph")
+    with pytest.raises(EvaluationError) as raised:
+        _compose_cell(coordinate, None, task_shape("cifar10", "cpu"), 50_000, _Cifar())
+    assert raised.value.cause == "illegal"
+    assert rule_named(str(raised.value)) == GEOMETRY_TASK_RULE
+    assert "edge_index" not in str(raised.value)
+
+
+def test_a_vision_lattice_derives_its_dims_from_the_input() -> None:
+    """A (C, H, W) input is a (C, H, W) lattice; the builder is not asked to guess."""
+    from computronium.experiment.kernel._geometry_builders import (
+        build_geometry_config_dispatch,
+    )
+
+    config = build_geometry_config_dispatch(
+        "spatial_lattice",
+        input_shape=(3, 32, 32),
+        output_dim=10,
+        param_budget=0,
+        geometry={},
+    )
+    assert config.lattice_dims == (3, 32, 32)
 
 
 def test_a_legal_box_keeps_its_rule_free() -> None:

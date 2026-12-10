@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from computronium.experiment.kernel import evaluate
+from computronium.experiment.schema.coordinate import Coordinate
 from computronium.lab import health
 from computronium.lab.cell import CellResult, CellSpec
 from computronium.lab.queue import queue
@@ -40,6 +41,17 @@ def _cell() -> CellSpec:
     return CellSpec(box=Box(dynamics="diffusion"), task="digits", seed=0, epochs=10)
 
 
+COORDINATE = Coordinate(
+    substrate="digital",
+    geometry="feedforward",
+    dynamics="instantaneous",
+    plasticity="null",
+    credit="gradient",
+    update="euclidean",
+    params={},
+)
+
+
 def test_a_refused_box_records_its_cause(monkeypatch: pytest.MonkeyPatch) -> None:
     from computronium.core.exceptions import StructuralVoidError
 
@@ -52,7 +64,7 @@ def test_a_refused_box_records_its_cause(monkeypatch: pytest.MonkeyPatch) -> Non
 
     with pytest.raises(EvaluationError) as raised:
         evaluate._compose_cell(  # pyright: ignore[reportPrivateUsage]
-            coordinate=object(),  # type: ignore[arg-type]
+            coordinate=COORDINATE,
             geometry={},
             shape=evaluate.TaskShape(input_shape=(4,), output_dim=3),
             param_budget=0,

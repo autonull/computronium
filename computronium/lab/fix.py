@@ -97,13 +97,15 @@ def quarantine(
 
     A rule's refusal is not a failed measurement: the law never ran, so a
     training retest can never pass and only the same rule's fresh refusal
-    closes it (`defects.quarantine`). The lock is the quarantine's own,
-    so it passes before the fix; a lock that does not pass names a
-    mechanism the test does not hold.
+    closes it (`defects.quarantine`). The lock is the quarantine's own, not
+    the row's: a row recorded before the composer named its rule carries a
+    generated path no test answers (`round.ledger_work`). A lock that does
+    not pass names a mechanism the test does not hold.
     """
     from computronium.lab.defects import quarantine as close
+    from computronium.lab.triage import QUARANTINE_LOCK
 
-    ok, before = (lock_runner or lock)(defect.test)
+    ok, before = (lock_runner or lock)(QUARANTINE_LOCK)
     if not ok:
         return Fix(
             defect=defect.key,

@@ -1,6 +1,6 @@
 # TODO131 — the loop that repairs the system, then reports it
 
-The lab is a working loop: 1299 cells, 183 defects (83 open), 6 figures, and a page
+The lab is a working loop: 1299 cells, 183 defects (81 open), 6 figures, and a page
 that names every claim with its registration. This plan is the loop's own
 page: what runs, what each rung costs, and the state the last rounds left.
 The report is the loop's last step, not its work.
@@ -48,7 +48,7 @@ arms closed. The rules it enforces:
 | the fix lane | `comp fix --defect` runs the lock, the probe, the retest | `computronium/lab/fix.py` |
 | the report | rendered from three stores, byte-reproducible | `docs/report/todo131/report.md` |
 | the replication | the digits crossing is a claim on `copy_task` | `results/lab/todo131/replicate.sqlite3` |
-| the ledger | 83 open defects, 2 error causes (a capability gap, not a rule) | `docs/report/todo131/report.md`; `comp defects` |
+| the ledger | 81 open defects, 0 error causes | `docs/report/todo131/report.md`; `comp defects` |
 | the next task | the atlas's choice; `--task` narrows | `cli._sec_tasks`; `schedule.coverage_schedule` |
 
 ## The work, in the order it repairs the system
@@ -118,7 +118,7 @@ name. Delivered in this order:
 
 The plan's slices are done; the queue is the next cycle, in this order:
 
-1. **one failing lock per mechanism.** 83 defects are open, and the locks
+1. **one failing lock per mechanism.** 81 defects are open, and the locks
    the ledger names already pass (`comp fix` refused the first with
    `1 passed in 8.66s`), so the lane closes none before it spends a cell.
    The next slice writes the failing lock that names the mechanism, then
@@ -134,13 +134,10 @@ The plan's slices are done; the queue is the next cycle, in this order:
    registry's alphabetical first task (`acrobot`, 115 s per cell), not the
    cheapest: order the first cycle by the pilot's price so breadth is a
    gate, not a bill.
-4. **the two capability gaps.** `spatial_lattice` needs `lattice_dims` and
-   `graph` needs `edge_index`: those refusals are the composer's missing
-   shape, not a void rule, so no quarantine closes them. Supply the params
-   or declare the axis unavailable on the task.
-5. **the page's queue sentence.** It says "No error cause is open" while
-   the two gaps are open, and its count reads one store's queue. The
-   renderer should read the ledger it names.
+4. **the lattice cell's fixed-point.** The primitive now composes a vision
+   input, so the next slice moves its `lattice_dims` ladder (depth, then
+   the budget's hidden width) and reads whether the field learns above the
+   bar; one cell at 1 epoch read 0.100 against cifar10's 0.1 bar.
 
 ## Lessons (enforced, not re-learned)
 
@@ -174,6 +171,7 @@ The plan's slices are done; the queue is the next cycle, in this order:
 | the climb asks the cheapest rung that settles it | `sec.decide`, `sec.settle` |
 | a fix needs a failing lock and a cell that moved | `fix.run` |
 | an illegal box closes on its rule's fresh refusal | `fix.quarantine`; `sec._free` reads the rule, not the cause |
+| a vision input is the lattice's shape source | `build_geometry_config_dispatch` |
 | a watchdog is the box's price, not one cap for every arm | `cli._price`, `_per_box_specs`; `--timeout` overrides it |
 | a probe that cannot run is a refusal, not a crash | `fix.probe` |
 | a round that raises is a refused row, not a crashed log | `cli._sec_settle` |
@@ -231,5 +229,5 @@ library boxes resolving in the freeze           : unresolved    (target 0)
 | W12 the climb | rung 1 on an unmeasured box; rung 3 on the committed pair | `results/lab/todo131/sec.log` |
 | W13 the fix lane | a passing lock refuses before a cell; a moved cell closes | `computronium/lab/fix.py`; `tests/unit/lab/test_a_defect_closes_only_on_a_moving_cell.py` |
 | W14 the replication | the digits crossing on `copy_task`: +0.0265 [+0.0107, +0.0415], p=0.0076, n=5 | `docs/report/todo131/report.md`; `results/lab/todo131/replicate.sqlite3` |
-| W15 the quarantine lane | 13 illegal boxes closed by `comp fix`; 2 capability gaps stay named | `results/lab/todo130/v1.sqlite3`; `comp fix` |
+| W15 the quarantine lane | 15 error causes closed: 13 quarantined, the graph box on its declared rule, the lattice box measured at 1 epoch | `results/lab/todo130/v1.sqlite3`; `comp fix` |
 | the loop | 5 recorded rounds: 3 screens, a rung 1 climb, a rung 3 claim | `results/lab/todo131/sec.log` |

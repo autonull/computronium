@@ -14,6 +14,17 @@ import pytest
 from computronium.core.exceptions import IncompatibilityError, StructuralVoidError
 from computronium.experiment.kernel import evaluate
 from computronium.experiment.kernel.evaluate import EvaluationError, TaskShape
+from computronium.experiment.schema.coordinate import Coordinate
+
+COORDINATE = Coordinate(
+    substrate="digital",
+    geometry="feedforward",
+    dynamics="instantaneous",
+    plasticity="null",
+    credit="gradient",
+    update="euclidean",
+    params={},
+)
 
 
 def _compose(monkeypatch: pytest.MonkeyPatch, error: Exception) -> None:
@@ -22,7 +33,7 @@ def _compose(monkeypatch: pytest.MonkeyPatch, error: Exception) -> None:
 
     monkeypatch.setattr(evaluate, "compose_cell_system", _raise)
     evaluate._compose_cell(  # pyright: ignore[reportPrivateUsage]
-        coordinate=object(),  # type: ignore[arg-type]
+        coordinate=COORDINATE,
         geometry={},
         shape=TaskShape(input_shape=(4,), output_dim=3),
         param_budget=0,

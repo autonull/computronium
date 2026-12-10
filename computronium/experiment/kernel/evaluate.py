@@ -833,10 +833,11 @@ def _compose_cell(
 ) -> ComposedCell:
     """Compose a cell system from coordinate and task shape.
 
-    The registry's refusal is asked first, then the declared task-shape
-    rules: a box that composes but cannot read this task's input (a token
-    geometry on a flat sample) is refused by the same rule the planner
-    never proposes it with, so the composer and the space agree.
+    The declared task-shape rules are asked before the compose: a box that
+    composes but cannot read this task's input (a token geometry on a flat
+    sample) is refused by the same rule the planner never proposes it with,
+    so the composer and the space agree. The builder's own missing topology
+    is asked after, and it stays the composer's refusal.
 
     Raises:
         EvaluationError: ``cause="illegal"`` when the ontology refuses the box
@@ -855,8 +856,11 @@ def _compose_cell(
     from computronium.experiment.kernel.search_space import task_refusal
     from computronium.experiment.schema.record import FailureCause
 
+    refusal = task_refusal(coordinate, shape, getattr(task, "name", None))
+    if refusal is not None:
+        raise EvaluationError(FailureCause.ILLEGAL, refusal)
     try:
-        cell = compose_cell_system(
+        return compose_cell_system(
             coordinate=coordinate,
             geometry=dict(geometry or {}),
             input_shape=shape.input_shape,
@@ -866,10 +870,6 @@ def _compose_cell(
         )
     except StructuralVoidError as exc:
         raise EvaluationError(FailureCause.ILLEGAL, str(exc)) from exc
-    refusal = task_refusal(coordinate, shape, getattr(task, "name", None))
-    if refusal is not None:
-        raise EvaluationError(FailureCause.ILLEGAL, refusal)
-    return cell
 
 
 def _needs_stability(params: Mapping[str, Any] | None) -> bool:

@@ -12,7 +12,13 @@ from typing import TYPE_CHECKING
 
 from computronium.lab import fix
 from computronium.lab.cell import CellResult, CellSpec
-from computronium.lab.defects import Defect, all_defects, open_defects, record
+from computronium.lab.defects import (
+    Defect,
+    all_defects,
+    open_defects,
+    record,
+    rule_of,
+)
 from computronium.lab.space import Box
 from computronium.lab.store import Store
 
@@ -210,3 +216,18 @@ def test_a_quarantine_whose_lock_fails_closes_nothing(tmp_path: Path) -> None:
     assert not outcome.closed
     assert "lock failed" in outcome.reason
     assert len(open_defects(store)) == 1
+
+
+def test_a_rule_breaking_box_names_its_rule_without_a_rule_message() -> None:
+    """A builder's message is not the rule; the box's own axes name it."""
+    from computronium.experiment.kernel.search_space import GEOMETRY_TASK_RULE
+
+    defect = Defect(
+        task="cifar10",
+        box=Box(geometry="graph").to_dict(),
+        cause="error",
+        mechanism="graph topology requires edge_index: list[list[int]]",
+        probe="uv run comp probe --task cifar10",
+        test="tests/unit/lab/test_an_illegal_box_is_quarantined.py",
+    )
+    assert rule_of(defect) == GEOMETRY_TASK_RULE

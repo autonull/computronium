@@ -31,6 +31,7 @@ __all__ = [
     "reopen",
     "resolve",
     "resolve_box",
+    "rule_of",
 ]
 
 TABLE = """
@@ -211,7 +212,7 @@ def _training(defect: Defect) -> bool:
     closes it (`quarantine`). A training retest closes a training row and
     nothing else (V11).
     """
-    return _rule(defect) is None
+    return rule_of(defect) is None
 
 
 def resolve_box(
@@ -313,10 +314,12 @@ def quarantine(
         return 0
     if rule_for_row(refusal) != mechanism:
         return 0
-    return _close(store, task, box, lambda defect: mechanism == _rule(defect), refusal)
+    return _close(
+        store, task, box, lambda defect: mechanism == rule_of(defect), refusal
+    )
 
 
-def _rule(defect: Defect) -> str | None:
+def rule_of(defect: Defect) -> str | None:
     """The rule a defect breaks: its message's name, else its box's.
 
     A row recorded before the composer named its rule carries a value
