@@ -16,10 +16,11 @@ import json
 import time
 from dataclasses import replace
 
-from computronium.experiment.kernel.evaluate import evaluate_cell
 from computronium.experiment.sec_ladder import LADDER_SEED
 from computronium.experiment.sec_loop import screen_coordinate
 from computronium.experiment.sec_pilot import BASE_BOXES, base_schedule
+
+from computronium.experiment.kernel.evaluate import evaluate_cell
 
 
 def main(argv: list[str] | None = None) -> int:

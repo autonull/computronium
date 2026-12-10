@@ -29,9 +29,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+# The annotation is evaluated (no future import), so this is a runtime import.
 import torch
-
-from computronium.experiment.execution.deadline import Deadline
+from computronium.experiment.execution.deadline import Deadline  # ruff: ignore[typing-only-third-party-import]
 
 # Optional imports for interactive mode
 TEXTUAL_AVAILABLE = importlib.util.find_spec("textual") is not None
@@ -523,8 +523,9 @@ async def _run_bias_check(
 
 def _analyze_bias(policy_results: dict, reference_store: str) -> BiasAuditResult:
     """Analyze bias across policy runs."""
-    from computronium.experiment.evidence.store import RecordStore, StoreConfig
     from computronium.experiment.surface.report import ReportGenerator
+
+    from computronium.experiment.evidence.store import RecordStore, StoreConfig
 
     policy_comparison = {}
     marginal_distributions = {}
@@ -620,8 +621,9 @@ async def _generate_showcase_report(
     export_json_path = None
 
     if Path(actual_store).exists():
-        from computronium.experiment.evidence.store import RecordStore, StoreConfig
         from computronium.experiment.surface.report import ReportGenerator
+
+        from computronium.experiment.evidence.store import RecordStore, StoreConfig
 
         store = RecordStore(StoreConfig(Path(actual_store)))
         with store:

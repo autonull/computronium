@@ -21,8 +21,6 @@ import sys
 import time
 from pathlib import Path
 
-from computronium.experiment import sec_all_axes
-from computronium.experiment.schema.coordinate import Schedule
 from computronium.experiment.sec_all_axes import (
     AXIS_DEFAULTS,
     FAMILY_TO_TASK,
@@ -39,6 +37,9 @@ from computronium.experiment.sec_all_axes import (
     screen_coordinate,
 )
 
+from computronium.experiment import sec_all_axes
+from computronium.experiment.schema.coordinate import Schedule
+
 sys.path.insert(0, "/home/me/computronium")
 
 # Apply learned void rules BEFORE importing other modules that use DEFECT_REGISTRY
@@ -47,12 +48,13 @@ from computronium.experiment.legality.void_rules_learned import apply_learned_ru
 apply_learned_rules()
 print("✅ Applied learned void rules")
 
-from computronium.experiment.evidence.claims import (  # ruff: ignore[module-import-not-at-top-of-file]
-    DEFAULT_MIN_SEEDS,
-)
 from computronium.experiment.sec_parts import (  # ruff: ignore[module-import-not-at-top-of-file]
     reduce_parts,
     write_part,
+)
+
+from computronium.experiment.evidence.claims import (  # ruff: ignore[module-import-not-at-top-of-file]
+    DEFAULT_MIN_SEEDS,
 )
 
 # Load meta-SEC best params. An invalid study (objective never above 0) already

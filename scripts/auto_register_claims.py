@@ -13,6 +13,7 @@ from pathlib import Path
 
 from computronium.experiment.sec_loop import _box_summary, _coordinate, base_schedule
 from computronium.experiment.sec_pilot import BASE_BOXES, base_family
+
 from computronium.validation.preregistration import (
     EffectSizeRegistration,
 )

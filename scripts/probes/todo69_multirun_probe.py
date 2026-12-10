@@ -26,12 +26,13 @@ import tempfile
 import time
 from pathlib import Path
 
-from computronium.experiment.schema.axis import StructuralAxis
 from computronium.experiment.surface.cli import (
     RUN_PROFILES,
     execute_spec,
     spec_from_profile,
 )
+
+from computronium.experiment.schema.axis import StructuralAxis
 
 SECOND_CREDIT = ("homeostatic", "temporal_trace")
 

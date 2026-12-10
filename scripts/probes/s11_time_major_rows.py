@@ -28,10 +28,11 @@ import argparse
 from dataclasses import replace
 from pathlib import Path
 
+from computronium.experiment.sec_loop import _provenance, base_schedule
+
 from computronium.experiment.evidence.store import RecordStore, StoreConfig
 from computronium.experiment.kernel.evaluate import cell_record
 from computronium.experiment.schema.coordinate import Coordinate
-from computronium.experiment.sec_loop import _provenance, base_schedule
 
 AXES = {
     "substrate": "digital",

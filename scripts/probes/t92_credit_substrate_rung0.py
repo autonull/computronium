@@ -33,12 +33,12 @@ import time
 from dataclasses import dataclass
 
 import torch
-
 from computronium.experiment.evidence.liveness import (
     CANONICAL,
     one_step_fingerprint,
     same_fingerprint,
 )
+
 from computronium.experiment.schema.seed_registries import seed_all_registries
 
 __all__ = ["main"]

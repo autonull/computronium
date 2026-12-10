@@ -14,8 +14,6 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from computronium.experiment.kernel.evaluate import task_shape
-from computronium.experiment.schema.seed_registries import seed_all_registries
 from computronium.experiment.sec_loop import (
     _base_axes,
     _coordinate,
@@ -23,6 +21,9 @@ from computronium.experiment.sec_loop import (
     _measure,
     base_schedule,
 )
+
+from computronium.experiment.kernel.evaluate import task_shape
+from computronium.experiment.schema.seed_registries import seed_all_registries
 
 CASES = (("graph", "cora"), ("spatial_lattice", "mnist"))
 BUDGET_S = 180.0

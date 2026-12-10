@@ -27,12 +27,11 @@ STORE = REPO_ROOT / "experiment.duckdb"
 
 
 def main() -> int:
-    from playwright.sync_api import sync_playwright
-
     from computronium.experiment.execution.dashboard.web import (
         DashboardConfig,
         WebDashboard,
     )
+    from playwright.sync_api import sync_playwright
 
     dashboard = WebDashboard(
         DashboardConfig(host="127.0.0.1", port=PORT, store_path=str(STORE))

@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import time
 
-from computronium.experiment.kernel.evaluate import task_shape
 from computronium.experiment.sec_loop import (
     _iter_legal_coordinates,
     _row_budget,
@@ -24,6 +23,8 @@ from computronium.experiment.sec_loop import (
     base_schedule,
     build_census,
 )
+
+from computronium.experiment.kernel.evaluate import task_shape
 
 PRIMITIVE = "primitive.state_dynamics.diffusion"
 

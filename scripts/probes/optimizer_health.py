@@ -23,9 +23,13 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
-from computronium.experiment.evidence import RecordStore, StoreConfig
 from computronium.experiment.execution.backends import LocalBackend
 from computronium.experiment.execution.streams import progress_writer, record_sink
+from computronium.experiment.sec_loop import _base_axes
+from computronium.experiment.sec_pilot import BASE_BOXES
+from computronium.experiment.wave import _build_provenance
+
+from computronium.experiment.evidence import RecordStore, StoreConfig
 from computronium.experiment.kernel.evaluate import task_shape
 from computronium.experiment.kernel.search_space import (
     iter_candidates,
@@ -37,9 +41,6 @@ from computronium.experiment.schema import (
     StructuralAxis,
     seed_all_registries,
 )
-from computronium.experiment.sec_loop import _base_axes
-from computronium.experiment.sec_pilot import BASE_BOXES
-from computronium.experiment.wave import _build_provenance
 
 if TYPE_CHECKING:
     from computronium.experiment.schema.coordinate import Coordinate, Schedule

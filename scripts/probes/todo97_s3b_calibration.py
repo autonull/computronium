@@ -17,13 +17,14 @@ import json
 import time
 from pathlib import Path
 
-from computronium.experiment.kernel.evaluate import evaluate_cell
 from computronium.experiment.sec_pilot import (
     BASE_BOXES,
     TASK_FAMILIES,
     base_schedule,
     calibrate_control,
 )
+
+from computronium.experiment.kernel.evaluate import evaluate_cell
 
 
 def _row(family: str, device: str) -> dict[str, object]:

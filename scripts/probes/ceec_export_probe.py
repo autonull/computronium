@@ -10,8 +10,9 @@ from __future__ import annotations
 import tempfile
 from pathlib import Path
 
-from computronium.experiment.evidence import RecordStore, StoreConfig
 from computronium.experiment.evidence.ceec_export import export_claims_to_ceec
+
+from computronium.experiment.evidence import RecordStore, StoreConfig
 from computronium.experiment.kernel import cell_record
 from computronium.experiment.schema import (
     MEASURED_PARAM_BUDGET,

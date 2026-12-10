@@ -200,8 +200,9 @@ def clear_store(store_path: Path) -> None:
     writes and the run reads. A stale control plane with cancel=true would
     cause a new run to stop immediately.
     """
-    from computronium.experiment.evidence.mirror import mirror_path
     from computronium.experiment.execution.control import control_plane_path
+
+    from computronium.experiment.evidence.mirror import mirror_path
 
     for path in (store_path, mirror_path(store_path), control_plane_path(store_path)):
         if path.exists():
@@ -233,12 +234,13 @@ def run_second_campaign(store_path: Path) -> int:
     """
     import dataclasses
 
-    from computronium.experiment.schema.axis import StructuralAxis
     from computronium.experiment.surface.cli import (
         RUN_PROFILES,
         execute_spec,
         spec_from_profile,
     )
+
+    from computronium.experiment.schema.axis import StructuralAxis
 
     profile = RUN_PROFILES["demo"]
     axes = tuple(

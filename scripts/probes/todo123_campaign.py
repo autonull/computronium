@@ -68,6 +68,7 @@ def _schedule(args: argparse.Namespace) -> tuple[str, ...]:
     if args.atlas is None:
         return tuple(t.strip() for t in args.tasks.split(",") if t.strip())
     from computronium.experiment.registry.schedule import coverage_schedule
+
     from computronium.experiment.registry.task_registry import TaskRegistry
 
     ceiling = _COST_RANK[args.max_cost]

@@ -27,6 +27,15 @@ from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
+from computronium.experiment.sec_loop import (
+    _base_axes,
+    _box_summary,
+    _coordinate,
+    _provenance,
+    _screen_status,
+)
+from computronium.experiment.sec_pilot import BASE_BOXES, base_family, base_schedule
+
 from computronium.experiment.evidence.store import RecordStore, StoreConfig
 from computronium.experiment.kernel.evaluate import (
     EvaluationError,
@@ -42,14 +51,6 @@ from computronium.experiment.kernel.search_space import (
     void_refusal,
 )
 from computronium.experiment.schema.seed_registries import seed_all_registries
-from computronium.experiment.sec_loop import (
-    _base_axes,
-    _box_summary,
-    _coordinate,
-    _provenance,
-    _screen_status,
-)
-from computronium.experiment.sec_pilot import BASE_BOXES, base_family, base_schedule
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

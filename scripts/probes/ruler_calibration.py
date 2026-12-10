@@ -20,10 +20,11 @@ import math
 import time
 from pathlib import Path
 
+from computronium.experiment.param_estimator import resolve_native_model
+
 from computronium.core.system_trainer import SystemTrainer, SystemTrainerConfig
 from computronium.core.utils.device import get_device
 from computronium.domains.factory import create_task
-from computronium.experiment.param_estimator import resolve_native_model
 
 __all__ = ["calibrate_task", "main"]
 

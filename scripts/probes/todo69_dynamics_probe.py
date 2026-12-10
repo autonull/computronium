@@ -71,8 +71,9 @@ def compose(coordinate: dict[str, str], shape, device: str):
 
 
 def main() -> int:
-    from computronium.domains.factory import create_task
     from computronium.experiment.analysis.transition import build_transition
+
+    from computronium.domains.factory import create_task
     from computronium.experiment.kernel.evaluate import task_shape
 
     device = "cpu"

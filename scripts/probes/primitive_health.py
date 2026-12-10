@@ -33,10 +33,11 @@ from computronium.experiment.execution.primitive_census import (
     PrimitiveAnswer,
     primitive_answers,
 )
-from computronium.experiment.kernel.evaluate import evaluate_cell
 from computronium.experiment.sec_ladder import LADDER_SEED, _run_point, rung_zero
 from computronium.experiment.sec_loop import _box_summary, screen_coordinate
 from computronium.experiment.sec_pilot import BASE_BOXES, base_schedule
+
+from computronium.experiment.kernel.evaluate import evaluate_cell
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping

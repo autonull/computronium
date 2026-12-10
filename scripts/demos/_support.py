@@ -10,7 +10,6 @@ import asyncio
 from pathlib import Path
 from typing import Any
 
-from computronium.experiment.evidence.store import RecordStore, StoreConfig
 from computronium.experiment.execution.allocator import EvidenceDrivenAllocator
 from computronium.experiment.execution.backends import LocalBackend
 from computronium.experiment.execution.pipeline import PipelineConfig, PipelineRunner
@@ -21,6 +20,8 @@ from computronium.experiment.execution.policy import (
     SynthesisPolicy,
     UniformRandomPolicy,
 )
+
+from computronium.experiment.evidence.store import RecordStore, StoreConfig
 from computronium.experiment.execution.stage import StageId
 from computronium.experiment.kernel.resources import Budget, SimpleCostModel
 from computronium.experiment.schema.record import Record

@@ -27,10 +27,11 @@ from computronium.experiment.execution.primitive_census import (
     primitive_answers,
     stability_gaps,
 )
-from computronium.experiment.kernel.evaluate import evaluate_cell
 from computronium.experiment.sec_ladder import LADDER_SEED, _run_point
 from computronium.experiment.sec_loop import screen_coordinate
 from computronium.experiment.sec_pilot import BASE_BOXES, base_schedule
+
+from computronium.experiment.kernel.evaluate import evaluate_cell
 
 ROOT: Final = Path(__file__).resolve().parents[2]
 OUT_DIR: Final = ROOT / "results" / "todo119"

@@ -14,12 +14,13 @@ import json
 import time
 from pathlib import Path
 
+from computronium.experiment.sec_loop import _is_legal, screen_coordinate
+
 from computronium.core.system_trainer.config import SystemTrainerConfig
 from computronium.core.system_trainer.train_task import train_on_task
 from computronium.domains.base import DomainType
 from computronium.domains.factory import create_task
 from computronium.experiment.kernel.compose import compose_cell_system
-from computronium.experiment.sec_loop import _is_legal, screen_coordinate
 from computronium.primitives.registry import list_primitives
 
 CASES = (

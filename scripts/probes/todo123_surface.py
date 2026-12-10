@@ -99,6 +99,7 @@ def _contrasts(rows: list[Any], task: str) -> list[dict[str, Any]]:
     2026-12-07 hour could not make.
     """
     from computronium.experiment.sec_claims import floor_for, margin_for
+
     from computronium.validation.preregistration import paired_comparison
 
     floor = floor_for(task)

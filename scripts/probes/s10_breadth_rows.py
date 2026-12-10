@@ -32,8 +32,6 @@ import json
 from dataclasses import replace
 from pathlib import Path
 
-from computronium.experiment.evidence.store import RecordStore, StoreConfig
-from computronium.experiment.kernel.evaluate import cell_record, task_shape
 from computronium.experiment.sec_census import build_census
 from computronium.experiment.sec_loop import (
     _is_legal,
@@ -42,6 +40,9 @@ from computronium.experiment.sec_loop import (
     screen_coordinate,
 )
 from computronium.experiment.sec_pilot import base_family, refusal_for
+
+from computronium.experiment.evidence.store import RecordStore, StoreConfig
+from computronium.experiment.kernel.evaluate import cell_record, task_shape
 
 AXIS = "credit"
 MAP = Path("results/sec/map.json")

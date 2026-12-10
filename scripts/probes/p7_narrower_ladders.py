@@ -16,10 +16,6 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from computronium.experiment.kernel.evaluate import (
-    task_shape,
-)
-from computronium.experiment.schema.coordinate import Schedule
 from computronium.experiment.sec_census import build_census
 from computronium.experiment.sec_deep_dive import (
     CLAIM_SEEDS,
@@ -39,6 +35,11 @@ from computronium.experiment.sec_loop import (
     screen_coordinate,
 )
 from computronium.experiment.sec_pilot import BASE_BOXES, base_schedule, refusal_for
+
+from computronium.experiment.kernel.evaluate import (
+    task_shape,
+)
+from computronium.experiment.schema.coordinate import Schedule
 from computronium.validation.preregistration import (
     DEFAULT_ALPHA,
     ThresholdRegistration,

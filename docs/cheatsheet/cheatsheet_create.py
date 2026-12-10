@@ -225,10 +225,11 @@ def _tasks() -> tuple[tuple[str, ...], dict[str, tuple[str, ...]]]:
 
 
 def collect() -> Bundle:
+    from computronium.experiment.execution.policy import POLICY_CATALOG
+
     import computronium
     from computronium.core.system_trainer import SystemTrainerConfig
     from computronium.experiment.evidence.store import RecordStore
-    from computronium.experiment.execution.policy import POLICY_CATALOG
     from computronium.experiment.execution.stage import STAGE_REGISTRY
     from computronium.experiment.schema import metrics as kernel_metrics
     from computronium.experiment.schema import seed_registries

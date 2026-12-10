@@ -32,13 +32,15 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
 from computronium.experiment.sec_pilot import BASE_BOXES
-from computronium.primitives import cases, fit
-from computronium.primitives.registry import get_primitive_spec
 from computronium.primitives.surface import laws, surface, validate
 
+from computronium.primitives import cases, fit
+from computronium.primitives.registry import get_primitive_spec
+
 if TYPE_CHECKING:
-    from computronium.experiment.schema.coordinate import Coordinate
     from computronium.primitives.surface import Law
+
+    from computronium.experiment.schema.coordinate import Coordinate
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUT = ROOT / "results" / "p1"

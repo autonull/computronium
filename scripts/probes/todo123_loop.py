@@ -97,6 +97,7 @@ def main(argv: list[str] | None = None) -> int:
     scheduled: tuple[tuple[str, str], ...] = ()
     if args.atlas is not None:
         from computronium.experiment.registry.schedule import coverage_schedule
+
         from computronium.experiment.registry.task_registry import TaskRegistry
 
         ceiling = _COST_RANK[args.max_cost]

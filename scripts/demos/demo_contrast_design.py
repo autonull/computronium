@@ -16,6 +16,7 @@ from computronium.experiment.execution.contrast_design import (
     Factor,
     create_ofat_design,
 )
+
 from computronium.experiment.schema.coordinate import DataOrigin
 
 

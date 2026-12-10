@@ -45,13 +45,17 @@ from collections import Counter
 from typing import cast
 
 import torch
-
 from computronium.experiment.evidence.liveness import (
     CANONICAL,
     describe,
     one_step_fingerprint,
     same_fingerprint,
 )
+from computronium.experiment.surface.combinations import (
+    AXIS_ORDER,
+    declared_space,
+)
+
 from computronium.experiment.legality.dsl import CoordinateContext, evaluate
 from computronium.experiment.legality.engine import void_rules
 from computronium.experiment.schema.axis import AXES_REGISTRIES, StructuralAxis
@@ -59,10 +63,6 @@ from computronium.experiment.schema.coordinate import Coordinate
 from computronium.experiment.schema.seed_registries import (
     _UNAVAILABLE,
     seed_all_registries,
-)
-from computronium.experiment.surface.combinations import (
-    AXIS_ORDER,
-    declared_space,
 )
 
 __all__ = ["main"]

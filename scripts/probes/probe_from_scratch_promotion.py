@@ -12,8 +12,9 @@ from __future__ import annotations
 import tempfile
 from pathlib import Path
 
-from computronium.experiment.evidence import RecordStore, StoreConfig
 from computronium.experiment.registry.loop import LoopConfig, LoopDriver
+
+from computronium.experiment.evidence import RecordStore, StoreConfig
 from computronium.experiment.schema import seed_all_registries
 
 

@@ -14,7 +14,6 @@ import time
 from pathlib import Path
 from typing import Any
 
-from computronium.experiment.schema.coordinate import Schedule
 from computronium.experiment.sec_deep_dive import (
     CLAIM_SEEDS,
     LADDER_FACTORS,
@@ -37,6 +36,8 @@ from computronium.experiment.sec_loop import (
     base_schedule,
 )
 from computronium.experiment.sec_pilot import BASE_BOXES, base_family
+
+from computronium.experiment.schema.coordinate import Schedule
 from computronium.validation.preregistration import (
     EffectSizeRegistration,
 )

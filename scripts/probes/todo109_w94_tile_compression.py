@@ -28,9 +28,9 @@ import tempfile
 from pathlib import Path
 
 import yaml
+from computronium.experiment.surface import cli
 
 from computronium.experiment.evidence import RecordStore, StoreConfig
-from computronium.experiment.surface import cli
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CELL_SPEC = REPO_ROOT / "configs" / "tile_cell.yaml"

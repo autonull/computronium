@@ -14,13 +14,14 @@ import math
 import time
 from pathlib import Path
 
+from computronium.experiment.sec_loop import _AXIS_DEFAULTS, _coordinate
+from computronium.experiment.sec_pilot import BASE_BOXES, base_schedule
+
 from computronium.experiment.kernel.evaluate import CellEvaluation, evaluate_cell
 from computronium.experiment.registry.task_registry import (
     TaskRegistry,
     primary_pass_bar,
 )
-from computronium.experiment.sec_loop import _AXIS_DEFAULTS, _coordinate
-from computronium.experiment.sec_pilot import BASE_BOXES, base_schedule
 
 
 def _control(task_id: str, device: str) -> dict[str, float | int | None]:

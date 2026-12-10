@@ -185,6 +185,17 @@ def reopen(store: Store, key: str, reason: str) -> bool:
     return bool(changed)
 
 
+def _training(defect: Defect) -> bool:
+    """Whether a training retest can close the defect.
+
+    A rule's refusal is not a failed measurement: the law never ran, so a
+    green row can never prove it fixed and only the rule's fresh refusal
+    closes it (`quarantine`). A training retest closes a training row and
+    nothing else (V11).
+    """
+    return _rule(defect) is None
+
+
 def resolve_box(
     store: Store,
     task: str,
@@ -203,7 +214,13 @@ def resolve_box(
     """
     if not test_passed or not retests:
         return 0
-    return _close(store, task, box, lambda defect: _passes(defect, retests), retests[0])
+    return _close(
+        store,
+        task,
+        box,
+        lambda defect: _training(defect) and _passes(defect, retests),
+        retests[0],
+    )
 
 
 def law_fix(
@@ -241,7 +258,13 @@ def law_fix(
     moved = arm.with_(**{axis: level})
     if moved == arm or any(retest.spec.box != moved for retest in retests):
         return 0
-    return _close(store, task, box, lambda defect: _passes(defect, retests), retests[0])
+    return _close(
+        store,
+        task,
+        box,
+        lambda defect: _training(defect) and _passes(defect, retests),
+        retests[0],
+    )
 
 
 def quarantine(

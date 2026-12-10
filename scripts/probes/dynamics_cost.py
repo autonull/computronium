@@ -12,10 +12,11 @@ import asyncio
 import time
 from pathlib import Path
 
-from computronium.experiment.evidence.store import RecordStore, StoreConfig
 from computronium.experiment.execution.backends import LocalBackend
 from computronium.experiment.execution.pipeline import PipelineConfig, PipelineRunner
 from computronium.experiment.execution.policy import StratifiedRandomPolicy
+
+from computronium.experiment.evidence.store import RecordStore, StoreConfig
 from computronium.experiment.kernel.resources import Budget, SimpleCostModel
 from computronium.experiment.schema.axis import Domain, StructuralAxis
 from computronium.experiment.schema.run_spec import (

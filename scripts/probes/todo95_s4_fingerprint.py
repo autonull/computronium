@@ -12,7 +12,6 @@ Run:
 from __future__ import annotations
 
 import torch
-
 from computronium.experiment.evidence.liveness import (
     CANONICAL,
     one_step_fingerprint,

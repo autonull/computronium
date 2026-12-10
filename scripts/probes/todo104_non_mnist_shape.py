@@ -10,10 +10,11 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from computronium.experiment.kernel.evaluate import task_shape
-from computronium.experiment.schema.seed_registries import seed_all_registries
 from computronium.experiment.sec_all_axes import _build_axis_box
 from computronium.experiment.sec_loop import _measure, base_schedule, screen_coordinate
+
+from computronium.experiment.kernel.evaluate import task_shape
+from computronium.experiment.schema.seed_registries import seed_all_registries
 
 CASES = (
     ("conv", "usps", (1, 16, 16)),

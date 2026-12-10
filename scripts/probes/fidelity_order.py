@@ -27,10 +27,11 @@ import json
 import math
 from dataclasses import replace
 
-from computronium.experiment.kernel.evaluate import evaluate_cell
-from computronium.experiment.schema.coordinate import Coordinate, Schedule
 from computronium.experiment.sec_loop import _is_legal, screen_coordinate
 from computronium.experiment.sec_pilot import BASE_BOXES, base_schedule
+
+from computronium.experiment.kernel.evaluate import evaluate_cell
+from computronium.experiment.schema.coordinate import Coordinate, Schedule
 
 ARMS = (
     "gradient",
