@@ -90,7 +90,7 @@ def test_an_open_illegal_box_is_a_free_rung(tmp_path: Path) -> None:
         task="breast_cancer",
         box=Box().to_dict(),
         cause="illegal",
-        mechanism="the target lane rule",
+        mechanism="sequence_credit_requires_recurrent_geometry",
         probe="uv run comp triage --task breast_cancer",
         test="tests/unit/lab/test_an_illegal_box_is_quarantined.py",
     )
@@ -106,6 +106,30 @@ def test_an_open_illegal_box_is_a_free_rung(tmp_path: Path) -> None:
     assert question.free
     assert Box().key() in question.decision
     assert "legal" in question.decision
+
+
+def test_a_rule_refusal_is_read_before_its_cause_is_named(
+    tmp_path: Path,
+) -> None:
+    """An error row whose mechanism is a rule is the same illegal box (W2)."""
+    defect = Defect(
+        task="breast_cancer",
+        box=Box().to_dict(),
+        cause="error",
+        mechanism="sequence_credit_requires_recurrent_geometry",
+        probe="uv run comp triage --task breast_cancer",
+        test="tests/unit/lab/test_an_illegal_box_is_quarantined.py",
+    )
+    question = sec.decide(
+        [_cell(Box(), 0, 0.6316)],
+        [defect],
+        tmp_path / "lab.sqlite3",
+        "breast_cancer",
+        "x",
+    )
+    assert question is not None
+    assert question.rung == 0
+    assert Box().key() in question.decision
 
 
 def test_a_registered_pair_asks_the_claim(tmp_path: Path) -> None:

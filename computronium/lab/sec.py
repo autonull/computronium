@@ -138,9 +138,12 @@ def _free(
     the reference box (the composer's rule, never a measurement), exact
     repetition across seeds (the seed never reached the trainer), and an
     illegal box still open in the ledger (the rule's refusal is the fix).
+    The ledger's illegal box is read by its rule, not its cause: a refusal
+    recorded before the judge named its class is the same rule (W2's rows).
     """
     from computronium.lab.cell import CellSpec
     from computronium.lab.rungs import compatibility_rule
+    from computronium.lab.triage import rule_named
 
     refusal = compatibility_rule(CellSpec(box=reference, task=task, seed=0, epochs=2))
     if refusal is not None:
@@ -156,7 +159,7 @@ def _free(
         (
             defect
             for defect in defects
-            if defect.cause == "illegal" and defect.status == "open"
+            if defect.status == "open" and rule_named(defect.mechanism) is not None
         ),
         None,
     )

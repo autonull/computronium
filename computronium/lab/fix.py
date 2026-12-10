@@ -19,10 +19,11 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from computronium.lab.cell import CellResult
     from computronium.lab.defects import Defect
     from computronium.lab.store import Store
 
-__all__ = ["Fix", "cell", "lock", "probe", "run"]
+__all__ = ["Fix", "cell", "lock", "probe", "quarantine", "run"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +83,65 @@ def probe(command: str) -> tuple[bool, str]:
         return False, f"the probe did not run: {exc}"
     tail = (result.stdout + result.stderr).strip().splitlines()
     return result.returncode == 0, "\n".join(tail[-5:])
+
+
+def quarantine(
+    defect: Defect,
+    store: Store,
+    *,
+    rule: str,
+    lock_runner: Callable[[str], tuple[bool, str]] | None = None,
+    retest: Callable[[], CellResult | None],
+) -> Fix:
+    """Close an illegal box on its fresh refusal, not on a green row.
+
+    A rule's refusal is not a failed measurement: the law never ran, so a
+    training retest can never pass and only the same rule's fresh refusal
+    closes it (`defects.quarantine`). The lock is the quarantine's own,
+    so it passes before the fix; a lock that does not pass names a
+    mechanism the test does not hold.
+    """
+    from computronium.lab.defects import quarantine as close
+
+    ok, before = (lock_runner or lock)(defect.test)
+    if not ok:
+        return Fix(
+            defect=defect.key,
+            before=before,
+            after=before,
+            moved=False,
+            closed=False,
+            reason="the quarantine lock failed; the rule is not the test's",
+        )
+    refusal = retest()
+    if refusal is None:
+        return Fix(
+            defect=defect.key,
+            before=before,
+            after=before,
+            moved=False,
+            closed=False,
+            reason=f"no fresh refusal names {rule}",
+        )
+    closed = (
+        close(
+            store,
+            defect.task,
+            defect.box,
+            mechanism=rule,
+            test_passed=True,
+            refusal=refusal,
+        )
+        > 0
+    )
+    return Fix(
+        defect=defect.key,
+        before=before,
+        after=before,
+        moved=refusal is not None,
+        closed=closed,
+        reason=f"{rule}: the box refused again ({refusal.spec.box.key()})",
+    )
 
 
 def cell(store: Store, defect: Defect) -> tuple[float | None, str]:

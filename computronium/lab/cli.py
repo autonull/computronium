@@ -1787,11 +1787,33 @@ def _run_report(args: argparse.Namespace) -> int:
     return 0
 
 
+def _refusal_retest(
+    config: LabConfig, store: Store, defect: Defect, rule: str
+) -> CellResult | None:
+    """One fresh cell of an illegal box: its refusal names the same rule."""
+    from computronium.lab.space import Box
+
+    local = config.model_copy(update={"task": defect.task, "store": store.path})
+    rows = _run(
+        local,
+        store,
+        _per_box_specs(
+            local,
+            [Box.from_dict(defect.box)],
+            _seeds(local, 1),
+            epochs=_star_epochs(local),
+        ),
+        refresh=True,
+    )
+    return _refusal_row(rows, rule)
+
+
 def _run_fix(args: argparse.Namespace) -> int:
     """Run one defect's probe under its failing lock; close only on a move."""
     from computronium.lab import fix
     from computronium.lab.defects import all_defects
     from computronium.lab.store import Store
+    from computronium.lab.triage import rule_named
 
     config = _config(args)
     named = args.defect or ()
@@ -1812,7 +1834,17 @@ def _run_fix(args: argparse.Namespace) -> int:
     if defect.status != "open":
         print(f"fix: {defect.key} is already {defect.status}; nothing to fix")
         return 2
-    outcome = fix.run(defect, store)
+    rule = rule_named(defect.mechanism)
+    outcome = (
+        fix.quarantine(
+            defect,
+            store,
+            rule=rule,
+            retest=lambda: _refusal_retest(config, store, defect, rule),
+        )
+        if rule is not None
+        else fix.run(defect, store)
+    )
     print(outcome.to_rows())
     return 0 if outcome.closed else 1
 

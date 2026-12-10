@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 from computronium.lab import fix
 from computronium.lab.cell import CellResult, CellSpec
-from computronium.lab.defects import Defect, all_defects, record
+from computronium.lab.defects import Defect, all_defects, open_defects, record
 from computronium.lab.space import Box
 from computronium.lab.store import Store
 
@@ -140,3 +140,73 @@ def test_a_missing_probe_leaves_the_defect_open(tmp_path: Path) -> None:
     assert not outcome.closed
     assert "did not run" in outcome.reason
     assert all_defects(store)[0].status == "open"
+
+
+RULE = "sequence_credit_requires_recurrent_geometry"
+
+
+def _illegal() -> Defect:
+    return Defect(
+        task="xor",
+        box=Box(credit="eligibility_prop").to_dict(),
+        cause="error",
+        mechanism=RULE,
+        probe="uv run comp triage --task xor",
+        test="tests/unit/lab/test_an_illegal_box_is_quarantined.py",
+    )
+
+
+def _refusal(box: Box) -> CellResult:
+    return CellResult(
+        spec=CellSpec(box=box, task="xor", seed=0, epochs=1),
+        status="error",
+        error=f"{RULE}: a time-major credit reads (time, batch, input)",
+    )
+
+
+def test_an_illegal_box_closes_on_a_fresh_refusal(tmp_path: Path) -> None:
+    """A rule's refusal closes its quarantine; a green row never can."""
+    store = Store(tmp_path / "lab.sqlite3")
+    defect = _illegal()
+    record(store, defect)
+    outcome = fix.quarantine(
+        defect,
+        store,
+        rule=RULE,
+        lock_runner=lambda _test: (True, "1 passed"),
+        retest=lambda: _refusal(Box(credit="eligibility_prop")),
+    )
+    assert outcome.closed
+    assert open_defects(store) == []
+
+
+def test_a_quarantine_without_a_refusal_stays_open(tmp_path: Path) -> None:
+    store = Store(tmp_path / "lab.sqlite3")
+    defect = _illegal()
+    record(store, defect)
+    outcome = fix.quarantine(
+        defect,
+        store,
+        rule=RULE,
+        lock_runner=lambda _test: (True, "1 passed"),
+        retest=lambda: None,
+    )
+    assert not outcome.closed
+    assert "no fresh refusal" in outcome.reason
+    assert len(open_defects(store)) == 1
+
+
+def test_a_quarantine_whose_lock_fails_closes_nothing(tmp_path: Path) -> None:
+    store = Store(tmp_path / "lab.sqlite3")
+    defect = _illegal()
+    record(store, defect)
+    outcome = fix.quarantine(
+        defect,
+        store,
+        rule=RULE,
+        lock_runner=lambda _test: (False, "1 failed"),
+        retest=lambda: _refusal(Box(credit="eligibility_prop")),
+    )
+    assert not outcome.closed
+    assert "lock failed" in outcome.reason
+    assert len(open_defects(store)) == 1

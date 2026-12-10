@@ -2,7 +2,7 @@
 
 - stores: `results/lab/todo130/v1.sqlite3`, `results/lab/todo130/digits.sqlite3`, `results/lab/todo131/replicate.sqlite3`
 - cells: 1299
-- defects: 183 (96 open)
+- defects: 183 (83 open)
 - figures: 6
 - registrations: 2 committed, 3 claim(s), 1 without cells, 1 unregistered
 - the page is a query over the stores; no cell was spent
@@ -17,7 +17,7 @@
 6. **A chance-level ladder point learns under a moved law** — `digits`: 33 of 41 arms closed (8 open, by axis: unmoved 1, update 7) and `schedule_free` at `step_size=0.1` read 0.0917 under feedforward and 0.6806 under attention.
 7. **The law fix at a claim-strength read** — `breast_cancer`: 15 of 20 arms closed at five seeds (5 open).
 8. **The library is closed under its index** — 75 primitives over 6 axes resolve in the freeze, 0 unresolved boxes.
-9. **What is not a result** — 88 open defects, 0 timeouts, 0 job errors — the queue is work, not a page. No error cause is open: the queue is the below-bar arms, not a claim.
+9. **What is not a result** — 75 open defects, 0 timeouts, 0 job errors — the queue is work, not a page. No error cause is open: the queue is the below-bar arms, not a claim.
 
 ## The figures
 
