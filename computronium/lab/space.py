@@ -155,6 +155,13 @@ def star(reference: Box, levels: Mapping[str, Sequence[str]]) -> list[Box]:
     return boxes
 
 
+#: The dev stage's screen: two paired seeds close or refuse an arm's move,
+#: and a claim re-runs the same box at ``registration.MIN_SEEDS`` (5) before
+#: a pre-registration is written. A screen at the claim's price is the
+#: expensive mistake: 205 cells against 82 for the same split (V13).
+SCREEN_SEEDS: Final = 2
+
+
 def seed_plan(_master: int, n: int, *, confirmation: bool = False) -> tuple[int, ...]:
     """The replicate seeds every box runs at: ``0..n-1``, shared across boxes.
 

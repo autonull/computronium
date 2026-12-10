@@ -21,6 +21,8 @@ from pydantic import (
     model_validator,
 )
 
+from computronium.lab.space import SCREEN_SEEDS
+
 __all__ = ["MAX_WORKER_THREADS", "KnobConfig", "LabConfig", "load"]
 
 #: The lab's one worker-thread configuration: four threads per pool, and a
@@ -56,7 +58,8 @@ class LabConfig(BaseModel):
     levels: dict[str, list[str]] = Field(default_factory=dict)
     knobs: dict[str, KnobConfig] = Field(default_factory=dict)
     seed: int = 0
-    seeds: PositiveInt = 3
+    #: The screen's replicate count; a claim names ``MIN_SEEDS`` (5) itself.
+    seeds: PositiveInt = SCREEN_SEEDS
     workers: PositiveInt = 4
     threads: PositiveInt = 1
     epochs: PositiveInt = 1

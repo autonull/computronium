@@ -36,27 +36,32 @@ The page is a query over the store, not a fixed report.
 | V10 the cycle's jobs | **done** | `docs/pilot/todo130/V10.md`; `results/lab/todo130/jobs.sqlite3` (18 cells, 2 chunks: `cartpole` closed its first cycle, 0 timeouts, 0 skipped) and `results/lab/todo130/jobs-20.sqlite3` (18 cells, 3 chunks: a 20 s chunk stops at `job judge` and the next resumes the same cycle); `test_a_cycle_resumes_at_its_next_job`, `test_a_finished_job_is_not_run_again` |
 | V11 the rule's lock | **done** | `docs/pilot/todo130/V11.md`; `results/lab/todo130/digits.sqlite3` reads 41 open and 2 resolved (from 43/0): both quarantines closed on the rule's fresh refusal, 0 new cell keys; the duplicate credit check is deleted and `diffusion_dynamics_credit` is adopted (`test_a_duplicate_refusal_names_its_rule.py`) |
 | V12 the judge is its jobs | **done** | `docs/pilot/todo130/V12.md`; a judge retest is one arm per job (`test_a_judge_retest_is_its_own_job`); the v1 run closed cycle 4 |
-| V13 the law fix | **running** | `docs/pilot/todo130/V13.md`; `breast_cancer`: 20 arms, 100 cells, 7 closed on a moved law (`geometry=attention`, 5 seeds each; 2 reopened arms clear 2 of 5 and stay open); `digits`: 41 arms, 205 cells, in progress |
+| V13 the law fix | **running** | `docs/pilot/todo130/V13.md`; `breast_cancer`: 20 arms, 100 cells (5 seeds), 7 closed on a moved law; 2 reopened arms clear 2 of 5 and stay open; `digits`: 41 arms at 2 seeds (`space.SCREEN_SEEDS`), 82 cells, in progress |
 
 **Current run (2026-12-10):** the v1 campaign is one continuous
 process (4 workers, `--hours 8`, `results/lab/todo130/run.log`): the store
 is the checkpoint, a task that raises is logged in `errors.log` while the
 next task starts, and a measured cell is skipped by its key. The `digits`
-law fix runs beside it (`results/lab/todo130/law-digits.log`): 41 arms × 5
-seeds at `geometry=attention`, the store as the checkpoint.
+law fix runs beside it (`results/lab/todo130/law-digits.log`): 41 arms × 2
+seeds (a screen, `space.SCREEN_SEEDS`) at `geometry=attention`, the store
+as the checkpoint.
 
-**What remains, in order:**
+**What remains, in order (the price in cells, not ambition):**
 
-1. **The v1 campaign's run**: running; its page reports cells, open
-   defects and errors when the budget expires. A `cifar10` cell is slow,
-   but the run does not kill it.
-2. **The `digits` queue**: the law fix is running (205 cells, ~2.4 h at
-   the priced attention cell). A closing needs every seed to clear its
-   own bar: a partial retest is the defect it was (V13, `9ba1e60f` and
-   `82445bc6` clear 2 of 5 and stay open).
-3. **The two reopened arms**: their geometry move clears 2 of 5 seeds, so
-   they close only on a law change that moves every seed — a new
-   mechanism, not another geometry retest (V13).
+1. **The `digits` law fix at the screen's two seeds** (running, 82
+   cells, ~35 min): a close needs both seeds to clear their own bar.
+   The five-seed version was 205 cells and 2.4 h for the same answer:
+   a screen is the dev stage's unit, and a claim re-runs at five.
+2. **The library audit** (one probe, minutes): every stored task
+   resolves ruler, direction, bar, resolution and floor; every measured
+   box resolves in the freeze. Each gap is a defect row; the page is
+   V14. A task without a bar is the library's first defect, not a low
+   cell to triage.
+3. **The v1 campaign's page** (running, 8 h): cells, open defects,
+   `errors.log` rows. A slow cell is a budget row, not a stop.
+4. **The two reopened arms**: their geometry move clears 2 of 5 seeds,
+   so they close only on a new mechanism that moves every seed. A
+   screen (2 seeds) prices a mechanism before a claim (5) spends it.
 
 The judgement rows the plan added and the tree now implements: a refusal
 that names a void rule is `illegal` (quarantine; no training retest), and
@@ -157,6 +162,47 @@ box is clean and the power gate passes. The task's own `ruler`,
 mechanism, probe, test, retest; the retest is a trial; the fix closes only
 on a pass. A quarantined primitive is outside the HPO space; a fixed
 primitive returns.
+
+## The seed budget (a screen is cheap, a claim is not)
+
+A screen is a development read; a claim is a registered verdict. They
+spend different seeds, and every closure names its n:
+
+| read | seeds | what it can say |
+|---|---:|---|
+| screen (`comp law`, `comp health`, `comp ladder`) | 2 (`space.SCREEN_SEEDS`) | this arm moved, or did not; a queue shrinks |
+| claim (`comp claim`, rung 3) | `registration.MIN_SEEDS` (5) | a contrast with a CI, an MDE and a p-value |
+| confirmation | the next 5 (`seed_plan(..., confirmation=True)`) | a new sample, not a rerun |
+
+A screen's close is a screening result: the defect's evidence names the
+moved row and its n, so the ledger never reads two seeds as a claim. A
+claim a screen suggested is re-run at five paired seeds before its
+pre-registration is written. A screen at the claim's price is the
+expensive mistake: the `digits` queue at five seeds is 205 cells
+(2.4 h) against 82 cells (35 min) at two, for the same closed/open
+split.
+
+## The library: tasks and primitives
+
+The library is the capability freeze (`configs/lab/capability.json`),
+generated, never edited (`scripts/simplify/capability.py`):
+
+```text
+tasks       one row per task: ruler, direction, bar, resolution, floor, price
+primitives  one row per axis value: substrate, geometry, dynamics,
+            plasticity, credit, update
+```
+
+A cell's box is a query over the index. A box whose axis value has no
+row is `illegal` at compose (a quarantine, never a training retest),
+and a task with no bar is not a task: it is a row to add. A new task or
+primitive is a row plus a price plus a lock; there is no favorite task
+and no unindexed primitive.
+
+The library's audit is a probe over the stores, not a test over
+`results/`: every stored task resolves its ruler, direction, bar,
+resolution and floor, and every measured box resolves all six axes in
+the freeze. A gap is a defect with that probe.
 
 ## The query and the report
 
@@ -280,7 +326,8 @@ V9  the retest must move the cell: 2 false closes refused  DONE (docs/pilot/todo
 V10 the cycle's jobs: a chunk ends at a job, resumes it   DONE (docs/pilot/todo130/V10.md)
 V11 the rule's lock: a duplicate refusal names its rule   DONE (docs/pilot/todo130/V11.md)
 V12 the judge is its jobs: a retest per arm               DONE (docs/pilot/todo130/V12.md)
-V13 the law fix: a moved law closes an arm               RUNNING (docs/pilot/todo130/V13.md)
+V13 the law fix: a screen's moved law closes an arm      RUNNING (docs/pilot/todo130/V13.md)
+V14 the library: every task and box resolves in the freeze  (probe + page, next)
 ```
 
 and one page per slice. The full loop is the repeat; the first result is
@@ -299,6 +346,9 @@ declared knobs in the HPO space      : outside it            (target 0)
 defects closed by a moved retest     : fixes without one     (target 0)
 illegal boxes quarantined by a rule  : re-measured as defects (target 0)
 experiments saved to the store       : experiments lost      (target 0)
+screen cells per arm (2 seeds)       : claim cells per arm (5) (target 2 of 5)
+stored boxes resolving in the freeze : boxes that do not     (target 0)
+tasks with a ruler, bar and floor    : tasks without one      (target 0)
 ```
 
 The plan succeeds when V0 produces the first page today, V1–V3 make the
@@ -308,7 +358,10 @@ rule's own refusal), V6 lands the first claim, V5–V7 answer an
 arbitrary query without spending a cell, V8 closes a campaign cycle
 inscribing its cells and its defects, V9 refuses a retest that did
 not move the cell, V10 closes an expensive cycle by resuming its jobs
-across chunks, and V11 closes a quarantine on the rule's fresh refusal.
+across its hours, V11 closes a quarantine on the rule's fresh refusal,
+V12 makes the judge its jobs, and V13 closes an arm on a moved law at
+a screen's two seeds — and V14 proves every task and box in the stores
+resolves in the library, so the next task is a row, not a rumor.
 
 ## What is not in this plan
 
@@ -317,3 +370,5 @@ across chunks, and V11 closes a quarantine on the rule's fresh refusal.
 - No favorite task; no `replicate`; no primary.
 - No low-cell verdict; no fix without a retest.
 - No second engine, sampler, statistics or health kind.
+- No claim at a screen's seeds; no screen at a claim's price.
+- No unindexed task or primitive; no hand task list.
