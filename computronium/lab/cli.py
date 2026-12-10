@@ -1378,7 +1378,11 @@ def _run_law(args: argparse.Namespace) -> int:
     for box, defects in arms.values():
         retests = [row for row in rows if row.spec.box == box]
         count = law_fix(
-            store, defects[0].task, defects[0].box, moved=box, retests=retests
+            store,
+            defects[0].task,
+            [defect.box for defect in defects],
+            moved=box,
+            retests=retests,
         )
         closed += count
         cleared = sum(1 for row in retests if row.clears())

@@ -244,44 +244,49 @@ def resolve_box(
 def law_fix(
     store: Store,
     task: str,
-    box: dict[str, object],
+    boxes: Sequence[dict[str, object]],
     *,
     moved: Box,
     retests: Sequence[CellResult],
 ) -> int:
-    """Close an arm's below-bar defect when its law, moved, clears.
+    """Close every below-bar arm a moved law explains.
 
     The arm's ladder already ran, so a retune of its own box returns the same
     below-bar score and `_passes` refuses it: the ledger would be a circle.
     The fix is the law: the arm's box moved on one or more declared axes
     (V6's ``geometry=attention``; W5's crossing), retested on every seed at
     the moved box, so the closure names the moved row as its evidence and the
-    arm's own bar decides.
+    arm's own bar decides. Two originals that move to the same box are one
+    arm and one evidence row: both close, or neither does.
 
     Args:
         store: The ledger.
-        task: The arm's task.
-        box: The arm's box, as the defect records it.
-        moved: The arm's box after the declared mechanism; a knob is not a law.
+        task: The arms' task.
+        boxes: The arms' original boxes, as the defects record them.
+        moved: The box after the declared mechanism; a knob is not a law.
         retests: The rows measured at the moved box, one per seed.
 
     Returns:
-        The number of defects this arm's moved law closed.
+        The number of defects the moved law closed.
     """
     from computronium.lab.space import Box
 
     if not retests:
         return 0
-    arm = Box.from_dict(box)
-    if moved == arm or any(retest.spec.box != moved for retest in retests):
+    if any(retest.spec.box != moved for retest in retests):
         return 0
-    return _close(
-        store,
-        task,
-        box,
-        lambda defect: _training(defect) and _passes(defect, retests),
-        retests[0],
-    )
+    closed = 0
+    for box in boxes:
+        if Box.from_dict(box) == moved:
+            continue
+        closed += _close(
+            store,
+            task,
+            box,
+            lambda defect: _training(defect) and _passes(defect, retests),
+            retests[0],
+        )
+    return closed
 
 
 def quarantine(

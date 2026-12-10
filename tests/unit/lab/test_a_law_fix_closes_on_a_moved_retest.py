@@ -55,7 +55,7 @@ def test_a_retune_of_the_arm_is_not_a_law_fix(tmp_path: Path) -> None:
         law_fix(
             store,
             "xor",
-            arm.to_dict(),
+            [arm.to_dict()],
             moved=arm,
             retests=[_scored(arm, 0.94)],
         )
@@ -73,7 +73,7 @@ def test_a_law_move_that_clears_the_bar_closes(tmp_path: Path) -> None:
         law_fix(
             store,
             "xor",
-            arm.to_dict(),
+            [arm.to_dict()],
             moved=moved,
             retests=[_scored(moved, 0.94)],
         )
@@ -92,7 +92,7 @@ def test_a_law_move_below_the_bar_stays_open(tmp_path: Path) -> None:
         law_fix(
             store,
             "xor",
-            arm.to_dict(),
+            [arm.to_dict()],
             moved=moved,
             retests=[_scored(moved, 0.092)],
         )
@@ -111,7 +111,7 @@ def test_a_two_axis_retest_is_not_a_one_axis_fix(tmp_path: Path) -> None:
         law_fix(
             store,
             "xor",
-            arm.to_dict(),
+            [arm.to_dict()],
             moved=arm.with_(geometry="attention"),
             retests=[_scored(moved, 0.94)],
         )
@@ -128,7 +128,7 @@ def test_a_two_axis_move_closes_on_its_own_retest(tmp_path: Path) -> None:
         law_fix(
             store,
             "xor",
-            arm.to_dict(),
+            [arm.to_dict()],
             moved=moved,
             retests=[_scored(moved, 0.94)],
         )
@@ -159,7 +159,7 @@ def test_a_law_fix_never_closes_a_rules_refusal(tmp_path: Path) -> None:
         law_fix(
             store,
             "xor",
-            arm.to_dict(),
+            [arm.to_dict()],
             moved=arm.with_(geometry="attention"),
             retests=[_scored(arm.with_(geometry="attention"), 0.94)],
         )

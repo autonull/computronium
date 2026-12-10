@@ -289,7 +289,7 @@ def _law_fix(
 ) -> _Law:
     from computronium.lab.space import AXES, Box
 
-    evidence = {(row.spec.key(), row.spec.box.key()) for row in rows}
+    evidence = {row.spec.key(): row.spec.box for row in rows}
     tasks = {defect.task for defect in defects}
     if task is None:
         task = (
@@ -302,11 +302,11 @@ def _law_fix(
         if defect.task != task:
             continue
         if defect.status == "resolved":
-            moved = Box.from_dict(defect.box).with_(geometry="attention")
-            if (str(defect.evidence), moved.key()) in evidence:
-                law_closed += 1
-            else:
+            row_box = evidence.get(str(defect.evidence))
+            if defect.cause == "error":
                 quarantined += 1
+            elif row_box is not None and row_box != Box.from_dict(defect.box):
+                law_closed += 1
             continue
         if reference is None:
             axis_counts["unreferenced"] = axis_counts.get("unreferenced", 0) + 1
@@ -917,8 +917,8 @@ def _first_claim_sentence(claim: tuple[str, Contrast] | None) -> str:
         f"**The first claim** — `{contrast.label}` at `{task}`, "
         f"{effect:+.4f} [{lo:+.4f}, {hi:+.4f}], "
         f"p={p_value:.4f}, MDE {mde:.4f}, "
-        f"{contrast.n} paired seeds — the only contrast in the ledger with "
-        "a CI, a p-value and a pre-registration."
+        f"{contrast.n} paired seeds — the first reference move in the ledger "
+        "with a CI, a p-value and a pre-registration."
     )
 
 

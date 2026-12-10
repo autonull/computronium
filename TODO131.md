@@ -21,6 +21,9 @@ names what is remarkable and what is not.
 | W3 the 2 reopened arms | **done** | `docs/pilot/todo131/W3.md`; `results/lab/todo131/w3-screen.log`: `substrate=analog` at 2 seeds, 2 arms, 4 cells, 0 closed, 13 open; the two stay open, no claim |
 | W4 a resume | not needed | W3 spent its 4 cells; the two arms stay open for the next named mechanism |
 | W5 the crossing screen | **done** | `docs/pilot/todo131/W5.md`; `results/lab/todo131/w5-screen.log`: `geometry=attention x substrate=analog` at 2 seeds, 2 arms, 4 cells, 1 of 2 seeds cleared, 0 closed, 13 open |
+| W6 the update screen | **done** | `docs/pilot/todo131/W6.md`; `results/lab/todo131/w6-screen.log`: `update=ortho_adam` at 2 seeds, 2 arms collapse to 1 box, 2 cells, 2/2 seeds cleared, 2 closed, 11 open; the 5-seed claim is post-hoc |
+| W7 the pre-registered claim | **done** | `docs/pilot/todo131/W7.md`; `results/lab/todo131/w7-claim.log`: `ortho_adam` vs euclidean at `step_size=2e-05`, 10 cells, +0.4842 [+0.3772, +0.5912], p=0.0043, MDE 0.1080, n=5, verdict claim; registration `configs/lab/breast_cancer_5aa28504203bf290_567ae13db51c8d81.json` |
+| W8 the page's registration reader | **next** | `_first_claim` reads the reference's one-axis move, not a parameter claim; the page names 1 of 2 pre-registered claims |
 
 What W0 learned while rendering (the page exposed it):
 
@@ -47,6 +50,8 @@ What W0 learned while rendering (the page exposed it):
 | a screen spends 2 seeds, a claim 5 | `space.SCREEN_SEEDS`, `stats.MIN_SEEDS`; `report` refuses n<5 |
 | a screen names its arms; a typo prices no queue | `cli._select_defects`; `comp law --defect` |
 | a mechanism names each axis once; the evidence is the moved box | `cli._law_moves`, `cli._law_arms`; `defects.law_fix` |
+| one moved box closes every original arm it explains | `defects.law_fix` takes the original boxes |
+| a screen's cells are post-hoc for its claim | `registration.post_hoc`; register before the screen |
 | a closure names its n; the evidence is the moved row | `defects._close`, `_campaign_page` |
 | a timeout is named, never a closed cycle | `_campaign_page` |
 | a training retest closes no rule's refusal | `defects._training` |
@@ -58,10 +63,11 @@ What W0 learned while rendering (the page exposed it):
 | a lane refusal is named by its rule, not by its batch message | `triage.rule_named`, `rule_for_box(box, task)` |
 | a dead pool is a fresh pool, not a cell's row | `pool._run`; `test_a_dead_pool_is_not_a_cell_error.py` |
 
-Two lessons were defects found *by* the execution: a retune could close
-a below-bar arm on an unmoved cell (V9, `defects.law_fix`), and
-`resolve_box` closed a rule's refusal on a green row (`defects._training`).
-The other eleven held.
+Four lessons were defects found *by* the execution: a retune could close
+a below-bar arm on an unmoved cell (V9, `defects.law_fix`), `resolve_box`
+closed a rule's refusal on a green row (`defects._training`), a moved box
+closed only its first original arm, and a screen's cells predated its
+claim. The other eleven held.
 
 ## W0 — the example report, with plots (1 day)
 
@@ -236,6 +242,65 @@ moves with a prior on these arms are spent; the next screen names a new
 mechanism from the report's effect tensor
 (`docs/pilot/todo131/W5.md`).
 
+## W6 — the update screen (1 day) — DONE
+
+The effect tensor's one positive primitive is `ortho_adam` (a claim on
+`cifar10`, +0.14; a coordinate on `digits`, +0.08). Both reopened arms
+moved to it map to the same box, so the screen is one arm and one
+evidence row.
+
+Executed (2026-12-10):
+
+```text
+uv run comp law --store results/lab/todo130/v1.sqlite3 \
+  --task breast_cancer --level update:ortho_adam --seeds 2 \
+  --defect 82445bc6 --defect 9ba1e60f
+| arm | seeds | cleared | closed |
+|---|---:|---:|---:|
+| 4bb87cc296fea5a1 | 2 | 2 | 2 |
+law: 1 arm(s) at update=ortho_adam, 2 cell(s), 2 closed, 11 open
+```
+
+Both seeds read 0.9561 against the 0.6316 bar; both defects close on
+the same moved row. `breast_cancer` drops from 13 to 11 open.
+
+`defects.law_fix` now takes the original boxes as a sequence: two
+originals that move to one box are one arm and one evidence row, so
+both close or neither does. The five-seed claim cannot follow: the
+screen cells for the moved box predate any registration, so
+`registration.post_hoc` refuses it. A screen that may become a claim
+must be registered before its first seed
+(`docs/pilot/todo131/W6.md`).
+
+## W7 — the pre-registered claim (1 day) — DONE
+
+The W6 screen cleared but its cells predated any registration, so the
+five-seed claim could not follow it. A fresh pair was registered before
+its first cell: `ortho_adam` against the euclidean control at the same
+`update.step_size=2e-05`.
+
+Executed (2026-12-10):
+
+```text
+configs/lab/breast_cancer_5aa28504203bf290_567ae13db51c8d81.json
+uv run comp claim --store results/lab/todo130/v1.sqlite3 \
+  --task breast_cancer \
+  --registration configs/lab/breast_cancer_5aa28504203bf290_567ae13db51c8d81.json
+| arm | seeds | val_acc |
+|---|---:|---|
+| 5aa28504203bf290 | 5 | 0.6316, 0.3684, 0.6316, 0.3684, 0.3684 |
+| 567ae13db51c8d81 | 5 | 0.9561, 0.9561, 0.9561, 0.9561, 0.9649 |
+effect +0.4842 [+0.3772, +0.5912], p=0.0043, MDE 0.1080, n=5
+verdict: claim
+```
+
+The claim is a paired contrast at five seeds, pre-registered before
+the first cell. The W6 screen at `1e-05` motivated the fresh pair at
+`2e-05`; the page's `_first_claim` reads the reference's one-axis move
+at the reference's own knobs, so it names the `digits` claim, not this
+parameter claim. W8 is the page's registration reader
+(`docs/pilot/todo131/W7.md`).
+
 ## Bans
 
 - No fixed report per question; a report is a query over the stores.
@@ -245,12 +310,15 @@ mechanism from the report's effect tensor
 ## Definition of done
 
 ```text
-W0 the example report: report.md + figures, every claim named    DONE
-W1 the 8 digits arms: one named mechanism, screened at 2 seeds    DONE (0 closed, 8 refused)
-W2 the error causes: fixed or quarantined                         DONE (0 of 35 open)
-W3 the two reopened arms: screened; a claim only if it clears     DONE (0 closed, 2 refused)
-W4 a resume only if W1-W3 needs cells                             not needed
-W5 the crossing: screened at 2 seeds; a claim only if it clears     DONE (0 closed, 2 refused)
+W0 the example report: report.md + figures, every claim named         DONE
+W1 the 8 digits arms: one named mechanism, screened at 2 seeds        DONE (0 closed, 8 refused)
+W2 the error causes: fixed or quarantined                             DONE (0 of 35 open)
+W3 the two reopened arms: screened; a claim only if it clears         DONE (0 closed, 2 refused)
+W4 a resume only if W1-W3 needs cells                                 not needed
+W5 the crossing: screened at 2 seeds; a claim only if it clears       DONE (0 closed, 2 refused)
+W6 the update screen: screened at 2 seeds; a claim only if it clears  DONE (2 closed; claim post-hoc)
+W7 the pre-registered claim: a fresh pair at 5 seeds                  DONE (claim +0.4842, p=0.0043)
+W8 the page reads the registration, not one reference move            next
 ```
 
 ## Success metric
