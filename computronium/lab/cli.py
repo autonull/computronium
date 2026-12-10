@@ -1452,8 +1452,6 @@ def _campaign_run(config: LabConfig, store, rows: Sequence[tuple[str, str]]) -> 
     import traceback
     from datetime import UTC, datetime
 
-    from computronium.lab.defects import open_defects
-
     hours = config.hours or 0.0
     deadline = time.monotonic() + hours * 3600.0 if hours else None
     errors = 0
@@ -1482,21 +1480,42 @@ def _campaign_run(config: LabConfig, store, rows: Sequence[tuple[str, str]]) -> 
             break
         if not progressed:
             time.sleep(1.0)
+    page = _campaign_page(config, rows, store, errors=errors, last_error=last_error)
+    path = config.store.with_name("campaign.md")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(page, encoding="utf-8")
+    print(page, end="")
+    return 0
+
+
+def _campaign_page(
+    config: LabConfig,
+    rows: Sequence[tuple[str, str]],
+    store,
+    *,
+    errors: int,
+    last_error: str,
+) -> str:
+    """The campaign's page: cells, open defects, timeout rows and errors.
+
+    A timeout spends a chunk and appends no cell key, so the page names it
+    as a timeout and never as a cycle closed (V9).
+    """
+    from computronium.lab.defects import open_defects
+
+    opened = open_defects(store)
+    timeouts = sum(1 for defect in opened if "watchdog" in defect.mechanism)
     lines = [
         f"# Campaign: {len(rows)} task(s), {config.hours:g} h"
         if config.hours
         else f"# Campaign: {len(rows)} task(s), one pass",
         "",
         "- schedule: " + ", ".join(f"{task} ({reason})" for task, reason in rows),
-        f"- cells: {len(store.results())}; open defects: {len(open_defects(store))}",
+        f"- cells: {len(store.results())}; open defects: {len(opened)}",
+        f"- timeouts: {timeouts}; a timeout appends no cell key",
         f"- errors: {errors}" + (f"; last: {last_error}" if last_error else ""),
     ]
-    page = "\n".join(lines) + "\n"
-    path = config.store.with_name("campaign.md")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(page, encoding="utf-8")
-    print(page, end="")
-    return 0
+    return "\n".join(lines) + "\n"
 
 
 def _run_campaign(args: argparse.Namespace) -> int:
