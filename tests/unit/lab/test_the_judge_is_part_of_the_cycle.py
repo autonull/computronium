@@ -63,3 +63,39 @@ def test_a_campaign_star_queues_the_defects_it_measured(
     defects = open_defects(store)
     assert len(defects) == 1
     assert defects[0].test.endswith("::test_below_the_best_point_is_a_defect")
+
+
+def test_a_judge_retest_is_its_own_job(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The judge's retest is one arm per job: a chunk ends between them.
+
+    Measured 2026-12-09: every expensive cycle started its judge after the
+    arms and was killed in the judge's grace, so the cycle was salvaged and
+    repeated. The 68 retests are 68 jobs; the page is a read.
+    """
+    store = Store(tmp_path / "run.sqlite3")
+    config = LabConfig(store=tmp_path / "run.sqlite3", task="digits", seeds=2)
+    boxes = [Box(), Box(geometry="attention"), Box(geometry="recurrent")]
+    calls: list[list[Box]] = []
+    monkeypatch.setattr(cli, "_tune_reference", lambda *_a, **_k: boxes[0])
+    monkeypatch.setattr(cli, "_levels", lambda *_a, **_k: {})
+    monkeypatch.setattr("computronium.lab.space.star", lambda *_a, **_k: boxes)
+    monkeypatch.setattr(cli, "_arm_move", lambda _c, _s, box, *_a, **_k: box)
+    monkeypatch.setattr(cli, "_queue_defects", lambda *_a, **_k: 0)
+    monkeypatch.setattr(cli, "_per_box_specs", lambda _c, tuned, *_a, **_k: list(tuned))
+
+    def run(_config, _store, specs, **_kwargs):
+        calls.append(list(specs))
+        return []
+
+    monkeypatch.setattr(cli, "_run", run)
+    monkeypatch.setattr(cli, "_write_report", lambda *_a, **_k: "")
+
+    jobs = dict(cli._cycle_jobs(config, store, "digits"))
+    retests = [name for name in jobs if name.startswith("judge:")]
+
+    assert retests == [f"judge:{box.key()}" for box in boxes]
+    for name in retests:
+        jobs[name]()
+    assert [len(specs) for specs in calls] == [1, 1, 1]

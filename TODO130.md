@@ -19,7 +19,7 @@ this untried combination is the next candidate.
 
 The page is a query over the store, not a fixed report.
 
-## Progress (2026-12-09, sixth pass)
+## Progress (2026-12-10, seventh pass)
 
 | slice | status | evidence |
 |---|---|---|
@@ -35,29 +35,34 @@ The page is a query over the store, not a fixed report.
 | V9 the retest must move the cell | **done** | `docs/pilot/todo130/V9.md`; the v1 store's 3 below-bar closes: 1 clears its bar, 2 sit exactly at it; the audit reopens the 2 (v1 reads 20 open, 2 resolved); `resolve_box` reads every retest seed against its own bar (`test_a_rerun_at_the_bar_is_not_a_fix`, `test_a_rerun_that_clears_its_bar_closes`, `test_a_false_close_is_reopened`) |
 | V10 the cycle's jobs | **done** | `docs/pilot/todo130/V10.md`; `results/lab/todo130/jobs.sqlite3` (18 cells, 2 chunks: `cartpole` closed its first cycle, 0 timeouts, 0 skipped) and `results/lab/todo130/jobs-20.sqlite3` (18 cells, 3 chunks: a 20 s chunk stops at `job judge` and the next resumes the same cycle); `test_a_cycle_resumes_at_its_next_job`, `test_a_finished_job_is_not_run_again` |
 | V11 the rule's lock | **done** | `docs/pilot/todo130/V11.md`; `results/lab/todo130/digits.sqlite3` reads 41 open and 2 resolved (from 43/0): both quarantines closed on the rule's fresh refusal, 0 new cell keys; the duplicate credit check is deleted and `diffusion_dynamics_credit` is adopted (`test_a_duplicate_refusal_names_its_rule.py`) |
+| V12 the judge is its jobs | **done** | `docs/pilot/todo130/V12.md`; the v1 run's first four chunks died in the judge's grace; a judge retest is now one arm per job (`test_a_judge_retest_is_its_own_job`); chunk 5 ran 53 judge jobs in 553 s with no timeout, and chunk 6 closed cycle 4 (`done`) |
 
 **What remains, in order:**
 
-1. **The v1 campaign's run**: the cycle is now its jobs (V10), so the
-   state at `results/lab/todo130/v1/supervisor.json` resumes; a full-star
-   cycle is 69 jobs (the reference's ladder, 67 arm ladders, the
-   contrast), so each cycle is several chunks and the run is hours, not
-   one pass. The launch keeps the state's schedule:
+1. **The v1 campaign's run**: the cycle is now its jobs (V10) and the
+   judge is its jobs (V12), so the state at
+   `results/lab/todo130/v1/supervisor.json` resumes; a full-star cycle is
+   the reference's ladder, 67 arm ladders, 68 judge retests and the page,
+   so each cycle is more than a chunk and the run is hours, not one pass.
+   The launch keeps the state's schedule:
    `uv run python -m computronium.lab campaign --store
    results/lab/todo130/v1.sqlite3 --tasks cartpole,char_ngram,cifar10
-   --hours 8 --chunk-s 540`. Cycle 4 is the first to resume
-   (`char_ngram`), and a chunk that ends between jobs names the same
-   cycle at its next job, not a new one. The campaign stops when its
-   schedule is exhausted (`repeat`); a timeout is a job that outgrew the
-   chunk, and the salvage names its cycle `skipped`.
+   --hours 8 --chunk-s 540`. Cycle 4 is the first the new judge closed:
+   chunk 5 ran 553 s and 53 judge jobs with no timeout, and chunk 6
+   finished the rest (`done`); cycle 5 (`cifar10`) is next. The four
+   timeouts in the page are the old judge; the campaign stops when its
+   schedule is exhausted (`repeat`), and a timeout is a job that outgrew
+   the chunk and is salvaged as `skipped`.
 2. **The defect queue**: 41 open at `digits` in the V6 store, all of
    them the ladder class (the 2 quarantines closed on the rule's fresh
    refusal, V11). A fix closes only on a passing retest; the queue is the
    ledger, not a new table: `comp defects --task digits` reads it, the
    round's planner takes its first class. The 41-cell class needs a law
-   fix per arm, not a retune: each arm already ran its own ladder, and
-   the fix lane resumes at the first one (`comp round --lane fix
-   --class I --plan --task digits`).
+   fix per arm, not a retune: each arm already ran its own ladder, so a
+   retest of its best declared point returns the same below-bar score and
+   `_passes` refuses it. That is the remaining experimental work, not a
+   lane run: the first claim's `geometry=attention` is the shape of such
+   a law change per arm.
 3. **The v1 audit's 2 reopened defects**: they sit exactly at their bars
    (V9), so they close only when an arm's retest clears its bar — the
    same law fix, read through the ledger.
@@ -288,14 +293,16 @@ V8  the campaign's first cycle: digits, 1 closed in 109 s  DONE (docs/pilot/todo
 V9  the retest must move the cell: 2 false closes refused  DONE (docs/pilot/todo130/V9.md)
 V10 the cycle's jobs: a chunk ends at a job, resumes it   DONE (docs/pilot/todo130/V10.md)
 V11 the rule's lock: a duplicate refusal names its rule   DONE (docs/pilot/todo130/V11.md)
+V12 the judge is its jobs: a retest per arm, no timeout   DONE (docs/pilot/todo130/V12.md)
 ```
 
 and one page per slice. The full loop is the repeat; the first result is
 not the last phase. The first result is `digits`: one claim, 17
 coordinates, 43 defects queued. The cheap campaign closed its first
 cycle in one chunk (page V8), and the expensive task's cycle now closes
-in chunks because a cycle is its jobs (page V10); what is left is the
-run: the v1 campaign's hours and the defect queue's fix lane.
+in chunks because a cycle is its jobs (page V10) and the judge is its
+jobs (page V12); what is left is the run: the v1 campaign's hours, and
+the defect queue's law fix per arm.
 
 ## Success metric
 

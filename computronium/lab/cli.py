@@ -1270,14 +1270,18 @@ def _campaign_star(config: LabConfig, store, task: str) -> None:
 def _cycle_jobs(
     config: LabConfig, store, task: str
 ) -> Iterator[tuple[str, Callable[[], None]]]:
-    """One task's cycle as its jobs: the tune, one per arm, then the judge.
+    """One task's cycle as its jobs: the tune, one per arm, one judge per
+    arm, then the page.
 
     A job is what the chunk's clock holds: the reference's ladder, one
-    arm's ladder, or the contrast and its page — never the whole design
-    (measured 2026-12-09: no expensive task's cycle closed, because a
-    cycle is hours of ladders and the chunk is nine minutes). The jobs
-    are read lazily, so an arm derives from the tuned reference, and each
-    job reads the store: a resume spends no cell it already measured.
+    arm's ladder, one arm's rung-3 retest, or the page — never the whole
+    design (measured 2026-12-09: no expensive task's cycle closed, because
+    a cycle is hours of ladders and the chunk is nine minutes). The judge
+    first ran every arm's retest in one job; it started after the arms and
+    was killed in its grace, so the cycle was salvaged and repeated. Each
+    arm's retest is now its own job, and the page is a read. The jobs are
+    read lazily, so an arm derives from the tuned reference, and each job
+    reads the store: a resume spends no cell it already measured.
     """
     from computronium.lab.space import star
 
@@ -1308,18 +1312,27 @@ def _cycle_jobs(
 
         yield f"arm:{box.key()}", move
 
+    for box in (reference, *boxes[1:]):
+
+        def retest(box: Box = box) -> None:
+            tuned = _arm_move(
+                local,
+                store,
+                box,
+                knobs,
+                reference,
+                seed=seeds[0],
+                epochs=epochs,
+                announce=False,
+            )
+            rows = _run(
+                local, store, _per_box_specs(local, [tuned], seeds, epochs=epochs)
+            )
+            _queue_defects(local, store, rows, rung=3)
+
+        yield f"judge:{box.key()}", retest
+
     def judge() -> None:
-        tuned = _tune_arms(
-            local,
-            store,
-            boxes,
-            knobs,
-            seed=seeds[0],
-            epochs=epochs,
-            announce=False,
-        )
-        rows = _run(local, store, _per_box_specs(local, tuned, seeds, epochs=epochs))
-        _queue_defects(local, store, rows, rung=3)
         print(_write_report(local, store, task=task, rung=3))
 
     yield "judge", judge
