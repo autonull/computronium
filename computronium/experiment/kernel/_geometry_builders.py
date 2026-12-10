@@ -19,6 +19,12 @@ from computronium.experiment.schema.geometry_keys import (
 )
 from computronium.ontology.geometry import GeometryConfig, PoolingMode
 
+#: The lattice a vision input starts from: the budget then constrains it.
+#: A box's params are floats, so a tuple cannot be declared in one; the
+#: vision input supplies the shape, and the depth x width ladder is the
+#: budget's (`_constrain_spatial_lattice_dims`).
+DEFAULT_LATTICE_DIMS: tuple[int, int, int] = (4, 4, 4)
+
 _TOPOLOGY_REQUIRED_INPUT: dict[str, str] = {
     "feedforward": "image",
     "recurrent": "image",
@@ -592,11 +598,10 @@ def build_spatial_lattice_config(
     init_scale: float,
     geometry: dict[str, object],
 ) -> GeometryConfig:
-    lattice_dims = _as_int_tuple(geometry.get("lattice_dims"), None)
-    if lattice_dims is None:
-        raise StructuralVoidError(
-            "spatial_lattice topology requires lattice_dims: (depth, height, width)"
-        )
+    lattice_dims = (
+        _as_int_tuple(geometry.get("lattice_dims"), DEFAULT_LATTICE_DIMS)
+        or DEFAULT_LATTICE_DIMS
+    )
     constrained_hidden_dims = (hidden,) * depth
     if param_budget > 0:
         for _ in range(3):

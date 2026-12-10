@@ -1,6 +1,6 @@
 # TODO131 — the loop that repairs the system, then reports it
 
-The lab is a working loop: 1310 cells, 183 defects (81 open), 6 figures, and a page
+The lab is a working loop: 1320 cells, 183 defects (81 open), 6 figures, and a page
 that names every claim with its registration. This plan is the loop's own
 page: what runs, what each rung costs, and the state the last rounds left.
 The report is the loop's last step, not its work.
@@ -26,7 +26,7 @@ writes one row per round — `results/lab/todo131/sec.log`:
 Eight rounds over two runs closed **5 of 15** `breast_cancer` arms; the climb
 then added a rung 1 verdict (a box that trains) and a rung 3 verdict (the
 committed pair's claim, and the digits crossing replicated on `copy_task`.
-The page reads the stores after them: 1310 cells, `breast_cancer` 15 of 20
+The page reads the stores after them: 1320 cells, `breast_cancer` 15 of 20
 arms closed. The rules it enforces:
 
 - a decision is asked once; the log is the loop's memory, so a refusal
@@ -47,6 +47,8 @@ arms closed. The rules it enforces:
 | rung 3 (pre-registered claim) | asked only from a committed registration | `sec._claim`; `sec.log` |
 | the fix lane | `comp fix --defect` runs the lock, the probe, the retest | `computronium/lab/fix.py` |
 | the measured lock | a measured row's lock is the store's query, not a test file | `fix.verdict`; `defects.measured` |
+| the lattice | the vision input shapes it; the budget ladders it, not a box | `DEFAULT_LATTICE_DIMS`; `comp cell`; `results/lab/todo131/lattice.sqlite3` |
+| the claim on `digits` | a new pair at `step_size=0.02`, registered before its seed | `configs/lab/digits_81833ed493c8d5ee_311321e97b7ce6fc.json` |
 | the report | rendered from three stores, byte-reproducible | `docs/report/todo131/report.md` |
 | the replication | the digits crossing is a claim on `copy_task` | `results/lab/todo131/replicate.sqlite3` |
 | the ledger | 81 open defects, 0 error causes | `docs/report/todo131/report.md`; `comp defects` |
@@ -132,26 +134,41 @@ The plan's slices are done; the queue is the next cycle, in this order:
    `breast_cancer`: lock before `val_acc=0.6316 vs bar 0.6316`, lock after
    `val_acc=0.3684`, row still open — a fresh seed reads the arm at
    chance, so the move is the law's (V13), not the lane's.
-2. **the registration's first task is still unclaimed.** The digits
-   crossing now replicates on `copy_task` (+0.0265 [+0.0107, +0.0415],
-   p=0.0076, n=5), so the page names a replicated claim; the crossing on
-   `digits` itself is named as a plan, not a claim, because its cells
-   predate the registration. `comp claim` on the registered crossing read
-   `nothing to run: 10 declarations are measured` and a post-hoc
-   coordinate (+0.0317, p=0.1206, n=5): both arms' seeds are already
-   spent, so a fresh store over the old pair is the same circle. A claim
-   there needs a new pair on `digits`, not a rerun of these cells.
+2. **the registration's first task is claimed (done).** The digits
+   crossing replicates on `copy_task` (+0.0265 [+0.0107, +0.0415],
+   p=0.0076, n=5). The crossing on `digits` was not a claim: `comp claim`
+   read `nothing to run` and a post-hoc coordinate (+0.0317, p=0.1206,
+   n=5), and a fresh registration on the same pair was refused by the
+   ledger (`a cell for these arms predates the registration in the
+   ledger (5 store(s))`) — the control at `step_size=0.1` is reused by
+   every pair, so reusing it is the circle. A new pair at
+   `step_size=0.02`, both arms unmeasured, registered before its first
+   seed (`configs/lab/digits_81833ed493c8d5ee_311321e97b7ce6fc.json`),
+   read a claim: `geometry=conv` +0.8072 [+0.7744, +0.8350], p=0.0076,
+   MDE 0.0306, n=5, single-task on `digits`.
 3. **cheap-first breadth (done).** `cli._sec_tasks` started a fresh store
    at the registry's alphabetical first task (`acrobot`, 115 s per cell),
    not the cheapest: `schedule.coverage_schedule` now takes the pilot's
    price and an unpriced task sorts after every priced one
    (`cli._pilot_prices`), so breadth is a gate, not a bill.
-4. **the lattice cell's fixed-point.** The primitive now composes a vision
-   input, so the next slice moves its `lattice_dims` ladder (depth, then
-   the budget's hidden width) and reads whether the field learns above the
-   bar; one cell at 1 epoch read 0.100 against cifar10's 0.1 bar. This
-   slice spends cells (cifar10's price), so it is the next cycle's first
-   buy, not this one's.
+4. **the lattice cell's fixed-point (done).** The primitive now composes a
+   vision input, but every `spatial_lattice` cell without an explicit
+   `lattice_dims` was refused: a box's params are floats, so a tuple
+   dimension cannot be declared in one (2 of 3 cifar10 cells at 1 epoch
+   read `spatial_lattice topology requires lattice_dims`). The builder now
+   starts from `DEFAULT_LATTICE_DIMS` and the budget constrains depth,
+   then width (`_constrain_spatial_lattice_dims`), so the ladder is
+   `--param_budget` and `comp cell` measures a declared box
+   (`results/lab/todo131/lattice.sqlite3`, cifar10, 1 epoch, seed 0):
+
+   | budget | val_acc | walltime s |
+   |---:|---:|---:|
+   | 5,000 | 0.1744 | 24.0 |
+   | 50,000 | 0.3676 | 33.7 |
+   | 200,000 | 0.4123 | 74.2 |
+
+   Every rung clears the 0.1 bar, so the field learns; the old read (0.1 at
+   the bar) was the refusal's row, not the lattice's.
 
 ## Lessons (enforced, not re-learned)
 
@@ -186,6 +203,7 @@ The plan's slices are done; the queue is the next cycle, in this order:
 | a fix needs a failing lock and a cell that moved | `fix.run` |
 | a measured row's lock is the store, not a test file | `fix.verdict`; `defects.measured`; `triage` names no test |
 | an untouched task is priced before it is run | `schedule.coverage_schedule`; `cli._pilot_prices` |
+| a dimension a box cannot declare is derived from its input | `_geometry_builders.DEFAULT_LATTICE_DIMS` |
 | an illegal box closes on its rule's fresh refusal | `fix.quarantine`; `sec._free` reads the rule, not the cause |
 | a vision input is the lattice's shape source | `build_geometry_config_dispatch` |
 | a declaration typo is one named line, not a traceback | `cli.main` |

@@ -1,23 +1,24 @@
 # The lab report: a page with its figures
 
 - stores: `results/lab/todo130/v1.sqlite3`, `results/lab/todo130/digits.sqlite3`, `results/lab/todo131/replicate.sqlite3`
-- cells: 1310
+- cells: 1320
 - defects: 183 (81 open)
 - figures: 6
-- registrations: 2 committed, 3 claim(s), 0 without cells, 1 unregistered
+- registrations: 3 committed, 4 claim(s), 0 without cells, 1 unregistered
 - the page is a query over the stores; no cell was spent
 
 ## The remarkable results the report names
 
 1. **The first claim** — `geometry=attention x substrate=analog` at `copy_task`, +0.0265 [+0.0107, +0.0415], p=0.0076, MDE 0.0155, 5 paired seeds, verdict claim (replicated); registered at `configs/lab/digits_33efaac81b0d6423_04cebdb5e5a5c60e.json`.
 2. **A pre-registered claim** — `update=ortho_adam` at `breast_cancer`, +0.4842 [+0.3772, +0.5912], p=0.0043, MDE 0.1080, 5 paired seeds, verdict claim (single-task); registered at `configs/lab/breast_cancer_5aa28504203bf290_567ae13db51c8d81.json`.
-3. **A claim no registration names** — `geometry=attention` at `digits`, +0.0939 [+0.0356, +0.1483], p=0.0463, MDE 0.0569, 5 paired seeds, verdict claim — the interval is measured, the registration is missing, so the page names a gap, not a claim.
-4. **A pre-registration that is not a claim** — `geometry=attention x substrate=analog` at `digits`, +0.0317 [+0.0022, +0.0656], p=0.1206, MDE 0.0320, 5 paired seeds, verdict coordinate (single-task); registered at `configs/lab/digits_33efaac81b0d6423_04cebdb5e5a5c60e.json`.
-5. **The screen is a valid dev unit** — the 2-seed verdict agrees with the claim's 5-seed verdict on **15 of 15** arms read at both — the reason a screen can spend 40 % of a claim's cells.
-6. **A chance-level ladder point learns under a moved law** — `digits`: 33 of 41 arms closed (8 open, by axis: unmoved 1, update 7) and `schedule_free` at `step_size=0.1` read 0.0917 under feedforward and 0.6806 under attention.
-7. **The law fix at a claim-strength read** — `breast_cancer`: 15 of 20 arms closed at five seeds (5 open).
-8. **The library is closed under its index** — 75 primitives over 6 axes resolve in the freeze, 0 unresolved boxes.
-9. **What is not a result** — 81 open defects, 0 timeouts, 0 job errors — the queue is work, not a page. No error cause is open: the queue is the below-bar arms, not a claim.
+3. **A pre-registered claim** — `geometry=conv` at `digits`, +0.8072 [+0.7744, +0.8350], p=0.0076, MDE 0.0306, 5 paired seeds, verdict claim (single-task); registered at `configs/lab/digits_81833ed493c8d5ee_311321e97b7ce6fc.json`.
+4. **A claim no registration names** — `geometry=attention` at `digits`, +0.0939 [+0.0356, +0.1483], p=0.0463, MDE 0.0569, 5 paired seeds, verdict claim — the interval is measured, the registration is missing, so the page names a gap, not a claim.
+5. **A pre-registration that is not a claim** — `geometry=attention x substrate=analog` at `digits`, +0.0317 [+0.0022, +0.0656], p=0.1206, MDE 0.0320, 5 paired seeds, verdict coordinate (single-task); registered at `configs/lab/digits_33efaac81b0d6423_04cebdb5e5a5c60e.json`.
+6. **The screen is a valid dev unit** — the 2-seed verdict agrees with the claim's 5-seed verdict on **15 of 15** arms read at both — the reason a screen can spend 40 % of a claim's cells.
+7. **A chance-level ladder point learns under a moved law** — `digits`: 33 of 41 arms closed (8 open, by axis: unmoved 1, update 7) and `schedule_free` at `step_size=0.1` read 0.0917 under feedforward and 0.6806 under attention.
+8. **The law fix at a claim-strength read** — `breast_cancer`: 15 of 20 arms closed at five seeds (5 open).
+9. **The library is closed under its index** — 75 primitives over 6 axes resolve in the freeze, 0 unresolved boxes.
+10. **What is not a result** — 81 open defects, 0 timeouts, 0 job errors — the queue is work, not a page. No error cause is open: the queue is the below-bar arms, not a claim.
 
 ## The figures
 
@@ -26,7 +27,7 @@
 - store(s): `results/lab/todo130/v1.sqlite3`, `results/lab/todo130/digits.sqlite3`, `results/lab/todo131/replicate.sqlite3`
 - task(s): `breast_cancer`, `cartpole`, `char_ngram`, `cifar10`, `digits`
 - seeds: 0, 1, 2, 3, 4
-- n: 174
+- n: 175
 - shows: primitives × tasks; every cell is a claim, a coordinate or a negative
 
 ![The effect tensor](figures/effect_tensor.png)
@@ -36,7 +37,7 @@
 - store(s): `results/lab/todo130/v1.sqlite3`, `results/lab/todo130/digits.sqlite3`, `results/lab/todo131/replicate.sqlite3`
 - task(s): `breast_cancer`, `cartpole`, `char_ngram`, `cifar10`, `digits`
 - seeds: 0, 1, 2, 3, 4
-- n: 1126
+- n: 1136
 - shows: each task's ruler distribution against its declared bar
 
 ![The profiles](figures/profiles.png)

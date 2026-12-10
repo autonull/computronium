@@ -54,6 +54,7 @@ FALLBACK_WATCHDOG_S = 600.0
 COMMAND_HELP: dict[str, str] = {
     "preflight": "run rung 0 on the reference box and name what is missing",
     "probe": "run rungs 0 and 1: wired, then trains above the bar",
+    "cell": "measure one declared box: the dims a knob cannot walk",
     "ladder": "run rung 2: a 3-point ladder on the primary knob",
     "law": "move the named arms' law on the declared axes and retest them",
     "star": "run the reference and one-axis moves at matched seeds",
@@ -155,6 +156,11 @@ _COMMON_FLAGS = {
     "threads": {"type": int, "default": None, "help": "torch threads per worker"},
     "seeds": {"type": int, "default": None, "help": "number of seeds"},
     "epochs": {"type": int, "default": None, "help": "training epochs"},
+    "param_budget": {
+        "type": int,
+        "default": None,
+        "help": "parameter ceiling for derived sizing",
+    },
     "limit": {"type": int, "default": None, "help": "level limit per axis"},
     "timeout": {"type": float, "default": None, "help": "cell timeout (seconds)"},
     "device": {"default": None, "help": "device: auto, cpu, cuda"},
@@ -223,6 +229,11 @@ _SPECIFIC_FLAGS = {
         "help": "nodes file for coordination",
     },
     "pilot": {"type": Path, "default": None, "help": "pilot prices file"},
+    "box": {
+        "action": "append",
+        "default": None,
+        "help": "declared box as JSON (repeatable)",
+    },
     "plan": {"action": "store_true", "help": "declare the round plan"},
     "port": {"type": int, "default": None, "help": "node port"},
     "primitive": {"default": None, "help": "primitive name for axis-specific commands"},
@@ -245,6 +256,7 @@ _SPECIFIC_FLAGS = {
 _COMMAND_SPECIFIC = {
     "preflight": (),
     "probe": (),
+    "cell": ("box",),
     "ladder": ("knob", "pilot"),
     "law": ("defect",),
     "star": ("pilot",),
@@ -321,7 +333,7 @@ def _parser() -> argparse.ArgumentParser:
     for name, help_text in COMMAND_HELP.items():
         command = commands.add_parser(name, help=help_text)
         for flag, spec in _COMMON_FLAGS.items():
-            command.add_argument(f"--{flag}", **spec)
+            command.add_argument(f"--{flag.replace('_', '-')}", **spec)
         for flag in _COMMAND_SPECIFIC.get(name, ()):
             option = "--class" if flag == "fix_class" else f"--{flag.replace('_', '-')}"
             command.add_argument(option, **_SPECIFIC_FLAGS[flag])
@@ -366,6 +378,7 @@ def _config(args: argparse.Namespace) -> LabConfig:
         ("registration", "registration"),
         ("pilot", "pilot"),
         ("hours", "hours"),
+        ("param_budget", "param_budget"),
     ):
         value = getattr(args, attribute, None)
         if value is not None:
@@ -961,6 +974,37 @@ def _run_preflight(args: argparse.Namespace) -> int:
     for failure in answer.failures:
         print(f"  defect: {failure}")
     return 0 if answer.wired else 1
+
+
+def _run_cell(args: argparse.Namespace) -> int:
+    """Measure a declared box as declared: one row per box per seed.
+
+    A knob walks a float the schema declares; ``lattice_dims`` is a tuple,
+    so it has no knob and no ladder (``knobs.declared`` skips it). The cell
+    is the declared box itself, measured at the run's budget, so a dimension
+    that is not a float is still a measured point.
+    """
+    import json
+
+    from computronium.lab.space import Box
+    from computronium.lab.store import Store
+
+    config = _config(args)
+    boxes = [Box.from_dict(json.loads(text)) for text in args.box or ()]
+    if not boxes:
+        print("cell: --box names the declared box to measure")
+        return 2
+    rows = _run(
+        config,
+        Store(config.store),
+        _per_box_specs(
+            config, boxes, _seeds(config), epochs=args.epochs or config.epochs
+        ),
+    )
+    for row in rows:
+        print(f"{row.spec.box.key()} {row.status} {_primary(row)}")
+    _print_triage(rows, rung=2)
+    return 0
 
 
 def _run_probe(args: argparse.Namespace) -> int:
@@ -2735,6 +2779,7 @@ def _run_node(args: argparse.Namespace) -> int:
 
 _COMMANDS = {
     "preflight": _run_preflight,
+    "cell": _run_cell,
     "probe": _run_probe,
     "ladder": _run_ladder,
     "law": _run_law,
