@@ -1522,25 +1522,50 @@ def _select_defects(
 
 
 def _law_arms(
-    defects: Sequence[Defect], moves: Mapping[str, str]
+    defects: Sequence[Defect], moves: Mapping[str, str], reference: Box
 ) -> dict[str, tuple[Box, list[Defect]]]:
     """The open arms, grouped by the moved box their mechanism retests.
 
-    An arm already at the declared levels has no law move, so it is not a job
-    here: its fix is its ladder's, not the law's.
+    The move starts from the task's declared best point (``reference``),
+    never from the arm's own box: a knob belongs to the primitive that
+    declares it (``space.arm``), so an arm whose only declared move is
+    ``update`` carries the moved rule's own step, not the ladder point's
+    stale draw. Measured 2026-12-10 at `breast_cancer`: moving from the
+    arm's box (noise 0.640, init 0.004, feedback 0.122) left five arms at
+    the bar on all five seeds; the declared point read 0.9474-0.9649 at
+    the same seeds.
+
+    An arm already at the declared levels has no law move, so it is not a
+    job here: its fix is its ladder's, not the law's.
     """
-    from computronium.lab.space import Box
+    from computronium.lab.space import Box, arm
 
     arms: dict[str, tuple[Box, list[Defect]]] = {}
     for defect in defects:
-        arm = Box.from_dict(defect.box)
-        moved = arm.with_(**moves)
-        if moved != arm:
+        original = Box.from_dict(defect.box)
+        moved = reference
+        for axis, value in moves.items():
+            if getattr(moved, axis) != value:
+                moved = arm(moved, axis, value)
+        if moved != original:
             arms.setdefault(moved.key(), (moved, []))[1].append(defect)
     return arms
 
 
-def _run_law(args: argparse.Namespace) -> int:
+def _retests(rows: Sequence[CellResult], moved: Box, since: str) -> list[CellResult]:
+    """The rows at the moved box that postdate the defect: its evidence.
+
+    A row measured before the defect existed is not its repair, so it is
+    not its evidence either: an arm closed on a predating row is the false
+    close the audit reopens (measured 2026-12-09). The store is resumable
+    by cell key, so a seed whose row predates the defect cannot be
+    re-measured at the same key; the lane names it and the operator moves
+    the base seed instead.
+    """
+    return [row for row in rows if row.spec.box == moved and row.created > since]
+
+
+def _run_law(args: argparse.Namespace) -> int:  # ruff: ignore[too-many-locals] - one lane, one table
     """Move the selected arms' law and close what their retests clear.
 
     A ladder point below the task's best point is not closed by its own
@@ -1573,7 +1598,9 @@ def _run_law(args: argparse.Namespace) -> int:
     except ValueError as exc:
         print(f"law: REFUSED: {exc}")
         return 2
-    arms = _law_arms(selected, moves)
+    arms = _law_arms(
+        selected, moves, _reference(config.model_copy(update={"task": config.task}))
+    )
     if not arms:
         print(f"law: no open defect moves on {_move_label(moves)}")
         return 1
@@ -1594,7 +1621,16 @@ def _run_law(args: argparse.Namespace) -> int:
     print("| arm | seeds | cleared | closed |")
     print("|---|---:|---:|---:|")
     for box, defects in arms.values():
-        retests = [row for row in rows if row.spec.box == box]
+        since = max(defect.created for defect in defects)
+        retests = _retests(rows, box, since)
+        covered = {row.spec.seed for row in retests}
+        missing = sorted(seeds - covered)
+        if missing:
+            print(
+                f"| {box.key()} | {len(retests)} | 0 | 0 | "
+                f"seed(s) {missing} predate the defect: the lane cannot close it"
+            )
+            continue
         count = law_fix(
             store,
             defects[0].task,

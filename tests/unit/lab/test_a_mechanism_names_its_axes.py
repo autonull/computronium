@@ -73,7 +73,7 @@ def test_the_arms_move_on_the_whole_crossing() -> None:
         probe="uv run comp ladder --task xor",
         test="tests/unit/lab/test_triage.py::test_below_the_best_point_is_a_defect",
     )
-    arms = _law_arms([defect], {"geometry": "attention", "substrate": "analog"})
+    arms = _law_arms([defect], {"geometry": "attention", "substrate": "analog"}, arm)
     assert list(arms) == [arm.with_(geometry="attention", substrate="analog").key()]
 
 
@@ -84,7 +84,7 @@ def test_one_moved_box_closes_every_original_arm(tmp_path: Path) -> None:
     euclidean = Box(update="euclidean", params=(("update.step_size", 1e-5),))
     first = _below(store, adam)
     second = _below(store, euclidean)
-    arms = _law_arms([first, second], {"update": "ortho_adam"})
+    arms = _law_arms([first, second], {"update": "ortho_adam"}, Box())
     moved, defects = next(iter(arms.values()))
     assert {defect.key for defect in defects} == {first.key, second.key}
     assert (

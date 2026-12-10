@@ -48,6 +48,7 @@ arms closed. The rules it enforces:
 | the fix lane | `comp fix --defect` runs the lock, the probe, the retest | `computronium/lab/fix.py` |
 | the measured lock | a measured row's lock is the store's query, not a test file | `fix.verdict`; `defects.measured` |
 | the lattice | the vision input shapes it; the budget ladders it, not a box | `DEFAULT_LATTICE_DIMS`; `comp cell`; `results/lab/todo131/lattice.sqlite3` |
+| a law's move | the task's declared point, and evidence that postdates the defect | `cli._law_arms`; `cli._retests` |
 | the claim on `digits` | a new pair at `step_size=0.02`, registered before its seed | `configs/lab/digits_81833ed493c8d5ee_311321e97b7ce6fc.json` |
 | the report | rendered from three stores, byte-reproducible | `docs/report/todo131/report.md` |
 | the replication | the digits crossing is a claim on `copy_task` | `results/lab/todo131/replicate.sqlite3` |
@@ -121,13 +122,14 @@ name. Delivered in this order:
 
 The plan's slices are done; the queue is the next cycle, in this order:
 
-1. **the 81 open arms are the law's work.** 73 at `breast_cancer`, 8 at
-   `digits`, every one at chance at its own box: a fresh seed reads
-   `0.6316 -> 0.3684` (`comp fix --defect 4dd8c365`), so the lane closes
-   none. One axis move at five seeds closes an arm only when every seed
-   clears (`comp law --level <axis>:<primitive> --seeds 5 --defect <key>`);
-   the unmoved candidates are already named by axis (unmoved 1, update 7 on
-   `digits`).
+1. **the law's move starts at the task's declaration (W21).** The lane
+   moved the *arm's* box, carrying knobs the task never declared: 25 cells
+   at `breast_cancer` read the bar on every seed, 0 closed. Moving from the
+   reference (`space.arm`) closes 28 arms on 5 cells; `cartpole` refuses
+   (0 of 4 fresh seeds clear), and `char_ngram`/`cifar10` clear on 4 of 5
+   seeds whose seed 0 predates the defect, so those close refused and were
+   reopened. The queue is 76 open: the next mechanism at `cartpole` is a
+   different axis, and the two tasks need a moved row after the defect.
 2. **the next `comp sec` batch.** `sec.log` holds 5 rounds; the two
    refusals price the next rung-2 screen, not the same arms.
 3. **the claim on `digits` is single-task.** `geometry=conv`, +0.8072
@@ -242,4 +244,5 @@ library boxes resolving in the freeze           : unresolved    (target 0)
 | W18 cheap-first breadth | an untouched task leads by the pilot's price; an unpriced one sorts last | `schedule.coverage_schedule`; `cli._pilot_prices` |
 | W19 the digits claim | `geometry=conv` at `step_size=0.02`: +0.8072 [+0.7744, +0.8350], p=0.0076, n=5 | `docs/report/todo131/report.md`; `configs/lab/digits_81833ed493c8d5ee_311321e97b7ce6fc.json` |
 | W20 the declared cell | `comp cell --box` measures a dimension no knob walks | `computronium/lab/cli.py` |
+| W21 the law's point | 5 cells close 28 `breast_cancer` arms; `cartpole` refuses; 15 predating closes reopened | `docs/pilot/todo131/W21.md`; `test_the_law_moves_from_the_declared_point.py` |
 | the loop | 5 recorded rounds: 3 screens, a rung 1 climb, a rung 3 claim | `results/lab/todo131/sec.log` |
