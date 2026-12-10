@@ -55,6 +55,7 @@ COMMAND_HELP: dict[str, str] = {
     "law": "move the named arms' law on the declared axes and retest them",
     "star": "run the reference and one-axis moves at matched seeds",
     "claim": "run rung 3: the pre-registered paired claim",
+    "sec": "run the SEC loop: decide, climb the cheapest rung, record",
     "search": "search the knobs with TPE, then promote the best",
     "pilot": "measure one cell and price its watchdog",
     "triage": "classify the stored cells and record the defects",
@@ -191,6 +192,8 @@ _SPECIFIC_FLAGS = {
     },
     "host_id": {"default": None, "help": "node host identifier"},
     "hours": {"type": float, "default": None, "help": "campaign budget (hours)"},
+    "log": {"type": Path, "default": None, "help": "the loop's record file"},
+    "rounds": {"type": int, "default": None, "help": "SEC rounds to run"},
     "ledger": {
         "action": "append",
         "default": None,
@@ -268,6 +271,7 @@ _COMMAND_SPECIFIC = {
         "pilot",
     ),
     "queue": ("json",),
+    "sec": ("rounds", "log"),
     "record": ("axis", "primitive"),
     "propose": ("top",),
     "round": (
@@ -1164,6 +1168,71 @@ def _run_claim(args: argparse.Namespace) -> int:
     licensed = local.model_copy(update={"reference": reg.reference_box().to_dict()})
     print(_write_report(licensed, store, rung=3))
     return 0 if measured.verdict == "claim" else 1
+
+
+def _run_sec(args: argparse.Namespace) -> int:
+    """Run the SEC loop: decide, climb the cheapest rung, triage, record."""
+    from computronium.lab import sec
+    from computronium.lab.defects import all_defects, open_defects
+    from computronium.lab.store import Store
+
+    config = _config(args)
+    store = Store(config.store)
+    log = Path(args.log) if args.log else Path(config.store).parent / "sec.log"
+    learned: list[sec.Learning] = []
+    for _ in range(args.rounds or 1):
+        rows = store.results(task=config.task)
+        before = len(rows)
+        if not (args.level or ()):
+            print("sec: --level names the mechanism the round screens")
+            return 2
+        question = sec.decide(
+            rows,
+            all_defects(store, task=config.task),
+            config.store,
+            config.task,
+            level=args.level[0],
+            skip=sec.answered(log),
+        )
+        if question is None:
+            print("sec: nothing to decide; the queue is empty")
+            break
+        print(f"sec: DECIDE rung {question.rung}: {question.decision}")
+        if question.free:
+            learning = sec.Learning(
+                decision=question.decision,
+                rung=question.rung,
+                verdict="defect",
+                stop="verdict",
+                evidence=sec.seed_defect(rows, config.task) or "the store repeats",
+                cells=0,
+            )
+        else:
+            open_keys = {d.key for d in open_defects(store, task=config.task)}
+            code = main(question.argv)
+            closed = len(
+                open_keys - {d.key for d in open_defects(store, task=config.task)}
+            )
+            learning = sec.Learning(
+                decision=question.decision,
+                rung=question.rung,
+                verdict="coordinate" if closed else "refused",
+                stop="verdict" if closed else "n_max",
+                evidence=(f"{closed} of {len(open_keys)} arm(s) closed, exit {code}"),
+                cells=len(store.results(task=config.task)) - before,
+            )
+        learned.append(learning)
+        print(learning.to_row())
+        sec.record(log, learning)
+        if learning.verdict == "defect":
+            print("sec: FIX first; a defective box is not a comparison")
+            break
+        if learning.verdict == "refused":
+            print("sec: the batch refused; the next round prices the next batch")
+    if not learned:
+        return 1
+    print(f"sec: {len(learned)} round(s) recorded in {log}")
+    return 0
 
 
 def _run_search(args: argparse.Namespace) -> int:
@@ -2477,6 +2546,7 @@ _COMMANDS = {
     "law": _run_law,
     "star": _run_star,
     "claim": _run_claim,
+    "sec": _run_sec,
     "search": _run_search,
     "pilot": _run_pilot,
     "triage": _run_triage,

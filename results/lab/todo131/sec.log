@@ -1,0 +1,7 @@
+# The SEC loop: what each round decided
+
+| decision | rung | verdict | stop | cells | evidence |
+|---|---:|---|---|---:|---|
+| does `update:ortho_adam` close d4ce0a3b,f93f0c4c? | 2 | refused | n_max | 0 | 0 of 6 arm(s) closed, exit 0 |
+| does `update:ortho_adam` close 094c9885,85ad54eb? | 2 | refused | n_max | 0 | 0 of 6 arm(s) closed, exit 0 |
+| does `update:ortho_adam` close 4dd8c365,b22dd00b? | 2 | coordinate | verdict | 2 | 1 of 6 arm(s) closed, exit 0 |

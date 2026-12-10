@@ -3875,6 +3875,24 @@
       "trials",
       "workers"
     ],
+    "sec": [
+      "config",
+      "device",
+      "epochs",
+      "level",
+      "limit",
+      "log",
+      "report",
+      "rounds",
+      "seed",
+      "seeds",
+      "store",
+      "task",
+      "tasks",
+      "threads",
+      "timeout",
+      "workers"
+    ],
     "star": [
       "config",
       "device",

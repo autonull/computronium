@@ -11,6 +11,40 @@ the claims are one line each; the remarkable results are scattered over
 16 files. This plan renders them: an example report, with plots, that
 names what is remarkable and what is not.
 
+## The SEC loop (binding: one thing that runs)
+
+Every slice below was the loop's step; the steps existed as commands
+(`comp law` = rung 2, `comp claim` = rung 3, `comp triage` = classify) and the
+decision lived in this file. `comp sec` is the driver: it decides the next
+question from the store, climbs the cheapest rung, triages the result, and
+writes one row per round — a refusal is remembered, so the next round prices
+the next batch.
+
+Executed (2026-12-10), 8 rounds over two runs:
+
+```text
+uv run comp sec --store results/lab/todo130/v1.sqlite3 --task breast_cancer \
+  --level update:ortho_adam --rounds 5 --log results/lab/todo131/sec.log
+| decision | rung | verdict | stop | cells |
+|---|---|---|---|---:|
+| does `update:ortho_adam` close d4ce0a3b,f93f0c4c? | 2 | refused | n_max | 0 |
+| does `update:ortho_adam` close 094c9885,85ad54eb? | 2 | refused | n_max | 0 |
+| does `update:ortho_adam` close 4dd8c365,b22dd00b? | 2 | coordinate | verdict | 2 |
+```
+
+The first run (5 rounds) closed 4 arms of 10; the second (3 rounds) closed 1
+of 6. `breast_cancer` is at 5 open arms, and every round carries its rung,
+verdict, stop reason and cell count. The loop's own two false positives are
+its locks: a 10-epoch cell beside 3-epoch cells is not a repeated seed, and
+two neighbouring values on a 1/114-resolution ruler are quantization — only
+exact repetition across seeds is rung 0, and it costs no cell.
+`test_the_loop_decides_and_records.py` holds four locks.
+
+Rules the loop enforces so far: a decision is asked once (the log is its
+memory); a refusal ends a batch, not the mechanism; a defect stops the rounds
+until it is fixed; the mechanism is declared once (`--level`), the arms are the
+loop's choice.
+
 ## Progress (2026-12-10, first pass)
 
 | slice | status | evidence |
