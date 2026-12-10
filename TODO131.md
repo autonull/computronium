@@ -1,6 +1,6 @@
 # TODO131 — the loop that repairs the system, then reports it
 
-The lab is a working loop: 1289 cells, 183 defects (96 open), 6 figures, and a page
+The lab is a working loop: 1299 cells, 183 defects (96 open), 6 figures, and a page
 that names every claim with its registration. This plan is the loop's own
 page: what runs, what each rung costs, and the state the last rounds left.
 The report is the loop's last step, not its work.
@@ -25,8 +25,9 @@ writes one row per round — `results/lab/todo131/sec.log`:
 
 Eight rounds over two runs closed **5 of 15** `breast_cancer` arms; the climb
 then added a rung 1 verdict (a box that trains) and a rung 3 verdict (the
-committed pair's claim). The page reads the stores after them: 1289 cells,
-`breast_cancer` 15 of 20 arms closed. The rules it enforces:
+committed pair's claim, and the digits crossing replicated on `copy_task`.
+The page reads the stores after them: 1299 cells, `breast_cancer` 15 of 20
+arms closed. The rules it enforces:
 
 - a decision is asked once; the log is the loop's memory, so a refusal
   prices the next batch, not the same one;
@@ -45,7 +46,8 @@ committed pair's claim). The page reads the stores after them: 1289 cells,
 | rung 1 (one cell, one seed) | asked for a box no row has measured | `sec.decide`; `sec.log` |
 | rung 3 (pre-registered claim) | asked only from a committed registration | `sec._claim`; `sec.log` |
 | the fix lane | `comp fix --defect` runs the lock, the probe, the retest | `computronium/lab/fix.py` |
-| the report | rendered from the stores, byte-reproducible | `docs/report/todo131/report.md` |
+| the report | rendered from three stores, byte-reproducible | `docs/report/todo131/report.md` |
+| the replication | the digits crossing is a claim on `copy_task` | `results/lab/todo131/replicate.sqlite3` |
 | the ledger | 96 open defects (`breast_cancer` 5, `digits` 8) | `docs/report/todo131/report.md` |
 | the next task | the atlas's choice; `--task` narrows | `cli._sec_tasks`; `schedule.coverage_schedule` |
 
@@ -97,8 +99,10 @@ name. Delivered in this order:
 2. the report re-renders from the stores after the rounds
    (`scripts/reports/todo131_report.py`);
 3. the rung 3 row names the claim's CI, p, MDE and n, and the page's first
-   claim names its committed registration;
-4. the page re-rendered after the last round is byte-identical (no diff).
+   claim is the crossing replicated on `copy_task` (+0.0265 [+0.0107,
+   +0.0415], p=0.0076, MDE 0.0155, n=5), with its committed registration;
+4. the page re-rendered after the last round is byte-reproducible from the
+   same stores.
 
 **Delivery checklist** (the loop's last step):
 
@@ -120,10 +124,12 @@ The plan's slices are done; the queue is the next cycle, in this order:
    The next slice writes the failing lock that names the mechanism, then
    runs `comp fix --defect <key>`: the lane closes only on a lock that
    failed then passed and a cell that moved.
-2. **the report's two registrations without cells.** `digits` and `copy_task`
-   are pre-registered crossings the page's stores do not measure (`digits`
-   is measured at `results/lab/todo131/w9.sqlite3`). Claim the crossing
-   against the page's ledger or name it as a gap, not as a plan.
+2. **the registration's first task is still unclaimed.** The digits
+   crossing now replicates on `copy_task` (+0.0265 [+0.0107, +0.0415],
+   p=0.0076, n=5), so the page names a replicated claim; the crossing on
+   `digits` itself is named as a plan, not a claim, because its cells
+   predate the registration. A claim there needs a new pair on `digits`,
+   not a fresh store over the old one.
 3. **cheap-first breadth.** `cli._sec_tasks` starts a fresh store at the
    registry's alphabetical first task (`acrobot`, 115 s per cell), not the
    cheapest: order the first cycle by the pilot's price so breadth is a
@@ -160,6 +166,7 @@ The plan's slices are done; the queue is the next cycle, in this order:
 | a decision is asked once | `sec.answered`; the log is the memory |
 | the climb asks the cheapest rung that settles it | `sec.decide`, `sec.settle` |
 | a fix needs a failing lock and a cell that moved | `fix.run` |
+| a watchdog is the box's price, not one cap for every arm | `cli._price`, `_per_box_specs`; `--timeout` overrides it |
 
 ## Bans
 
@@ -213,4 +220,5 @@ library boxes resolving in the freeze           : unresolved    (target 0)
 | W11 the declared scope | the registration decides the tasks the page reads | `lab_report._claims`; tests |
 | W12 the climb | rung 1 on an unmeasured box; rung 3 on the committed pair | `results/lab/todo131/sec.log` |
 | W13 the fix lane | a passing lock refuses before a cell; a moved cell closes | `computronium/lab/fix.py`; `tests/unit/lab/test_a_defect_closes_only_on_a_moving_cell.py` |
+| W14 the replication | the digits crossing on `copy_task`: +0.0265 [+0.0107, +0.0415], p=0.0076, n=5 | `docs/report/todo131/report.md`; `results/lab/todo131/replicate.sqlite3` |
 | the loop | 5 recorded rounds: 3 screens, a rung 1 climb, a rung 3 claim | `results/lab/todo131/sec.log` |

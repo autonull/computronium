@@ -1,18 +1,18 @@
 # The lab report: a page with its figures
 
-- stores: `results/lab/todo130/v1.sqlite3`, `results/lab/todo130/digits.sqlite3`
-- cells: 1289
+- stores: `results/lab/todo130/v1.sqlite3`, `results/lab/todo130/digits.sqlite3`, `results/lab/todo131/replicate.sqlite3`
+- cells: 1299
 - defects: 183 (96 open)
 - figures: 6
-- registrations: 2 committed, 2 claim(s), 2 without cells, 1 unregistered
+- registrations: 2 committed, 3 claim(s), 1 without cells, 1 unregistered
 - the page is a query over the stores; no cell was spent
 
 ## The remarkable results the report names
 
-1. **The first claim** — `update=ortho_adam` at `breast_cancer`, +0.4842 [+0.3772, +0.5912], p=0.0043, MDE 0.1080, 5 paired seeds, verdict claim (single-task); registered at `configs/lab/breast_cancer_5aa28504203bf290_567ae13db51c8d81.json`.
-2. **A claim no registration names** — `geometry=attention` at `digits`, +0.0939 [+0.0356, +0.1483], p=0.0463, MDE 0.0569, 5 paired seeds, verdict claim — the interval is measured, the registration is missing, so the page names a gap, not a claim.
-3. **A pre-registration without cells** — `geometry=attention x substrate=analog` at `digits` (single-task); registered at `configs/lab/digits_33efaac81b0d6423_04cebdb5e5a5c60e.json` — no cell measures both arms, so it is a plan, not a claim.
-4. **A pre-registration without cells** — `geometry=attention x substrate=analog` at `copy_task` (replicated); registered at `configs/lab/digits_33efaac81b0d6423_04cebdb5e5a5c60e.json` — no cell measures both arms, so it is a plan, not a claim.
+1. **The first claim** — `geometry=attention x substrate=analog` at `copy_task`, +0.0265 [+0.0107, +0.0415], p=0.0076, MDE 0.0155, 5 paired seeds, verdict claim (replicated); registered at `configs/lab/digits_33efaac81b0d6423_04cebdb5e5a5c60e.json`.
+2. **A pre-registered claim** — `update=ortho_adam` at `breast_cancer`, +0.4842 [+0.3772, +0.5912], p=0.0043, MDE 0.1080, 5 paired seeds, verdict claim (single-task); registered at `configs/lab/breast_cancer_5aa28504203bf290_567ae13db51c8d81.json`.
+3. **A claim no registration names** — `geometry=attention` at `digits`, +0.0939 [+0.0356, +0.1483], p=0.0463, MDE 0.0569, 5 paired seeds, verdict claim — the interval is measured, the registration is missing, so the page names a gap, not a claim.
+4. **A pre-registration without cells** — `geometry=attention x substrate=analog` at `digits` (single-task); registered at `configs/lab/digits_33efaac81b0d6423_04cebdb5e5a5c60e.json` — no cell measures both arms, so it is a plan, not a claim.
 5. **The screen is a valid dev unit** — the 2-seed verdict agrees with the claim's 5-seed verdict on **14 of 14** arms read at both — the reason a screen can spend 40 % of a claim's cells.
 6. **A chance-level ladder point learns under a moved law** — `digits`: 33 of 41 arms closed (8 open, by axis: unmoved 1, update 7) and `schedule_free` at `step_size=0.1` read 0.0917 under feedforward and 0.6806 under attention.
 7. **The law fix at a claim-strength read** — `breast_cancer`: 15 of 20 arms closed at five seeds (5 open).
@@ -23,7 +23,7 @@
 
 ### Figure 1 — The effect tensor
 
-- store(s): `results/lab/todo130/v1.sqlite3`, `results/lab/todo130/digits.sqlite3`
+- store(s): `results/lab/todo130/v1.sqlite3`, `results/lab/todo130/digits.sqlite3`, `results/lab/todo131/replicate.sqlite3`
 - task(s): `breast_cancer`, `cartpole`, `char_ngram`, `cifar10`, `digits`
 - seeds: 0, 1, 2, 3, 4
 - n: 173
@@ -33,7 +33,7 @@
 
 ### Figure 2 — The profiles
 
-- store(s): `results/lab/todo130/v1.sqlite3`, `results/lab/todo130/digits.sqlite3`
+- store(s): `results/lab/todo130/v1.sqlite3`, `results/lab/todo130/digits.sqlite3`, `results/lab/todo131/replicate.sqlite3`
 - task(s): `breast_cancer`, `cartpole`, `char_ngram`, `cifar10`, `digits`
 - seeds: 0, 1, 2, 3, 4
 - n: 1114
