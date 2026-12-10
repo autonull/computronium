@@ -36,32 +36,31 @@ The page is a query over the store, not a fixed report.
 | V10 the cycle's jobs | **done** | `docs/pilot/todo130/V10.md`; `results/lab/todo130/jobs.sqlite3` (18 cells, 2 chunks: `cartpole` closed its first cycle, 0 timeouts, 0 skipped) and `results/lab/todo130/jobs-20.sqlite3` (18 cells, 3 chunks: a 20 s chunk stops at `job judge` and the next resumes the same cycle); `test_a_cycle_resumes_at_its_next_job`, `test_a_finished_job_is_not_run_again` |
 | V11 the rule's lock | **done** | `docs/pilot/todo130/V11.md`; `results/lab/todo130/digits.sqlite3` reads 41 open and 2 resolved (from 43/0): both quarantines closed on the rule's fresh refusal, 0 new cell keys; the duplicate credit check is deleted and `diffusion_dynamics_credit` is adopted (`test_a_duplicate_refusal_names_its_rule.py`) |
 | V12 the judge is its jobs | **done** | `docs/pilot/todo130/V12.md`; a judge retest is one arm per job (`test_a_judge_retest_is_its_own_job`); the v1 run closed cycle 4 |
-| V13 the law fix | **running** | `docs/pilot/todo130/V13.md`; `breast_cancer`: 20 arms, 100 cells (5 seeds), 7 closed on a moved law; 2 reopened arms clear 2 of 5 and stay open; `digits`: 41 arms at 2 seeds (`space.SCREEN_SEEDS`), 82 cells, in progress |
+| V14 the library | **done** | `docs/pilot/todo130/V14.md`; `scripts/probes/todo130_library_audit.py` reads 7 stores: 870 boxes and 5 tasks resolve, 0 gaps; the freeze declares 75 primitives over six axes |
+| V13 the law fix | **done** | `docs/pilot/todo130/V13.md`; `digits`: 41 arms, 82 cells (2 seeds), 33 closed, 8 open; the 2-seed verdict matches the 5-seed one on 14 of 14 arms measured at both; `breast_cancer`: 20 arms, 100 cells (5 seeds), 7 closed; the 2 reopened stay open at 2 of 5 |
 
 **Current run (2026-12-10):** the v1 campaign is one continuous
 process (4 workers, `--hours 8`, `results/lab/todo130/run.log`): the store
 is the checkpoint, a task that raises is logged in `errors.log` while the
 next task starts, and a measured cell is skipped by its key. The `digits`
-law fix runs beside it (`results/lab/todo130/law-digits.log`): 41 arms × 2
-seeds (a screen, `space.SCREEN_SEEDS`) at `geometry=attention`, the store
-as the checkpoint.
+screen closed 33 of the 41 arms at two seeds (82 cells, ~45 min) and the
+2-seed verdict matches the 5-seed one on 14 of 14 arms measured at both.
 
 **What remains, in order (the price in cells, not ambition):**
 
-1. **The `digits` law fix at the screen's two seeds** (running, 82
-   cells, ~35 min): a close needs both seeds to clear their own bar.
-   The five-seed version was 205 cells and 2.4 h for the same answer:
-   a screen is the dev stage's unit, and a claim re-runs at five.
-2. **The library audit** (one probe, minutes): every stored task
-   resolves ruler, direction, bar, resolution and floor; every measured
-   box resolves in the freeze. Each gap is a defect row; the page is
-   V14. A task without a bar is the library's first defect, not a low
-   cell to triage.
+1. **The `digits` queue's 8 open arms**: their geometry move clears 0
+   or 1 of 2 seeds, so they need a new mechanism, not another retest.
+   A screen (2 seeds) prices each mechanism first; a claim (5) only
+   after a screen closes the arm.
+2. **The library's next rows**: each new mechanism is a primitive row
+   plus a price plus a lock, and the audit (V14) proves every stored box
+   resolves before a cell is spent.
 3. **The v1 campaign's page** (running, 8 h): cells, open defects,
-   `errors.log` rows. A slow cell is a budget row, not a stop.
+   `errors.log` rows. A slow cell is a budget row, not a stop. The
+   library audit already reads its 571 boxes and 5 tasks clean (V14).
 4. **The two reopened arms**: their geometry move clears 2 of 5 seeds,
-   so they close only on a new mechanism that moves every seed. A
-   screen (2 seeds) prices a mechanism before a claim (5) spends it.
+   so they close only on a new mechanism that moves every seed — the
+   same work as the 8, screened before it is claimed.
 
 The judgement rows the plan added and the tree now implements: a refusal
 that names a void rule is `illegal` (quarantine; no training retest), and
@@ -326,8 +325,8 @@ V9  the retest must move the cell: 2 false closes refused  DONE (docs/pilot/todo
 V10 the cycle's jobs: a chunk ends at a job, resumes it   DONE (docs/pilot/todo130/V10.md)
 V11 the rule's lock: a duplicate refusal names its rule   DONE (docs/pilot/todo130/V11.md)
 V12 the judge is its jobs: a retest per arm               DONE (docs/pilot/todo130/V12.md)
-V13 the law fix: a screen's moved law closes an arm      RUNNING (docs/pilot/todo130/V13.md)
-V14 the library: every task and box resolves in the freeze  (probe + page, next)
+V13 the law fix: a screen's moved law closes an arm       DONE (docs/pilot/todo130/V13.md)
+V14 the library: every task and box resolves in the freeze  DONE (docs/pilot/todo130/V14.md)
 ```
 
 and one page per slice. The full loop is the repeat; the first result is
@@ -347,6 +346,7 @@ defects closed by a moved retest     : fixes without one     (target 0)
 illegal boxes quarantined by a rule  : re-measured as defects (target 0)
 experiments saved to the store       : experiments lost      (target 0)
 screen cells per arm (2 seeds)       : claim cells per arm (5) (target 2 of 5)
+screen verdicts disagreeing with 5   : arms read at both     (target 0, 0 of 14)
 stored boxes resolving in the freeze : boxes that do not     (target 0)
 tasks with a ruler, bar and floor    : tasks without one      (target 0)
 ```
