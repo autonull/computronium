@@ -60,6 +60,8 @@ def test_trials_and_class_live_only_on_the_commands_that_read_them() -> None:
         ("status", ["--key", "x"]),
         ("star", ["--knob", "update.step_size:1e-4:1e-1"]),
         ("doctor", ["--json"]),
+        ("server", ["--mcp"]),
+        ("update", ["--serve"]),
     ],
 )
 def test_a_planted_extra_flag_fails(command: str, extra: list[str]) -> None:

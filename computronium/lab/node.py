@@ -23,6 +23,7 @@ import platform
 import secrets
 import shutil
 import signal
+import socket
 import sqlite3
 import subprocess  # ruff: ignore[suspicious-subprocess-import] - the node runs the lab CLI
 import sys
@@ -31,19 +32,29 @@ import time
 import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, BinaryIO, Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
+from computronium.lab.update import (
+    Release,
+    UpdateCoordinator,
+    UpdateError,
+    UpdatePlan,
+)
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
-    from pathlib import Path
 
 
 __all__ = [
+    "DEFAULT_PORT",
     "KINDS",
+    "NODE_BIND",
+    "SERVER_BIND",
     "JobActiveError",
     "JobNotFoundError",
     "JobRecord",
@@ -51,11 +62,15 @@ __all__ = [
     "MergeReport",
     "NodeConfig",
     "NodeTarget",
+    "UpdateRequest",
     "assign_tasks",
     "build_argv",
     "coordinate",
     "create_app",
+    "ensure_token",
     "get_job",
+    "lan_address",
+    "load_nodes",
     "merge_store",
     "node_status",
     "post_job",
@@ -63,6 +78,7 @@ __all__ = [
     "pull_artifact",
     "serve",
     "wait_job",
+    "write_node_file",
 ]
 
 #: The job kinds a node will run. Anything else is refused at the boundary:
@@ -70,6 +86,13 @@ __all__ = [
 KINDS: tuple[str, ...] = ("sweep", "round-run", "calibrate")
 
 _DEVICES = ("auto", "cpu", "cuda")
+
+#: The explicit mode (`node --serve`) is loopback; the turnkey one
+#: (`comp server`) is remote by default, and the port is always named so
+#: `node.json` advertises the port the server actually bound.
+NODE_BIND = "127.0.0.1"
+SERVER_BIND = "0.0.0.0"  # ruff: ignore[hardcoded-bind-all-interfaces] - remote by default; --bind overrides
+DEFAULT_PORT = 8765
 
 
 class JobActiveError(RuntimeError):
@@ -105,6 +128,31 @@ class NodeConfig:
     def calibration_file(self) -> Path:
         """This host's measured calibration, written by `/v1/calibrate`."""
         return self.root / "calibration.json"
+
+
+def ensure_token(path: Path) -> str:
+    """The node's token: generate it once with mode ``0600``, or read it.
+
+    The generation is a link of a fully written temp file, so the loser of
+    a race reads the winner's token and never a partial file. An empty
+    file is refused by name; it is never rotated silently (delete it).
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    token = secrets.token_urlsafe(32)
+    tmp = path.with_name(f".{path.name}.{secrets.token_hex(4)}")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(token)
+        with contextlib.suppress(FileExistsError):
+            os.link(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+    existing = path.read_text(encoding="utf-8").strip()
+    if not existing:
+        msg = f"{path} is empty; delete it to generate a new token"
+        raise ValueError(msg)
+    return existing
 
 
 @dataclass(frozen=True, slots=True)
@@ -315,6 +363,7 @@ class JobSupervisor:
         self._record: JobRecord | None = None
         self._log_fh: BinaryIO | None = None
         self._cancel_at: float | None = None
+        self._updating = False
         self._recover()
         atexit.register(self.close)
 
@@ -403,6 +452,9 @@ class JobSupervisor:
             if self.active() is not None:
                 msg = "a job is already running on this node"
                 raise JobActiveError(msg)
+            if self._updating:
+                msg = "an update is applying on this node"
+                raise JobActiveError(msg)
             self._config.jobs_dir.mkdir(parents=True, exist_ok=True)
             job_id = f"{int(time.time())}-{secrets.token_hex(3)}"
             log_path = self._config.jobs_dir / f"{job_id}.log"
@@ -426,6 +478,22 @@ class JobSupervisor:
             self._record = record
             self._write(record)
             return record
+
+    def begin_update(self) -> None:
+        """Hold the node for a release: no job starts while it applies."""
+        with self._lock:
+            if self.active() is not None:
+                msg = "a job is already running on this node"
+                raise JobActiveError(msg)
+            if self._updating:
+                msg = "an update is already applying on this node"
+                raise JobActiveError(msg)
+            self._updating = True
+
+    def end_update(self) -> None:
+        """Release the node: a job may start again."""
+        with self._lock:
+            self._updating = False
 
     def get(self, job_id: str) -> JobRecord:
         """One job's record, finalizing it first if it just finished."""
@@ -505,13 +573,22 @@ def _disk_free_gb(root: Path) -> float:
     return round(shutil.disk_usage(path).free / 1e9, 2)
 
 
-def node_status(config: NodeConfig, supervisor: JobSupervisor) -> dict[str, object]:
-    """Everything a coordinator needs to direct this node, in one read."""
+def node_status(
+    config: NodeConfig,
+    supervisor: JobSupervisor,
+    updater: UpdateCoordinator | None = None,
+) -> dict[str, object]:
+    """Everything a coordinator needs to direct this node, in one read.
+
+    Under `comp server` the read also names the content (`revision`) and
+    the last update (`updates`); under `node --serve` neither exists, so
+    that app's contract is unchanged.
+    """
     calibration: dict[str, object] | None = None
     if config.calibration_file.exists():
         calibration = json.loads(config.calibration_file.read_text(encoding="utf-8"))
     active = supervisor.active()
-    return {
+    status: dict[str, object] = {
         "host_id": config.host_id,
         "platform": platform.platform(),
         "cpu_count": os.cpu_count(),
@@ -520,6 +597,10 @@ def node_status(config: NodeConfig, supervisor: JobSupervisor) -> dict[str, obje
         "active_job": None if active is None else active.to_dict(),
         "store": _store_counts(config.store),
     }
+    if updater is not None:
+        status["revision"] = updater.revision()
+        status["updates"] = updater.summary()
+    return status
 
 
 def snapshot_store(config: NodeConfig, dest: Path) -> Path:
@@ -643,6 +724,68 @@ class NodeTarget:
     base_url: str
     token: str
     factor: float = 1.0
+
+
+def write_node_file(path: Path, *, name: str, base_url: str, token_file: Path) -> Path:
+    """Write the one-entry nodes file a coordinator reads, atomically."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    entries = [{"name": name, "base_url": base_url, "token_file": str(token_file)}]
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(entries, indent=2), encoding="utf-8")
+    tmp.replace(path)
+    return path
+
+
+def load_nodes(path: Path) -> list[NodeTarget]:
+    """Read a nodes file; a ``token_file`` resolves beside the file.
+
+    One loader for `node --coordinate` and `comp update`: a relative token
+    path means "beside this file", never "relative to my shell".
+    """
+    targets: list[NodeTarget] = []
+    for entry in json.loads(path.read_text(encoding="utf-8")):
+        token_file = entry.get("token_file")
+        if token_file:
+            token_path = Path(str(token_file))
+            token_path = (
+                token_path if token_path.is_absolute() else path.parent / token_path
+            )
+            token = token_path.read_text(encoding="utf-8").strip()
+        else:
+            token = str(entry.get("token", ""))
+        targets.append(
+            NodeTarget(
+                name=str(entry["name"]),
+                base_url=str(entry["base_url"]),
+                token=token,
+                factor=float(entry.get("factor", 1.0)),
+            )
+        )
+    return targets
+
+
+def lan_address() -> str:
+    """The address a peer can reach, without sending a packet.
+
+    A UDP ``connect`` only selects a route: nothing leaves the host. When
+    the probe cannot pick a route, the hostname's own resolution is the
+    next answer, and loopback is the last (the caller warns on it).
+    """
+    probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        probe.connect(("192.0.2.1", 9))  # TEST-NET-1: a route, never a packet
+        address = str(probe.getsockname()[0])
+    except OSError:
+        address = ""
+    finally:
+        probe.close()
+    if address and not address.startswith("127."):
+        return address
+    try:
+        resolved = socket.gethostbyname(socket.gethostname())
+    except OSError:
+        return "127.0.0.1"
+    return resolved
 
 
 def http_request(
@@ -857,6 +1000,15 @@ class JobRequest(BaseModel):
     timeout_s: float | None = None
 
 
+class UpdateRequest(BaseModel):
+    """One release. The series is the mailbox text, bounded by `Release`."""
+
+    base_tree: str
+    target: str
+    target_tree: str
+    patches: str
+
+
 def _authorize(config: NodeConfig, request: object) -> None:
     if not config.token:
         msg = "node has no token configured; refusing all control"
@@ -864,6 +1016,34 @@ def _authorize(config: NodeConfig, request: object) -> None:
     header = request.headers.get("authorization", "")  # type: ignore[attr-defined]
     if not secrets.compare_digest(header, f"Bearer {config.token}"):
         raise HTTPException(status_code=401, detail="invalid node token")
+
+
+def _update_records(
+    config: NodeConfig, updater: UpdateCoordinator, request: object
+) -> dict[str, object]:
+    _authorize(config, request)
+    return {"updates": updater.records()}
+
+
+def _apply_update(
+    config: NodeConfig,
+    updater: UpdateCoordinator,
+    request: object,
+    body: UpdateRequest,
+) -> dict[str, object]:
+    _authorize(config, request)
+    try:
+        release = Release(
+            base_tree=body.base_tree,
+            target=body.target,
+            target_tree=body.target_tree,
+            patches=body.patches.encode(),
+        )
+        return updater.apply(release)
+    except JobActiveError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except UpdateError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
 
 
 def _start_job(
@@ -968,8 +1148,9 @@ def create_app(
     config: NodeConfig,
     supervisor: JobSupervisor | None = None,
     argv_factory: Callable[[JobSpec, NodeConfig], list[str]] = build_argv,
+    updater: UpdateCoordinator | None = None,
 ) -> FastAPI:
-    """The node's FastAPI app."""
+    """The node's FastAPI app. One app; the update routes exist only with one."""
 
     sup = supervisor or JobSupervisor(config, argv_factory)
     app = FastAPI(title="Computronium Node")
@@ -977,7 +1158,17 @@ def create_app(
     @app.get("/v1/health")
     def health(request: Request) -> dict[str, object]:
         _authorize(config, request)
-        return node_status(config, sup)
+        return node_status(config, sup, updater)
+
+    if updater is not None:
+
+        @app.get("/v1/update")
+        def update_records(request: Request) -> dict[str, object]:
+            return _update_records(config, updater, request)
+
+        @app.post("/v1/update", status_code=202)
+        def update(request: Request, body: UpdateRequest) -> dict[str, object]:
+            return _apply_update(config, updater, request, body)
 
     @app.post("/v1/jobs", status_code=202)
     def post_job(request: Request, body: JobRequest) -> dict[str, object]:
@@ -1002,14 +1193,29 @@ def create_app(
     return app
 
 
-def serve(config: NodeConfig, *, bind: str = "127.0.0.1", port: int = 8765) -> None:
-    """Run the node HTTP server until killed. One job at a time, by design."""
+def serve(
+    config: NodeConfig,
+    *,
+    bind: str,
+    port: int,
+    update: UpdatePlan | None = None,
+) -> None:
+    """Run the node HTTP server until killed. One job at a time, by design.
+
+    The bind and the port are the caller's: `node --serve` is loopback,
+    `comp server` is `0.0.0.0:8765`, and `node.json` advertises the port
+    the server actually bound, so neither is defaulted here.
+    """
     import uvicorn
 
     supervisor = JobSupervisor(config)
+    updater = None if update is None else UpdateCoordinator(update, supervisor)
     server = uvicorn.Server(
         uvicorn.Config(
-            create_app(config, supervisor), host=bind, port=port, log_level="info"
+            create_app(config, supervisor, updater=updater),
+            host=bind,
+            port=port,
+            log_level="info",
         )
     )
 

@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from computronium.lab.config import LabConfig
     from computronium.lab.defects import Defect
     from computronium.lab.health import Health
+    from computronium.lab.node import NodeConfig
     from computronium.lab.pilot import Price
     from computronium.lab.registration import Registration
     from computronium.lab.round import RoundPlan
@@ -75,6 +76,8 @@ COMMAND_HELP: dict[str, str] = {
     "propose": "pre-register the highest-value two-axis interaction",
     "round": "declare, run and close one batch: one plan, one run, one page",
     "node": "serve or direct a Computronium node over HTTP: status, jobs, artifacts, merge",
+    "server": "serve this machine turnkey: token, node file, 0.0.0.0, one command",
+    "update": "apply this checkout's commits to each node over HTTP, then wait",
     "status": "print the store's census",
     "doctor": "answer before any spend whether this environment can produce auditable rows",
 }
@@ -177,6 +180,7 @@ _COMMON_FLAGS = {
 # tests/unit/lab/test_each_command_declares_only_the_flags_it_reads.py derive
 # from this one table plus _COMMON_FLAGS.
 _SPECIFIC_FLAGS = {
+    "advertise": {"default": None, "help": "address to advertise in node.json"},
     "axis": {"action": "append", "default": None, "help": "axis to walk (repeatable)"},
     "baseline": {"type": Path, "default": None, "help": "baseline file path"},
     "bind": {"default": None, "help": "bind address"},
@@ -248,6 +252,7 @@ _SPECIFIC_FLAGS = {
         "help": "query table for --format json/csv (default tensor)",
     },
     "token_file": {"type": Path, "default": None, "help": "node token file"},
+    "to": {"default": None, "help": "target revision to update nodes to"},
     "top": {"type": int, "default": None, "help": "top N proposals/axes"},
     "trials": {"type": int, "default": None, "help": "search trials"},
     "write_baseline": {"action": "store_true", "help": "write baseline"},
@@ -319,6 +324,8 @@ _COMMAND_SPECIFIC = {
         "nodes_file",
         "pilot",
     ),
+    "server": ("bind", "port", "token_file", "host_id", "advertise", "pilot"),
+    "update": ("nodes_file", "to", "check", "json"),
     "status": ("json",),
     "doctor": ("baseline", "pilot"),
 }
@@ -2696,44 +2703,172 @@ def _run_round(args: argparse.Namespace) -> int:
     return 2
 
 
+def _beside(path: Path, root: Path) -> Path:
+    """A token path relative to its node file when it lives under the root.
+
+    A relative ``token_file`` resolves beside ``node.json``, so a copy
+    carries the token with it. A token outside the root is written
+    absolute: the copy then needs its path named.
+    """
+    try:
+        return path.resolve().relative_to(root.resolve())
+    except ValueError:
+        return path.resolve()
+
+
+def _node_config(
+    config: LabConfig, host_id: str, token_file: Path | None
+) -> NodeConfig:
+    """One node's files: the store's parent is its root, the token its value."""
+    from computronium.lab.node import NodeConfig
+
+    token = (
+        token_file.read_text(encoding="utf-8").strip()
+        if token_file is not None and token_file.exists()
+        else ""
+    )
+    return NodeConfig(
+        host_id=host_id,
+        root=config.store.parent,
+        store=config.store,
+        pilot=config.pilot_path,
+        report=config.report_path,
+        token=token,
+    )
+
+
+def _server_argv(args: argparse.Namespace) -> list[str]:
+    """The command the update re-execs: this server, with the flags it got."""
+    argv = [sys.executable, "-m", "computronium.lab.cli", "server"]
+    for flag in (*_COMMON_FLAGS, *_COMMAND_SPECIFIC["server"]):
+        value = getattr(args, flag, None)
+        if value is not None:
+            argv += [f"--{flag.replace('_', '-')}", str(value)]
+    return argv
+
+
+def _run_server(args: argparse.Namespace) -> int:
+    import ipaddress
+    import socket
+
+    from computronium.lab.node import (
+        DEFAULT_PORT,
+        SERVER_BIND,
+        ensure_token,
+        lan_address,
+        serve,
+        write_node_file,
+    )
+    from computronium.lab.update import UpdatePlan
+
+    config = _config(args)
+    if sys.prefix == sys.base_prefix:
+        print("server: needs a virtualenv; the update syncs sys.prefix")
+        return 2
+    root = config.store.parent
+    token_path = args.token_file or root / "node.token"
+    try:
+        ensure_token(token_path)
+    except ValueError as exc:
+        print(f"server: {exc}")
+        return 2
+    node_config = _node_config(config, args.host_id or socket.gethostname(), token_path)
+    port = args.port or DEFAULT_PORT
+    host = args.advertise or lan_address()
+    try:
+        loopback = ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        loopback = False
+    if loopback:
+        print(f"server: WARNING {host} is loopback; only this host can reach it")
+    node_file = write_node_file(
+        root / "node.json",
+        name=node_config.host_id,
+        base_url=f"http://{host}:{port}",
+        token_file=_beside(token_path, root),
+    )
+    bind = args.bind or SERVER_BIND
+    print(f"server: {bind}:{port}")
+    print(f"server: node file {node_file}")
+    print(f"server: token file {token_path}")
+    serve(
+        node_config,
+        bind=bind,
+        port=port,
+        update=UpdatePlan(
+            root=root,
+            git_root=Path.cwd(),
+            python=Path(sys.executable),
+            argv=tuple(_server_argv(args)),
+        ),
+    )
+    return 0
+
+
+def _run_update(args: argparse.Namespace) -> int:
+    from computronium.lab.update import update_nodes
+
+    if not args.nodes_file:
+        print("update: needs --nodes-file with the nodes to update")
+        return 2
+    try:
+        report = update_nodes(
+            args.nodes_file,
+            git_root=Path.cwd(),
+            to=args.to,
+            apply=not args.check,
+        )
+    except ValueError as exc:
+        print(exc)
+        return 2
+    if args.json:
+        print(json.dumps(report, indent=2, default=str))
+    else:
+        print(f"update: target {report['target']} tree {report['target_tree']}")
+        for node in report["nodes"]:  # type: ignore[union-attr]
+            detail = node.get("detail") or node.get("tree")
+            print(f"update: {node['name']} {node['status']} {detail}")
+    return (
+        1
+        if any(
+            node["status"] in {"refused", "failed", "unconfirmed"}
+            for node in report["nodes"]
+        )
+        else 0
+    )  # type: ignore[union-attr]
+
+
 def _run_node(args: argparse.Namespace) -> int:
     import socket
 
     from computronium.lab.node import (
-        NodeConfig,
-        NodeTarget,
+        DEFAULT_PORT,
+        NODE_BIND,
         coordinate,
+        load_nodes,
         merge_store,
         pull_artifact,
         serve,
     )
 
     config = _config(args)
-    token = (
-        args.token_file.read_text(encoding="utf-8").strip()
-        if args.token_file and args.token_file.exists()
-        else ""
+    node_config = _node_config(
+        config, args.host_id or socket.gethostname(), args.token_file
     )
     code = 2
     if args.serve or args.mcp:
-        if args.serve and not token:
+        if args.serve and not node_config.token:
             print("node: --serve needs --token-file with the node token")
         else:
-            node_config = NodeConfig(
-                host_id=args.host_id or socket.gethostname(),
-                root=config.store.parent,
-                store=config.store,
-                pilot=config.pilot_path,
-                report=config.report_path,
-                token=token,
-            )
             if args.mcp:
                 from computronium.lab.node_mcp import serve_mcp
 
                 serve_mcp(node_config)
             else:
                 serve(
-                    node_config, bind=args.bind or "127.0.0.1", port=args.port or 8765
+                    node_config,
+                    bind=args.bind or NODE_BIND,
+                    port=args.port or DEFAULT_PORT,
                 )
             code = 0
     elif args.shard:
@@ -2742,25 +2877,12 @@ def _run_node(args: argparse.Namespace) -> int:
         code = 0
     elif args.node:
         dest = args.into or config.store
-        pull_artifact(args.node, token, "store", dest)
+        pull_artifact(args.node, node_config.token, "store", dest)
         print(f"node: pulled store -> {dest}")
         code = 0
     elif args.coordinate and args.nodes_file:
-        targets = [
-            NodeTarget(
-                name=str(entry["name"]),
-                base_url=str(entry["base_url"]),
-                token=(
-                    Path(str(entry["token_file"])).read_text(encoding="utf-8").strip()
-                    if entry.get("token_file")
-                    else str(entry.get("token", ""))
-                ),
-                factor=float(entry.get("factor", 1.0)),
-            )
-            for entry in json.loads(args.nodes_file.read_text(encoding="utf-8"))
-        ]
         report = coordinate(
-            targets,
+            load_nodes(args.nodes_file),
             config.tasks or [config.task],
             config.store,
             pilot_path=config.pilot_path,
@@ -2800,6 +2922,8 @@ _COMMANDS = {
     "propose": _run_propose,
     "round": _run_round,
     "node": _run_node,
+    "server": _run_server,
+    "update": _run_update,
     "patterns": _run_patterns,
     "status": _run_status,
     "doctor": _run_doctor,
