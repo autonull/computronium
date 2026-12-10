@@ -23,7 +23,16 @@ if TYPE_CHECKING:
     from computronium.lab.defects import Defect
     from computronium.lab.store import Store
 
-__all__ = ["Fix", "cell", "lock", "probe", "quarantine", "run"]
+__all__ = [
+    "Fix",
+    "cell",
+    "lock",
+    "probe",
+    "quarantine",
+    "row",
+    "run",
+    "verdict",
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,6 +58,8 @@ class Fix:
 
 def lock(test: str) -> tuple[bool, str]:
     """Run one declared lock; a lock that cannot run is not a failing test."""
+    if not test:
+        return False, "no lock is named; a measured row's lock is the store"
     try:
         result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - argv list, the declared lock node
             [sys.executable, "-m", "pytest", test, "-q"],
@@ -146,19 +157,52 @@ def quarantine(
     )
 
 
-def cell(store: Store, defect: Defect) -> tuple[float | None, str]:
-    """The defect's box as the store last read it: its score and its row."""
+def row(store: Store, defect: Defect) -> CellResult | None:
+    """The defect's box as the store last read it, or ``None``."""
+    from computronium.lab.space import Box
+
+    key = Box.from_dict(defect.box).key()
+    along = [
+        item for item in store.results(task=defect.task) if item.spec.box.key() == key
+    ]
+    return along[-1] if along else None
+
+
+def verdict(store: Store, defect: Defect) -> tuple[bool, str]:
+    """The store's own lock: the defect's box as the store last read it.
+
+    A measured row's condition is the cell the store holds, so the store is
+    its lock: the box's latest row clears its own bar or the defect stands.
+    A test file belongs to a refusal or a crash, not to a measurement — the
+    classifier's unit test passes for every box, so it can never hold one
+    (measured 2026-12-10: ``comp fix`` refused 81 open rows on
+    ``1 passed in 8.66 s``).
+    """
     from computronium.lab.report import ruler_for
     from computronium.lab.space import Box
 
     rows = store.results(task=defect.task)
     key = Box.from_dict(defect.box).key()
-    along = [row for row in rows if row.spec.box.key() == key]
-    if not along:
+    last = row(store, defect)
+    if last is None:
+        return False, f"the store holds no cell for `{key}`"
+    ruler = last.ruler or ruler_for(rows, defect.task, None)
+    value = last.score(ruler)
+    read = "no score" if value is None else f"{ruler}={value:.4f}"
+    bar = "no bar" if last.bar is None else f"bar {last.bar:.4f}"
+    return last.clears(), f"`{key}` {last.status}: {read} vs {bar}"
+
+
+def cell(store: Store, defect: Defect) -> tuple[float | None, str]:
+    """The defect's box as the store last read it: its score and its row."""
+    from computronium.lab.report import ruler_for
+
+    last = row(store, defect)
+    if last is None:
         return None, "no cell"
-    row = along[-1]
-    value = row.score(ruler_for(rows, defect.task, None))
-    return value, f"{row.status} at {row.spec.epochs} epoch(s)"
+    rows = store.results(task=defect.task)
+    value = last.score(ruler_for(rows, defect.task, None))
+    return value, f"{last.status} at {last.spec.epochs} epoch(s)"
 
 
 def run(
@@ -171,12 +215,18 @@ def run(
     """Try one defect's fix: a failing lock, its probe, a passing retest.
 
     A green lock before the probe is not a fix: the test never failed, so
-    nothing names the mechanism. A cell that does not move is not a fix
-    either, even when both locks pass (V9's retune closed a below-bar arm on
-    an unmoved cell). Only a lock that failed then passed, beside a moved
-    cell, closes the defect, and the resolve row carries both values.
+    nothing names the mechanism. A measured row's lock is the store's own
+    query (``verdict``), so the lane needs no test file for it. A cell that
+    does not move is not a fix either, even when both locks pass (V9's
+    retune closed a below-bar arm on an unmoved cell). Only a lock that
+    failed then passed, beside a moved cell, closes the defect, and the
+    resolve row carries both values.
     """
-    run_lock = lock_runner or lock
+    from computronium.lab.defects import measured
+
+    run_lock = lock_runner or (
+        (lambda _test: verdict(store, defect)) if measured(defect) else lock
+    )
     before_ok, before = run_lock(defect.test)
     if before_ok:
         return Fix(
@@ -211,14 +261,18 @@ def run(
             moved=moved,
             closed=False,
             reason=(
-                reason
+                f"{reason}; the store still reads below its bar"
                 if not after_ok
                 else f"{reason}; the cell did not move, so no fix is claimed"
             ),
         )
     from computronium.lab.defects import resolve
 
-    resolve(store, defect.key, f"lock {defect.test} failed then passed; cell {reason}")
+    resolve(
+        store,
+        defect.key,
+        f"lock {defect.test or 'the store'} failed then passed; cell {reason}",
+    )
     return Fix(
         defect=defect.key,
         before=before,

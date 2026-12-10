@@ -278,7 +278,6 @@ def _score_triage(  # ruff: ignore[too-many-return-statements] - one branch per 
             ),
             mechanism="the law on this task: update, label channel or shape",
             probe="uv run comp probe --task " + result.spec.task,
-            test=f"{TEST_DIR}/test_triage.py::test_at_the_bar_is_a_defect_at_rung_one",
         )
     return Triage(
         "defect",
@@ -288,7 +287,6 @@ def _score_triage(  # ruff: ignore[too-many-return-statements] - one branch per 
         ),
         mechanism="the law's best declared point on this task",
         probe="uv run comp ladder --task " + result.spec.task,
-        test=f"{TEST_DIR}/test_triage.py::test_below_the_best_point_is_a_defect",
     )
 
 

@@ -33,7 +33,7 @@ def test_at_the_bar_is_a_defect_at_rung_one() -> None:
     assert answer.kind == "defect"
     assert answer.mechanism is not None
     assert answer.probe is not None
-    assert answer.test is not None
+    assert answer.test is None
 
 
 def test_an_error_blind_credit_at_chance_is_a_coordinate() -> None:

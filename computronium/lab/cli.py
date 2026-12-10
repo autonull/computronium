@@ -1175,6 +1175,22 @@ def _run_claim(args: argparse.Namespace) -> int:
     return 0 if measured.verdict == "claim" else 1
 
 
+def _pilot_prices(config: LabConfig) -> dict[str, float]:
+    """Each priced task's cheapest measured cell at the run's own budget.
+
+    A price belongs to a box, not a task, so the cheapest box's walltime is
+    the task's price: the first cycle spends the cheapest cell it can, and
+    an unpriced task sorts after every priced one (``schedule``).
+    """
+    from computronium.lab import pilot
+
+    costs: dict[str, float] = {}
+    for price in pilot.load(config.pilot_path).values():
+        cost = price.walltime_for(config.epochs)
+        costs[price.task] = min(costs.get(price.task, cost), cost)
+    return costs
+
+
 def _sec_tasks(args: argparse.Namespace, config: LabConfig, store) -> list[str]:
     """The atlas's task order: an untouched task leads, the census is the set.
 
@@ -1193,7 +1209,12 @@ def _sec_tasks(args: argparse.Namespace, config: LabConfig, store) -> list[str]:
         else sorted({result.spec.task for result in store.results()})
         or list(get_task_registry().task_ids())
     )
-    return [task for task, _ in coverage_schedule(coverage(store), available)]
+    return [
+        task
+        for task, _ in coverage_schedule(
+            coverage(store), available, prices=_pilot_prices(config)
+        )
+    ]
 
 
 def _claim_detail(
@@ -1557,10 +1578,8 @@ def _run_defects(args: argparse.Namespace) -> int:
     print("| task | mechanism | probe | test |")
     print("|---|---|---|---|")
     for defect in defects:
-        print(
-            f"| {defect.task} | {defect.mechanism} | `{defect.probe}` | "
-            f"`{defect.test}` |"
-        )
+        held = "the store" if defect.cause == "ok" else f"`{defect.test}`"
+        print(f"| {defect.task} | {defect.mechanism} | `{defect.probe}` | {held} |")
     return 0
 
 
@@ -1730,7 +1749,12 @@ def _run_campaign(args: argparse.Namespace) -> int:
     config = _config(args)
     store = Store(config.store)
     candidates = _check_tasks(config.tasks or list(get_task_registry().task_ids()))
-    rows = coverage_schedule(coverage(store), candidates, limit=config.campaign_tasks)
+    rows = coverage_schedule(
+        coverage(store),
+        candidates,
+        prices=_pilot_prices(config),
+        limit=config.campaign_tasks,
+    )
     tasks = tuple(task for task, _ in rows)
     print(
         "campaign: "
@@ -1811,6 +1835,28 @@ def _refusal_retest(
     return _refusal_row(rows, rule)
 
 
+def _remeasure(config: LabConfig, store, defect) -> tuple[bool, str]:
+    """The row is the probe: re-measure its box at a fresh seed, its store.
+
+    A probe copied into the ledger names another store or an old budget
+    (measured 2026-12-10: ``comp ladder --task breast_cancer`` wrote the
+    default store, so the row's own cell never moved). The row's spec is
+    the declaration; only the seed is fresh, so the value is a new read of
+    the same cell.
+    """
+    from dataclasses import replace
+
+    from computronium.lab import fix
+
+    last = fix.row(store, defect)
+    if last is None:
+        return False, "the store holds no cell for this box"
+    rows = _run(config, store, [replace(last.spec, seed=last.spec.seed + 1)])
+    if not rows:
+        return False, "the store already measured this seed"
+    return rows[0].status == "ok", f"{rows[0].status} at {rows[0].spec.epochs} epoch(s)"
+
+
 def _run_fix(args: argparse.Namespace) -> int:
     """Run one defect's probe under its failing lock; close only on a move."""
     from computronium.lab import fix
@@ -1837,6 +1883,11 @@ def _run_fix(args: argparse.Namespace) -> int:
         print(f"fix: {defect.key} is already {defect.status}; nothing to fix")
         return 2
     rule = rule_of(defect)
+    remeasure = (
+        (lambda _command: _remeasure(config, store, defect))
+        if defect.cause == "ok"
+        else None
+    )
     outcome = (
         fix.quarantine(
             defect,
@@ -1845,7 +1896,7 @@ def _run_fix(args: argparse.Namespace) -> int:
             retest=lambda: _refusal_retest(config, store, defect, rule),
         )
         if rule is not None
-        else fix.run(defect, store)
+        else fix.run(defect, store, probe_runner=remeasure)
     )
     print(outcome.to_rows())
     return 0 if outcome.closed else 1

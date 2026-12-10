@@ -25,6 +25,7 @@ __all__ = [
     "Defect",
     "all_defects",
     "law_fix",
+    "measured",
     "open_defects",
     "quarantine",
     "record",
@@ -61,7 +62,8 @@ class Defect:
     cause: str
     mechanism: str
     probe: str
-    test: str
+    #: The repository test that holds the row; empty when the store judges it.
+    test: str = ""
     status: Literal["open", "resolved"] = "open"
     created: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
     resolved: str | None = None
@@ -202,6 +204,17 @@ def reopen(store: Store, key: str, reason: str) -> bool:
             (f"reopened: {reason}", key),
         ).rowcount
     return bool(changed)
+
+
+def measured(defect: Defect) -> bool:
+    """Whether the row is a measurement, so the store is its lock.
+
+    A row the law ran (``cause == "ok"``) is a measurement: its condition
+    is the box's latest cell against its own bar, and the store answers it.
+    A row the law never ran (a refusal, a crash, an instrument) is held only
+    by a repository test (``fix.quarantine``, ``fix.run``'s lock).
+    """
+    return defect.cause == "ok"
 
 
 def _training(defect: Defect) -> bool:

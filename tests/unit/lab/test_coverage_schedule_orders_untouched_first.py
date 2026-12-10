@@ -23,6 +23,16 @@ def test_a_limit_bounds_the_campaign_without_a_hand_tuple() -> None:
     assert [task for task, _ in rows] == ["b", "c"]
 
 
+def test_an_untouched_task_is_priced_cheapest_first() -> None:
+    """Breadth is a gate: the pilot's cheapest cell leads the first cycle."""
+    rows = coverage_schedule(
+        {"acrobot": 0, "copy_task": 0, "digits": 0},
+        ["acrobot", "copy_task", "digits"],
+        prices={"digits": 3.2, "copy_task": 13.7},
+    )
+    assert [task for task, _ in rows] == ["digits", "copy_task", "acrobot"]
+
+
 def test_a_dense_task_still_runs_when_nothing_thin_is_left() -> None:
     rows = coverage_schedule({"a": 4, "b": 4}, ["b", "a"])
     assert rows == (("a", "thin"), ("b", "thin"))

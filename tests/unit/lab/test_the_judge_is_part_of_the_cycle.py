@@ -62,7 +62,8 @@ def test_a_campaign_star_queues_the_defects_it_measured(
 
     defects = open_defects(store)
     assert len(defects) == 1
-    assert defects[0].test.endswith("::test_below_the_best_point_is_a_defect")
+    assert defects[0].test == ""
+    assert "best declared point" in defects[0].mechanism
 
 
 def test_a_judge_retest_is_its_own_job(

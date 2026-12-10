@@ -586,7 +586,8 @@ def _defects_section(
         "|---|---|---|",
     ]
     for defect in defects[:top]:
-        lines.append(f"| {defect.mechanism} | `{defect.probe}` | `{defect.test}` |")
+        held = "the store" if defect.cause == "ok" else f"`{defect.test}`"
+        lines.append(f"| {defect.mechanism} | `{defect.probe}` | {held} |")
 
 
 def _failures_section(lines: list[str], results: Sequence[CellResult]) -> None:
