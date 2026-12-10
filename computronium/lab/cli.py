@@ -2709,9 +2709,19 @@ _COMMANDS = {
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Dispatch one lab command."""
+    """Dispatch one lab command; a declaration refusal is a line, not a traceback.
+
+    A task, axis or value the declaration boundaries refuse is the
+    operator's input, so it prints one named line and exits 2. A run's
+    ValueError is already the pool's error row, so this boundary only sees
+    the declarations.
+    """
     args = _parser().parse_args(argv)
-    return _COMMANDS[args.command](args)
+    try:
+        return _COMMANDS[args.command](args)
+    except ValueError as exc:
+        print(f"{args.command}: {exc}")
+        return 2
 
 
 if __name__ == "__main__":

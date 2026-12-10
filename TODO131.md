@@ -172,6 +172,7 @@ The plan's slices are done; the queue is the next cycle, in this order:
 | a fix needs a failing lock and a cell that moved | `fix.run` |
 | an illegal box closes on its rule's fresh refusal | `fix.quarantine`; `sec._free` reads the rule, not the cause |
 | a vision input is the lattice's shape source | `build_geometry_config_dispatch` |
+| a declaration typo is one named line, not a traceback | `cli.main` |
 | a watchdog is the box's price, not one cap for every arm | `cli._price`, `_per_box_specs`; `--timeout` overrides it |
 | a probe that cannot run is a refusal, not a crash | `fix.probe` |
 | a round that raises is a refused row, not a crashed log | `cli._sec_settle` |
