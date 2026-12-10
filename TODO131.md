@@ -11,6 +11,34 @@ the claims are one line each; the remarkable results are scattered over
 16 files. This plan renders them: an example report, with plots, that
 names what is remarkable and what is not.
 
+## Progress (2026-12-10, first pass)
+
+| slice | status | evidence |
+|---|---|---|
+| W0 the example report | **done** | `docs/report/todo131/report.md` (1231 cells, 183 defects, 6 figures, 0 cells spent); `scripts/reports/todo131_report.py`; `computronium/visualization/lab_report.py`; the three locks in `tests/unit/visualization/`; the six claims: first +0.0939 [+0.0356, +0.1483], p=0.0463, MDE 0.0569, n=5; screen 14 of 14; digits 33 of 41; breast 7 of 20; 75 primitives × 6 axes; 131 open, 0 timeouts, 0 job errors |
+| W1 the 8 `digits` arms | **next** | the 8 open arms are `update` moves: `bayesian_online`, `cascade_synapse`, `elastic_consolidation`, `local_adam`, `mean_norm`, `natural_gradient` at 1e-4 and 1e-5, plus the unmoved reference; screen one named candidate per arm at 2 seeds |
+| W2 the 18 `char_ngram` error causes | **next** | the 18 open error defects include tensor-size ×2 and `Pool` ×1; `cartpole` adds the 4-element scalar ×2; the other 13 are rule refusals; fix the three real raises or quarantine each box with a lock |
+| W3 the 2 reopened arms | **next** | `law_fix` closes only when every retest seed clears; the two V9 arms clear 2 of 5, so they need a new mechanism, screened at 2 seeds before a claim |
+| W4 a resume | after W1–W3 | the store is the checkpoint; a resume spends only the pending cells |
+
+What W0 learned while rendering (the page exposed it):
+
+- **a claim is the reference's moved row, not a label's pool.** `report.contrasts`
+  pools every `geometry=attention` arm at `digits` into a negative coordinate;
+  the V6 claim is the reference box moved once, at five paired seeds. The first
+  claim is now `_first_claim`, and `cifar10`'s `update=ortho_adam` (n=6) is a
+  confirmation, not the first claim.
+- **the screen's task is its law-fix queue, not its largest defect count.**
+  `cartpole` has 66 open defects but no five-seed screen; `digits` has 41
+  chance-level arms and 14 screen arms. `_screen` ranks tasks by resolved
+  defects, then by defects.
+- **the campaign's hours are declared, not derived from cell timestamps.**
+  The cells span 12.0 h; `results/lab/todo130/campaign.md` declares 8 h.
+  `_declared_hours` reads the declaration and the figure plots the span.
+- **the law fix is 41 chance-level arms, not 43 resolved boxes.** The two
+  quarantines sit beside the 41: the figure's bars name 33 closed and 8 open,
+  and the report says `2 quarantined` separately.
+
 ## What the execution taught (enforced, not re-learned)
 
 | lesson | one home |
@@ -125,11 +153,11 @@ cells, so W1–W3 never re-run an 8 h campaign to answer one screen.
 ## Definition of done
 
 ```text
-W0 the example report: report.md + figures, every claim named    (first)
-W1 the 8 digits arms: one named mechanism, screened at 2 seeds
-W2 the 18 char_ngram error causes: fixed or quarantined, one lock each
-W3 the two reopened arms: a law change screened, claimed at 5
-W4 a resume only if W1-W3 needs cells
+W0 the example report: report.md + figures, every claim named    DONE
+W1 the 8 digits arms: one named mechanism, screened at 2 seeds    next
+W2 the 18 char_ngram error causes: fixed or quarantined, one lock each  next
+W3 the two reopened arms: a law change screened, claimed at 5     next
+W4 a resume only if W1-W3 needs cells                            after W1-W3
 ```
 
 ## Success metric

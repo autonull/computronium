@@ -22,6 +22,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "Defect",
+    "all_defects",
     "law_fix",
     "open_defects",
     "quarantine",
@@ -105,20 +106,36 @@ def record(store: Store, defect: Defect) -> str:
     return defect.key
 
 
+def all_defects(store: Store, task: str | None = None) -> list[Defect]:
+    """Every defect, both open and resolved, newest first."""
+    return _defects(store, task, status=None)
+
+
 def open_defects(store: Store, task: str | None = None) -> list[Defect]:
     """Every open defect, newest first, optionally for one task."""
+    return _defects(store, task, status="open")
+
+
+def _defects(store: Store, task: str | None, *, status: str | None) -> list[Defect]:
+    """Read the ledger's rows; the status filter is the caller's one rule."""
     query = (
         "SELECT key, task, box, cause, mechanism, probe, test, status, "
-        "created, resolved, evidence FROM defects WHERE status = 'open'"
+        "created, resolved, evidence FROM defects"
     )
-    args: tuple[str, ...] = ()
+    clauses: list[str] = []
+    args: list[str] = []
+    if status is not None:
+        clauses.append("status = ?")
+        args.append(status)
     if task is not None:
-        query += " AND task = ?"
-        args = (task,)
+        clauses.append("task = ?")
+        args.append(task)
+    if clauses:
+        query += " WHERE " + " AND ".join(clauses)
     query += " ORDER BY created DESC"
     with store.connect() as connection:
         connection.executescript(TABLE)
-        rows = connection.execute(query, args).fetchall()
+        rows = connection.execute(query, tuple(args)).fetchall()
     return [
         Defect(
             task=row[1],

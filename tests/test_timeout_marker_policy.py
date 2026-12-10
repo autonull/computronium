@@ -39,6 +39,12 @@ TESTS = pathlib.Path("tests")
 #: mechanism that found them; the rest were already declared and simply never
 #: recorded here.
 KNOWN_LONG: tuple[tuple[str, int], ...] = (
+    ("tests/unit/visualization/test_the_report_renders_every_claim.py", 300),
+    ("tests/unit/visualization/test_a_figure_names_its_store_task_and_seeds.py", 300),
+    (
+        "tests/unit/visualization/test_the_report_is_byte_identical_to_the_stores.py",
+        300,
+    ),
     (
         "tests/unit/lab/test_pilot.py::test_a_warm_pool_pays_the_startup_once",
         300,
