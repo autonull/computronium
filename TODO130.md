@@ -35,7 +35,7 @@ The page is a query over the store, not a fixed report.
 | V9 the retest must move the cell | **done** | `docs/pilot/todo130/V9.md`; the v1 store's 3 below-bar closes: 1 clears its bar, 2 sit exactly at it; the audit reopens the 2 (v1 reads 20 open, 2 resolved); `resolve_box` reads every retest seed against its own bar (`test_a_rerun_at_the_bar_is_not_a_fix`, `test_a_rerun_that_clears_its_bar_closes`, `test_a_false_close_is_reopened`) |
 | V10 the cycle's jobs | **done** | `docs/pilot/todo130/V10.md`; `results/lab/todo130/jobs.sqlite3` (18 cells, 2 chunks: `cartpole` closed its first cycle, 0 timeouts, 0 skipped) and `results/lab/todo130/jobs-20.sqlite3` (18 cells, 3 chunks: a 20 s chunk stops at `job judge` and the next resumes the same cycle); `test_a_cycle_resumes_at_its_next_job`, `test_a_finished_job_is_not_run_again` |
 | V11 the rule's lock | **done** | `docs/pilot/todo130/V11.md`; `results/lab/todo130/digits.sqlite3` reads 41 open and 2 resolved (from 43/0): both quarantines closed on the rule's fresh refusal, 0 new cell keys; the duplicate credit check is deleted and `diffusion_dynamics_credit` is adopted (`test_a_duplicate_refusal_names_its_rule.py`) |
-| V12 the judge is its jobs | **done** | `docs/pilot/todo130/V12.md`; the v1 run's first four chunks died in the judge's grace; a judge retest is now one arm per job (`test_a_judge_retest_is_its_own_job`); chunk 5 ran 53 judge jobs in 553 s with no timeout, and chunk 6 closed cycle 4 (`done`) |
+| V12 the judge is its jobs | **done** | `docs/pilot/todo130/V12.md`; the v1 run's first four chunks died in the judge's grace; a judge retest is now one arm per job (`test_a_judge_retest_is_its_own_job`); chunk 6 closed cycle 4 (`done`), then skipped cycle 5 (a `cifar10` cell outgrew the 60 s the 540 s chunk leaves inside the 600 s cap); the run reads 1.054 h / 8 h, 1 closed, 5 skipped |
 
 **What remains, in order:**
 
@@ -48,11 +48,16 @@ The page is a query over the store, not a fixed report.
    `uv run python -m computronium.lab campaign --store
    results/lab/todo130/v1.sqlite3 --tasks cartpole,char_ngram,cifar10
    --hours 8 --chunk-s 540`. Cycle 4 is the first the new judge closed:
-   chunk 5 ran 553 s and 53 judge jobs with no timeout, and chunk 6
-   finished the rest (`done`); cycle 5 (`cifar10`) is next. The four
-   timeouts in the page are the old judge; the campaign stops when its
-   schedule is exhausted (`repeat`), and a timeout is a job that outgrew
-   the chunk and is salvaged as `skipped`.
+   chunk 5 ran 553 s and 53 judge jobs with no timeout; chunk 6 finished
+   the rest (`done`), then skipped cycle 5: a `cifar10` cell outgrew the
+   60 s grace a 540 s chunk leaves inside the 600 s cap. The run now reads
+   1.054 h / 8 h, 1 closed, 5 skipped, 421 cells, 49 defects, next cycle
+   6 at `cartpole`. The four timeouts in the first five chunks are the
+   old judge; the fifth is the grace. The next launch uses a 420 s chunk
+   (`min(420 + 180, 600) = 600`), or the child's deadline is capped at
+   `600 - grace`; the campaign stops when its schedule is exhausted
+   (`repeat`), and a timeout is a cell that outgrew the grace and is
+   salvaged as `skipped`.
 2. **The defect queue**: 41 open at `digits` in the V6 store, all of
    them the ladder class (the 2 quarantines closed on the rule's fresh
    refusal, V11). A fix closes only on a passing retest; the queue is the
