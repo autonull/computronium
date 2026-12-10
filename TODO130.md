@@ -173,10 +173,10 @@ spend different seeds, and every closure names its n:
 | claim (`comp claim`, rung 3) | `registration.MIN_SEEDS` (5) | a contrast with a CI, an MDE and a p-value |
 | confirmation | the next 5 (`seed_plan(..., confirmation=True)`) | a new sample, not a rerun |
 
-A screen's close is a screening result: the defect's evidence names the
-moved row and its n, so the ledger never reads two seeds as a claim. A
-claim a screen suggested is re-run at five paired seeds before its
-pre-registration is written. A screen at the claim's price is the
+A screen's close is a screening result: the defect's evidence is the
+moved row's key, and the query reads its n from the store, so the ledger
+never records two seeds as five. A claim a screen suggested is re-run at
+five paired seeds before its pre-registration is written. A screen at the claim's price is the
 expensive mistake: the `digits` queue at five seeds is 205 cells
 (2.4 h) against 82 cells (35 min) at two, for the same closed/open
 split.

@@ -10,7 +10,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from computronium.lab.cell import CellResult, CellSpec
-from computronium.lab.defects import Defect, law_fix, open_defects, record
+from computronium.lab.defects import (
+    Defect,
+    law_fix,
+    open_defects,
+    record,
+    resolve_box,
+)
 from computronium.lab.space import Box
 from computronium.lab.store import Store
 
@@ -127,3 +133,48 @@ def test_an_unknown_axis_closes_nothing(tmp_path: Path) -> None:
         )
         == 0
     )
+
+
+def _refused(box: Box) -> Defect:
+    return Defect(
+        task="xor",
+        box=box.to_dict(),
+        cause="error",
+        mechanism=(
+            "sequence_credit_requires_recurrent_geometry: a sequence credit "
+            "needs a recurrent geometry"
+        ),
+        probe="uv run comp triage --task xor",
+        test="tests/unit/lab/test_an_illegal_box_is_quarantined.py",
+    )
+
+
+def test_a_law_fix_never_closes_a_rules_refusal(tmp_path: Path) -> None:
+    """A refused box never trains, so a green row is not its evidence."""
+    store = Store(tmp_path / "lab.sqlite3")
+    arm = Box()
+    record(store, _refused(arm))
+    assert (
+        law_fix(
+            store,
+            "xor",
+            arm.to_dict(),
+            axis="geometry",
+            retests=[_scored(arm.with_(geometry="attention"), 0.94)],
+        )
+        == 0
+    )
+    assert len(open_defects(store)) == 1
+
+
+def test_a_green_retest_never_closes_a_rules_refusal(tmp_path: Path) -> None:
+    store = Store(tmp_path / "lab.sqlite3")
+    arm = Box()
+    record(store, _refused(arm))
+    assert (
+        resolve_box(
+            store, "xor", arm.to_dict(), test_passed=True, retests=[_scored(arm, 0.94)]
+        )
+        == 0
+    )
+    assert len(open_defects(store)) == 1
