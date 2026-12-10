@@ -85,11 +85,17 @@ class _Law:
 
 @dataclass(frozen=True, slots=True)
 class _Registered:
-    """One committed registration, its paired contrast and its timestamp check."""
+    """One registration read on one of the tasks it declares.
+
+    A registration declares its own task and, when it needs the atlas entry,
+    the task it replicates on. The registration decides the scope: the reader
+    names both, and ``registration.gate`` says which is which.
+    """
 
     path: str
     task: str
     move: str
+    gate: str
     contrast: Contrast | None
     post_hoc: bool
 
@@ -114,6 +120,10 @@ class _Claims:
     @property
     def plans(self) -> int:
         return sum(1 for item in self.registered if item.contrast is None)
+
+    @property
+    def committed(self) -> int:
+        return len({item.path for item in self.registered})
 
 
 @dataclass(frozen=True, slots=True)
@@ -880,21 +890,30 @@ def _claims(
     registrations: Path | None,
 ) -> _Claims:
     """The registrations' outcomes and the claims no registration names."""
-    from computronium.lab.registration import DEFAULT_ROOT, contrast, load_all, post_hoc
+    from computronium.lab.registration import (
+        DEFAULT_ROOT,
+        contrast,
+        gate,
+        load_all,
+        post_hoc,
+    )
 
     source = Path(registrations) if registrations is not None else DEFAULT_ROOT
     registered: list[_Registered] = []
     for reg in load_all(source):
-        task_rows = [row for row in rows if row.spec.task == reg.task]
-        registered.append(
-            _Registered(
-                path=str(reg.path(source)),
-                task=reg.task,
-                move=reg.move(),
-                contrast=contrast(reg, task_rows, reg.task),
-                post_hoc=post_hoc(reg, task_rows, reg.task),
+        declared = dict.fromkeys(task for task in (reg.task, reg.replicate) if task)
+        for task in declared:
+            task_rows = [row for row in rows if row.spec.task == task]
+            registered.append(
+                _Registered(
+                    path=str(reg.path(source)),
+                    task=task,
+                    move=reg.move(),
+                    gate=gate(reg, task),
+                    contrast=contrast(reg, task_rows, task),
+                    post_hoc=post_hoc(reg, task_rows, task),
+                )
             )
-        )
     named = {
         (item.task, item.move)
         for item in registered
@@ -980,7 +999,7 @@ def _levels(rows: Sequence[CellResult], reference: Box, axis: str) -> list[str]:
 
 def _registrations(claims: _Claims) -> str:
     return (
-        f"{len(claims.registered)} committed, {claims.claims} claim(s), "
+        f"{claims.committed} committed, {claims.claims} claim(s), "
         f"{claims.plans} without cells, {len(claims.unregistered)} unregistered"
     )
 
@@ -1033,10 +1052,11 @@ def _claim_text(item: _Registered) -> str:
     contrast = item.contrast
     if contrast is None:
         return (
-            f"`{item.move}` at `{item.task}`; registered at `{item.path}` — no "
-            "cell measures both arms, so it is a plan, not a claim."
+            f"`{item.move}` at `{item.task}` ({item.gate}); registered at "
+            f"`{item.path}` — no cell measures both arms, so it is a plan, not "
+            "a claim."
         )
-    tail = f"; registered at `{item.path}`."
+    tail = f" ({item.gate}); registered at `{item.path}`."
     if item.post_hoc:
         return (
             f"`{item.move}` at `{item.task}`{tail} A cell for these arms "
