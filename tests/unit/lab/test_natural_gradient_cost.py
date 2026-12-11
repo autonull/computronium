@@ -25,6 +25,7 @@ def test_a_clipped_step_costs_one_kernel() -> None:
     params = {name: value.detach().clone() for name, value in geometry.params.items()}
     names = [name for name in params if params[name].ndim == 2]
 
+    torch.manual_seed(0)
     started = time.monotonic()
     for _ in range(20):
         grads = [torch.randn_like(params[name]) for name in names]
