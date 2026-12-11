@@ -1,7 +1,7 @@
 # The lab report: a page with its figures
 
 - stores: `results/lab/todo130/v1.sqlite3`, `results/lab/todo130/digits.sqlite3`, `results/lab/todo131/replicate.sqlite3`
-- cells: 2860
+- cells: 3378
 - defects: 315 (162 open)
 - figures: 6
 - registrations: 3 committed, 4 claim(s), 0 without cells, 1 unregistered
@@ -37,7 +37,7 @@
 - store(s): `results/lab/todo130/v1.sqlite3`, `results/lab/todo130/digits.sqlite3`, `results/lab/todo131/replicate.sqlite3`
 - task(s): `breast_cancer`, `cartpole`, `char_ngram`, `cifar10`, `circles`, `digits`
 - seeds: 0, 1, 2, 3, 4, 5, 6, 7, 8, 9
-- n: 1540
+- n: 1817
 - shows: each task's ruler distribution against its declared bar
 
 ![The profiles](figures/profiles.png)
