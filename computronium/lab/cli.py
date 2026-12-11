@@ -1260,6 +1260,9 @@ def _run_claim(args: argparse.Namespace) -> int:
     print(json.dumps(measured.to_dict(), indent=2))
     gate = registration.gate(reg, config.task)
     print(f"claim: {gate} on {config.task}")
+    moved = registration.moved_reference(reg, measured)
+    if moved is not None:
+        _save_reference(local, moved)
     licensed = local.model_copy(update={"reference": reg.reference_box().to_dict()})
     print(_write_report(licensed, store, rung=3))
     return 0 if measured.verdict == "claim" else 1

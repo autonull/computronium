@@ -28,6 +28,7 @@ __all__ = [
     "gate",
     "load",
     "load_all",
+    "moved_reference",
     "path_for",
     "post_hoc",
     "register",
@@ -217,6 +218,18 @@ def post_hoc(
         and result.created < reg.created
         for result in results
     )
+
+
+def moved_reference(reg: Registration, measured: Contrast) -> Box | None:
+    """The box a claim writes as the task's reference; else None.
+
+    A claim is the treatment beating the registered control, so the treatment
+    becomes the task's control for every later run (TODO124: a claim that is
+    not written back is re-measured against the losing arm). A coordinate
+    bounds no difference and a negative names a lost one: neither moves the
+    reference.
+    """
+    return reg.treatment_box() if measured.verdict == "claim" else None
 
 
 def load_all(root: Path = DEFAULT_ROOT) -> list[Registration]:

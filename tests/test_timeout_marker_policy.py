@@ -58,6 +58,14 @@ KNOWN_LONG: tuple[tuple[str, int], ...] = (
         300,
     ),
     (
+        "tests/unit/lab/test_a_claim_starts_fresh.py::test_a_fresh_pair_measures_a_claim",
+        300,
+    ),
+    (
+        "tests/unit/lab/test_a_claim_moves_the_reference.py::test_a_claim_writes_the_treatment_as_the_reference",
+        300,
+    ),
+    (
         "tests/primitives/test_primitive_capability.py::test_primitive_on_declared_families",
         300,
     ),
