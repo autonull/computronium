@@ -1978,12 +1978,31 @@ def _campaign_run(config: LabConfig, store, rows: Sequence[tuple[str, str]]) -> 
             break
         if not progressed:
             time.sleep(1.0)
-    page = _campaign_page(config, rows, store, errors=errors, last_error=last_error)
+    from computronium.lab.schedule import declared_hours
+
     path = config.store.with_name("campaign.md")
+    declared = (declared_hours(path, 0.0) if path.is_file() else 0.0) + hours
+    page = _campaign_page(
+        config, rows, store, errors=errors, last_error=last_error, declared=declared
+    )
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(page, encoding="utf-8")
     print(page, end="")
     return 0
+
+
+def _budget(config: LabConfig, declared: float | None) -> str:
+    """The campaign's spend: this run's hours, cumulative when a page exists.
+
+    A second campaign's page names the store's whole declared spend: 0.1 h
+    beside the first run's 1.0 h is 1.1 h, and a header that read only the
+    last declaration captioned 3150 cells "over 0.1 h" (2026-12-11).
+    """
+    if not config.hours:
+        return "one pass"
+    if declared is None or declared == config.hours:
+        return f"{config.hours:g} h"
+    return f"{declared:g} h declared ({config.hours:g} h this run)"
 
 
 def _campaign_page(
@@ -1993,6 +2012,7 @@ def _campaign_page(
     *,
     errors: int,
     last_error: str,
+    declared: float | None = None,
 ) -> str:
     """The campaign's page: cells, open defects, timeout rows and errors.
 
@@ -2004,9 +2024,7 @@ def _campaign_page(
     opened = open_defects(store)
     timeouts = sum(1 for defect in opened if "watchdog" in defect.mechanism)
     lines = [
-        f"# Campaign: {len(rows)} task(s), {config.hours:g} h"
-        if config.hours
-        else f"# Campaign: {len(rows)} task(s), one pass",
+        f"# Campaign: {len(rows)} task(s), {_budget(config, declared)}",
         "",
         "- schedule: " + ", ".join(f"{task} ({reason})" for task, reason in rows),
         f"- cells: {len(store.results())}; open defects: {len(opened)}",

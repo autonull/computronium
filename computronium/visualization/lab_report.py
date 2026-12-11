@@ -8,7 +8,6 @@ provenance. Re-rendering from the same stores produces the same bytes.
 from __future__ import annotations
 
 import json
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
@@ -177,7 +176,9 @@ def render_lab_report(  # ruff: ignore[too-many-locals] - the page reads six fig
     campaign_series, campaign_open, campaign_span = _campaign_figure(
         campaign_rows, campaign_defects
     )
-    campaign_hours = _declared_hours(campaign_path, campaign_span)
+    from computronium.lab.schedule import declared_hours
+
+    campaign_hours = declared_hours(campaign_path, campaign_span)
     figure_dir = Path(out) / "figures"
     figure_dir.mkdir(parents=True, exist_ok=True)
 
@@ -440,16 +441,6 @@ def _campaign_figure(
         end = max((datetime.fromisoformat(row.created) for row in rows), default=start)
         span = (end - start).total_seconds() / 3600.0
     return tuple(series), open_counts, span
-
-
-def _declared_hours(store: Path, span: float) -> float:
-    """The campaign's declared wall clock, else the store's measured span."""
-    path = store.parent / "campaign.md"
-    if path.is_file():
-        match = re.search(r"(\d+(?:\.\d+)?)\s*h\b", path.read_text(encoding="utf-8"))
-        if match is not None:
-            return float(match.group(1))
-    return span
 
 
 def _render_effect_tensor(

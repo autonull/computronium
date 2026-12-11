@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import math
 import statistics
+from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 if TYPE_CHECKING:
@@ -19,7 +20,7 @@ if TYPE_CHECKING:
 
     from computronium.lab.store import Store
 
-__all__ = ["REASONS", "coverage", "coverage_schedule"]
+__all__ = ["REASONS", "coverage", "coverage_schedule", "declared_hours"]
 
 #: The coverage state each scheduled task is in, most in need first.
 REASONS: Final[tuple[str, str, str]] = ("untouched", "thin", "dense")
@@ -79,3 +80,20 @@ def coverage_schedule(
         for task in ordered
     ]
     return tuple(rows if limit is None else rows[:limit])
+
+
+def declared_hours(store: Path, span: float) -> float:
+    """The campaign's declared wall clock beside a store, else its span.
+
+    A campaign's page is its declaration, and a second campaign adds to the
+    store's: 0.1 h beside its first 1.0 h is 1.1 h, never 0.1 h (2026-12-11:
+    3150 cells captioned "over 0.1 h").
+    """
+    import re
+
+    path = Path(store).parent / "campaign.md"
+    if path.is_file():
+        match = re.search(r"(\d+(?:\.\d+)?)\s*h\b", path.read_text(encoding="utf-8"))
+        if match is not None:
+            return float(match.group(1))
+    return span

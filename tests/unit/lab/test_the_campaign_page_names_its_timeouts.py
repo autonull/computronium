@@ -56,3 +56,22 @@ def test_a_page_without_a_timeout_names_zero(tmp_path: Path) -> None:
     )
     assert "timeouts: 0" in page
     assert "errors: 0" in page
+
+
+def test_a_second_campaign_declares_the_cumulative_spend(tmp_path: Path) -> None:
+    """The page names the store's declared spend, not only the last run's."""
+    from computronium.lab.schedule import declared_hours
+
+    store = Store(tmp_path / "lab.sqlite3")
+    page = _campaign_page(
+        LabConfig(store=store.path, hours=0.1),
+        [("spiral", "untouched")],
+        store,
+        errors=0,
+        last_error="",
+        declared=1.1,
+    )
+    (tmp_path / "campaign.md").write_text(page, encoding="utf-8")
+
+    assert "1.1 h declared (0.1 h this run)" in page
+    assert declared_hours(store.path, 0.0) == 1.1
