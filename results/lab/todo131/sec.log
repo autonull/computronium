@@ -16,3 +16,4 @@
 | does geometry=attention x substrate=analog hold on `digits`? | 3 | refused | n_max | 10 | +0.0317 [+0.0022, +0.0656], p=0.1206, MDE 0.0320, n=5 |
 | does `447f4b8eb128ef3c` train on `iris`? | 1 | coordinate | verdict | 2 | 447f4b8eb128ef3c ok at 2 epoch(s), 447f4b8eb128ef3c ok at 1 epoch(s) |
 | does `447f4b8eb128ef3c` train on `wine`? | 1 | coordinate | verdict | 2 | 447f4b8eb128ef3c ok at 2 epoch(s), 447f4b8eb128ef3c ok at 1 epoch(s) |
+| does geometry=conv hold on `spiral`? | 3 | refused | n_max | 10 | the registration's claim, exit 1 |
