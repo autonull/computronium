@@ -359,6 +359,20 @@ def test_a_job_and_an_update_never_overlap(tmp_path: Path) -> None:
     supervisor.end_update()
 
 
+def test_the_known_commit_is_the_base_over_a_stale_origin(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A rolled-back node serves a known commit; the origin is its target."""
+    root, base, target = _series_repo(tmp_path)
+    node = node_mod.NodeTarget(name="n", base_url="http://127.0.0.1:1", token="")
+    revision = {"tree": "a" * 40, "commit": base, "origin": target}
+    monkeypatch.setattr(node_mod, "get_json", lambda *a, **k: {"revision": revision})
+
+    _tree, base_commit = update_mod._heads(node, "git", root)
+
+    assert base_commit == base
+
+
 def test_the_update_routes_exist_only_under_server(tmp_path: Path) -> None:
     root, base, _target = _series_repo(tmp_path)
     _git(root, "reset", "--hard", base)

@@ -366,6 +366,7 @@ class UpdateCoordinator:
             if record.pre_am:
                 with contextlib.suppress(UpdateError):
                     self._git_call("reset", "--hard", record.pre_am)
+            self._origin = record.pre_am
             self._append(
                 replace(
                     record,
@@ -627,15 +628,29 @@ def _series_or_refusal(
     return patches, None
 
 
-def _heads(node: NodeTarget) -> tuple[str, str]:
-    """The node's content and provenance; a non-repo is a named refusal."""
+def _heads(node: NodeTarget, git: str, git_root: Path) -> tuple[str, str]:
+    """The node's content and the base commit this checkout can patch.
+
+    The node's ``commit`` is the base when this checkout knows it: a node
+    rolled back serves that commit. ``origin`` is the fallback for a node
+    updated to content this checkout does not have (its commit is local to
+    the node). Measured 2026-12-11: a rolled-back node still reported the
+    failed update's target as origin, and the one-patch series could not
+    reach the target tree.
+    """
     from computronium.lab.node import get_json
 
     revision = get_json(node.base_url, node.token, "/v1/health").get("revision")
     if not isinstance(revision, dict):
         detail = "node is not a git checkout"
         raise UpdateError(detail, stage="revision")
-    return str(revision["tree"]), str(revision["origin"])
+    commit = str(revision.get("commit", ""))
+    base = (
+        commit
+        if _SHA.match(commit) and _known(git, git_root, commit)
+        else str(revision["origin"])
+    )
+    return str(revision["tree"]), base
 
 
 def _update_node(  # ruff: ignore[too-many-arguments] - one target, one wire
@@ -653,7 +668,7 @@ def _update_node(  # ruff: ignore[too-many-arguments] - one target, one wire
 
     name = node.name
     try:
-        tree, origin = _heads(node)
+        tree, origin = _heads(node, git, git_root)
         if tree == target_tree:
             return {"name": name, "status": "already", "tree": tree}
         patches, refusal = _series_or_refusal(git, git_root, name, origin, target)
