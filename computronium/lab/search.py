@@ -84,6 +84,7 @@ class SearchPlan:
     eta: int = 2
     storage: str | None = None
     study_name: str = "lab"
+    warm_start: Mapping[str, float] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -261,6 +262,8 @@ def _run_bracket(  # ruff: ignore[too-many-locals] - one bracket's own loop
     from computronium.lab.space import seed_plan
 
     study = _study(plan, task)
+    if plan.warm_start:
+        study.enqueue_trial(dict(plan.warm_start))
     seed = seed_plan(plan.seed, 1)[0]
     ruler = _metric(task, plan.metric)
     direction = _direction(task)

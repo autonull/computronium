@@ -154,3 +154,45 @@ def test_a_study_is_named_by_its_space() -> None:
     three = _study_name("digits", store, {"geometry": Choice(("a", "b", "c"))})
     assert two != three
     assert two == _study_name("digits", store, {"geometry": Choice(("a", "b"))})
+
+
+def test_a_warm_start_is_the_first_trial() -> None:
+    pool = _Pool()
+    search(
+        "xor",
+        Box(),
+        {"update.step_size": Knob(1e-3, 1.0, log=True)},
+        SearchPlan(
+            trials=8,
+            epochs=1,
+            promotion_epochs=3,
+            eta=2,
+            warm_start={"update.step_size": 0.01},
+        ),
+        pool=pool,
+    )
+    first = pool.seen[0]
+    assert first.box.params_dict()["update.step_size"] == 0.01
+
+
+def test_the_tuned_box_is_the_store_best_at_the_prefix(tmp_path) -> None:
+    from computronium.lab.cell import CellSpec
+    from computronium.lab.cli import _tunable_box
+    from computronium.lab.store import Store
+
+    store = Store(tmp_path / "lab.sqlite3")
+    low = Box(geometry="feedforward", params=(("update.step_size", 0.1),))
+    high = Box(geometry="conv", params=(("update.step_size", 0.01),))
+    for box, score in ((low, 0.4), (high, 0.9)):
+        store.append(
+            CellResult(
+                spec=CellSpec(box=box, task="xor", seed=0, epochs=3),
+                status="ok",
+                metrics={"val_acc": score},
+                ruler="val_acc",
+                direction="maximize",
+            )
+        )
+    box, params = _tunable_box(store, "xor", high.key()[:8], None)
+    assert box == high
+    assert params["update.step_size"] == 0.01

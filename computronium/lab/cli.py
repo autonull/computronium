@@ -264,6 +264,10 @@ _SPECIFIC_FLAGS = {
     "to": {"default": None, "help": "target revision to update nodes to"},
     "top": {"type": int, "default": None, "help": "top N proposals/axes"},
     "trials": {"type": int, "default": None, "help": "search trials"},
+    "tune": {
+        "default": None,
+        "help": "store box key/prefix whose best row seeds the search",
+    },
     "write_baseline": {"action": "store_true", "help": "write baseline"},
 }
 
@@ -275,7 +279,7 @@ _COMMAND_SPECIFIC = {
     "law": ("defect",),
     "star": ("pilot",),
     "claim": ("registration", "pilot", "ledger"),
-    "search": ("knob", "trials", "pilot", "space"),
+    "search": ("knob", "trials", "pilot", "space", "tune"),
     "pilot": ("pilot",),
     "triage": (),
     "defects": (),
@@ -1439,6 +1443,39 @@ def _study_name(task: str, store: Path, knobs: Mapping[str, Knob | Choice]) -> s
     return f"{task}-{store.stem}-{digest}"
 
 
+def _tunable_box(
+    store, task: str, prefix: str, metric: str | None
+) -> tuple[Box, dict[str, float]]:
+    """The store's best measured box at the prefix, and its numeric knobs.
+
+    The axis walk finds the legal box; TPE tunes the knobs on that box, not
+    on the declared reference (measured 2026-12-11: the walk's 0.9806 box is
+    a different rule, and the reference's numeric search reached 0.9278).
+    """
+    from computronium.lab.report import direction_for, metric_for
+
+    ruler = metric or metric_for(task)
+    rows = [
+        row
+        for row in store.results(task=task)
+        if row.status == "ok" and row.spec.box.key().startswith(prefix)
+    ]
+    scored = [row for row in rows if row.score(ruler) is not None]
+    if not scored:
+        msg = f"--tune {prefix!r} names no measured {ruler} box on {task!r}"
+        raise ValueError(msg)
+
+    def key(row) -> float:
+        return row.score(ruler) or 0.0
+
+    best = (
+        max(scored, key=key)
+        if direction_for(task) == "maximize"
+        else min(scored, key=key)
+    )
+    return best.spec.box, dict(best.spec.box.params_dict())
+
+
 def _run_search(args: argparse.Namespace) -> int:
     from computronium.lab.search import SearchPlan, search
     from computronium.lab.store import Store
@@ -1450,9 +1487,15 @@ def _run_search(args: argparse.Namespace) -> int:
         if getattr(args, "space", False)
         else _knobs(args, config)
     )
+    reference = _reference(config)
+    warm_start = None
+    if args.tune:
+        tuned, params = _tunable_box(store, config.task, args.tune, config.metric)
+        reference = tuned
+        warm_start = {name: value for name, value in params.items() if name in knobs}
     report = search(
         config.task,
-        _reference(config),
+        reference,
         knobs,
         SearchPlan(
             trials=config.trials,
@@ -1468,6 +1511,7 @@ def _run_search(args: argparse.Namespace) -> int:
             promotion_epochs=config.promotion_epochs,
             storage=f"sqlite:///{config.store.with_name('study.sqlite3')}",
             study_name=_study_name(config.task, config.store, knobs),
+            warm_start=warm_start,
         ),
         on_cell=store.append,
     )

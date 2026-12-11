@@ -3929,6 +3929,7 @@
       "threads",
       "timeout",
       "trials",
+      "tune",
       "workers"
     ],
     "sec": [
