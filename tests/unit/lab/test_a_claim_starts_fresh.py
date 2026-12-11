@@ -67,6 +67,36 @@ def test_a_fresh_pair_measures_a_claim(tmp_path: Path) -> None:
     assert measured.p_value < reg.alpha
 
 
+def test_a_fresh_store_has_no_ledger_yet(tmp_path: Path) -> None:
+    """A first claim's store has no directory: the guard reads nothing."""
+    store = tmp_path / "fresh" / "lab.sqlite3"
+    ledger = cli._ledger(store, None)
+    assert ledger == [store]
+    assert [row for path in ledger for row in Store(path).results()] == []
+
+
+def test_a_named_ledger_that_names_nothing_is_refused(tmp_path: Path) -> None:
+    """A misnamed ledger is not skipped: skipping it passes a post-hoc pair."""
+    store = Store(tmp_path / "claimed" / "lab.sqlite3")
+    store.connect().close()
+    path = registration.register(_registration(), tmp_path / "registrations")
+
+    code = cli.main([
+        "claim",
+        "--store",
+        str(store.path),
+        "--task",
+        "xor",
+        "--registration",
+        str(path),
+        "--ledger",
+        str(tmp_path / "nowhere"),
+    ])
+
+    assert code == 2
+    assert store.results() == []
+
+
 def test_a_registration_after_the_cells_spends_no_cell(tmp_path: Path) -> None:
     store = Store(tmp_path / "claimed" / "lab.sqlite3")
     _append(store)

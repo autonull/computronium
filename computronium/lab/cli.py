@@ -1207,11 +1207,25 @@ def _ledger(store: Path, named: Sequence[Path] | None) -> list[Path]:
     the page reads every store it is given. A guard that reads only the claim's
     own store passes a pair the page refuses (W9), so the default is the
     store's directory and ``--ledger`` names the rest.
+
+    A first claim's store has no directory yet: the default reads nothing
+    rather than the missing path, which SQLite refuses (TODO134 round 1). A
+    named ledger that names nothing is refused, because a guard that skips a
+    misnamed ledger is the W9 defect again.
+
+    Raises:
+        ValueError: A named ledger is neither a store nor a directory.
     """
     roots = [Path(item) for item in named] if named else [Path(store).parent]
     paths: list[Path] = [Path(store)]
     for root in roots:
-        paths += sorted(root.glob("*.sqlite3")) if root.is_dir() else [root]
+        if root.is_dir():
+            paths += sorted(root.glob("*.sqlite3"))
+        elif root.is_file():
+            paths.append(root)
+        elif named:
+            msg = f"{root} is not a store or a directory of stores"
+            raise ValueError(msg)
     return list(dict.fromkeys(paths))
 
 
@@ -1233,7 +1247,11 @@ def _run_claim(args: argparse.Namespace) -> int:
         return 2
     local = config.model_copy(update={"task": config.task})
     store = Store(config.store)
-    ledger = _ledger(config.store, args.ledger)
+    try:
+        ledger = _ledger(config.store, args.ledger)
+    except ValueError as error:
+        print(f"claim: ledger: {error}")
+        return 2
     guard = [row for path in ledger for row in Store(path).results(task=config.task)]
     if registration.post_hoc(reg, guard, task=config.task):
         print(

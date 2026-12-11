@@ -133,7 +133,7 @@ after    one named refusal (spiral, fixed by one rule) and one negative
 | 3 | **done 2026-12-11** | the save guard: `registration.moved_reference` writes a claim's treatment back and nothing else; `reference.json` is unchanged (the pair is negative); `test_a_claim_moves_the_reference.py` |
 | 4 | **done 2026-12-11** | the ovh `xor` sweep (447 cells added, 861 duplicates, 0 conflicts) merged by key; the page counts 3845 cells |
 
-Three findings. First: the free read (`compatibility_rule`) returned `None`
+Four findings. First: the free read (`compatibility_rule`) returned `None`
 for `conv` on `spiral`, so the pair spent five cells to learn a refusal
 the free read should have named; `ad3126f5` makes the free read the
 trainer's own rule (`search_space.task_refusal`), and `test_rungs.py`
@@ -145,10 +145,21 @@ a claim but never closed it - `_run_claim` wrote no reference, so the next
 run compared against the arm the claim beat; `registration.moved_reference`
 writes only a claim's treatment, `test_a_claim_starts_fresh.py` locks the
 registration-before-cells order, and `test_a_claim_moves_the_reference.py`
-locks the save guard from both sides.
+locks the save guard from both sides. Fourth: the guard crashed on a first
+claim - `cli._ledger` read the missing default directory as a store
+(`sqlite3.OperationalError`), so a claim could not start at two fresh
+boxes; the default now reads nothing there, a named ledger that names
+nothing is refused (`test_a_claim_starts_fresh.py`).
 
 ## Remaining
 
-Nothing on this page. The next page continues the loop from the same
-reference: `synthetic_forecast` is measured and negative, `spiral` is a
-named refusal, and the next pair is a fresh pair the store has not seen.
+Nothing on this page. The page re-renders byte-identically from its three
+stores (checked 2026-12-11).
+
+The next page continues the loop from the same reference:
+`synthetic_forecast` is measured and negative, `spiral` is a named
+refusal, and the next pair is a fresh pair the store has not seen.
+
+Deferred to the hygiene pass (Register C): 65 rows in
+`tests/test_timeout_marker_policy.py::KNOWN_LONG` name modules that no
+longer exist, so that lock stays red until the census is rebuilt.
