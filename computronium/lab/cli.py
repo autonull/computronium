@@ -2067,10 +2067,8 @@ def _run_report(args: argparse.Namespace) -> int:
     return 0
 
 
-def _refusal_retest(
-    config: LabConfig, store: Store, defect: Defect, rule: str
-) -> CellResult | None:
-    """One fresh cell of an illegal box: its refusal names the same rule."""
+def _fresh_cell(config: LabConfig, store: Store, defect: Defect) -> CellResult | None:
+    """One fresh cell of an illegal box: its refusal, or the rule that moved."""
     from computronium.lab.space import Box
 
     local = config.model_copy(update={"task": defect.task, "store": store.path})
@@ -2085,7 +2083,7 @@ def _refusal_retest(
         ),
         refresh=True,
     )
-    return _refusal_row(rows, rule)
+    return rows[-1] if rows else None
 
 
 def _remeasure(config: LabConfig, store, defect) -> tuple[bool, str]:
@@ -2146,7 +2144,7 @@ def _run_fix(args: argparse.Namespace) -> int:
             defect,
             store,
             rule=rule,
-            retest=lambda: _refusal_retest(config, store, defect, rule),
+            retest=lambda: _fresh_cell(config, store, defect),
         )
         if rule is not None
         else fix.run(defect, store, probe_runner=remeasure)
@@ -2788,7 +2786,13 @@ def _round_retest(
     config: LabConfig, store, declared
 ) -> Callable[[object], tuple[bool, str]]:
     """The fix lane's retest: a green rerun, or a refusal that names the rule."""
-    from computronium.lab.defects import open_defects, quarantine, resolve_box, rule_of
+    from computronium.lab.defects import (
+        open_defects,
+        quarantine,
+        resolve_box,
+        rule_moved,
+        rule_of,
+    )
     from computronium.lab.space import Box
 
     def retest(job) -> tuple[bool, str]:
@@ -2821,8 +2825,12 @@ def _round_retest(
             rule = rule_of(defect)
             if rule is not None:
                 # An illegal box never measures: its retest is the refusal,
-                # and the quarantine closes only when it names the rule.
+                # and the quarantine closes only when it names the rule. A
+                # rule that moved closes on the fresh green row instead.
                 refusal = _refusal_row(rows, rule)
+                if refusal is None:
+                    closed += rule_moved(store, defect, rows)
+                    continue
                 closed += quarantine(
                     store,
                     defect.task,

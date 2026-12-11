@@ -133,3 +133,39 @@ def test_a_green_row_cannot_close_a_quarantine(tmp_path: Path) -> None:
     )
     assert len(open_defects(store)) == 1
     assert json.loads(json.dumps(open_defects(store)[0].box)) == box
+
+
+def test_a_rule_that_moved_closes_on_the_green_retest(tmp_path: Path) -> None:
+    """The composer stops refusing: its fresh green row resolves the defect."""
+    from computronium.lab import fix
+
+    store = Store(tmp_path / "lab.sqlite3")
+    box = Box(credit="eligibility_prop").to_dict()
+    defect = Defect(
+        task="breast_cancer",
+        box=box,
+        cause="error",
+        mechanism=RULE,
+        probe="uv run comp triage --task breast_cancer",
+        test="tests/unit/lab/test_an_illegal_box_is_quarantined.py",
+    )
+    record(store, defect)
+    green = CellResult(
+        spec=CellSpec(box=Box(credit="eligibility_prop"), task="breast_cancer", seed=0),
+        status="ok",
+        metrics={"val_acc": 0.9},
+    )
+    store.append(green)
+
+    outcome = fix.quarantine(
+        defect,
+        store,
+        rule=RULE,
+        lock_runner=lambda _test: (True, "4 passed"),
+        retest=lambda: green,
+    )
+
+    assert outcome.moved
+    assert outcome.closed
+    assert "no longer refuses" in outcome.reason
+    assert open_defects(store) == []

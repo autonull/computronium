@@ -163,3 +163,22 @@ refusal, and the next pair is a fresh pair the store has not seen.
 Deferred to the hygiene pass (Register C): 65 rows in
 `tests/test_timeout_marker_policy.py::KNOWN_LONG` name modules that no
 longer exist, so that lock stays red until the census is rebuilt.
+
+## The loop pass (2026-12-11)
+
+`comp sec` ran after this page closed. The atlas answered
+`synthetic_forecast` in one cell (rung 1, coordinate) and then stopped
+twice on a ledger defect: `digits`'s `cab4ed846f0ac0bd` (credit ×
+batch-layout) and `aa1873da16cb8a18` (thermodynamic contrast). Both are
+illegal rows: rung 0, no cell.
+
+The fix lane then quarantined every open illegal row (100, by its fresh
+refusal) and resolved six whose rule moved (the composer stopped
+refusing them, so the fresh green row is the close). Two rounds followed:
+
+```text
+digits    e5c0130870a74d8b closes 6 arms at 5 seeds (rung 2, coordinate)
+circles   00a2705aec47927e clears 4 of 5 seeds, 0 arms (rung 2, refused)
+```
+
+The page counts 3863 cells and 49 open defects after the pass.

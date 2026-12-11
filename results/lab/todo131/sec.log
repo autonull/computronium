@@ -7,3 +7,8 @@
 | does `update:ortho_adam` close 4dd8c365,b22dd00b? | 2 | coordinate | verdict | 2 | 1 of 6 arm(s) closed, exit 0 |
 | does `447f4b8eb128ef3c` train on `breast_cancer`? | 1 | coordinate | verdict | 2 | 447f4b8eb128ef3c ok at 2 epoch(s), 447f4b8eb128ef3c ok at 1 epoch(s) |
 | does update=ortho_adam hold on `breast_cancer`? | 3 | claim | verdict | 10 | +0.5368 [+0.4298, +0.5930], p=0.0076, MDE 0.0823, n=5 |
+| does `447f4b8eb128ef3c` train on `synthetic_forecast`? | 1 | coordinate | verdict | 2 | 447f4b8eb128ef3c ok at 2 epoch(s), 447f4b8eb128ef3c ok at 1 epoch(s) |
+| is `cab4ed846f0ac0bd` legal on `digits`? | 0 | defect | verdict | 0 | credit × task batch-layout disagreement |
+| is `aa1873da16cb8a18` legal on `digits`? | 0 | defect | verdict | 0 | thermodynamic_contrast_dynamics |
+| does `e5c0130870a74d8b` close the `digits` mechanism? | 2 | coordinate | verdict | 8 | 6 arm(s) closed, exit 0 |
+| does `00a2705aec47927e` close the `circles` mechanism? | 2 | refused | n_max | 8 | 0 arm(s) closed, exit 0 |

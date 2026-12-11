@@ -113,7 +113,8 @@ def rule_for_box(box: dict[str, object], task: str | None = None) -> str | None:
     With a task, the declared task-shape rules are asked first: the box's
     six names alone cannot say whether a geometry reads this task's input
     (TODO131 W2), and the threshold that refused the box is the rule its
-    quarantine names.
+    quarantine names. A value message is the other case (V11): the message
+    names no rule, so the box's own six names answer it.
     """
     from computronium.experiment.legality.dsl import CoordinateContext, evaluate
     from computronium.experiment.legality.engine import void_rules

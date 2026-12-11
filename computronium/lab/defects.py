@@ -33,6 +33,7 @@ __all__ = [
     "reopen",
     "resolve",
     "resolve_box",
+    "rule_moved",
     "rule_of",
 ]
 
@@ -364,6 +365,26 @@ def quarantine(
     return _close(
         store, task, box, lambda defect: mechanism == rule_of(defect), refusal
     )
+
+
+def rule_moved(store: Store, defect: Defect, rows: Sequence[CellResult]) -> int:
+    """Close an illegal box whose rule moved: a fresh green row is its close.
+
+    The composer stopped refusing the pairing, so the box trains now and the
+    defect's mechanism no longer holds. A quarantine cannot close it (a green
+    row is not a refusal) and a training retest is not this row's fix, so the
+    fresh row resolves it (2026-12-11: six illegal rows stayed open on `ok`
+    retests, one per defect).
+    """
+    if rule_of(defect) is None:
+        return 0
+    fresh = [
+        row for row in rows if row.status == "ok" and row.created >= defect.created
+    ]
+    if not fresh:
+        return 0
+    last = max(fresh, key=lambda row: row.created)
+    return int(resolve(store, defect.key, last.spec.key()))
 
 
 def rule_of(defect: Defect) -> str | None:

@@ -112,9 +112,14 @@ def quarantine(
     the row's: a row recorded before the composer named its rule carries a
     generated path no test answers (`round.ledger_work`). A lock that does
     not pass names a mechanism the test does not hold.
+
+    A rule that moved is the other close: the retest trains, so the fresh
+    green row resolves the defect, and a quarantine would hold it open
+    forever (2026-12-11: six rows kept on `ok` retests).
     """
     from computronium.lab.defects import quarantine as close
-    from computronium.lab.triage import QUARANTINE_LOCK
+    from computronium.lab.defects import rule_moved
+    from computronium.lab.triage import QUARANTINE_LOCK, rule_for_row
 
     ok, before = (lock_runner or lock)(QUARANTINE_LOCK)
     if not ok:
@@ -135,6 +140,24 @@ def quarantine(
             moved=False,
             closed=False,
             reason=f"no fresh refusal names {rule}",
+        )
+    if rule_for_row(refusal) != rule:
+        # The rule moved: the box trains now, so the fresh green row is the
+        # close. A refusal that no longer refuses would hold its defect open
+        # forever (2026-12-11: six rows stayed open on `ok` retests).
+        trains = refusal.status == "ok"
+        closed = bool(rule_moved(store, defect, [refusal]))
+        return Fix(
+            defect=defect.key,
+            before=before,
+            after=before,
+            moved=trains,
+            closed=closed,
+            reason=(
+                f"{rule} no longer refuses: the box trains ({refusal.spec.box.key()})"
+                if trains
+                else f"{rule}: the retest neither refuses nor trains ({refusal.status})"
+            ),
         )
     closed = (
         close(
