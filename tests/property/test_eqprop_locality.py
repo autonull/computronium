@@ -240,9 +240,12 @@ def test_thermodynamic_contrast_scale_free_property(  # ruff: ignore[too-many-lo
     x = torch.randn(batch_size, input_dim)
     y = torch.randint(0, output_dim, (batch_size,))
 
-    # Original activations
-    free_acts_orig = _get_layer_activations(system, x, target=None)
-    nudged_acts_orig = _get_layer_activations(system, x, target=y)
+    # The claim is algebraic: the contrast is quadratic in the activities, so
+    # it is read in double and the float32 noise floor cannot break it.
+    free_acts_orig = [
+        a.double() for a in _get_layer_activations(system, x, target=None)
+    ]
+    nudged_acts_orig = [a.double() for a in _get_layer_activations(system, x, target=y)]
 
     # Scale all activations
     free_acts_scaled = [a * scale for a in free_acts_orig]
