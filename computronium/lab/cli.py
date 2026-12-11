@@ -2462,6 +2462,9 @@ def _space_knobs(
 ) -> dict[str, Knob | Choice]:
     """The six axes' primitives as categorical choices, plus the numeric knobs.
 
+    ``--limit`` narrows each axis to its declared levels, so a dense space
+    (6^3 boxes) is sampled instead of the registry's full product.
+
     One study samples the structural space (which primitive on each axis) and
     the numeric knobs on the box the sample builds: TPE's categorical and
     numeric dimensions, not two separate searches.
@@ -2469,11 +2472,9 @@ def _space_knobs(
     from computronium.lab.search import Choice
     from computronium.lab.space import AXES
 
-    full = config.model_copy(update={"level_limit": 0})
+    levels = _levels(config, config.task)
     choices: dict[str, Knob | Choice] = {
-        axis: Choice(tuple(values))
-        for axis in AXES
-        if (values := _levels(full, config.task).get(axis))
+        axis: Choice(tuple(values)) for axis in AXES if (values := levels.get(axis))
     }
     choices.update(_knobs(args, config))
     return choices

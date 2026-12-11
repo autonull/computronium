@@ -134,3 +134,12 @@ def test_the_search_spends_only_on_legal_boxes() -> None:
     assert pool.seen
     assert all(compatibility_rule(spec) is None for spec in pool.seen)
     assert report.best is not None
+
+
+def test_the_space_choices_respect_the_level_limit() -> None:
+    from computronium.lab.cli import _config, _parser, _space_knobs
+
+    args = _parser().parse_args(["search", "--space", "--limit", "2"])
+    knobs = _space_knobs(args, _config(args))
+    choices = [knob for knob in knobs.values() if isinstance(knob, Choice)]
+    assert choices and all(len(knob.values) <= 2 for knob in choices)
