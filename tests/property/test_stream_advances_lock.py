@@ -30,7 +30,6 @@ def test_stream_advances_lock():
         batch_limit=2,
         budget_seconds=10.0,
         param_budget=10000,
-        policy="round_robin_grid",
         axes=(
             AxisSelection(
                 axis=StructuralAxis.SUBSTRATE,
