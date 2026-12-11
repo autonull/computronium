@@ -569,25 +569,32 @@ def _findings_section(
 
 
 def _defects_section(
-    lines: list[str], store: Store | None, task: str, top: int
+    lines: list[str], store: Store | None, task: str, top: int, reference: Box
 ) -> None:
     if store is None:
         return
-    from computronium.lab.defects import open_defects
+    from computronium.lab.defects import law_arms, open_defects
 
     defects = open_defects(store, task=task)
     if not defects:
+        return
+    arms = law_arms(defects, {}, reference)
+    if not arms:
         return
     lines += [
         "",
         "## Open defects",
         "",
-        "| mechanism | probe | test |",
-        "|---|---|---|",
+        "| mechanism | arms | probe | test |",
+        "|---|---:|---|---|",
     ]
-    for defect in defects[:top]:
-        held = "the store" if defect.cause == "ok" else f"`{defect.test}`"
-        lines.append(f"| {defect.mechanism} | `{defect.probe}` | {held} |")
+    for box, group in list(arms.values())[:top]:
+        held = (
+            "the store"
+            if any(defect.cause == "ok" for defect in group)
+            else f"`{group[0].test}`"
+        )
+        lines.append(f"| `{box.key()}` | {len(group)} | `{group[0].probe}` | {held} |")
 
 
 def _failures_section(lines: list[str], results: Sequence[CellResult]) -> None:
@@ -999,7 +1006,7 @@ def render(
     _census_section(lines, rows)
     _ran_section(lines, rows)
     _findings_section(lines, rows, task, reference, ruler, store)
-    _defects_section(lines, store, task, top)
+    _defects_section(lines, store, task, top, reference)
     _failures_section(lines, rows)
     _top_section(lines, rows, task, ruler, reference, top)
     _contrast_section(lines, rows, task, reference, ruler, top)

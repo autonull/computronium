@@ -893,42 +893,59 @@ def _queue_defects(
     `digits` campaign cycle spent 25 cells and queued none).
     """
     from computronium.lab.defects import Defect, record
-    from computronium.lab.triage import triage
+    from computronium.lab.triage import seed_set, triage
 
-    queued = 0
+    grouped: dict[tuple[str, Box], list[CellResult]] = {}
     for result in rows:
-        verdict = triage(result, rung=rung)
-        if not verdict.is_work:
+        grouped.setdefault((result.spec.task, result.spec.box), []).append(result)
+    queued = 0
+    for (task, box), measured in grouped.items():
+        if seed_set(rows, task, box) is not None:
             continue
-        record(
-            store,
-            Defect(
-                task=result.spec.task,
-                box=result.spec.box.to_dict(),
-                cause=result.status,
-                mechanism=verdict.mechanism or verdict.reason,
-                probe=verdict.probe or "",
-                test=verdict.test or "",
-            ),
-        )
-        queued += 1
+        for result in measured:
+            verdict = triage(result, rung=rung)
+            if not verdict.is_work:
+                continue
+            record(
+                store,
+                Defect(
+                    task=result.spec.task,
+                    box=result.spec.box.to_dict(),
+                    cause=result.status,
+                    mechanism=verdict.mechanism or verdict.reason,
+                    probe=verdict.probe or "",
+                    test=verdict.test or "",
+                ),
+            )
+            queued += 1
     return queued
 
 
 def _print_triage(rows: Sequence[CellResult], rung: int) -> None:
-    from computronium.lab.triage import triage
+    from computronium.lab.triage import seed_set, triage
 
     print("\n| box | status | triage | mechanism | probe |", flush=True)
     print("|---|---|---|---|---|", flush=True)
+    grouped: dict[tuple[str, Box], list[CellResult]] = {}
     for result in rows:
-        verdict = triage(result, rung=rung)
-        mechanism = verdict.mechanism or ""
-        probe = verdict.probe or ""
-        print(
-            f"| {result.spec.box.key()} | {result.status} | {verdict.kind} | "
-            f"{mechanism[:60]} | {probe[:60]} |",
-            flush=True,
-        )
+        grouped.setdefault((result.spec.task, result.spec.box), []).append(result)
+    for (task, box), measured in grouped.items():
+        unstable = seed_set(rows, task, box)
+        if unstable is not None:
+            print(
+                f"| {box.key()} | unstable | unstable | {unstable.reason[:60]} | |",
+                flush=True,
+            )
+            continue
+        for result in measured:
+            verdict = triage(result, rung=rung)
+            mechanism = verdict.mechanism or ""
+            probe = verdict.probe or ""
+            print(
+                f"| {result.spec.box.key()} | {result.status} | {verdict.kind} | "
+                f"{mechanism[:60]} | {probe[:60]} |",
+                flush=True,
+            )
 
 
 def _run_preflight(args: argparse.Namespace) -> int:
@@ -1367,9 +1384,6 @@ def _run_sec(args: argparse.Namespace) -> int:
         else:
             print("sec: nothing to decide; the atlas is covered")
             break
-        if question.rung == 2 and not level:
-            print("sec: --level names the mechanism a rung 2 screen moves")
-            return 2
         print(f"sec: DECIDE rung {question.rung}: {question.decision}")
         open_before = {item.key for item in open_defects(store, task=task)}
         learning = _sec_settle(question, rows, store, task, reg, open_before)
@@ -1484,16 +1498,13 @@ def _law_moves(declarations: Sequence[str]) -> dict[str, str]:
             msg = f"--level names {axis!r} twice; a mechanism moves each axis once"
             raise ValueError(msg)
         moves[axis] = level
-    if not moves:
-        msg = (
-            "name a law move with --level axis:value (e.g. --level geometry:attention)"
-        )
-        raise ValueError(msg)
     return moves
 
 
 def _move_label(moves: Mapping[str, str]) -> str:
-    """The declared mechanism as one label, in declaration order."""
+    """The declared mechanism as one label; empty is the declared point."""
+    if not moves:
+        return "the declared point"
     return " x ".join(f"{axis}={level}" for axis, level in moves.items())
 
 
@@ -1524,32 +1535,10 @@ def _select_defects(
 def _law_arms(
     defects: Sequence[Defect], moves: Mapping[str, str], reference: Box
 ) -> dict[str, tuple[Box, list[Defect]]]:
-    """The open arms, grouped by the moved box their mechanism retests.
+    """The open arms, grouped by moved box (``defects.law_arms``)."""
+    from computronium.lab.defects import law_arms
 
-    The move starts from the task's declared best point (``reference``),
-    never from the arm's own box: a knob belongs to the primitive that
-    declares it (``space.arm``), so an arm whose only declared move is
-    ``update`` carries the moved rule's own step, not the ladder point's
-    stale draw. Measured 2026-12-10 at `breast_cancer`: moving from the
-    arm's box (noise 0.640, init 0.004, feedback 0.122) left five arms at
-    the bar on all five seeds; the declared point read 0.9474-0.9649 at
-    the same seeds.
-
-    An arm already at the declared levels has no law move, so it is not a
-    job here: its fix is its ladder's, not the law's.
-    """
-    from computronium.lab.space import Box, arm
-
-    arms: dict[str, tuple[Box, list[Defect]]] = {}
-    for defect in defects:
-        original = Box.from_dict(defect.box)
-        moved = reference
-        for axis, value in moves.items():
-            if getattr(moved, axis) != value:
-                moved = arm(moved, axis, value)
-        if moved != original:
-            arms.setdefault(moved.key(), (moved, []))[1].append(defect)
-    return arms
+    return law_arms(defects, moves, reference)
 
 
 def _retests(rows: Sequence[CellResult], moved: Box, since: str) -> list[CellResult]:
@@ -1557,12 +1546,44 @@ def _retests(rows: Sequence[CellResult], moved: Box, since: str) -> list[CellRes
 
     A row measured before the defect existed is not its repair, so it is
     not its evidence either: an arm closed on a predating row is the false
-    close the audit reopens (measured 2026-12-09). The store is resumable
-    by cell key, so a seed whose row predates the defect cannot be
-    re-measured at the same key; the lane names it and the operator moves
-    the base seed instead.
+    close the audit reopens (measured 2026-12-09). A seed whose primary
+    row predates the defect is covered by the confirmation plan instead
+    (``_evidence``), because the store is resumable by cell key and the
+    same key cannot be re-measured.
     """
     return [row for row in rows if row.spec.box == moved and row.created > since]
+
+
+def _missing_seeds(
+    rows: Sequence[CellResult], moved: Box, since: str, seeds: set[int]
+) -> tuple[int, ...]:
+    """The primary seeds at the moved box with no row after the defect."""
+    covered = {
+        row.spec.seed for row in _retests(rows, moved, since) if row.spec.seed in seeds
+    }
+    return tuple(seed for seed in sorted(seeds) if seed not in covered)
+
+
+def _evidence(
+    rows: Sequence[CellResult], moved: Box, since: str, seeds: set[int]
+) -> tuple[list[CellResult], tuple[int, ...]]:
+    """The evidence at a moved box: the primary plan, else its confirmation.
+
+    A box whose primary seed predates the defect is re-sampled on the
+    confirmation plan (`space.seed_plan(confirmation=True)`): a new seed is
+    a new sample, not a rerun of the key the store already holds. The
+    closure reads only the confirmation rows then; the primary rows stay
+    the ladder's evidence, not this fix's.
+    """
+    from computronium.lab.space import seed_plan
+
+    missing = _missing_seeds(rows, moved, since, seeds)
+    retests = _retests(rows, moved, since)
+    primary = [row for row in retests if row.spec.seed in seeds]
+    if not missing:
+        return primary, ()
+    confirmation = set(seed_plan(0, len(seeds), confirmation=True))
+    return [row for row in retests if row.spec.seed in confirmation], missing
 
 
 def _run_law(args: argparse.Namespace) -> int:  # ruff: ignore[too-many-locals] - one lane, one table
@@ -1572,11 +1593,14 @@ def _run_law(args: argparse.Namespace) -> int:  # ruff: ignore[too-many-locals] 
     retune: the same box returns the same score, and ``_passes`` refuses it.
     The fix is the law: the arm's box moved on one or more declared axes
     (V6's ``geometry=attention``; W5's crossing), retested on every seed at
-    the moved box. The closure names the moved row (``defects.law_fix``), so
-    the ledger reads the law it moved to. ``--defect`` names the arms a
-    screen prices; without it the command reads the task's whole queue.
+    the moved box. Without ``--level`` the mechanism is the task's declared
+    point, so the whole queue is one question. The closure names the moved
+    row (``defects.law_fix``), so the ledger reads the law it moved to.
+    ``--defect`` names the arms a screen prices; without it the command
+    reads the task's whole queue.
     """
     from computronium.lab.defects import law_fix, open_defects
+    from computronium.lab.space import seed_plan
     from computronium.lab.store import Store
 
     config = _config(args)
@@ -1605,30 +1629,35 @@ def _run_law(args: argparse.Namespace) -> int:  # ruff: ignore[too-many-locals] 
         print(f"law: no open defect moves on {_move_label(moves)}")
         return 1
     moved = [box for box, _ in arms.values()]
-    _run(
-        config,
-        store,
-        _per_box_specs(config, moved, _seeds(config), epochs=_star_epochs(config)),
-    )
     seeds = set(_seeds(config))
+    epochs = _star_epochs(config)
+    _run(config, store, _per_box_specs(config, moved, _seeds(config), epochs=epochs))
     keys = {box.key() for box in moved}
     rows = [
-        row
-        for row in store.results(task=config.task)
-        if row.spec.box.key() in keys and row.spec.seed in seeds
+        row for row in store.results(task=config.task) if row.spec.box.key() in keys
     ]
+    confirmation = [
+        box
+        for box, defects in arms.values()
+        if _missing_seeds(rows, box, max(item.created for item in defects), seeds)
+    ]
+    if confirmation:
+        fresh = seed_plan(config.seed, len(seeds), confirmation=True)
+        _run(config, store, _per_box_specs(config, confirmation, fresh, epochs=epochs))
+        rows = [
+            row for row in store.results(task=config.task) if row.spec.box.key() in keys
+        ]
     closed = 0
     print("| arm | seeds | cleared | closed |")
     print("|---|---:|---:|---:|")
     for box, defects in arms.values():
         since = max(defect.created for defect in defects)
-        retests = _retests(rows, box, since)
-        covered = {row.spec.seed for row in retests}
-        missing = sorted(seeds - covered)
-        if missing:
+        retests, missing = _evidence(rows, box, since, seeds)
+        if len(retests) != len(seeds):
             print(
                 f"| {box.key()} | {len(retests)} | 0 | 0 | "
-                f"seed(s) {missing} predate the defect: the lane cannot close it"
+                f"seed(s) {sorted(missing)} predate the defect: the lane "
+                "cannot close it"
             )
             continue
         count = law_fix(
@@ -1653,20 +1682,49 @@ def _run_law(args: argparse.Namespace) -> int:  # ruff: ignore[too-many-locals] 
 def _run_defects(args: argparse.Namespace) -> int:
     from computronium.lab.defects import open_defects
     from computronium.lab.store import Store
+    from computronium.lab.triage import seed_set
 
     config = _config(args)
     # The ledger lists every task unless the flag names one: the command's
     # step 0 must not read the config's default task and report an empty
     # queue on a ledger with 81 open defects (measured 2026-12-10).
-    defects = open_defects(Store(config.store), task=args.task)
+    store = Store(config.store)
+    defects = open_defects(store, task=args.task)
     if not defects:
         print("no open defects")
         return 0
-    print("| task | mechanism | probe | test |")
-    print("|---|---|---|---|")
+    by_task: dict[str, list[Defect]] = {}
     for defect in defects:
-        held = "the store" if defect.cause == "ok" else f"`{defect.test}`"
-        print(f"| {defect.task} | {defect.mechanism} | `{defect.probe}` | {held} |")
+        by_task.setdefault(defect.task, []).append(defect)
+    print("| task | mechanism | arms | probe | test |")
+    print("|---|---|---:|---|---|")
+    for task, group in sorted(by_task.items()):
+        local = config.model_copy(update={"task": task})
+        reference = _reference(local)
+        unstable = seed_set(store.results(task=task), task, reference)
+        if unstable is not None:
+            print(
+                f"| {task} | `{reference.key()}` | {len(group)} | "
+                f"unstable: {unstable.reason[:50]} | the store |"
+            )
+            continue
+        arms = _law_arms(group, {}, reference)
+        if not arms:
+            print(
+                f"| {task} | `{reference.key()}` | {len(group)} | "
+                "the declared point: no law move | the store |"
+            )
+            continue
+        for box, arm_defects in arms.values():
+            held = (
+                "the store"
+                if any(defect.cause == "ok" for defect in arm_defects)
+                else f"`{arm_defects[0].test}`"
+            )
+            print(
+                f"| {task} | `{box.key()}` | {len(arm_defects)} | "
+                f"`{arm_defects[0].probe}` | {held} |"
+            )
     return 0
 
 

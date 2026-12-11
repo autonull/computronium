@@ -12,9 +12,19 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
-    from computronium.lab.cell import CellResult
+    from collections.abc import Sequence
 
-__all__ = ["Triage", "rule_for_box", "rule_for_row", "rule_named", "triage"]
+    from computronium.lab.cell import CellResult
+    from computronium.lab.space import Box
+
+__all__ = [
+    "Triage",
+    "rule_for_box",
+    "rule_for_row",
+    "rule_named",
+    "seed_set",
+    "triage",
+]
 
 GAP_TOKENS = ("not implemented", "unavailable", "unsupported", "no module")
 TEST_DIR = "tests/unit/lab"
@@ -34,6 +44,7 @@ class Triage:
         "illegal",
         "unattributed",
         "instrument",
+        "unstable",
     ]
     reason: str
     mechanism: str | None = None
@@ -211,6 +222,51 @@ def _error_triage(result: CellResult) -> Triage:
     )
 
 
+def seed_set(
+    rows: Sequence[CellResult],
+    task: str,
+    box: Box,
+    *,
+    margin: float | None = None,
+) -> Triage | None:
+    """One box's seeds straddle its bar: `unstable`, with the spread.
+
+    A box measured above its bar at seed 0 and below it at seeds 1-4 is not
+    a below-bar defect: the spread is the n, not the law (`cartpole` read
+    23.6 at seed 0 and 9.1 at seeds 1-4 against a 20.0 bar). Only both a
+    clear and a miss, with a spread above ``2 * margin``, is this verdict;
+    every seed above is a coordinate, and every seed below is a defect.
+    """
+    from computronium.lab.stats import margin_for
+
+    if margin is None:
+        margin = margin_for(task)
+    measured: dict[int, CellResult] = {}
+    for row in rows:
+        if row.spec.task == task and row.spec.box == box and row.status == "ok":
+            measured[row.spec.seed] = row
+    if len(measured) < 2:
+        return None
+    values = [
+        value
+        for row in measured.values()
+        if row.ruler and (value := row.score(row.ruler)) is not None
+    ]
+    cleared = sum(1 for row in measured.values() if row.clears())
+    if not values or cleared in {0, len(values)}:
+        return None
+    spread = max(values) - min(values)
+    if spread <= 2.0 * margin:
+        return None
+    return Triage(
+        "unstable",
+        reason=(
+            f"{len(values)} seed(s) straddle the bar: spread {spread:.4f} "
+            f"is above 2 x margin {margin:.4f}"
+        ),
+    )
+
+
 def _score_triage(  # ruff: ignore[too-many-return-statements] - one branch per triage row
     result: CellResult,
     *,
@@ -249,11 +305,19 @@ def _score_triage(  # ruff: ignore[too-many-return-statements] - one branch per 
         )
     above = value > result.bar if result.direction == "maximize" else value < result.bar
     if variance is not None and margin is not None and variance > 2.0 * margin:
+        if above:
+            return Triage(
+                "coordinate",
+                reason=(
+                    f"spread {variance:.4f} is above 2 x margin {margin:.4f}: "
+                    "n is insufficient"
+                ),
+            )
         return Triage(
-            "coordinate",
+            "unstable",
             reason=(
                 f"spread {variance:.4f} is above 2 x margin {margin:.4f}: "
-                "n is insufficient"
+                "the seeds straddle the bar"
             ),
         )
     if above:

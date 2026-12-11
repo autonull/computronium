@@ -65,7 +65,7 @@ def test_a_neighbouring_value_is_quantization_not_a_defect(tmp_path: Path) -> No
         for seed, score in ((0, 0.9561), (1, 0.9561), (2, 0.9649))
     ]
     assert sec.seed_defect(rows, "breast_cancer") is None
-    defect = _defect(Box())
+    defect = _defect(Box(update="adam", params=(("update.step_size", 1e-5),)))
     question = sec.decide(
         rows, [defect], tmp_path / "lab.sqlite3", "breast_cancer", "x"
     )

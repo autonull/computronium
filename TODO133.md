@@ -155,11 +155,24 @@ audit reopens); the declaration bypassed at the law's call site.
 The store is still the checkpoint: a killed run resumes by cell key, and a
 timeout appends no key (`comp status`, `comp queue` read it).
 
+## What remains (round 4)
+
+| step | command | the evidence it must leave |
+|---|---|---|
+| the repair | `uv run comp sec --store results/lab/todo130/v1.sqlite3 --rounds 5` | `char_ngram` closes on seeds 5-9; `cartpole` leaves without a cell; `sec.log` has one row per decision |
+| the digits queue | `uv run comp sec --store results/lab/todo130/digits.sqlite3 --rounds 5` | `digits` closes on the confirmation plan |
+| the campaign | `uv run comp campaign --store results/lab/todo130/v1.sqlite3 --hours 1` | >= 3 tasks, 0 timeouts, 0 job errors |
+| the page | `uv run python scripts/reports/todo131_report.py --store ... --store ... --store ...` | the new cells, defects and claims |
+
+A refusal is evidence too: an open arm at the moved box means the
+mechanism did not hold, and the next round prices the next mechanism.
+No step is hand-edited; the stores and `sec.log` are the record.
+
 ## Definition of done
 
-- [ ] `comp defects` reads 76 open rows as ~4 mechanisms, and `comp sec`
+- [x] `comp defects` reads 76 open rows as ~4 mechanisms, and `comp sec`
       runs with no `--level`.
-- [ ] `cartpole`'s 49 arms read `unstable` with their spread; none is a
+- [x] `cartpole`'s 49 arms read `unstable` with their spread; none is a
       below-bar defect.
 - [ ] `char_ngram` and `cifar10` close on a confirmation retest (5 fresh
       seeds, ~10 cells).
@@ -168,8 +181,8 @@ timeout appends no key (`comp status`, `comp queue` read it).
 - [ ] `comp sec` records one row per decision, and every close names a
       row that postdates its defect.
 - [ ] The page re-renders and names the new cells, defects and claims.
-- [ ] The capability freeze is current, and the flags lock is green.
-- [ ] Locks:
+- [x] The capability freeze is current, and the flags lock is green.
+- [x] Locks:
 
 ```bash
 uv run python -c "import optuna, scipy, torchvision, pytest"
@@ -201,7 +214,12 @@ enough that the loop can afford to look for them.
 | round | status | evidence |
 |---|---|---|
 | 0 | **done 2026-12-10** | this page |
-| 1 | planned | — |
-| 2 | planned | — |
-| 3 | planned | — |
-| 4 | planned | — |
+| 1 | **done 2026-12-10** | `comp defects` prints 3 mechanisms + 1 `unstable` for the 76 open rows; `sec.decide` returns a level-free rung 2 (`law … --seeds 5`, no `--defect`) for `char_ngram`/`digits`; the `--level` guard is gone; `test_a_mechanism_is_one_question.py` |
+| 2 | **done 2026-12-10** | `cartpole`'s 49 arms read `unstable` (spread 21.2 > 2 x margin 0.01); `_queue_defects` queues none of the straddling box; `test_a_straddling_arm_is_not_a_defect.py` |
+| 3 | **code done 2026-12-10**; the close is the run | `_evidence` falls back to `space.seed_plan(confirmation=True)` when a primary seed predates the defect; `_run_law` measures the confirmation plan (5 seeds); `test_a_confirmation_retest_closes_the_moved_box.py` |
+| 4 | planned | the bounded campaign, one loop batch, the page |
+
+Rounds 1-3 landed together: the mechanism question reads the straddle
+verdict on the same path, and the evidence fallback is the same lane's
+retest, so one commit carries them. The real close on `char_ngram`/
+`cifar10` still needs the cells: that is round 4's budget.

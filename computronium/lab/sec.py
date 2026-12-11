@@ -40,8 +40,6 @@ __all__ = [
 
 #: The seed floor where a repeated value is a defect, not noise.
 MIN_SEEDS = 3
-#: The arms one screen can price: a round is a batch, not the whole queue.
-MAX_ARMS = 2
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,13 +170,18 @@ def _free(
     return None
 
 
-def decide(
+def _declared(level: str) -> dict[str, str]:
+    """The one declared move, or the task's declared point for an empty level."""
+    axis, _, value = level.partition(":")
+    return {axis: value} if axis and value else {}
+
+
+def decide(  # ruff: ignore[too-many-return-statements] - one rung per branch
     rows: list[CellResult],
     defects: list[Defect],
     store: Path,
     task: str,
-    level: str,
-    arms: int = MAX_ARMS,
+    level: str = "",
     skip: set[str] | frozenset[str] = frozenset(),
     *,
     reference: Box | None = None,
@@ -187,12 +190,22 @@ def decide(
     """The next question, at the cheapest rung that can settle it.
 
     The climb is rung 0 (free) -> rung 1 (one cell, one seed: does the box
-    train?) -> rung 2 (a 2-seed screen) -> rung 3 (the claim, only from a
-    registration written before its first cell). The first rung that can
-    answer is the one asked; a cheaper rung that already answered settles it
-    and the climb never starts.
+    train?) -> rung 2 (the mechanism's whole batch) -> rung 3 (the claim,
+    only from a registration written before its first cell). The first rung
+    that can answer is the one asked; a cheaper rung that already answered
+    settles it and the climb never starts.
+
+    Without ``level`` the mechanism is the task's declared point: one moved
+    box, and every arm away from it is one question, all its arms at once
+    (measured 2026-12-10: `decide` priced 2 arms a round, 14 rounds for one
+    question; the move closed 28 arms on 5 cells). A box whose seeds
+    straddle its bar is not a below-bar question, so its mechanism leaves
+    the queue without a cell (`triage.seed_set`).
     """
+    from computronium.lab.defects import law_arms
+    from computronium.lab.registration import MIN_SEEDS
     from computronium.lab.space import Box
+    from computronium.lab.triage import seed_set
 
     reference = reference or Box()
     free = _free(rows, defects, task, reference, skip)
@@ -213,34 +226,27 @@ def decide(
     ]
     if not open_arms:
         return _claim(registration, rows, store, task, skip)
-    # One refusal is remembered, so the next round prices the next batch: a
-    # screen that refused is answered, not re-asked (measured 2026-12-10: the
-    # loop re-priced the same two arms and learned nothing twice).
-    for start in range(0, len(open_arms), arms):
-        batch = open_arms[start : start + arms]
-        named = ",".join(sorted(defect.key[:8] for defect in batch))
-        decision = f"does `{level}` close {named}?"
-        if decision not in skip:
-            break
-    else:
+    arms = law_arms(open_arms, _declared(level), reference)
+    if not arms:
         return _claim(registration, rows, store, task, skip)
-    return Question(
-        decision=decision,
-        rung=2,
-        task=task,
-        argv=(
-            "law",
-            "--store",
-            str(store),
-            "--task",
-            task,
-            "--level",
-            level,
-            "--seeds",
-            "2",
-            *[flag for defect in batch for flag in ("--defect", defect.key[:8])],
-        ),
+    moved_key, (moved, _batch) = max(arms.items(), key=lambda item: len(item[1][1]))
+    if seed_set(rows, task, moved) is not None:
+        return None
+    decision = f"does `{level or moved_key}` close the `{task}` mechanism?"
+    if decision in skip:
+        return _claim(registration, rows, store, task, skip)
+    argv: tuple[str, ...] = (
+        "law",
+        "--store",
+        str(store),
+        "--task",
+        task,
+        "--seeds",
+        str(MIN_SEEDS),
     )
+    if level:
+        argv += ("--level", level)
+    return Question(decision, 2, task, argv)
 
 
 def _claim(

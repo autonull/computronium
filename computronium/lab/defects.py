@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
     from computronium.lab.cell import CellResult
     from computronium.lab.space import Box
@@ -24,6 +24,7 @@ if TYPE_CHECKING:
 __all__ = [
     "Defect",
     "all_defects",
+    "law_arms",
     "law_fix",
     "measured",
     "open_defects",
@@ -253,6 +254,39 @@ def resolve_box(
         lambda defect: _training(defect) and _passes(defect, retests),
         retests[0],
     )
+
+
+def law_arms(
+    defects: Sequence[Defect], moves: Mapping[str, str], reference: Box
+) -> dict[str, tuple[Box, list[Defect]]]:
+    """The open arms, grouped by the moved box their mechanism retests.
+
+    The move starts from the task's declared best point (``reference``),
+    never from the arm's own box: a knob belongs to the primitive that
+    declares it (``space.arm``), so an arm whose only declared move is
+    ``update`` carries the moved rule's own step, not the ladder point's
+    stale draw. Measured 2026-12-10 at `breast_cancer`: moving from the
+    arm's box (noise 0.640, init 0.004, feedback 0.122) left five arms at
+    the bar on all five seeds; the declared point read 0.9474-0.9649 at
+    the same seeds.
+
+    An empty ``moves`` is the declared point itself: the reference is the
+    one moved box, and every arm away from it is one mechanism's question.
+    An arm already at the declared levels has no law move, so it is not a
+    job here: its fix is its ladder's, not the law's.
+    """
+    from computronium.lab.space import Box, arm
+
+    arms: dict[str, tuple[Box, list[Defect]]] = {}
+    for defect in defects:
+        original = Box.from_dict(defect.box)
+        moved = reference
+        for axis, value in moves.items():
+            if getattr(moved, axis) != value:
+                moved = arm(moved, axis, value)
+        if moved != original:
+            arms.setdefault(moved.key(), (moved, []))[1].append(defect)
+    return arms
 
 
 def law_fix(
