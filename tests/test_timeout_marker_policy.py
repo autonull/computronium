@@ -32,117 +32,31 @@ TESTS = pathlib.Path("tests")
 
 #: ``(path::name, seconds)`` for every walltime budget declared in the tree.
 #: ``name`` is the test function or class carrying the marker; a bare ``path``
-#: is a module-level ``pytestmark``. Derived 2026-09-27 by ``_declarations``
-#: below, from the 46 markers in the tree — of which this table previously
-#: recorded one, which is how 45 unmarked-budget tests went unremarked. The 24
-#: rows at 300s came from the end-of-run report in ``tests/conftest.py``, the
-#: mechanism that found them; the rest were already declared and simply never
-#: recorded here.
+#: is a module-level ``pytestmark``. Re-derived 2026-12-11 by ``_census``
+#: below, from the 91 markers in the tree: the 2026-09-27 table had drifted
+#: to 139 rows, 64 of them naming modules that no longer exist and 16 markers
+#: unrecorded. The census is written by hand so a new budget is a decision;
+#: ``_census`` is the reader the two locks compare it against.
 KNOWN_LONG: tuple[tuple[str, int], ...] = (
-    ("tests/unit/visualization/test_the_report_renders_every_claim.py", 300),
-    ("tests/unit/visualization/test_a_figure_names_its_store_task_and_seeds.py", 300),
-    (
-        "tests/unit/visualization/test_the_report_is_byte_identical_to_the_stores.py",
-        300,
-    ),
-    (
-        "tests/unit/lab/test_pilot.py::test_a_warm_pool_pays_the_startup_once",
-        300,
-    ),
-    (
-        "tests/unit/lab/test_an_instrument_failure_is_not_a_defect.py::test_an_instrument_row_is_not_work",
-        300,
-    ),
-    (
-        "tests/unit/lab/test_a_node_serves_status_and_jobs.py::test_daemon_shutdown_takes_its_job_with_it",
-        300,
-    ),
-    (
-        "tests/unit/lab/test_a_claim_starts_fresh.py::test_a_fresh_pair_measures_a_claim",
-        300,
-    ),
-    (
-        "tests/unit/lab/test_a_claim_moves_the_reference.py::test_a_claim_writes_the_treatment_as_the_reference",
-        300,
-    ),
-    (
-        "tests/primitives/test_primitive_capability.py::test_primitive_on_declared_families",
-        300,
-    ),
-    (
-        "tests/unit/experiment/test_task_shape_lock.py::test_the_declared_shape_is_the_loaded_shape",
-        300,
-    ),
-    ("tests/primitives/test_surface_lock.py", 300),
-    ("tests/unit/lab/test_the_capability_freeze_is_current.py", 300),
-    (
-        "tests/property/test_layering_lock.py::test_the_cell_path_pulls_no_family_dependency",
-        300,
-    ),
-    (
-        "tests/property/test_settle_dynamic_compile_lock.py::test_one_graph_serves_two_shapes",
-        300,
-    ),
-    (
-        "tests/property/test_combination_smoke_lock.py::test_budget_eight_cover_trains_with_zero_failures",
-        300,
-    ),
-    (
-        "tests/property/test_combination_smoke_lock.py::test_planner_covers_every_reachable_coordinate",
-        300,
-    ),
-    (
-        "tests/property/test_combination_smoke_lock.py::test_unreachable_coordinate_names_its_rule",
-        300,
-    ),
-    ("tests/composition/test_reproducers_lock.py", 300),
-    ("tests/composition/test_legal_space_composes.py", 1800),
-    (
-        "tests/property/test_sampler_lock.py::test_the_sampler_moves_toward_the_optimum",
-        600,
-    ),
-    (
-        "tests/property/test_hyperparameter_effect_lock.py::test_every_swept_knob_reaches_at_least_one_cell",
-        600,
-    ),
-    (
-        "tests/property/test_hyperparameter_effect_lock.py::test_swept_knob_changes_cell_config",
-        600,
-    ),
-    ("tests/acceptance/test_resume_lock.py", 120),
-    ("tests/acceptance/test_repro_real_lock.py", 120),
-    ("tests/acceptance/test_tile_compression_lock.py", 120),
-    (
-        "tests/acceleration/test_defect_class_audit.py::test_the_twin_census_is_a_fixed_list",
-        300,
-    ),
     (
         "tests/acceleration/test_defect_class_audit.py::test_the_reference_twin_census_is_a_fixed_list",
         300,
     ),
     (
-        "tests/acceptance/test_unified_kernel.py::test_legality_same_for_all_policies",
-        120,
-    ),
-    (
-        "tests/acceptance/test_unified_kernel.py::test_u1_synthesis_policy_end_to_end",
-        120,
-    ),
-    (
-        "tests/acceptance/test_unified_kernel.py::test_u2_model_based_policy_end_to_end",
-        120,
-    ),
-    (
-        "tests/acceptance/test_unified_kernel.py::test_u3_multi_round_with_allocator",
-        900,
-    ),
-    ("tests/acceptance/test_unified_kernel.py::test_u3_pause_resume_via_run_id", 900),
-    ("tests/acceptance/test_unified_kernel.py::test_u4_policy_interchangeability", 300),
-    (
-        "tests/acceptance/test_unified_kernel.py::test_u5_cross_policy_evidence_reuse",
+        "tests/acceleration/test_defect_class_audit.py::test_the_twin_census_is_a_fixed_list",
         300,
     ),
-    ("tests/acceptance/test_unified_kernel.py::test_u5_same_measurement_identity", 120),
+    ("tests/integration/test_benchmarks_gpu.py::TestAdaptationEfficiencyGPU", 300),
+    ("tests/integration/test_benchmarks_gpu.py::TestAlgorithmMigrationGPU", 300),
+    ("tests/integration/test_benchmarks_gpu.py::TestComputeEfficiencyGPU", 300),
+    ("tests/integration/test_benchmarks_gpu.py::TestCreditAssignmentScalingGPU", 300),
+    (
+        "tests/integration/test_benchmarks_gpu.py::TestStabilityPlasticityFrontierGPU",
+        300,
+    ),
+    ("tests/integration/test_benchmarks_gpu.py::TestStructuralRobustnessGPU", 300),
+    ("tests/integration/test_benchmarks_gpu.py::TestSubstratePrecisionScalingGPU", 300),
+    ("tests/integration/test_benchmarks_gpu.py::TestZ3FixedWeightsGPU", 120),
     ("tests/integration/test_demo_compose_6axis.py::test_demo_compose_6axis", 300),
     (
         "tests/integration/test_demo_credit_channel_map.py::test_demo_credit_channel_map",
@@ -182,82 +96,14 @@ KNOWN_LONG: tuple[tuple[str, int], ...] = (
     ),
     ("tests/integration/test_pc_alm_validation.py::test_pcalm_depth_scaling", 300),
     ("tests/integration/test_quickstart.py::test_backprop_vs_eqprop_mnist", 600),
-    (
-        "tests/integration/test_smoke_all_tasks.py::test_task_trains_one_declared_cell",
-        120,
-    ),
     ("tests/integration/test_wheel_acceptance.py::test_wheel_installs_and_runs", 300),
-    ("tests/integration/test_benchmarks_gpu.py::TestAdaptationEfficiencyGPU", 300),
-    ("tests/integration/test_benchmarks_gpu.py::TestComputeEfficiencyGPU", 300),
-    ("tests/integration/test_benchmarks_gpu.py::TestStructuralRobustnessGPU", 300),
-    ("tests/integration/test_benchmarks_gpu.py::TestAlgorithmMigrationGPU", 300),
-    ("tests/integration/test_benchmarks_gpu.py::TestZ3FixedWeightsGPU", 120),
-    ("tests/integration/test_benchmarks_gpu.py::TestCreditAssignmentScalingGPU", 300),
-    ("tests/integration/test_benchmarks_gpu.py::TestSubstratePrecisionScalingGPU", 300),
-    (
-        "tests/integration/test_benchmarks_gpu.py::TestStabilityPlasticityFrontierGPU",
-        300,
-    ),
-    ("tests/property/test_axis_certifications.py::TestCAxisLocalGoodnessCredit", 600),
-    ("tests/property/test_axis_certifications.py::TestCAxisTargetInversionCredit", 600),
-    ("tests/property/test_ontology_parity.py", 300),
-    ("tests/property/test_readme_build_lock.py::TestReadmeBuildLock", 300),
-    ("tests/unit/experiment/test_control_plane.py", 300),
-    (
-        "tests/property/test_search_space_diverse_sampling_lock.py::test_prefix_is_diverse",
-        300,
-    ),
-    (
-        "tests/property/test_search_space_diverse_sampling_lock.py::test_walk_is_deterministic_per_seed",
-        300,
-    ),
-    (
-        "tests/property/test_sequence_task_lock.py::test_a_flat_task_refuses_a_sequence_credit_by_the_same_rule",
-        60,
-    ),
-    (
-        "tests/property/test_sequence_task_lock.py::test_delayed_cue_is_a_schedulable_task",
-        60,
-    ),
-    (
-        "tests/property/test_sequence_task_lock.py::test_the_declared_space_admits_only_a_cell_that_reads_the_time_axis",
-        60,
-    ),
-    (
-        "tests/property/test_sequence_task_lock.py::test_the_settle_jacobian_refuses_a_time_major_state",
-        60,
-    ),
-    (
-        "tests/property/test_stability_energy_metrics_lock.py::test_one_jacobian_per_stability_measurement",
-        300,
-    ),
-    (
-        "tests/property/test_state_algebra_lock.py::test_type_checking_imports_are_not_called_at_runtime",
-        300,
-    ),
-    (
-        "tests/property/test_undefined_name_lock.py::test_every_cross_module_import_names_a_defined_symbol",
-        300,
-    ),
-    ("tests/unit/core/test_nca_geometry.py::test_distill_then_grow", 300),
-    ("tests/unit/core/test_ntm_geometry.py::test_bptt_learns_copy_mechanics", 900),
-    (
-        "tests/unit/core/test_transformer_geometry.py::test_bp_learns_structured_tokens",
-        300,
-    ),
-    ("tests/acceptance/conftest.py", 1800),
-    ("tests/acceptance/test_campaign_evidence_lock.py", 900),
-    ("tests/acceptance/test_campaign_lock.py", 900),
-    (
-        "tests/acceptance/test_demo_acceptance_full_regime.py::test_u1_full_regime_produces_real_measurements",
-        1800,
-    ),
-    ("tests/acceptance/test_promotion_lock.py", 600),
     ("tests/probes/test_t51_probes.py::test_t51_energy_model_probe", 120),
     ("tests/probes/test_t51_probes.py::test_t51_learning_signal_probe", 300),
     ("tests/probes/test_t51_probes.py::test_t51_metric_coverage_probe", 120),
     ("tests/probes/test_t51_probes.py::test_t51_nonnormality_verification_probe", 120),
     ("tests/probes/test_t51_probes.py::test_t51_stability_operator_probe", 120),
+    ("tests/property/test_axis_certifications.py::TestCAxisLocalGoodnessCredit", 600),
+    ("tests/property/test_axis_certifications.py::TestCAxisTargetInversionCredit", 600),
     (
         "tests/property/test_cell_evaluation_lock.py::test_cell_trains_and_reports_measured_accuracy",
         300,
@@ -267,75 +113,27 @@ KNOWN_LONG: tuple[tuple[str, int], ...] = (
         300,
     ),
     (
-        "tests/property/test_cell_evaluation_lock.py::test_swapping_credit_changes_the_measurement",
-        300,
-    ),
-    ("tests/property/test_cli_surface_lock.py", 300),
-    (
-        "tests/property/test_codegen_drift_lock.py::test_generate_all_writes_expected_files",
-        600,
-    ),
-    ("tests/property/test_codegen_drift_lock.py::test_listings_deterministic", 600),
-    ("tests/property/test_design_and_rate_lock.py", 120),
-    ("tests/property/test_multi_axis_campaign_lock.py", 300),
-    ("tests/property/test_price_oracle_lock.py", 300),
-    ("tests/property/test_round_loop_mechanism_lock.py", 300),
-    ("tests/property/test_run_ledger_lock.py", 300),
-    (
-        "tests/property/test_stream_advances_lock.py::test_stream_advances_lock",
-        300,
-    ),
-    (
-        "tests/acceptance/test_demo_script.py::test_the_seven_beats_run_and_do_not_contradict",
-        300,
-    ),
-    (
-        "tests/acceptance/test_demo_script.py::test_two_clean_runs_visit_the_same_cells",
-        300,
-    ),
-    ("tests/acceptance/test_todo63_scientific_validation.py", 900),
-    ("tests/acceptance/test_v1_exit.py::test_01_config_drives_loop_cross_domain", 600),
-    ("tests/acceptance/test_v1_exit.py::test_02_reachability_locks_pass", 600),
-    ("tests/acceptance/test_v1_exit.py::test_03_s10_promotions_non_empty", 600),
-    (
-        "tests/acceptance/test_v1_exit.py::test_04_ceec_export_and_ceec_link_recorded",
-        600,
-    ),
-    ("tests/acceptance/test_v1_exit.py::test_05_report_artifacts_complete", 600),
-    ("tests/acceptance/test_v1_exit.py::test_06_readme_build_lock_green", 60),
-    (
-        "tests/property/test_cellstream_latency_lock.py::test_cellstream_first_cell_latency",
-        30,
-    ),
-    (
-        "tests/property/test_family_defect_locks.py::test_ntm_detaches_its_recurrent_state",
-        300,
-    ),
-    (
-        "tests/property/test_family_defect_locks.py::test_a_language_task_declares_its_token_lane",
-        300,
-    ),
-    ("tests/primitives/test_surface_fit.py", 300),
-    ("tests/property/test_axis_liveness_lock.py", 180),
-    (
         "tests/property/test_cell_evaluation_lock.py::test_record_carries_measurement_and_a_derived_verdict",
         300,
     ),
-    ("tests/property/test_corpus_coverage_lock.py", 120),
     (
-        "tests/property/test_credit_readout_paths_lock.py::test_pooled_readout_credits_update_every_weight",
-        120,
+        "tests/property/test_cell_evaluation_lock.py::test_swapping_credit_changes_the_measurement",
+        300,
     ),
     (
         "tests/property/test_credit_readout_paths_lock.py::test_homeostatic_updates_transformer_fused_qkv",
         120,
     ),
     (
-        "tests/property/test_graph_pipeline_lock.py::test_graph_trainer_routes_through_train_step",
+        "tests/property/test_credit_readout_paths_lock.py::test_pooled_readout_credits_update_every_weight",
         120,
     ),
     (
-        "tests/property/test_graph_pipeline_lock.py::test_graph_trainer_moves_params_through_pipeline",
+        "tests/property/test_deferred_imports_lock.py::test_every_deferred_import_resolves",
+        300,
+    ),
+    (
+        "tests/property/test_graph_pipeline_lock.py::test_graph_classification_routes_graph_kwargs",
         120,
     ),
     (
@@ -343,7 +141,15 @@ KNOWN_LONG: tuple[tuple[str, int], ...] = (
         180,
     ),
     (
-        "tests/property/test_graph_pipeline_lock.py::test_graph_classification_routes_graph_kwargs",
+        "tests/property/test_graph_pipeline_lock.py::test_graph_kwargs_are_geometry_conditional",
+        120,
+    ),
+    (
+        "tests/property/test_graph_pipeline_lock.py::test_graph_trainer_moves_params_through_pipeline",
+        120,
+    ),
+    (
+        "tests/property/test_graph_pipeline_lock.py::test_graph_trainer_routes_through_train_step",
         120,
     ),
     (
@@ -355,8 +161,8 @@ KNOWN_LONG: tuple[tuple[str, int], ...] = (
         60,
     ),
     (
-        "tests/property/test_graph_pipeline_lock.py::test_graph_kwargs_are_geometry_conditional",
-        120,
+        "tests/property/test_layering_lock.py::test_the_cell_path_pulls_no_family_dependency",
+        300,
     ),
     (
         "tests/property/test_lm_target_alignment_lock.py::test_settle_accepts_sequence_targets",
@@ -370,24 +176,100 @@ KNOWN_LONG: tuple[tuple[str, int], ...] = (
         "tests/property/test_lm_target_alignment_lock.py::test_trainer_validate_accepts_sequence_targets",
         120,
     ),
+    ("tests/property/test_ontology_parity.py", 300),
     (
-        "tests/property/test_sequence_task_lock.py::test_the_smoke_cell_reports_a_bar_verdict",
-        120,
-    ),
-    ("tests/property/test_substrate_reaches_compute_lock.py", 120),
-    ("tests/property/test_surface_inventory_lock.py", 120),
-    (
-        "tests/property/test_surface_cli_repro_lock.py::test_a_replay_that_matches_passes",
+        "tests/property/test_settle_dynamic_compile_lock.py::test_one_graph_serves_two_shapes",
         300,
     ),
     (
-        "tests/property/test_hyperparameter_effect_lock.py::test_geometry_width_reaches_every_cell_it_can_size",
+        "tests/property/test_state_algebra_lock.py::test_type_checking_imports_are_not_called_at_runtime",
+        300,
+    ),
+    ("tests/property/test_stream_advances_lock.py::test_stream_advances_lock", 300),
+    ("tests/property/test_substrate_reaches_compute_lock.py", 120),
+    (
+        "tests/property/test_undefined_name_lock.py::test_every_cross_module_import_names_a_defined_symbol",
+        300,
+    ),
+    ("tests/unit/core/test_nca_geometry.py::test_distill_then_grow", 300),
+    ("tests/unit/core/test_ntm_geometry.py::test_bptt_learns_copy_mechanics", 900),
+    (
+        "tests/unit/core/test_transformer_geometry.py::test_bp_learns_structured_tokens",
+        300,
+    ),
+    (
+        "tests/unit/experiment/test_task_shape_lock.py::test_the_declared_shape_is_the_loaded_shape",
+        300,
+    ),
+    (
+        "tests/unit/lab/test_a_claim_moves_the_reference.py::test_a_claim_writes_the_treatment_as_the_reference",
+        300,
+    ),
+    (
+        "tests/unit/lab/test_a_claim_starts_fresh.py::test_a_fresh_pair_measures_a_claim",
+        300,
+    ),
+    (
+        "tests/unit/lab/test_a_mechanism_names_its_axes.py::test_one_moved_box_closes_every_original_arm",
+        300,
+    ),
+    (
+        "tests/unit/lab/test_a_node_serves_status_and_jobs.py::test_daemon_shutdown_takes_its_job_with_it",
+        300,
+    ),
+    (
+        "tests/unit/lab/test_an_instrument_failure_is_not_a_defect.py::test_an_instrument_row_is_not_work",
+        300,
+    ),
+    (
+        "tests/unit/lab/test_end_to_end.py::test_a_short_search_carries_its_best_box",
+        300,
+    ),
+    (
+        "tests/unit/lab/test_end_to_end.py::test_a_star_rerun_measures_nothing_twice",
         600,
     ),
     (
-        "tests/property/test_hyperparameter_effect_lock.py::test_pipeline_stages_timed",
-        60,
+        "tests/unit/lab/test_end_to_end.py::test_a_star_run_writes_rows_and_a_report",
+        600,
     ),
+    (
+        "tests/unit/lab/test_learning_lock.py::test_a_boolean_knob_reaches_the_config",
+        300,
+    ),
+    ("tests/unit/lab/test_learning_lock.py::test_a_gradient_cell_learns_its_task", 300),
+    ("tests/unit/lab/test_pilot.py::test_a_warm_pool_pays_the_startup_once", 300),
+    (
+        "tests/unit/lab/test_pool.py::test_a_cell_over_its_watchdog_is_a_timeout_row",
+        120,
+    ),
+    ("tests/unit/lab/test_pool.py::test_an_unknown_task_is_an_error_row", 120),
+    ("tests/unit/lab/test_pool.py::test_two_cells_run_and_both_land", 300),
+    (
+        "tests/unit/lab/test_rungs.py::test_a_class_law_is_refused_on_a_continuous_target",
+        300,
+    ),
+    ("tests/unit/lab/test_rungs.py::test_a_wired_cell_moves_its_loss", 300),
+    (
+        "tests/unit/lab/test_rungs.py::test_the_same_free_read_admits_conv_on_an_image_task",
+        300,
+    ),
+    (
+        "tests/unit/lab/test_rungs.py::test_the_same_free_read_refuses_conv_on_a_flat_task",
+        300,
+    ),
+    (
+        "tests/unit/lab/test_rungs.py::test_the_same_law_is_admitted_on_a_class_task",
+        300,
+    ),
+    ("tests/unit/lab/test_the_capability_freeze_is_current.py", 300),
+    ("tests/unit/visualization/test_a_figure_names_its_store_task_and_seeds.py", 300),
+    ("tests/unit/visualization/test_the_page_reads_the_registrations.py", 300),
+    (
+        "tests/unit/visualization/test_the_report_is_byte_identical_to_the_stores.py",
+        300,
+    ),
+    ("tests/unit/visualization/test_the_report_renders_every_claim.py", 300),
 )
 
 _MARKER = re.compile(r"^pytest\.mark\.timeout$")
