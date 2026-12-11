@@ -343,7 +343,12 @@ class UpdateCoordinator:
     # -- recovery ---------------------------------------------------------
 
     def recover(self) -> None:
-        """A record still ``applying`` at startup was interrupted by a restart.
+        """A record whose latest state is ``applying`` was interrupted.
+
+        One update writes a record per stage under one id, so a finished
+        update still holds its earlier ``applying`` snapshot: the latest
+        state decides, never any snapshot (measured 2026-12-11: an applied
+        release was rolled back by its own ``applying`` row).
 
         The mailbox is aborted (or the checkout reset to the recorded
         pre-``am`` HEAD), so the node comes back at the base content and
@@ -352,7 +357,8 @@ class UpdateCoordinator:
         """
         if not self.is_repo or self._git is None:
             return
-        for record in self._read():
+        latest = {record.id: record for record in self._read()}
+        for record in latest.values():
             if record.state != "applying":
                 continue
             with contextlib.suppress(UpdateError):

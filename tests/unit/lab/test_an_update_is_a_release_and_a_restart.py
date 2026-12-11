@@ -29,6 +29,7 @@ import time
 import urllib.error
 import urllib.request
 from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -304,6 +305,39 @@ def test_a_mid_update_restart_reads_interrupted_and_serves_the_base(
     assert _git(root, "rev-parse", "HEAD^{tree}") == release.base_tree
     assert coordinator.summary()["state"] == "interrupted"
     assert coordinator.revision()["tree"] == release.base_tree  # type: ignore[index]
+
+
+def test_an_applied_release_is_not_rolled_back_by_its_applying_row(
+    tmp_path: Path,
+) -> None:
+    """One update writes a record per stage; its latest state decides."""
+    root, base, target = _series_repo(tmp_path)
+    _git(root, "reset", "--hard", base)
+    release = _release(root, base, target)
+    plan = _plan(tmp_path, root)
+    plan.root.mkdir(parents=True)
+    applying = UpdateRecord(
+        id="finished",
+        state="applying",
+        base_tree=release.base_tree,
+        target=release.target,
+        target_tree=release.target_tree,
+        pre_am=base,
+        stage="apply",
+        started=1.0,
+    )
+    applied = replace(applying, state="applied", stage="smoke", finished=2.0)
+    (plan.root / "updates.jsonl").write_text(
+        json.dumps(applying.to_dict()) + "\n" + json.dumps(applied.to_dict()) + "\n",
+        encoding="utf-8",
+    )
+    _git(root, "reset", "--hard", target)
+
+    coordinator = UpdateCoordinator(plan, _Gate(), restart=lambda: None)
+
+    assert _git(root, "rev-parse", "HEAD^{tree}") == release.target_tree
+    assert coordinator.summary()["state"] == "applied"
+    assert coordinator.revision()["origin"] == target  # type: ignore[index]
 
 
 def test_a_job_and_an_update_never_overlap(tmp_path: Path) -> None:
