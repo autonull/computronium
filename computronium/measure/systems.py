@@ -29,6 +29,7 @@ __all__ = [
     "reference_system",
     "refusal_for",
     "ruler_for",
+    "three_point_systems",
 ]
 
 #: The six axes, in the base box's order.
@@ -171,6 +172,52 @@ def ruler_for(task: str) -> tuple[str, str, float | None]:
     if objective is None or objective.payload_key is None:
         return "val_acc", "maximize", None
     return objective.payload_key, objective.direction, None
+
+
+def three_point_systems(
+    task: str,
+    axis: str,
+    reference: Coordinate | None = None,
+    *,
+    device: str = "auto",
+) -> list[Coordinate]:
+    """The reference plus three points across one axis's declared main setting.
+
+    The setting is the axis's declared primary knob; a walk over a setting
+    the sampled system does not read would measure the starting point
+    three times, so it collapses to the reference alone.
+    """
+    import math
+
+    from computronium.experiment.schema.axis import Scale, StructuralAxis
+    from computronium.experiment.schema.harvest import harvest_schema
+
+    if axis not in AXES:
+        msg = f"unknown axis {axis!r}; the axes are {AXES}"
+        raise KeyError(msg)
+    ref = reference_system(task, device=device) if reference is None else reference
+    schema = harvest_schema()
+    spec = schema.primary(StructuralAxis(axis))
+    if spec is None or spec.domain.lo is None or spec.domain.hi is None:
+        return [ref]
+    if spec.domain.members is not None:
+        return [ref]
+    key = f"{axis}.{spec.name}"
+    active_keys = {f"{s.axis_name}.{s.name}" for s in schema.active(ref).specs}
+    if key not in active_keys:
+        return [ref]
+    lo, hi = float(spec.domain.lo), float(spec.domain.hi)
+    mid = (
+        math.sqrt(lo * hi)
+        if spec.domain.scale is Scale.LOG and lo > 0
+        else (lo + hi) / 2
+    )
+    systems = [ref]
+    for point in (lo, mid, hi):
+        candidate = replace(ref, params={**ref.params, key: point})
+        if all(candidate.cell_key() != held.cell_key() for held in systems):
+            systems.append(candidate)
+    return systems
 
 
 def dedup(systems: Sequence[Coordinate]) -> list[Coordinate]:

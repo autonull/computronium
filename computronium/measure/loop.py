@@ -256,6 +256,7 @@ def run_loop(
     results_dir: Path,
     budget_results: int,
     tasks: Sequence[str] | None = None,
+    up_to: str = "explore",
     workers: int = 1,
     device: str = "auto",
     timeout_for: Callable[[Job], float] | None = None,
@@ -278,6 +279,7 @@ def run_loop(
             results_dir=Path(results_dir),
             budget_results=budget_results,
             tasks=tasks,
+            up_to=up_to,
             workers=workers,
             device=device,
             timeout_for=timeout_for,
@@ -369,11 +371,85 @@ def _execute_pass(
     return batch.id, path, list(written)
 
 
+def _search_pass(
+    results_dir: Path,
+    index: int,
+    entries: Sequence[Mapping[str, object]],
+    searched: set[str],
+    remaining: int,
+    *,
+    workers: int,
+    device: str,
+    timeout_for: Callable[[Job], float] | None,
+) -> PassOutcome | None:
+    """One search pass on the cheapest unsearched task, or ``None``."""
+    from computronium.measure.search import SearchSpec, run_search
+
+    for entry in entries:
+        task = str(entry.get("task"))
+        if task in searched:
+            continue
+        searched.add(task)
+        outcome = run_search(
+            results_dir,
+            SearchSpec(
+                task=task,
+                trials=max(1, min(remaining, 8)),
+                workers=workers,
+                device=device,
+            ),
+            timeout_for=timeout_for,
+            supervise=False,
+        )
+        return PassOutcome(
+            index=index,
+            batch_id=outcome.batch_id,
+            path=outcome.path,
+            stage="search",
+            written=outcome.written,
+            ok=outcome.ok,
+            refused=0,
+            spend=outcome.written,
+        )
+    return None
+
+
+def _run_search_stage(
+    results_dir: Path,
+    index: int,
+    entries: Sequence[Mapping[str, object]],
+    searched: set[str],
+    remaining: int,
+    *,
+    up_to: str,
+    workers: int,
+    device: str,
+    timeout_for: Callable[[Job], float] | None,
+) -> tuple[PassOutcome | None, bool]:
+    """The search stage for an exhausted explore table: pass and streak delta."""
+    if up_to != "search":
+        return None, False
+    passed = _search_pass(
+        results_dir,
+        index,
+        entries,
+        searched,
+        remaining,
+        workers=workers,
+        device=device,
+        timeout_for=timeout_for,
+    )
+    if passed is None:
+        return None, False
+    return passed, passed.ok == 0 and passed.spend > 0
+
+
 def _run_loop_body(  # ruff: ignore[too-many-locals] - one loop: budget, passes, failure streak, gate
     *,
     results_dir: Path,
     budget_results: int,
     tasks: Sequence[str] | None,
+    up_to: str,
     workers: int,
     device: str,
     timeout_for: Callable[[Job], float] | None,
@@ -383,6 +459,7 @@ def _run_loop_body(  # ruff: ignore[too-many-locals] - one loop: budget, passes,
     report_paths: list[Path] = []
     spent = 0
     failed_parts = 0
+    searched: set[str] = set()
     stopped = "budget spent"
     index = 0
     while spent < budget_results:
@@ -394,8 +471,31 @@ def _run_loop_body(  # ruff: ignore[too-many-locals] - one loop: budget, passes,
             if (stage := _stage_for(entry)) is not None
         ]
         if not pending:
-            stopped = "no entries left at the explore stages"
-            break
+            searched_pass, failed_delta = _run_search_stage(
+                results_dir,
+                index,
+                entries,
+                searched,
+                budget_results - spent,
+                up_to=up_to,
+                workers=workers,
+                device=device,
+                timeout_for=timeout_for,
+            )
+            if searched_pass is None:
+                stopped = "no entries left at the explore stages"
+                break
+            passes.append(searched_pass)
+            spent += searched_pass.spend
+            failed_parts = failed_parts + 1 if failed_delta else 0
+            report_paths.extend(
+                _write_pass_reports(results_dir, reports_dir, index, tasks)
+            )
+            index += 1
+            if failed_parts >= _FAILED_PARTS_LIMIT:
+                stopped = "three failed parts in a row"
+                break
+            continue
         stage = pending[0][1]
         chosen = _choose_pass(pending, stage, budget_results - spent)
         if not chosen:

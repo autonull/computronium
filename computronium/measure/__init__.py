@@ -40,6 +40,7 @@ from computronium.measure.runner import (
     run_experiment,
     starts_up,
 )
+from computronium.measure.search import SearchOutcome, run_search
 from computronium.measure.systems import reference_system, ruler_for
 
 __all__ = [
@@ -51,6 +52,7 @@ __all__ = [
     "PassOutcome",
     "Pool",
     "Result",
+    "SearchOutcome",
     "SecondSupervisorError",
     "Supervisor",
     "build_report",
@@ -67,6 +69,7 @@ __all__ = [
     "ruler_for",
     "run_experiment",
     "run_loop",
+    "run_search",
     "scan_batches",
     "starts_up",
 ]

@@ -43,8 +43,8 @@ if TYPE_CHECKING:
 
 __all__ = ["main", "make_server"]
 
-#: Commands whose round has not landed yet (TODO135 rounds 3 and 5).
-_PENDING: dict[str, int] = {"search": 3, "node": 5}
+#: Commands whose round has not landed yet (TODO135 round 5).
+_PENDING: dict[str, int] = {"node": 5}
 _FALLBACK_TIMEOUT_S = 600.0
 
 
@@ -233,12 +233,12 @@ def _run_measure(args: argparse.Namespace) -> int:
     _check_task(args.task)
     reference = reference_system(args.task, device=args.device)
     if args.three_points:
-        print(
-            "measure: three-point setting walks land in TODO135 round 3",
-            file=sys.stderr,
+        from computronium.measure.systems import three_point_systems
+
+        systems = three_point_systems(
+            args.task, args.three_points, reference, device=args.device
         )
-        return 2
-    if args.systems is not None:
+    elif args.systems is not None:
         loaded = _load_systems(args.systems)
         systems: list[Coordinate] = []
         for coordinate, task in loaded:
@@ -405,12 +405,44 @@ def _run_report(args: argparse.Namespace) -> int:
     return 0
 
 
-def _run_loop(args: argparse.Namespace) -> int:
-    if args.up_to != "explore":
+def _run_search(args: argparse.Namespace) -> int:
+    from computronium.measure.search import SearchSpec, run_search
+
+    _check_task(args.task)
+    results_dir = Path(args.results_dir)
+    spec = SearchSpec(
+        task=args.task,
+        trials=args.trials,
+        choices=args.choices,
+        numeric_settings=args.numeric_settings,
+        eta=args.eta,
+        epochs=args.epochs,
+        fidelity=args.fidelity,
+        batch_limit=args.batch_limit,
+        batch_size=args.batch_size,
+        param_budget=args.param_budget,
+        workers=args.workers,
+        device=args.device,
+        seed=args.seed,
+        question=args.question,
+        batch_id=args.batch,
+    )
+    outcome = run_search(results_dir, spec, timeout_for=_timeout_for(args, results_dir))
+    print(f"{outcome.path}: {outcome.written} new row(s), spent {outcome.spent}")
+    if outcome.best is not None:
         print(
-            f"loop: stages beyond explore land in TODO135 round "
-            f"{'3 (search)' if args.up_to == 'search' else '4 (confirm)'}; "
-            "this loop runs explore only",
+            f"search: best {outcome.best['metric']}={outcome.best['value']} "
+            f"(trial {outcome.best['trial']})"
+        )
+    print(f"search: stopped: {outcome.stopped}")
+    return 0
+
+
+def _run_loop(args: argparse.Namespace) -> int:
+    if args.up_to == "confirm":
+        print(
+            "loop: the confirm stage lands in TODO135 round 4; "
+            "this loop runs explore and search only",
             file=sys.stderr,
         )
         return 2
@@ -419,6 +451,7 @@ def _run_loop(args: argparse.Namespace) -> int:
         results_dir=results_dir,
         budget_results=args.results or 24,
         tasks=_split_tasks(args.tasks),
+        up_to=args.up_to,
         workers=args.workers,
         device=args.device,
         timeout_for=_timeout_for(args, results_dir),
@@ -479,6 +512,35 @@ def _add_report_parser(sub: argparse._SubParsersAction) -> None:
     report.add_argument("--serve", action="store_true", help="serve the dashboard live")
     report.add_argument("--host", default="127.0.0.1")
     report.add_argument("--port", type=int, default=8000)
+
+
+def _add_search_parser(sub: argparse._SubParsersAction) -> None:
+    search = sub.add_parser(
+        "search", help="full-space search into a search ExperimentBatch"
+    )
+    search.add_argument("--task", required=True)
+    search.add_argument("--trials", type=int, default=32, help="results budget")
+    search.add_argument(
+        "--choices", default=None, help="all, or comma list of axes to vary"
+    )
+    search.add_argument(
+        "--numeric-settings", default=None, help="all, or comma list of setting names"
+    )
+    search.add_argument("--eta", type=int, default=2)
+    search.add_argument("--epochs", type=int, default=1)
+    search.add_argument("--fidelity", default="L1", choices=["L0", "L1", "L2"])
+    search.add_argument("--batch-limit", type=int, default=0)
+    search.add_argument("--batch-size", type=int, default=32)
+    search.add_argument("--param-budget", type=int, default=50_000)
+    search.add_argument("--workers", type=int, default=1)
+    search.add_argument("--device", default="auto")
+    search.add_argument("--seed", type=int, default=0)
+    search.add_argument("--timeout-s", type=float, default=None)
+    search.add_argument("--results-dir", default="results/exp")
+    search.add_argument("--question", default=None)
+    search.add_argument(
+        "--batch", default=None, help="search ExperimentBatch id (resumes)"
+    )
 
 
 def _add_loop_parser(sub: argparse._SubParsersAction) -> None:
@@ -549,9 +611,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     doctor.add_argument("--results-dir", default="results/exp")
 
-    search = sub.add_parser("search", help="full-space search (TODO135 round 3)")
-    search.add_argument("--task", default=None)
-    search.add_argument("--trials", type=int, default=32)
+    _add_search_parser(sub)
     _add_loop_parser(sub)
     node = sub.add_parser("node", help="jobs over HTTP (TODO135 round 5)")
     node.add_argument("action", nargs="?", default=None)
@@ -567,6 +627,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "report": _run_report,
         "doctor": _run_doctor,
         "loop": _run_loop,
+        "search": _run_search,
     }
     handler = handlers.get(args.command)
     if handler is None:
