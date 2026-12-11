@@ -60,3 +60,28 @@ def test_a_zero_update_is_a_defect() -> None:
 
     assert update_moved(({"train_loss": 0.5}, {"train_loss": 0.5})) is False
     assert update_moved(({"train_loss": 0.5}, {"train_loss": 0.4})) is True
+
+
+@pytest.mark.timeout(300)
+def test_the_same_free_read_refuses_conv_on_a_flat_task() -> None:
+    """The trainer refused conv on spiral 5/5; the free read names it."""
+    spec = CellSpec(
+        box=Box(geometry="conv", params=(("update.step_size", 0.02),)),
+        task="spiral",
+        seed=0,
+        epochs=3,
+    )
+    refusal = compatibility_rule(spec)
+    assert refusal is not None
+    assert "geometry × task shape disagreement" in refusal
+
+
+@pytest.mark.timeout(300)
+def test_the_same_free_read_admits_conv_on_an_image_task() -> None:
+    spec = CellSpec(
+        box=Box(geometry="conv", params=(("update.step_size", 0.02),)),
+        task="digits",
+        seed=0,
+        epochs=3,
+    )
+    assert compatibility_rule(spec) is None

@@ -53,25 +53,19 @@ def update_moved(curve: Sequence[dict[str, float]]) -> bool:
 def compatibility_rule(spec: CellSpec) -> str | None:
     """The declared space's own refusal for this box, else ``None``.
 
-    The rules are the kernel's, not a second table: a target lane, a batch
-    layout, a token lane and a token capability. They are the same predicates
-    the planner uses, so a rung-0 refusal reads the same way a plan does.
+    One home: ``search_space.task_refusal`` is the four rules, including
+    the geometry × task-shape rule. A second table here missed that rule,
+    so the free read admitted ``conv`` on a flat task and the trainer
+    refused it 5/5 (measured 2026-12-11, spiral: five cells spent on a
+    refusal the free read should have named).
     """
     from computronium.experiment.kernel import search_space
     from computronium.experiment.kernel.evaluate import task_shape
     from computronium.lab.cell import _coordinate
 
-    shape = task_shape(spec.task, spec.device)
-    box = _coordinate(spec)
-    for rule in (
-        search_space._target_lane_rule(box, shape.target_kind),
-        search_space._batch_layout_rule(box, shape.batch_layout),
-        search_space._token_lane_rule(box, shape),
-        search_space._token_capability_rule(box, shape),
-    ):
-        if rule is not None:
-            return rule
-    return None
+    return search_space.task_refusal(
+        _coordinate(spec), task_shape(spec.task, spec.device), spec.task
+    )
 
 
 def wiring(spec: CellSpec) -> Wiring:
