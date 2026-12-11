@@ -59,6 +59,10 @@ same rule set under the newer ruff reports 79 more findings on unchanged code;
 the TODO106 repair added no new findings (the changed files lint clean apart
 from the legacy geometry module).
 
+Re-baselined 2026-12-11 from 62 to the measured 0, ruff unchanged at 0.17.5:
+the tree lints clean repo-wide, so the ratchet had 62 findings of slack and
+the next real one would have gone uncaught.
+
 Re-baselined 2026-11-26 from 659 to the measured 551 after the TODO107 Batch 0
 `ruff format` + `ruff check --fix` pass on the 13 files that predated the
 formatter (and the sync stream test). The pass retired 89 findings, mostly
@@ -130,7 +134,7 @@ import re
 import subprocess
 import sys
 
-BASELINE = 62
+BASELINE = 0
 RUFF_VERSION = "0.17.5"
 
 _TOTAL = re.compile(r"Found (\d+) errors?")
