@@ -143,3 +143,14 @@ def test_the_space_choices_respect_the_level_limit() -> None:
     knobs = _space_knobs(args, _config(args))
     choices = [knob for knob in knobs.values() if isinstance(knob, Choice)]
     assert choices and all(len(knob.values) <= 2 for knob in choices)
+
+
+def test_a_study_is_named_by_its_space() -> None:
+    """A changed choice set is a new study; the sampler never mixes them."""
+    from computronium.lab.cli import _study_name
+
+    store = __import__("pathlib").Path("digits.sqlite3")
+    two = _study_name("digits", store, {"geometry": Choice(("a", "b"))})
+    three = _study_name("digits", store, {"geometry": Choice(("a", "b", "c"))})
+    assert two != three
+    assert two == _study_name("digits", store, {"geometry": Choice(("a", "b"))})

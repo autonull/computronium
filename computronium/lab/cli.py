@@ -23,6 +23,8 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from computronium.lab.search import Choice, Knob
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping, Sequence
 
@@ -34,7 +36,6 @@ if TYPE_CHECKING:
     from computronium.lab.pilot import Price
     from computronium.lab.registration import Registration
     from computronium.lab.round import RoundPlan
-    from computronium.lab.search import Choice, Knob
     from computronium.lab.sec import Learning, Question
     from computronium.lab.space import Box
     from computronium.lab.store import Store
@@ -1418,18 +1419,41 @@ def _run_sec(args: argparse.Namespace) -> int:
     return 0
 
 
+def _study_name(task: str, store: Path, knobs: Mapping[str, Knob | Choice]) -> str:
+    """The study's name: its space, never only its task.
+
+    A study is bound to its distributions. A changed choice set (``--space``,
+    ``--limit``) is a new study, so the sampler never reads a trial whose
+    value the current choices do not contain (measured: ``'optical' not in
+    ('analog', 'complex')``).
+    """
+    import hashlib
+
+    parts = [
+        f"{name}={','.join(knob.values)}"
+        if isinstance(knob, Choice)
+        else f"{name}={knob.lo}:{knob.hi}:{knob.log}"
+        for name, knob in sorted(knobs.items())
+    ]
+    digest = hashlib.sha256("|".join(parts).encode()).hexdigest()[:8]
+    return f"{task}-{store.stem}-{digest}"
+
+
 def _run_search(args: argparse.Namespace) -> int:
     from computronium.lab.search import SearchPlan, search
     from computronium.lab.store import Store
 
     config = _config(args)
     store = Store(config.store)
+    knobs = (
+        _space_knobs(args, config)
+        if getattr(args, "space", False)
+        else _knobs(args, config)
+    )
     report = search(
         config.task,
         _reference(config),
-        _space_knobs(args, config)
-        if getattr(args, "space", False)
-        else _knobs(args, config),
+        knobs,
         SearchPlan(
             trials=config.trials,
             workers=config.workers,
@@ -1443,7 +1467,7 @@ def _run_search(args: argparse.Namespace) -> int:
             metric=config.metric,
             promotion_epochs=config.promotion_epochs,
             storage=f"sqlite:///{config.store.with_name('study.sqlite3')}",
-            study_name=f"{config.task}-{config.store.stem}",
+            study_name=_study_name(config.task, config.store, knobs),
         ),
         on_cell=store.append,
     )
