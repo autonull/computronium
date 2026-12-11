@@ -1,20 +1,33 @@
-"""Commands: measure, report, fix, doctor — and the rounds still to come.
+"""Commands: measure, search, loop, report, fix, doctor, node.
 
 ``measure`` is the only command that runs declared systems. ``report``
 never writes results. ``fix`` runs the named test (its path and outcome
 land in the new ExperimentBatch's header, pass or fail) plus the given
 systems, and exits 0 only when both pass. ``doctor`` spends nothing.
+``node`` serves the same commands as jobs over HTTP, one at a time,
+each job a child process writing ExperimentBatch files into the node's
+results directory; its artifacts are those files plus loop reports.
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
-import subprocess  # ruff: ignore[suspicious-subprocess-import] - fix runs the named test
+import os
+import secrets
+import signal
+import subprocess  # ruff: ignore[suspicious-subprocess-import] - fix runs the named test; node jobs are children
 import sys
+import threading
+import time
+import urllib.error
+import urllib.request
 from datetime import UTC, datetime
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
+from urllib.parse import unquote, urlsplit
 
 from computronium.experiment.schema.coordinate import Coordinate, Schedule
 from computronium.measure.batch import (
@@ -39,14 +52,15 @@ from computronium.measure.report import (
 from computronium.measure.runner import Job, execute_jobs
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
     from http.server import ThreadingHTTPServer
 
-__all__ = ["main", "make_server"]
+__all__ = ["main", "make_node_server", "make_server"]
 
-#: Commands whose round has not landed yet (TODO135 round 5).
-_PENDING: dict[str, int] = {"node": 5}
 _FALLBACK_TIMEOUT_S = 600.0
+#: Commands a node job may run (``report``/``doctor`` spend nothing and
+#: need no job; ``node`` itself never nests).
+_NODE_COMMANDS = frozenset({"measure", "search", "loop", "fix"})
 
 
 def _stamp() -> str:
@@ -428,6 +442,413 @@ def _serve_report(args: argparse.Namespace) -> int:
     return 0
 
 
+class _JobActiveError(RuntimeError):
+    """A node job was posted while another is still running."""
+
+
+class _NodeJobs:
+    """One job at a time: child process, persisted record, artifact list."""
+
+    def __init__(self, results_dir: Path) -> None:
+        self.results_dir = Path(results_dir)
+        self.jobs_dir = self.results_dir / "node-jobs"
+        self._lock = threading.Lock()
+        self._records: dict[str, dict[str, object]] = {}
+        self._procs: dict[str, subprocess.Popen[bytes]] = {}
+        self._active_id: str | None = None
+        self._counter = 0
+
+    def _snapshot(self) -> dict[str, float]:
+        found: dict[str, float] = {}
+        for pattern in ("*.sqlite3", "reports/*"):
+            for path in self.results_dir.glob(pattern):
+                if path.is_file():
+                    found[path.relative_to(self.results_dir).as_posix()] = (
+                        path.stat().st_mtime
+                    )
+        return found
+
+    def _artifacts(self, before: Mapping[str, float]) -> list[str]:
+        after = self._snapshot()
+        return sorted(
+            name
+            for name, mtime in after.items()
+            if name not in before or mtime > before[name]
+        )
+
+    def _write(self, record: dict[str, object]) -> None:
+        self.jobs_dir.mkdir(parents=True, exist_ok=True)
+        path = self.jobs_dir / f"{record['id']}.json"
+        path.write_text(
+            json.dumps(self._public(record), indent=2, sort_keys=True), encoding="utf-8"
+        )
+
+    def start(
+        self, command: str, argv: Sequence[str], timeout_s: float | None
+    ) -> dict[str, object]:
+        """Start one job child; refuse while another runs."""
+        if command not in _NODE_COMMANDS:
+            msg = f"node jobs run {sorted(_NODE_COMMANDS)}, not {command!r}"
+            raise ValueError(msg)
+        full_argv = list(argv)
+        if "--results-dir" not in full_argv:
+            full_argv.extend(["--results-dir", str(self.results_dir)])
+        with self._lock:
+            if self._active_id is not None:
+                msg = f"job {self._active_id} is already running"
+                raise _JobActiveError(msg)
+            self._counter += 1
+            job_id = f"job-{_stamp()}-{self._counter}"
+            before = self._snapshot()
+            record: dict[str, object] = {
+                "id": job_id,
+                "command": command,
+                "argv": full_argv,
+                "status": "running",
+                "returncode": None,
+                "started_at": datetime.now(UTC).isoformat(),
+                "finished_at": None,
+                "artifacts": [],
+                "log": f"node-jobs/{job_id}.log",
+            }
+            self._records[job_id] = record
+            self._active_id = job_id
+            self._write(record)
+        env = dict(os.environ)
+        env["PYTHONUNBUFFERED"] = "1"
+        log_path = self.jobs_dir / f"{job_id}.log"
+        with log_path.open("wb") as log:
+            proc = subprocess.Popen(  # ruff: ignore[subprocess-without-shell-equals-true] - argv built from the allowlisted command
+                [sys.executable, "-m", "computronium.measure", command, *full_argv],
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                stdin=subprocess.DEVNULL,
+                env=env,
+                start_new_session=True,
+            )
+        with self._lock:
+            self._procs[job_id] = proc
+        cancelled = threading.Event()
+        threading.Thread(
+            target=self._watch,
+            args=(record, proc, before, timeout_s, cancelled),
+            daemon=True,
+        ).start()
+        record["_cancelled"] = cancelled  # type: ignore[assignment]
+        return self._public(record)
+
+    def _watch(
+        self,
+        record: dict[str, object],
+        proc: subprocess.Popen[bytes],
+        before: dict[str, float],
+        timeout_s: float | None,
+        cancelled: threading.Event,
+    ) -> None:
+        deadline = time.monotonic() + timeout_s if timeout_s else None
+        timed_out = False
+        while proc.poll() is None:
+            if deadline is not None and time.monotonic() > deadline:
+                timed_out = True
+                self._kill(proc)
+                break
+            if cancelled.is_set():
+                break
+            time.sleep(0.1)
+        returncode = proc.wait()
+        with self._lock:
+            if cancelled.is_set():
+                record["status"] = "cancelled"
+            elif returncode == 0:
+                record["status"] = "done"
+            else:
+                record["status"] = "failed"
+            record["returncode"] = returncode
+            record["timed_out"] = timed_out
+            record["finished_at"] = datetime.now(UTC).isoformat()
+            record["artifacts"] = self._artifacts(before)
+            self._active_id = None
+            self._write(record)
+
+    @staticmethod
+    def _kill(proc: subprocess.Popen[bytes]) -> None:
+        try:
+            os.killpg(proc.pid, signal.SIGTERM)
+        except ProcessLookupError, PermissionError:
+            return
+        try:
+            proc.wait(timeout=2.0)
+        except subprocess.TimeoutExpired:
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.killpg(proc.pid, signal.SIGKILL)
+
+    def cancel(self, job_id: str) -> dict[str, object] | None:
+        """Kill one running job's process group; ``None`` if unknown."""
+        with self._lock:
+            record = self._records.get(job_id)
+            proc = self._procs.get(job_id)
+            event = record.get("_cancelled") if record else None
+        if record is None:
+            return None
+        if isinstance(event, threading.Event):
+            event.set()
+        if proc is not None and proc.poll() is None:
+            self._kill(proc)
+            proc.wait(timeout=10.0)
+        deadline = time.monotonic() + 10.0
+        while time.monotonic() < deadline:
+            with self._lock:
+                if record.get("status") != "running":
+                    return self._public(record)
+            time.sleep(0.05)
+        with self._lock:
+            return self._public(record)
+
+    def get(self, job_id: str) -> dict[str, object] | None:
+        """One job's public record, if it exists."""
+        with self._lock:
+            record = self._records.get(job_id)
+            return self._public(record) if record is not None else None
+
+    def status(self) -> dict[str, object]:
+        """Health plus every job record, newest first."""
+        snapshots = scan_batches(self.results_dir)
+        with self._lock:
+            jobs = [self._public(r) for r in reversed(self._records.values())]
+            active = self._active_id
+        return {
+            "status": "ok",
+            "code_version": current_code_version(),
+            "batches": len(snapshots),
+            "results": sum(len(s.results) for s in snapshots),
+            "active_job": active,
+            "jobs": jobs,
+        }
+
+    def shutdown(self) -> None:
+        """Kill the active job, if any (server going down)."""
+        with self._lock:
+            active, proc = (
+                self._active_id,
+                (self._procs.get(self._active_id) if self._active_id else None),
+            )
+        if active and proc is not None and proc.poll() is None:
+            self.cancel(active)
+
+    @staticmethod
+    def _public(record: dict[str, object]) -> dict[str, object]:
+        return {k: v for k, v in record.items() if not k.startswith("_")}
+
+
+def _node_token(args: argparse.Namespace) -> str | None:
+    """The serve-side token: read the file, creating it when absent."""
+    raw = getattr(args, "token_file", None)
+    if not raw:
+        return None
+    path = Path(raw)
+    if path.exists():
+        return path.read_text(encoding="utf-8").strip() or None
+    path.parent.mkdir(parents=True, exist_ok=True)
+    token = secrets.token_hex(16)
+    path.write_text(token + "\n", encoding="utf-8")
+    return token
+
+
+class _NodeHandler(BaseHTTPRequestHandler):
+    """Node HTTP endpoints for one bound _NodeJobs instance."""
+
+    jobs: ClassVar[_NodeJobs]
+    root: Path
+    token: str | None
+
+    def _send(self, code: int, payload: dict[str, object]) -> None:
+        body = (json.dumps(payload, indent=2, sort_keys=True) + "\n").encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _authorized(self) -> bool:
+        return self.token is None or self.headers.get("X-Node-Token") == self.token
+
+    def _guard(self) -> bool:
+        if not self._authorized():
+            self._send(401, {"error": "a valid X-Node-Token is required"})
+            return False
+        return True
+
+    def do_GET(self) -> None:
+        if self._guard():
+            self._get()
+
+    def _get(self) -> None:
+        path = urlsplit(self.path).path
+        if path in {"/v1/health", "/v1/status"}:
+            self._send(200, self.jobs.status())
+        elif path.startswith("/v1/jobs/"):
+            self._one_job(path.removeprefix("/v1/jobs/"))
+        elif path.startswith("/v1/artifacts/"):
+            self._artifact(unquote(path.removeprefix("/v1/artifacts/")))
+        else:
+            self._send(404, {"error": "unknown path"})
+
+    def _one_job(self, job_id: str) -> None:
+        record = self.jobs.get(job_id)
+        if record is None:
+            self._send(404, {"error": "unknown job"})
+        else:
+            self._send(200, record)
+
+    def _artifact(self, name: str) -> None:
+        target = (self.root / name).resolve()
+        if not target.is_relative_to(self.root.resolve()) or not target.is_file():
+            self._send(404, {"error": "unknown artifact"})
+            return
+        body = target.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self) -> None:
+        if not self._guard():
+            return
+        path = urlsplit(self.path).path
+        if path == "/v1/jobs":
+            self._post_job()
+        elif path.startswith("/v1/jobs/") and path.endswith("/cancel"):
+            job_id = path.removeprefix("/v1/jobs/").removesuffix("/cancel")
+            record = self.jobs.cancel(job_id)
+            if record is None:
+                self._send(404, {"error": "unknown job"})
+            else:
+                self._send(200, record)
+        else:
+            self._send(404, {"error": "unknown path"})
+
+    def _post_job(self) -> None:
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            payload = json.loads(self.rfile.read(length) or b"{}")
+            command = str(payload["command"])
+            argv = [str(a) for a in payload.get("argv", [])]
+            timeout_s = payload.get("timeout_s")
+            record = self.jobs.start(
+                command, argv, float(timeout_s) if timeout_s else None
+            )
+        except _JobActiveError as exc:
+            self._send(409, {"error": str(exc)})
+        except (KeyError, TypeError, ValueError) as exc:
+            self._send(400, {"error": str(exc)})
+        else:
+            self._send(202, record)
+
+    def log_message(self, format: str, *args: object) -> None:
+        _ = (format, args)
+
+
+def make_node_server(
+    results_dir: Path,
+    host: str = "127.0.0.1",
+    port: int = 8000,
+    *,
+    token: str | None = None,
+) -> ThreadingHTTPServer:
+    """The node HTTP server: health/status, jobs, cancel, artifacts."""
+    from http.server import ThreadingHTTPServer
+
+    root = Path(results_dir)
+    jobs = _NodeJobs(root)
+    handler = type(
+        "BoundNodeHandler",
+        (_NodeHandler,),
+        {"jobs": jobs, "root": root, "token": token},
+    )
+    server = ThreadingHTTPServer((host, port), handler)
+    server.node_jobs = jobs  # type: ignore[attr-defined]
+    return server
+
+
+def _serve_node(args: argparse.Namespace) -> int:
+    server = make_node_server(
+        Path(args.results_dir), args.host, args.port, token=_node_token(args)
+    )
+    print(
+        f"node: serving {args.results_dir} at "
+        f"http://{args.host}:{server.server_address[1]}",
+        flush=True,
+    )
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.node_jobs.shutdown()  # type: ignore[attr-defined]
+        server.server_close()
+    return 0
+
+
+def _node_request(
+    base: str,
+    token: str | None,
+    method: str,
+    path: str,
+    payload: dict[str, object] | None = None,
+) -> tuple[int, dict[str, object]]:
+    """One HTTP call to a node; returns (status, JSON body)."""
+    data = json.dumps(payload).encode() if payload is not None else None
+    request = urllib.request.Request(base.rstrip("/") + path, data=data, method=method)  # ruff: ignore[suspicious-url-open-usage] - base is the operator's node
+    request.add_header("Content-Type", "application/json")
+    if token:
+        request.add_header("X-Node-Token", token)
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:  # ruff: ignore[suspicious-url-open-usage] - blocking call to the operator's node
+            return response.status, json.loads(response.read() or b"{}")
+    except urllib.error.HTTPError as exc:
+        body = json.loads(exc.read() or b"{}")
+        return exc.code, body if isinstance(body, dict) else {"error": str(body)}
+
+
+def _run_node_call(args: argparse.Namespace) -> int:
+    base = f"http://{args.host}:{args.port}"
+    token_value = (
+        Path(args.token_file).read_text(encoding="utf-8").strip()
+        if args.token_file and Path(args.token_file).exists()
+        else None
+    )
+    if args.request == "status":
+        code, payload = _node_request(base, token_value, "GET", "/v1/status")
+        print(json.dumps(payload, indent=2, sort_keys=True))
+        return 0 if code == 200 else 1
+    code, record = _node_request(
+        base,
+        token_value,
+        "POST",
+        "/v1/jobs",
+        {"command": args.job_command, "argv": list(args.job_argv)},
+    )
+    if code != 202:
+        print(f"node call: {record.get('error', code)}", file=sys.stderr)
+        return 2
+    job_id = str(record["id"])
+    deadline = time.monotonic() + float(args.wait_timeout)
+    while time.monotonic() < deadline:
+        code, record = _node_request(base, token_value, "GET", f"/v1/jobs/{job_id}")
+        if code == 200 and record.get("status") != "running":
+            break
+        time.sleep(0.5)
+    print(json.dumps(record, indent=2, sort_keys=True))
+    return 0 if record.get("status") == "done" and record.get("returncode") == 0 else 1
+
+
+def _run_node(args: argparse.Namespace) -> int:
+    if args.node_action == "serve":
+        return _serve_node(args)
+    return _run_node_call(args)
+
+
 def _run_report(args: argparse.Namespace) -> int:
     if args.serve:
         return _serve_report(args)
@@ -539,9 +960,22 @@ def _run_doctor(args: argparse.Namespace) -> int:
     return 0
 
 
-def _pending(name: str) -> int:
-    print(f"{name}: lands in TODO135 round {_PENDING[name]}", file=sys.stderr)
-    return 2
+def _add_node_parser(sub: argparse._SubParsersAction) -> None:
+    node = sub.add_parser("node", help="declared jobs over HTTP, one at a time")
+    actions = node.add_subparsers(dest="node_action", required=True)
+    serve = actions.add_parser("serve", help="serve jobs on this machine")
+    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument("--port", type=int, default=8000)
+    serve.add_argument("--results-dir", default="results/exp")
+    serve.add_argument("--token-file", default=None)
+    call = actions.add_parser("call", help="direct a node")
+    call.add_argument("--host", default="127.0.0.1")
+    call.add_argument("--port", type=int, default=8000)
+    call.add_argument("--token-file", default=None)
+    call.add_argument("--wait-timeout", type=float, default=3600.0)
+    call.add_argument("request", choices=["status", "run"])
+    call.add_argument("job_command", nargs="?", default=None)
+    call.add_argument("job_argv", nargs=argparse.REMAINDER)
 
 
 def _add_report_parser(sub: argparse._SubParsersAction) -> None:
@@ -683,8 +1117,7 @@ def _parser() -> argparse.ArgumentParser:
 
     _add_search_parser(sub)
     _add_loop_parser(sub)
-    node = sub.add_parser("node", help="jobs over HTTP (TODO135 round 5)")
-    node.add_argument("action", nargs="?", default=None)
+    _add_node_parser(sub)
     return parser
 
 
@@ -698,10 +1131,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         "doctor": _run_doctor,
         "loop": _run_loop,
         "search": _run_search,
+        "node": _run_node,
     }
     handler = handlers.get(args.command)
     if handler is None:
-        return _pending(args.command) if args.command in _PENDING else 2
+        return 2
     try:
         return handler(args)
     except (

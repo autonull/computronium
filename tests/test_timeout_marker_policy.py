@@ -304,6 +304,18 @@ KNOWN_LONG: tuple[tuple[str, int], ...] = (
         180,
     ),
     (
+        "tests/unit/measure/test_a_node_job_produces_an_experiment_batch.py::test_a_node_job_produces_an_experiment_batch",
+        300,
+    ),
+    (
+        "tests/unit/measure/test_a_node_job_produces_an_experiment_batch.py::test_a_second_job_is_refused_and_cancel_stops_it",
+        300,
+    ),
+    (
+        "tests/unit/measure/test_a_node_job_produces_an_experiment_batch.py::test_the_node_call_runs_a_job_end_to_end",
+        300,
+    ),
+    (
         "tests/unit/measure/test_drilldown_reaches_a_result_row.py::test_drilldown_from_state_reaches_one_result_row",
         300,
     ),
