@@ -1,0 +1,34 @@
+{
+  "alpha": 0.05,
+  "claim": "geometry=conv against the digital feedforward control at step_size=0.02 on spiral",
+  "created": "2026-12-11T03:53:53.951186+00:00",
+  "direction": "maximize",
+  "kind": "axis",
+  "margin": 0.01,
+  "metric": "val_acc",
+  "n_max": 5,
+  "reference": {
+    "credit": "gradient",
+    "dynamics": "instantaneous",
+    "geometry": "feedforward",
+    "params": {
+      "update.step_size": 0.02
+    },
+    "plasticity": "null",
+    "substrate": "digital",
+    "update": "euclidean"
+  },
+  "replicate": null,
+  "task": "spiral",
+  "treatment": {
+    "credit": "gradient",
+    "dynamics": "instantaneous",
+    "geometry": "conv",
+    "params": {
+      "update.step_size": 0.02
+    },
+    "plasticity": "null",
+    "substrate": "digital",
+    "update": "euclidean"
+  }
+}

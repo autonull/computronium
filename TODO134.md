@@ -115,8 +115,8 @@ uv run python -m pytest tests/unit/lab/test_each_command_declares_only_the_flags
 
 ```text
 before   spiral: 0 cells | the pair unmeasured
-after    the fixed-n pair's effect with its CI and p; a claim, or a named refusal
-         and, on a claim, the reference the next round starts from
+after    a named refusal: conv cannot run on spiral (5 error cells)
+         the free rule missed it; the next fix is the rule, not a retry
 ```
 
 ## Progress
@@ -124,7 +124,14 @@ after    the fixed-n pair's effect with its CI and p; a claim, or a named refusa
 | round | status | evidence |
 |---|---|---|
 | 0 | **draft 2026-12-11** | this page |
-| 1 | planned | the registration and the pair |
-| 2 | planned | the paired verdict |
-| 3 | planned | the reference move on a claim |
-| 4 | planned | the run, the shard and the page |
+| 1 | **done 2026-12-11** | `configs/lab/spiral_81833ed493c8d5ee_311321e97b7ce6fc.json` precedes the cells: the reference ran 5 seeds (0.5025-0.8600), the treatment 5/5 `error` |
+| 2 | **refused 2026-12-11** | `geometry × task shape disagreement` on `conv`/`spiral`: no paired seed, so no claim; the refusal is named, not retried |
+| 3 | not reached | a refusal writes nothing to `reference.json` |
+| 4 | in progress | the ovh `xor` sweep is running; the page re-renders when it merges |
+
+The surprising result: the free read (`compatibility_rule`) returned
+`None` for `conv` on `spiral`, so the pair was registered as legal. The
+run refused it 5/5: the composer's free rule and the trainer's shape
+check disagree. The pair spent five cells to learn a refusal the free
+read should have named. That gap is the next fix, and it is the error
+lane's one real cost.
