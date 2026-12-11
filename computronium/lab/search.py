@@ -17,11 +17,13 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
+    import optuna
+
     from computronium.lab.cell import CellResult, CellSpec
     from computronium.lab.pool import Pool
     from computronium.lab.space import Box
 
-__all__ = ["Knob", "RungReport", "SearchPlan", "SearchReport", "search"]
+__all__ = ["Choice", "Knob", "RungReport", "SearchPlan", "SearchReport", "search"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,6 +44,22 @@ class Knob:
         if self.log:
             return float(trial.suggest_float(name, self.lo, self.hi, log=True))
         return float(trial.suggest_float(name, self.lo, self.hi))
+
+
+@dataclass(frozen=True, slots=True)
+class Choice:
+    """One structural axis: a primitive chosen from the registry's values."""
+
+    values: tuple[str, ...]
+
+    def suggest(self, trial: object, name: str) -> str:
+        """The trial's draw for this axis."""
+        import optuna
+
+        if not isinstance(trial, optuna.Trial):
+            msg = f"expected an optuna Trial, got {type(trial).__name__}"
+            raise TypeError(msg)
+        return str(trial.suggest_categorical(name, list(self.values)))
 
 
 @dataclass(frozen=True, slots=True)
@@ -161,7 +179,7 @@ def _halving_sizes(budget: int, eta: int, rungs: int) -> tuple[int, ...]:
 def _spec(
     trial: object,
     reference: Box,
-    knobs: Mapping[str, Knob],
+    knobs: Mapping[str, Knob | Choice],
     task: str,
     seed: int,
     plan: SearchPlan,
@@ -171,14 +189,19 @@ def _spec(
 ) -> CellSpec:
     from computronium.lab.cell import CellSpec
     from computronium.lab.knobs import reads
+    from computronium.lab.space import arm
 
+    box = reference
+    for name, knob in knobs.items():
+        if isinstance(knob, Choice):
+            box = arm(box, name, knob.suggest(trial, name))
     params = {
         name: knob.suggest(trial, name)
         for name, knob in knobs.items()
-        if reads(name, reference)
+        if isinstance(knob, Knob) and reads(name, box)
     }
     return CellSpec(
-        box=reference.with_(params=params),
+        box=box.with_(params=params),
         task=task,
         seed=seed,
         epochs=epochs,
@@ -226,13 +249,15 @@ def _study(plan: SearchPlan, task: str):
 def _run_bracket(  # ruff: ignore[too-many-locals] - one bracket's own loop
     task: str,
     reference: Box,
-    knobs: Mapping[str, Knob],
+    knobs: Mapping[str, Knob | Choice],
     plan: SearchPlan,
     pool: Pool,
     sizes: Sequence[int],
     on_cell: Callable[[CellResult], object] | None = None,
 ) -> tuple[list[CellResult], list[RungReport]]:
     """Measure each rung, promote the best arms, and stop at the budget."""
+    import optuna
+
     from computronium.lab.space import seed_plan
 
     study = _study(plan, task)
@@ -245,20 +270,17 @@ def _run_bracket(  # ruff: ignore[too-many-locals] - one bracket's own loop
     for index, (fidelity, epochs) in enumerate(_rungs(plan)[: len(sizes)]):
         count = sizes[index]
         if arms is None:
-            pending = [study.ask() for _ in range(count)]
-            specs = [
-                _spec(
-                    trial,
-                    reference,
-                    knobs,
-                    task,
-                    seed,
-                    plan,
-                    fidelity=fidelity,
-                    epochs=epochs,
-                )
-                for trial in pending
-            ]
+            specs, pending = _draw(
+                study,
+                count,
+                reference,
+                knobs,
+                task,
+                seed,
+                plan,
+                fidelity=fidelity,
+                epochs=epochs,
+            )
         else:
             specs = [
                 _respec(spec, fidelity=fidelity, epochs=epochs) for spec in arms[:count]
@@ -276,8 +298,6 @@ def _run_bracket(  # ruff: ignore[too-many-locals] - one bracket's own loop
                 result = by_key.get(spec.key())
                 score = None if result is None else result.score(ruler)
                 if score is None:
-                    import optuna
-
                     study.tell(trial, state=optuna.trial.TrialState.FAIL)
                 else:
                     study.tell(trial, score)
@@ -295,6 +315,52 @@ def _run_bracket(  # ruff: ignore[too-many-locals] - one bracket's own loop
             break
         arms = [result.spec for result in promoted]
     return results, rungs
+
+
+def _draw(
+    study: optuna.Study,
+    count: int,
+    reference: Box,
+    knobs: Mapping[str, Knob | Choice],
+    task: str,
+    seed: int,
+    plan: SearchPlan,
+    *,
+    fidelity: str,
+    epochs: int,
+) -> tuple[list[CellSpec], list[optuna.Trial]]:
+    """The legal draws: a refused categorical box costs no cell.
+
+    The composer's rule reads the box before it trains, so an illegal draw
+    is refused for free. The trial is told FAIL and a new one is asked;
+    only a legal box reaches the pool.
+    """
+    import optuna
+
+    from computronium.lab.rungs import compatibility_rule
+
+    pending: list[optuna.Trial] = []
+    specs: list[CellSpec] = []
+    attempts = 0
+    while len(specs) < count and attempts < count * 50:
+        attempts += 1
+        trial = study.ask()
+        spec = _spec(
+            trial,
+            reference,
+            knobs,
+            task,
+            seed,
+            plan,
+            fidelity=fidelity,
+            epochs=epochs,
+        )
+        if compatibility_rule(spec) is not None:
+            study.tell(trial, state=optuna.trial.TrialState.FAIL)
+            continue
+        specs.append(spec)
+        pending.append(trial)
+    return specs, pending
 
 
 def _direction(task: str) -> str:
@@ -319,7 +385,7 @@ def _best(
 def search(
     task: str,
     reference: Box,
-    knobs: Mapping[str, Knob],
+    knobs: Mapping[str, Knob | Choice],
     plan: SearchPlan | None = None,
     pool: Pool | None = None,
     on_cell: Callable[[CellResult], object] | None = None,
@@ -329,7 +395,8 @@ def search(
     Args:
         task: The task every cell trains on.
         reference: The base box; each trial's knobs are merged onto it.
-        knobs: The hyperparameters to search, keyed by their canonical name.
+        knobs: The hyperparameters to search, keyed by their canonical name
+            or axis: a numeric :class:`Knob` or a structural :class:`Choice`.
         plan: What the search may spend; the defaults are a 32-cell bracket.
         pool: The cell pool; a fresh one when omitted.
         on_cell: Called with each measured cell as it lands, so a killed

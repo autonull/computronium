@@ -34,7 +34,7 @@ if TYPE_CHECKING:
     from computronium.lab.pilot import Price
     from computronium.lab.registration import Registration
     from computronium.lab.round import RoundPlan
-    from computronium.lab.search import Knob
+    from computronium.lab.search import Choice, Knob
     from computronium.lab.sec import Learning, Question
     from computronium.lab.space import Box
     from computronium.lab.store import Store
@@ -249,6 +249,10 @@ _SPECIFIC_FLAGS = {
     "registration": {"type": Path, "default": None, "help": "pre-registration file"},
     "run": {"action": "store_true", "help": "run the declared round"},
     "serve": {"action": "store_true", "help": "serve HTTP"},
+    "space": {
+        "action": "store_true",
+        "help": "search the six axes' primitives as categorical choices",
+    },
     "shard": {"type": Path, "default": None, "help": "shard to merge"},
     "table": {
         "choices": ("tensor", "profiles"),
@@ -270,7 +274,7 @@ _COMMAND_SPECIFIC = {
     "law": ("defect",),
     "star": ("pilot",),
     "claim": ("registration", "pilot", "ledger"),
-    "search": ("knob", "trials", "pilot"),
+    "search": ("knob", "trials", "pilot", "space"),
     "pilot": ("pilot",),
     "triage": (),
     "defects": (),
@@ -1423,7 +1427,9 @@ def _run_search(args: argparse.Namespace) -> int:
     report = search(
         config.task,
         _reference(config),
-        _knobs(args, config),
+        _space_knobs(args, config)
+        if getattr(args, "space", False)
+        else _knobs(args, config),
         SearchPlan(
             trials=config.trials,
             workers=config.workers,
@@ -2440,7 +2446,7 @@ def _knobs(
             name, lo, hi = declaration.split(":", 2)
             knobs[name] = Knob(float(lo), float(hi))
         return knobs
-    table = declared()
+    table: dict[str, Knob] = declared()
     if axes is not None:
         table = {
             key: knob for key, knob in table.items() if key.partition(".")[0] in axes
@@ -2449,6 +2455,28 @@ def _knobs(
         name: Knob(knob.lo, knob.hi, knob.log) for name, knob in config.knobs.items()
     })
     return table
+
+
+def _space_knobs(
+    args: argparse.Namespace, config: LabConfig
+) -> dict[str, Knob | Choice]:
+    """The six axes' primitives as categorical choices, plus the numeric knobs.
+
+    One study samples the structural space (which primitive on each axis) and
+    the numeric knobs on the box the sample builds: TPE's categorical and
+    numeric dimensions, not two separate searches.
+    """
+    from computronium.lab.search import Choice
+    from computronium.lab.space import AXES
+
+    full = config.model_copy(update={"level_limit": 0})
+    choices: dict[str, Knob | Choice] = {
+        axis: Choice(tuple(values))
+        for axis in AXES
+        if (values := _levels(full, config.task).get(axis))
+    }
+    choices.update(_knobs(args, config))
+    return choices
 
 
 def _one_knob(knobs: Mapping[str, Knob], axis: str) -> tuple[str, Knob]:

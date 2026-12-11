@@ -5,7 +5,14 @@ from __future__ import annotations
 import itertools
 
 from computronium.lab.cell import CellResult
-from computronium.lab.search import Knob, SearchPlan, _halving_sizes, search
+from computronium.lab.search import (
+    Choice,
+    Knob,
+    SearchPlan,
+    _halving_sizes,
+    _spec,
+    search,
+)
 from computronium.lab.space import Box
 
 
@@ -54,3 +61,76 @@ def test_the_search_promotes_the_best_arm_to_the_higher_rung() -> None:
     assert report.best.epochs == 3
     assert len(pool.seen) <= 16
     assert len(report.results) <= 16
+
+
+def test_a_choice_draws_a_primitive_into_the_box() -> None:
+    """TPE samples an axis's primitives, then the numeric knobs on that box."""
+    import optuna
+
+    study = optuna.create_study()
+    trial = study.ask()
+    spec = _spec(
+        trial,
+        Box(),
+        {"geometry": Choice(("feedforward", "conv"))},
+        "xor",
+        0,
+        SearchPlan(),
+        fidelity="L0",
+        epochs=1,
+    )
+    assert spec.box.geometry in {"feedforward", "conv"}
+    assert trial.params["geometry"] == spec.box.geometry
+
+
+def test_the_search_explores_the_axes_as_choices() -> None:
+    class _ChoicePool:
+        def __init__(self) -> None:
+            self.seen: list[object] = []
+
+        def map(self, specs):
+            self.seen.extend(specs)
+            return [
+                CellResult(spec=spec, status="ok", metrics={"val_acc": 0.5})
+                for spec in specs
+            ]
+
+    pool = _ChoicePool()
+    report = search(
+        "xor",
+        Box(),
+        {"geometry": Choice(("feedforward", "conv"))},
+        SearchPlan(trials=16, epochs=1, promotion_epochs=3, eta=2),
+        pool=pool,
+    )
+    assert report.best is not None
+    assert report.best.box.geometry in {"feedforward", "conv"}
+    assert {spec.box.geometry for spec in pool.seen} <= {"feedforward", "conv"}
+
+
+def test_the_search_spends_only_on_legal_boxes() -> None:
+    """An illegal categorical draw is refused for free, never measured."""
+    from computronium.lab.rungs import compatibility_rule
+
+    class _LegalPool:
+        def __init__(self) -> None:
+            self.seen: list[object] = []
+
+        def map(self, specs):
+            self.seen.extend(specs)
+            return [
+                CellResult(spec=spec, status="ok", metrics={"val_acc": 0.5})
+                for spec in specs
+            ]
+
+    pool = _LegalPool()
+    report = search(
+        "citeseer",
+        Box(),
+        {"geometry": Choice(("feedforward", "graph"))},
+        SearchPlan(trials=8, epochs=1, promotion_epochs=3, eta=2),
+        pool=pool,
+    )
+    assert pool.seen
+    assert all(compatibility_rule(spec) is None for spec in pool.seen)
+    assert report.best is not None
