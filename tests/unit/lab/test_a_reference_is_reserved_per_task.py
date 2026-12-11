@@ -23,6 +23,22 @@ def test_a_reference_is_reserved_per_task(tmp_path: Path) -> None:
     assert _reference(xor).key() != _reference(digits).key()
 
 
+def test_a_graph_task_control_is_its_first_legal_box(tmp_path: Path) -> None:
+    """A graph task cannot read the empty box: its control is the graph."""
+    from computronium.lab.cell import CellSpec
+    from computronium.lab.rungs import compatibility_rule
+
+    reference = _reference(LabConfig(store=tmp_path / "lab.sqlite3", task="citeseer"))
+
+    assert reference.geometry == "graph"
+    spec = CellSpec(box=reference, task="citeseer", seed=0, epochs=2)
+    assert compatibility_rule(spec) is None
+
+
+def test_a_flat_task_control_stays_the_empty_box(tmp_path: Path) -> None:
+    assert _reference(LabConfig(store=tmp_path / "lab.sqlite3", task="xor")) == Box()
+
+
 def test_every_treatment_differs_from_its_reference_in_one_axis() -> None:
     reference = Box()
     boxes = star(

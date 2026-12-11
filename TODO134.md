@@ -182,3 +182,21 @@ circles   00a2705aec47927e clears 4 of 5 seeds, 0 arms (rung 2, refused)
 ```
 
 The page counts 3863 cells and 49 open defects after the pass.
+
+### The second pass
+
+`citeseer` opened the next pass with a defect of its own: it has no
+tuned reference, so its control was the empty box (feedforward), and the
+composer refuses that box on a graph task. `cli._legal_control` answers
+with the design's first legal one-axis move — the composer's own read,
+never a second table — so the graph box is the task's control.
+
+The loop then ran three rounds:
+
+```text
+digits   geometry=attention x substrate=analog, rung 3: refused (10 cells)
+iris     447f4b8eb128ef3c trains (1 cell, coordinate)
+wine     447f4b8eb128ef3c trains (1 cell, coordinate)
+```
+
+The page counts 3877 cells and 49 open defects.

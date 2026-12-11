@@ -458,7 +458,29 @@ def _reference(config: LabConfig) -> Box:
     if config.reference:
         return Box.from_dict(config.reference)
     measured = _measured_reference(config)
-    return Box() if measured is None else measured
+    return _legal_control(config.task) if measured is None else measured
+
+
+def _legal_control(task: str) -> Box:
+    """The task's control when no reference is declared: its first legal box.
+
+    The empty box is the control for a task that reads a flat input. A graph
+    or a sequence task cannot read it: the composer refuses geometry × task
+    shape, so every run on that task started from a box the space rejects
+    (2026-12-11: citeseer's control was the empty box, and the loop's first
+    question was the control's own refusal). The design's first legal
+    one-axis move is the control, and the composer answers it — never a
+    second table.
+    """
+    from computronium.lab.cell import CellSpec
+    from computronium.lab.rungs import compatibility_rule
+    from computronium.lab.space import Box, star
+
+    for box in star(Box(), levels_for_task(task)):
+        spec = CellSpec(box=box, task=task, seed=0, epochs=2)
+        if compatibility_rule(spec) is None:
+            return box
+    return Box()
 
 
 def _save_reference(config: LabConfig, box: Box) -> None:

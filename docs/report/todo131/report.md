@@ -1,7 +1,7 @@
 # The lab report: a page with its figures
 
 - stores: `results/lab/todo130/v1.sqlite3`, `results/lab/todo130/digits.sqlite3`, `results/lab/todo131/replicate.sqlite3`
-- cells: 3863
+- cells: 3877
 - defects: 315 (49 open)
 - figures: 6
 - registrations: 5 committed, 4 claim(s), 1 without cells, 1 unregistered
@@ -39,7 +39,7 @@
 - store(s): `results/lab/todo130/v1.sqlite3`, `results/lab/todo130/digits.sqlite3`, `results/lab/todo131/replicate.sqlite3`
 - task(s): `breast_cancer`, `cartpole`, `char_ngram`, `cifar10`, `circles`, `digits`
 - seeds: 0, 1, 2, 3, 4, 5, 6, 7, 8, 9
-- n: 1831
+- n: 1841
 - shows: each task's ruler distribution against its declared bar
 
 ![The profiles](figures/profiles.png)
@@ -69,8 +69,8 @@
 - store(s): `results/lab/todo130/v1.sqlite3`
 - task(s): `acrobot`, `breast_cancer`, `cartpole`, `char_ngram`, `cifar10`, `circles`, `citeseer`, `digits`, `iris`, `synthetic_forecast`, `wine`, `xor`
 - seeds: 0, 1, 2, 3, 4, 5, 6, 7, 8, 9
-- n: 3046
-- shows: 3046 cells and their open defects over 1.0 h
+- n: 3060
+- shows: 3060 cells and their open defects over 1.0 h
 
 ![The campaign](figures/campaign.png)
 
@@ -93,4 +93,4 @@
 
 Freeze: `configs/lab/capability.json` names 75 primitives over 35 tasks and 6 axes.
 
-Campaign store: `results/lab/todo130/v1.sqlite3`; figure 5 reads 3046 cells and 272 defects.
+Campaign store: `results/lab/todo130/v1.sqlite3`; figure 5 reads 3060 cells and 272 defects.
