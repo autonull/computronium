@@ -53,7 +53,6 @@ class RunSpecBuilder:  # ruff: ignore[too-many-public-methods]
         self._seed: int = 0
         self._budget_seconds: float | None = None
         self._param_budget: int = 0
-        self._policy: str | None = None
         self._axes: list[AxisSelection] = []
         self._hyperparameters: dict[str, Domain] = {}
         self._operating_points: dict[str, Any] = {}
@@ -79,7 +78,6 @@ class RunSpecBuilder:  # ruff: ignore[too-many-public-methods]
             self._batch_limit = MEASURED_BATCH_LIMIT
             self._budget_seconds = 300.0
             self._task = "digits"
-            self._policy = "round_robin_grid"
             self._param_budget = MEASURED_PARAM_BUDGET
             self._objectives = ["validation_accuracy", "walltime_total"]
             self._checkpoint_every_n = 1
@@ -90,7 +88,6 @@ class RunSpecBuilder:  # ruff: ignore[too-many-public-methods]
             self._batch_limit = MEASURED_BATCH_LIMIT
             self._budget_seconds = 3600.0
             self._task = "digits"
-            self._policy = "model_based"
             self._param_budget = BROAD_PARAM_BUDGET
             self._objectives = ["validation_accuracy", "walltime_total", "param_count"]
         elif name == "maturation":
@@ -100,7 +97,6 @@ class RunSpecBuilder:  # ruff: ignore[too-many-public-methods]
             self._batch_limit = 0
             self._budget_seconds = 7200.0
             self._task = "digits"
-            self._policy = "evolution"
             self._param_budget = BROAD_PARAM_BUDGET
             self._objectives = ["validation_accuracy", "walltime_total", "param_count"]
         elif name == "claim":
@@ -110,7 +106,6 @@ class RunSpecBuilder:  # ruff: ignore[too-many-public-methods]
             self._batch_limit = 0
             self._budget_seconds = 86400.0
             self._task = "digits"
-            self._policy = "evolution"
             self._param_budget = BROAD_PARAM_BUDGET
             self._objectives = ["validation_accuracy", "walltime_total", "param_count"]
         return self
@@ -159,11 +154,6 @@ class RunSpecBuilder:  # ruff: ignore[too-many-public-methods]
     def param_budget(self, n: int) -> Self:
         """Set parameter ceiling for geometry sizing (0 = unconstrained)."""
         self._param_budget = n
-        return self
-
-    def policy(self, name: str) -> Self:
-        """Set policy name (round_robin_grid, model_based, evolution)."""
-        self._policy = name
         return self
 
     def objectives(self, *names: str) -> Self:
@@ -293,7 +283,6 @@ class RunSpecBuilder:  # ruff: ignore[too-many-public-methods]
             seed=self._seed,
             budget_seconds=self._budget_seconds,
             param_budget=self._param_budget,
-            policy=self._policy,
             axes=tuple(self._axes),
             hyperparameters=self._hyperparameters,
             operating_points=self._operating_points,
