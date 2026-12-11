@@ -1,0 +1,464 @@
+"""Commands: measure, report, fix, doctor — and the rounds still to come.
+
+``measure`` is the only command that runs declared systems. ``report``
+never writes results. ``fix`` runs the named test (its path and outcome
+land in the new ExperimentBatch's header, pass or fail) plus the given
+systems, and exits 0 only when both pass. ``doctor`` spends nothing.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess  # ruff: ignore[suspicious-subprocess-import] - fix runs the named test
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from computronium.experiment.schema.coordinate import Coordinate, Schedule
+from computronium.measure.batch import (
+    CodeVersionError,
+    ExperimentBatch,
+    Result,
+    current_code_version,
+    scan_batches,
+)
+from computronium.measure.report import counts, render_counts
+from computronium.measure.runner import Job, execute_jobs
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+__all__ = ["main"]
+
+#: Commands whose round has not landed yet (TODO135 rounds 2, 3 and 5).
+_PENDING: dict[str, int] = {"search": 3, "loop": 2, "node": 5}
+_FALLBACK_TIMEOUT_S = 600.0
+
+
+def _stamp() -> str:
+    return datetime.now(UTC).strftime("%Y%m%dT%H%M%S")
+
+
+def _load_systems(path: Path) -> list[tuple[Coordinate, str | None]]:
+    """Declared systems from a JSON file: bare systems, or system/task pairs."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        msg = f"cannot read systems file {path}: {exc}"
+        raise ValueError(msg) from exc
+    if isinstance(data, dict) and isinstance(data.get("systems"), list):
+        entries = data["systems"]
+    elif isinstance(data, dict) and "substrate" in data:
+        entries = [data]
+    elif isinstance(data, list):
+        entries = data
+    else:
+        msg = f"{path} must hold a system, a list of systems, or {{systems: [...]}}"
+        raise ValueError(msg)
+    loaded: list[tuple[Coordinate, str | None]] = []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            msg = f"{path}: each system must be a JSON object"
+            raise TypeError(msg)
+        if isinstance(entry.get("system"), dict):
+            task = entry.get("task")
+            loaded.append((
+                Coordinate.from_dict(entry["system"]),
+                None if task is None else str(task),
+            ))
+        else:
+            loaded.append((
+                Coordinate.from_dict(entry),
+                entry.get("task") and str(entry["task"]),
+            ))  # type: ignore[arg-type]
+    return loaded
+
+
+def _check_task(task: str) -> None:
+    from computronium.experiment.registry.task_registry import get_task_registry
+
+    registry = get_task_registry()
+    if task not in registry:
+        msg = f"unknown task {task!r}; registered: {list(registry.task_ids())}"
+        raise ValueError(msg)
+
+
+def _schedule(args: argparse.Namespace, task: str, seed: int) -> Schedule:
+    return Schedule(
+        fidelity=args.fidelity,
+        seed=seed,
+        n_seeds=1,
+        epochs=args.epochs,
+        batch_limit=args.batch_limit,
+        budget_id=f"{args.fidelity}_measure",
+        task_id=task,
+        batch_size=args.batch_size,
+        param_budget=args.param_budget,
+        device=args.device,
+    )
+
+
+def _jobs_for(
+    args: argparse.Namespace,
+    systems: Sequence[tuple[Coordinate, str]],
+    seeds: Sequence[int],
+) -> list[Job]:
+    return [
+        Job(
+            coordinate=system,
+            schedule=_schedule(args, task, seed),
+            threads=args.threads,
+        )
+        for system, task in systems
+        for seed in seeds
+    ]
+
+
+def _timeout_for(args: argparse.Namespace, results_dir: Path):
+    """Twice the measured time from a first timed result; fallback 600 s."""
+    snapshots = scan_batches(results_dir)
+    prices: dict[str, float] = {}
+    for snap in snapshots:
+        for row in snap.results:
+            if row.status == "ok" and row.walltime_s > 0:
+                prices[row.key] = row.walltime_s
+
+    def _price(job: Job) -> float:
+        if args.timeout_s is not None:
+            return float(args.timeout_s)
+        measured = prices.get(job.key)
+        return 2.0 * measured if measured else _FALLBACK_TIMEOUT_S
+
+    return _price
+
+
+def _open_or_create(path: Path, header: dict[str, object]) -> ExperimentBatch:
+    """Resume a matching batch, create a new one, or refuse by name."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not path.exists():
+        return ExperimentBatch.create(path, header)
+    batch = ExperimentBatch.open(path)
+    for field in (
+        "kind",
+        "tasks",
+        "seeds",
+        "confirm",
+        "epochs",
+        "fidelity",
+        "declared",
+    ):
+        if batch.header.get(field) != header.get(field):
+            msg = (
+                f"{path.name} declares a different {field}; start a new ExperimentBatch"
+            )
+            raise CodeVersionError(msg)
+    return batch
+
+
+def _new_batch_path(results_dir: Path, stem: str) -> Path:
+    path = results_dir / f"{stem}.sqlite3"
+    counter = 2
+    while path.exists():
+        path = results_dir / f"{stem}-{counter}.sqlite3"
+        counter += 1
+    return path
+
+
+def _summary(batch: ExperimentBatch) -> str:
+    rows = batch.results()
+    by_status: dict[str, int] = {}
+    for row in rows:
+        by_status[row.status] = by_status.get(row.status, 0) + 1
+    spread = ", ".join(f"{k}={v}" for k, v in sorted(by_status.items())) or "no rows"
+    return f"{batch.path}: {len(rows)} row(s) ({spread}); code {batch.version[:12]}"
+
+
+def _run_pipeline(
+    args: argparse.Namespace,
+    batch: ExperimentBatch,
+    jobs: list[Job],
+) -> list[Result]:
+    return execute_jobs(
+        batch,
+        jobs,
+        workers=args.workers,
+        timeout_for=_timeout_for(args, Path(args.results_dir)),
+    )
+
+
+def _seeds_and_header(
+    args: argparse.Namespace, kind: str, systems: Sequence[tuple[Coordinate, str]]
+) -> tuple[list[int], dict[str, object]]:
+    seeds = list(range(args.seeds))
+    declared = {"systems": [system.to_dict() for system, _ in systems]}
+    tasks = sorted({task for _, task in systems})
+    header: dict[str, object] = {
+        "question": args.question or f"{kind} {','.join(tasks)}",
+        "proposed_by": args.proposed_by,
+        "kind": kind,
+        "declared": declared,
+        "tasks": tasks,
+        "epochs": args.epochs,
+        "fidelity": args.fidelity,
+        "max_results": 0,  # filled by the caller once jobs are counted
+    }
+    if kind == "confirm":
+        header["confirm"] = {"confirm_seeds": [seeds]}
+    else:
+        header["seeds"] = seeds
+    return seeds, header
+
+
+def _run_measure(args: argparse.Namespace) -> int:
+    from computronium.measure.systems import (
+        dedup,
+        every_option_systems,
+        one_axis_systems,
+        reference_system,
+    )
+
+    _check_task(args.task)
+    reference = reference_system(args.task, device=args.device)
+    if args.three_points:
+        print(
+            "measure: three-point setting walks land in TODO135 round 3",
+            file=sys.stderr,
+        )
+        return 2
+    if args.systems is not None:
+        loaded = _load_systems(args.systems)
+        systems: list[Coordinate] = []
+        for coordinate, task in loaded:
+            if task is not None and task != args.task:
+                msg = f"{args.systems} names task {task!r}, not {args.task!r}"
+                raise ValueError(msg)
+            systems.append(coordinate)
+        if all(s.cell_key() != reference.cell_key() for s in systems):
+            systems.insert(0, reference)
+    elif args.one_axis:
+        systems = one_axis_systems(
+            args.task, reference, legal_only=True, device=args.device
+        )
+    elif args.every_option:
+        systems = every_option_systems(args.task, reference, device=args.device)
+    else:
+        systems = [reference]
+    systems = dedup(systems)
+    paired = [(system, args.task) for system in systems]
+    seeds, header = _seeds_and_header(args, args.kind, paired)
+    jobs = _jobs_for(args, paired, seeds)
+    header["max_results"] = len(jobs)
+    results_dir = Path(args.results_dir)
+    if args.batch:
+        path = results_dir / f"{args.batch}.sqlite3"
+        batch = _open_or_create(path, header)
+    else:
+        path = _new_batch_path(results_dir, f"{args.task}-{args.kind}-{_stamp()}")
+        batch = ExperimentBatch.create(path, header)
+    try:
+        _run_pipeline(args, batch, jobs)
+        print(_summary(batch))
+    finally:
+        batch.close()
+    return 0
+
+
+def _run_fix(args: argparse.Namespace) -> int:
+    if args.task:
+        _check_task(args.task)
+    try:
+        result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - argv list, the named test
+            [sys.executable, "-m", "pytest", args.test, "-q"],
+            capture_output=True,
+            text=True,
+            timeout=600,
+            check=False,
+        )
+        passed = result.returncode == 0
+        tail = "\n".join((result.stdout + result.stderr).strip().splitlines()[-5:])
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        passed, tail = False, f"the test did not run: {exc}"
+    loaded = _load_systems(args.systems)
+    paired: list[tuple[Coordinate, str]] = []
+    for coordinate, task in loaded:
+        chosen = task or args.task
+        if chosen is None:
+            msg = "fix needs --task for a systems file that names no task"
+            raise ValueError(msg)
+        paired.append((coordinate, chosen))
+    for task in sorted({t for _, t in paired}):
+        _check_task(task)
+    seeds, header = _seeds_and_header(args, "explore", paired)
+    header["test"] = {"path": args.test, "passed": passed}
+    jobs = _jobs_for(args, paired, seeds)
+    header["max_results"] = len(jobs)
+    results_dir = Path(args.results_dir)
+    stem = args.batch or f"fix-{Path(args.test).stem}-{_stamp()}"
+    batch = ExperimentBatch.create(_new_batch_path(results_dir, stem), header)
+    measured_ok = False
+    try:
+        _run_pipeline(args, batch, jobs)
+        print(_summary(batch))
+        ok_keys = batch.ok_keys()
+        measured_ok = all(job.key in ok_keys for job in jobs)
+    finally:
+        batch.close()
+    if tail:
+        print(tail)
+    print(
+        f"fix: test {'passed' if passed else 'failed'}; experiments {'ok' if measured_ok else 'not ok'}"
+    )
+    return 0 if passed and measured_ok else 1
+
+
+def _run_report(args: argparse.Namespace) -> int:
+    target = Path(args.batch) if args.batch else Path(args.results_dir)
+    data = counts(scan_batches(target))
+    if args.format == "json":
+        text = json.dumps(data, indent=2, sort_keys=True) + "\n"
+    else:
+        text = render_counts(data)
+    if args.out:
+        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.out).write_text(text, encoding="utf-8")
+    else:
+        print(text, end="")
+    return 0
+
+
+def _run_doctor(args: argparse.Namespace) -> int:
+    import importlib
+
+    failures: list[str] = []
+    for name in ("optuna", "scipy", "torchvision", "pytest"):
+        try:
+            importlib.import_module(name)
+        except ImportError as exc:
+            failures.append(f"import {name}: {exc}")
+    results_dir = Path(args.results_dir)
+    try:
+        results_dir.mkdir(parents=True, exist_ok=True)
+        probe = results_dir / ".doctor-probe"
+        probe.write_text("measure doctor\n", encoding="utf-8")
+        probe.unlink(missing_ok=True)
+    except OSError as exc:
+        failures.append(f"{results_dir} is not writable: {exc}")
+    from computronium.measure.batch import code_version_details
+
+    version = code_version_details()
+    print(
+        f"doctor: code version {str(version['version'])[:16]} (commit {version['commit']})"
+    )
+    print(f"doctor: device {version['device']}; libraries {version['libraries']}")
+    print(f"doctor: current code version {current_code_version()[:16]}")
+    for failure in failures:
+        print(f"doctor: REFUSED: {failure}", file=sys.stderr)
+    if failures:
+        return 1
+    print("doctor: ready")
+    return 0
+
+
+def _pending(name: str) -> int:
+    print(f"{name}: lands in TODO135 round {_PENDING[name]}", file=sys.stderr)
+    return 2
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="comp", description="measure: ExperimentBatches of experiments"
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    def _common(p: argparse.ArgumentParser, *, task_required: bool = False) -> None:
+        p.add_argument("--task", default=None, required=task_required)
+        p.add_argument("--seeds", type=int, default=1)
+        p.add_argument("--epochs", type=int, default=1)
+        p.add_argument("--fidelity", default="L1", choices=["L0", "L1", "L2"])
+        p.add_argument("--device", default="auto")
+        p.add_argument("--batch-limit", type=int, default=0)
+        p.add_argument("--batch-size", type=int, default=32)
+        p.add_argument("--param-budget", type=int, default=50_000)
+        p.add_argument("--workers", type=int, default=1)
+        p.add_argument("--threads", type=int, default=1)
+        p.add_argument("--timeout-s", type=float, default=None)
+        p.add_argument("--results-dir", default="results/exp")
+        p.add_argument("--question", default=None)
+        p.add_argument("--proposed-by", default="measure")
+
+    measure = sub.add_parser(
+        "measure", help="run declared systems into an ExperimentBatch"
+    )
+    _common(measure, task_required=True)
+    group = measure.add_mutually_exclusive_group()
+    group.add_argument("--systems", type=Path, default=None)
+    group.add_argument("--one-axis", action="store_true")
+    group.add_argument("--every-option", action="store_true")
+    group.add_argument("--three-points", metavar="AXIS", default=None)
+    measure.add_argument("--kind", choices=["explore", "confirm"], default="explore")
+    measure.add_argument(
+        "--batch", default=None, help="ExperimentBatch id (resumes if present)"
+    )
+
+    fix = sub.add_parser(
+        "fix", help="run a test plus probe systems into a new ExperimentBatch"
+    )
+    _common(fix)
+    fix.add_argument("--test", required=True)
+    fix.add_argument("--systems", type=Path, required=True)
+    fix.add_argument("--batch", default=None)
+
+    report = sub.add_parser(
+        "report", help="counts over ExperimentBatch files; writes no results"
+    )
+    report.add_argument(
+        "--batch", default=None, help="one ExperimentBatch file or a directory"
+    )
+    report.add_argument("--results-dir", default="results/exp")
+    report.add_argument("--format", choices=["md", "json"], default="md")
+    report.add_argument("--out", default=None)
+
+    doctor = sub.add_parser(
+        "doctor", help="spend nothing: environment, code version, writable store"
+    )
+    doctor.add_argument("--results-dir", default="results/exp")
+
+    search = sub.add_parser("search", help="full-space search (TODO135 round 3)")
+    search.add_argument("--task", default=None)
+    search.add_argument("--trials", type=int, default=32)
+    loop = sub.add_parser("loop", help="the continuous loop (TODO135 round 2)")
+    loop.add_argument("--results", type=int, default=None)
+    loop.add_argument(
+        "--up-to", choices=["explore", "search", "confirm"], default="explore"
+    )
+    loop.add_argument("--gate", choices=["coverage"], default=None)
+    node = sub.add_parser("node", help="jobs over HTTP (TODO135 round 5)")
+    node.add_argument("action", nargs="?", default=None)
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Entry point for ``comp`` (round 6) and ``python -m computronium.measure``."""
+    args = _parser().parse_args(argv)
+    handlers = {
+        "measure": _run_measure,
+        "fix": _run_fix,
+        "report": _run_report,
+        "doctor": _run_doctor,
+    }
+    handler = handlers.get(args.command)
+    if handler is None:
+        return _pending(args.command) if args.command in _PENDING else 2
+    try:
+        return handler(args)
+    except (
+        CodeVersionError,
+        FileExistsError,
+        FileNotFoundError,
+        TypeError,
+        ValueError,
+    ) as exc:
+        print(f"{args.command}: {exc}", file=sys.stderr)
+        return 2

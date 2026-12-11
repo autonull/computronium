@@ -20,9 +20,10 @@ Per §15.4 the tier classification lives on the **Primary** contract; the other
 two contracts are reported as additional comparison rows so the reader can
 reconcile accuracy wins against compute and capacity.
 
-Each probe runs through :class:`_ProbeDriver`, the lab's own cell runner, so the
-metrics (final accuracy, epoch time, peak memory, FLOPs, param count) are the
-lab's and directly comparable with its reports.
+Each probe runs through :class:`_ProbeDriver`, which calls ``evaluate_cell``
+directly — the one training path — so the metrics (final accuracy, epoch
+time, peak memory, FLOPs, param count) are directly comparable with measure
+reports.
 
 Reports: JSON per comparison plus a markdown summary with per-family
 confidence intervals (bootstrap), effect sizes (Cohen's d, Cliff's δ),
@@ -301,11 +302,11 @@ def _param_count(model: str, hidden_dim: int, depth: int, task: str) -> int:
 
 
 class _ProbeDriver:
-    """One probe, trained through the lab's cell runner.
+    """One probe, trained through ``evaluate_cell`` directly.
 
-    ``CoreTrainerDriver`` was archived with the SEC loop; the lab's
-    ``run_cell`` is the live training path, so a parity probe and a lab cell
-    are the same computation. The metric names are the report's contract.
+    There is one training path: the parity probe and a measure experiment
+    are the same computation, so their metrics are directly comparable.
+    The metric names are the report's contract.
     """
 
     def __init__(self, *, batch_size: int) -> None:
@@ -322,33 +323,56 @@ class _ProbeDriver:
         device: str,
         propagator: str | None = None,
     ) -> dict[str, float]:
-        from computronium.lab.cell import CellSpec, run_cell
-        from computronium.lab.report import metric_for
-        from computronium.lab.space import Box
-
-        box = Box() if propagator is None else Box(credit=propagator)
-        result = run_cell(
-            CellSpec(
-                box=box,
-                task=task,
-                seed=seed,
-                epochs=epochs,
-                batch_size=self._batch_size,
-                device=device,
-                timeout_s=3600.0,
-            )
+        _ = (model, config)
+        from computronium.experiment.kernel.evaluate import (
+            EvaluationError,
+            evaluate_cell,
         )
-        if result.status != "ok":
-            msg = f"probe {model}/{task}: {result.status}: {result.error}"
-            raise RuntimeError(msg)
-        ruler = result.ruler or metric_for(task)
+        from computronium.experiment.schema.coordinate import (
+            DEFAULT_AXES,
+            Coordinate,
+            Schedule,
+        )
+        from computronium.measure.systems import ruler_for
+
+        axes = dict(DEFAULT_AXES)
+        if propagator is not None:
+            axes["credit"] = propagator
+        ruler, _, _ = ruler_for(task)
+        try:
+            evaluation = evaluate_cell(
+                Coordinate(**axes, params={}),
+                Schedule(
+                    fidelity="L0",
+                    seed=seed,
+                    n_seeds=1,
+                    epochs=epochs,
+                    batch_limit=0,
+                    budget_id="L0_measure",
+                    task_id=task,
+                    batch_size=self._batch_size,
+                    param_budget=50_000,
+                    device=device,
+                ),
+            )
+        except EvaluationError as exc:
+            msg = f"probe {model}/{task}: error: {exc}"
+            raise RuntimeError(msg) from exc
+        except Exception as exc:  # ruff: ignore[blind-except] - a dead probe is a named failure, not a crash
+            msg = f"probe {model}/{task}: error: {type(exc).__name__}: {exc}"
+            raise RuntimeError(msg) from exc
+        metrics = {
+            str(name): float(value)
+            for name, value in evaluation.metrics.items()
+            if isinstance(value, int | float) and math.isfinite(float(value))
+        }
         return {
-            "final_acc": float(result.metrics.get(ruler, 0.0)),
-            "final_train_loss": float(result.metrics.get("train_loss", 0.0)),
-            "epoch_time_s": result.walltime_s / max(1, epochs),
-            "peak_memory_mb": float(result.metrics.get("peak_memory_mb", 0.0)),
-            "forward_flops": float(result.metrics.get("forward_flops", 0.0)),
-            "backward_flops": float(result.metrics.get("backward_flops", 0.0)),
+            "final_acc": float(metrics.get(ruler, 0.0)),
+            "final_train_loss": float(metrics.get("train_loss", 0.0)),
+            "epoch_time_s": evaluation.walltime_s / max(1, epochs),
+            "peak_memory_mb": float(metrics.get("peak_memory_mb", 0.0)),
+            "forward_flops": float(metrics.get("forward_flops", 0.0)),
+            "backward_flops": float(metrics.get("backward_flops", 0.0)),
         }
 
 

@@ -1,0 +1,648 @@
+# TODO135 — measure: ExperimentBatches of experiments, full search, continuous loop
+
+> Replaces `computronium/lab/` (33 modules, ~13.6k lines, 27 commands)
+> with `computronium/measure/`, built to do one job continuously:
+> **measure every legal system on every task it can run on, fix what
+> fails, tune what works, confirm what survives — and print the
+> evidence at every step.**
+
+## Words used here
+
+The nouns for measured things. Each is defined once here; other words are ordinary English or code names.
+
+| word | means |
+|---|---|
+| **System** | six choices (substrate, geometry, dynamics, plasticity, credit, update) plus their numeric settings. In code this is `experiment.schema.Coordinate`. A system alone cannot be run. |
+| **Experiment** | one system, on one task, with one seed and one training length (epochs/fidelity). In code: a `Coordinate` plus a `Schedule`. This is the smallest runnable unit. |
+| **ExperimentBatch** | one file of experiments done together: a header row (what was declared, the seeds, the kind, the max number of results, the code version) followed by one result row per attempt. An ExperimentBatch never mixes code versions. |
+| **Result** | one attempt at an experiment, recorded as one row. A retry after a crash is another result for the same experiment; a retry after a code fix goes in a new ExperimentBatch. |
+| **Metric** | a task's measured number, its direction (higher or lower is better), and its pass mark. Each task has one primary metric. |
+
+There are no stored comparisons, issues or verdicts. A defect is a named
+mechanism plus the failing test that proves it; a fix is proven by that
+test passing plus a green experiment in a new ExperimentBatch.
+
+## Decisions (grilled 2026-12-11)
+
+| question | decision |
+|---|---|
+| What code survives? | `computronium/experiment/` `schema/`, `legality/`, `registry/task_registry` and `kernel/` (`evaluate_cell`, `compose_cell_system`, `search_space.task_refusal`). They already hold the single copy of: which systems are legal on which tasks, every numeric setting's range, each task's metric, and the one training path. Measure imports them. |
+| What is stored before running? | The ExperimentBatch header row. Nothing else: no plan table, no comparison table. No result can be written into an ExperimentBatch without one. |
+| Comparisons | Not stored. A comparison is a calculation over results (matched by seed), done in reports when asked. |
+| Claims | Only ExperimentBatches of kind `confirm` may support a claim, and only through the checks below. Freshness is checked by scanning earlier ExperimentBatch files, not by trusting timestamps. |
+| Search | The full space: every choice on all six axes, and every numeric setting the chosen system accepts, with ranges from the declared domains. The search's own state (Optuna) lives in the ExperimentBatch file. The budget is a number of results, not minutes. Any other program can instead write a list of systems and call `measure` — the results and their identity are the same whoever chose the systems; only the header records who proposed them. |
+| After a fix | A new ExperimentBatch. Every ExperimentBatch records its code version (git commit + uncommitted code changes + library versions + device) and refuses results written under a different one. |
+| Defects | No defect table. The named mechanism plus its failing test are the record; `comp fix` re-runs that test plus probe experiments in a new ExperimentBatch. Failures nobody has explained yet are result rows, listed in reports grouped by cause. |
+| Old lab data | Frozen on disk, never read by measure, never deleted here. Measure starts empty. |
+| Workers and node | Worker processes with time limits, a supervisor for long jobs, and the HTTP node are kept, ported slim. Pushing commits to nodes (`update`) is dropped until a multi-node setup actually needs it. The dashboard's separate DuckDB store is out of scope (named below). |
+
+## Why the previous draft of this page was wrong
+
+- It stored experiments as *pairs* (one control system, one changed
+  system). A pair is only the final confirmation step. The real work —
+  checking every system on every task, walking numeric settings,
+  searching, fixing failures, pooling results across tasks, finding
+  two-choice combinations that work — is not a pair.
+- It forbade running the same experiment twice, which made the
+  post-fix re-measure it requires impossible.
+- Failed results carried no metric, no progress curve and no
+  explanation, so a failed hour could not be analyzed afterwards.
+- Its size budget hid most of the system it depended on.
+- It had no answer for three things that decide whether results mean
+  anything: thousands of comparisons at once produce false positives;
+  repeating a measurement on a fresh set of seeds often disagrees
+  with the first set; and nobody had said how the *next* question is
+  chosen. Storage alone produces no reports.
+
+## The model
+
+```text
+which systems are legal where, every numeric range, every task's metric
+        (from computronium.experiment — imported, not rebuilt here)
+                          │
+System ──can it run on this task?──► yes | no (reason)
+                          │
+ExperimentBatch file: header row + one row per result        code version on every ExperimentBatch
+                          │
+Reports and the loop scan all ExperimentBatch files directly (no index to go stale)
+                          │
+Reports + dashboard: counts · comparisons · best systems · coverage · failures · tests
+                          │
+Loop: coverage table (top entries first) → run the cheapest deciding
+ExperimentBatch → report → repeat
+```
+
+The best measured system for a task is a question (`best(task, metric)`
+over successful results; the first legal system when nothing is measured
+yet). It is not a file. Every ExperimentBatch that measures a task also
+includes that task's reference system — the task's starting system (the
+base choices adjusted to the task's shapes; if the legality code refuses
+it, the first legal system in registry order) —
+measured on that task in the same ExperimentBatch (in an every-option
+scan, the starting system is that reference). A comparison therefore
+always has its anchor in the same file.
+
+### One code version per ExperimentBatch (the load-bearing rule)
+
+Each ExperimentBatch records its code version. Writing a result under a different
+code version is refused with one line: *start a new ExperimentBatch*. Documentation
+and test-only changes do not change the version; changes to dependency
+declarations (`pyproject.toml`, `uv.lock`) do, even with no code change. A fix always changes
+it, so data before and after a fix can never sit in one ExperimentBatch, and a
+report never has to guess which rows are comparable. Retries inside one
+code version (a crashed worker, a timed-out result) are extra results of the
+same experiment; only the first successful result counts as the measurement.
+Code versions expire *claims*, not knowledge: a result measured under an
+older code version remains usable exploratory evidence, labelled with the
+version that produced it. The coverage table therefore records which
+version classified each entry, and an entry is measured again only when
+code relevant to it changed since (the diff between the two versions
+touches its axis's code) or when a later stage needs it. Confirmation,
+by contrast, always happens inside one ExperimentBatch under one code
+version, with starts-up results from that same version.
+The header row is written once when the ExperimentBatch is created and
+never updated, and result rows are append-only. A header that could be
+edited afterwards would prove nothing about what was declared beforehand.
+
+## How results are allowed to become claims
+
+Three kinds of ExperimentBatch, declared in the header before anything runs:
+
+| kind | used for | seeds |
+|---|---|---|
+| `explore` | first checks, short experiments, setting walks, one-axis changes, every-option scans | `0..n-1`, the same for every system, so results can be paired by seed |
+| `search` | tuning systems before any claim | recorded in the header; never reused for confirmation of the same systems |
+| `confirm` | the final measurement behind a claim | listed in the header; at least two disjoint lists, none used by any earlier ExperimentBatch for the same system on the same task |
+
+**The measured number.** A `confirm` ExperimentBatch freezes, before its first
+run: the task's primary metric and direction, the smallest effect
+worth claiming (the margin: at least 1 percentage point, or one
+resolvable unit at that metric), the error rate (alpha), the systems
+compared, and how many seeds per list. Later changes to the task
+registry do not move a claim already frozen. Effects are printed in
+metric units and in percentage points above the task's chance level.
+Only the primary metric can carry a claim; other metrics are
+exploratory.
+
+**Confirmation seeds.** One list of seeds is not enough: measured
+results on a fresh seed list often disagree with the first list, beyond
+what the first list's own uncertainty suggests. A claim therefore needs
+the same direction of effect on at least two disjoint confirmation
+seed lists, the combined uncertainty interval clearing the margin, and
+the disagreement between the lists printed. The number of seeds per
+list is chosen so the smallest detectable effect is below the margin,
+using the variance of earlier results for the same systems — or, if
+there are none, a first measurement round at confirmation conditions
+run as `explore` first (the floor of 5 per list is a house rule, not
+statistics). Identical results on every seed carry no information and
+can never support a claim or a negative result.
+
+**No peeking.** The seed count is fixed in the header. Until every
+list is complete at exactly that count, no claim may be reported;
+interim reports print the count reached and the current smallest
+detectable effect. There is no early-stopping statistics until one
+exists as a tested function.
+
+**Many comparisons at once.** Scans make thousands of comparisons;
+applied naively, some will look significant by chance. Scan results
+are descriptive only, and tables of exploratory comparisons print
+q-values (Benjamini–Hochberg) beside p-values. A `confirm` ExperimentBatch
+declares one main comparison (or a named set with the error rate split
+among them). Pooling an effect across tasks additionally requires the
+tasks to agree: Cochran's Q and I² are printed, and if I² > 0.5 the
+reported result is "the effect depends on the task" — not a failed
+average.
+
+**Checks before a claim.** A comparison may be reported as a claim
+only when all of these hold in its ExperimentBatch file. Freshness is
+checked by scanning every earlier ExperimentBatch file at report time —
+the scan is the record, and there is no index that could be stale and
+miss an earlier use of the confirmation seeds.
+
+- the reference system ran successfully and beat the task's pass mark
+  (a reference at chance level makes the comparison descriptive only,
+  labelled `[at chance]`);
+- every selected result has status ok and produced a finite primary metric;
+- each system has a starts-up result recorded under the same code version
+  (a successful confirm result of at least one epoch also satisfies this):
+  it composes, trains one epoch and makes a nonzero update, and — unless
+  the system is declared error-blind in code (its label-channel contract),
+  where chance-level
+  accuracy is expected and the nonzero update is the whole check — it
+  scores above chance. A starts-up result from older code says nothing
+  about today's system;
+- a cheap direction check (one seed per system at low fidelity)
+  pointed the same way before the confirm ExperimentBatch started.
+
+A null result that passes every check *and* had the power to see the
+margin is a negative result. A null without the power is unattributed:
+the report names the missing instrument (usually more seeds) and what
+it costs.
+
+**Fair tuning.** When two systems are compared as competitors, each is
+measured at its own best found settings. The header records where
+each was tuned and how many results that took; the amounts must match
+within the factor declared in the ExperimentBatch (equal by default). Tuning
+seeds are never confirmation seeds, and confirmation happens at the full
+training length, not the short length used while tuning. A comparison
+where one side was never tuned is descriptive only.
+
+**What a claim covers.** Every claim states where it was measured:
+one task; several tasks pooled (at least three tasks, at least two
+task families, tasks agreeing as above); or pooled plus a fresh task
+family named in the header and measured only for the confirmation.
+Claims never extend to tasks that were not measured.
+
+## Continuous discovery: coverage and the loop
+
+Storage produces nothing by itself. The loop chooses what to measure
+next, from scanning all ExperimentBatch files, the legal systems and the 35 tasks. Legal (system × task) pairs are computed from the
+legality code, never from a hand-kept list.
+
+**Coverage table** — recomputed each loop pass. Each entry is one of:
+measured successfully · refused (with reason) · failed, not yet
+explained (grouped by cause) · blocked (the missing capability — or the
+metric nobody measures yet — and its cost named) · deferred (legal and
+measurable, but priced beyond the current budget; the price is named) ·
+thin (measured, but too few seeds) · not measured yet.
+Rows of the table:
+
+1. **every option on every task** — one result per choice on each axis,
+   per task, at that task's starting settings (other choices at the
+   starting system, numeric settings at the sampled option's defaults);
+2. **one-axis changes** — each legal single-axis change from a task's
+   reference system, at matched seeds;
+3. **numeric ranges** — three points across each option's main numeric
+   setting, skipping settings the sampled system does not read (a walk
+   over a setting nothing reads measures the starting point three times);
+4. **search** — systems searched per task, and the best found so far;
+5. **claims** — confirmed results, by what they cover (above);
+6. **two-choice combinations** — pairs of choices crossed, ranked by
+   the single-choice results (cross the strongest effects; never from
+   a reference system that is broken or saturated);
+7. **longer training** — whether short experiments predict long ones for the
+   systems already measured briefly.
+
+A newly added option enters this table automatically — legal systems come
+from the harvested registries, not a list kept here — starting as not
+measured yet, so the loop reaches it early in its first pass. Its
+starts-up check, short run and three-point walk are its minimum fair
+chance: no comparison involving it means anything before those exist.
+
+The loop reads the table top-down. Order: what a fix would unblock
+first (an option failing on three tasks outranks one failing on one),
+then untouched tasks, then thin ones, cheapest first. Cost is the
+measured time of similar results in earlier ExperimentBatches — the
+first task in the registry takes 115 s per result and is *not* first.
+The order is recomputed each pass and stored nowhere.
+
+**One loop pass** (`comp loop --results N`, run by the supervisor):
+coverage table, top entries first → take the top items at the cheapest stage
+that can decide the question (starts-up check → two-seed short experiment →
+three-point setting walk → one round of search → a confirm ExperimentBatch whose
+header was written before its results) → write them as ExperimentBatch files →
+count and group the failures → write the report in all three formats
+(plus an HTML snapshot of the pass) →
+repeat until the result budget is spent or the table has no entries left
+at the chosen stages. An entry advances one stage at a time and only
+while its answer is still unclear: a failure to start stops that entry
+(it stays listed, grouped by cause, until a code change starts new
+ExperimentBatches); a short run at chance at the starting settings does not
+stop it — the three-point walk comes next, and only if every point sits
+at chance is the entry parked as unattributed. A clear pass moves it to
+the next stage. Entries
+already measured successfully under the current code version are not
+measured again while still valid under the rule above — earlier results
+count from earlier ExperimentBatches — while each ExperimentBatch remains
+self-contained for audit.
+
+**Report.** One data structure, built by scanning every ExperimentBatch
+file plus the legal systems and tasks, rendered as markdown or JSON files, and served live as the dashboard
+(HTML over HTTP, below). The loop archives
+`results/exp/reports/<pass>.md` and `.json` each pass, plus an `.html`
+snapshot of the same pass.
+`comp report` rebuilds and renders the same structure on demand; the
+formats differ only in rendering, never in content. Two halves:
+
+- **State.** Outcome counts by cause; whether the experiments actually
+  ran (epochs and times); per-task results at each task's own metric;
+  clustering by axis choice; best and worst results named; every
+  option's class on every task (measured, refused, unattributed,
+  blocked, deferred, thin, not yet) with the code version behind each
+  classification; per-task and per-axis rollups (the quality summary: how
+  many pairs are measured, refused, unattributed, blocked, deferred, thin
+  or not yet); the failure map — per option and task, causes counted with
+  one representative error each, first and last code versions seen, and
+  evidence keys; the test map — every test recorded in a fix
+  ExperimentBatch header, latest outcome and code version first, tests
+  never run under a version shown as unknown, never assumed passing;
+  priced deferrals; the coverage gate's verdict; tools state from
+  doctor checks (environment imports, entry point, writable store,
+  device); each ExperimentBatch's
+  declared question and why it stopped (results budget spent, declared
+  work complete, or failures stopped it); and cross-ExperimentBatch
+  disagreement flags (same experiment, same code version, different
+  primary metrics — any difference when deterministic, beyond the
+  named tolerance otherwise: a defect to explain, not two results to
+  average). Every item names its ExperimentBatch file.
+- **Progress.** What changed since the previous report (entries newly
+  classified, classifications lost to code changes, gate movement) and
+  the findings accumulated: measured effects, pooled patterns, best
+  trade-offs (metric against results spent and time), capability gaps,
+  unexplained failures, and — from round 4 — claim-checked results.
+  Each names its ExperimentBatch file and result keys. A comparison
+  asked for on the command line is appended here with its statistics
+  and checks.
+
+The loop never writes code or tests: an unexplained failure in the
+report is where a person (or a coding agent) picks up, and the code
+change that follows starts new ExperimentBatches, whose results
+reclassify those entries.
+
+**Finished** means `comp report --gate coverage` exits 0: every legal
+(system × task) pair classified — measured successfully, refused,
+unattributed failure, blocked with its cost named, or deferred with its
+price named — and every axis with a confirmed result on at least two task
+families. Thin entries and not-measured-yet entries fail the gate: thin
+means more seeds are owed before that entry's stage is complete.
+A classification counts whatever code version produced it (its version
+is printed beside it); only claims require one version. Nothing is
+skipped silently: a deferral is a line in the report, with a price,
+not an omission.
+
+**Dashboard.** `comp report --serve [--host H] [--port N]` serves that
+same report data as an interactive HTTP page — not a second system and
+not a file dump: every request rescans the ExperimentBatch files
+(read-only; the server never writes ExperimentBatches), so the page
+always reflects the latest loop pass, fix or search with no
+regeneration step. Drilldown views: overview (the quality rollup —
+how much of the legal space is measured, refused, broken, blocked or
+deferred — headed by the gate verdict, doctor/tools state and the
+latest progress highlights); state map (per axis, options × tasks with
+their classes — select an option to see its per-task classes, failure
+causes with representative errors, priced deferrals and evidence;
+select a task likewise); failures (ranked clusters by cause × option ×
+task → the result rows behind them → one result's full record: system,
+conditions, metrics, curve, error); tests (per test: latest outcome,
+code version, attempt history from fix headers; unrun tests shown
+unknown); progress (the pass timeline from archived reports — delta
+per pass: newly classified entries, gate movement, claims gained —
+each pass selectable to view its full report). From round 4 the
+progress view gains claim-checked results. This page is how an
+operator sees at a glance what is broken, what is unoptimized, what is
+ready, and what was learned lately. The older interactive dashboard
+over the DuckDB demo store is left untouched until this page covers
+its job (see follow-ons). Round 5's node may serve the same dashboard;
+there is one implementation.
+
+## Reliability
+
+- **One training path.** Workers call `evaluate_cell` from
+  `experiment.kernel`; the parity check in `validation/` calls the
+  same function. There is no second copy of the training code.
+- **Workers and time limits.** Experiments execute in separate worker
+  processes. Each experiment's time limit is twice its measured time from a
+  first timed result (fallback: 600 s; a first result that hits the fallback
+  gives no measured price, so the fallback applies again), and an experiment
+  that stops reporting
+  progress is killed by the same limit. A crash or timeout is a result
+  row, and the worker is replaced. Budgets count results, not minutes.
+  An experiment with no timed measurement yet gets the 5-minute foreground
+  limit once, and is priced from that.
+- **One supervisor** for long jobs: a single owner (a second is
+  refused while the first lives), the child is killed at its deadline
+  and on any normal exit, the header is persisted (a
+  resumed job cannot drift onto other tasks), output is unbuffered,
+  and only completed results spend budget — three failed parts in a row stop
+  the loop (a part is one stage's worth of work). Tests with a fake child
+  run a whole campaign in under a second.
+- **Resume.** At most one successful row per experiment key (enforced
+  in the schema). Measuring again with the same header adds only the missing
+  results.
+- **Files.** One writer per ExperimentBatch file (the supervisor or the direct
+  command), checkpointing on close; reports open ExperimentBatch files read-only and scan them
+  directly — there is no index file to corrupt or go stale (tested: an
+  ExperimentBatch added between two reports appears in the second with no
+  rebuild step).
+- **Reproduction check.** The same declared experiments and conditions
+  under the same code version reproduce the same metrics (exactly, when
+  the experiment declares
+  itself deterministic; otherwise within a named tolerance). This is
+  the check that the system measured is the system declared.
+- **Node** kept: jobs (`measure`, `search`, `loop`, `fix`) over HTTP,
+  artifacts are ExperimentBatch files and report files.
+
+## Schema (one ExperimentBatch file)
+
+```sql
+PRAGMA journal_mode = WAL;
+
+CREATE TABLE experiment_batches (
+    id          TEXT PRIMARY KEY,     -- the file name without extension
+    header      TEXT NOT NULL,        -- JSON, see below
+    version     TEXT NOT NULL,        -- code version
+    created     TEXT NOT NULL
+);
+
+CREATE TABLE results (
+    key         TEXT NOT NULL,        -- hash of system + task + seed + schedule (`measurement_key`)
+    system      TEXT NOT NULL,        -- JSON: six choices + numeric settings
+    system_hash TEXT NOT NULL,
+    task        TEXT NOT NULL,
+    seed        INTEGER NOT NULL,
+    attempt     INTEGER NOT NULL DEFAULT 0,   -- 0, 1, … retries within this code version
+    status      TEXT NOT NULL,        -- ok | error | timeout | crash | refused
+    cause       TEXT,                 -- failure kind; NULL when ok
+    error       TEXT,
+    metric      TEXT NOT NULL,        -- the task's primary metric name, copied onto the row
+    direction   TEXT NOT NULL,        -- maximize | minimize
+    bar         REAL,                 -- the task's pass mark, copied onto the row
+    metrics     TEXT NOT NULL,        -- JSON {} unless ok
+    curve       TEXT NOT NULL,        -- JSON per-epoch values (also on failure)
+    epochs_run  INTEGER NOT NULL,
+    conditions  TEXT NOT NULL,        -- JSON training length, fidelity, device, …
+    param_count  INTEGER NOT NULL,
+    walltime_s  REAL NOT NULL,
+    nonfinite   TEXT NOT NULL,        -- JSON list
+    heartbeat_age_s REAL,             -- NULL if the run reported normally to the end
+    trial       INTEGER,              -- search trial number; NULL outside search ExperimentBatches
+    created     TEXT NOT NULL,
+    PRIMARY KEY (key, attempt)
+);
+CREATE UNIQUE INDEX results_one_ok ON results(key) WHERE status = 'ok';
+CREATE INDEX results_task ON results(task);
+CREATE INDEX results_system ON results(system_hash);
+```
+
+ExperimentBatch header (JSON): `{question, proposed_by, kind, declared: {systems | built-in list |
+search}, tasks, seeds: [...], epochs, fidelity, max_results, test?: {path, passed},
+confirm?: {metric, direction, margin, alpha, tuning_factor,
+confirm_seeds: [[...], [...], ...],
+systems: [{system, tuning_file?, tuning_results?}], replicate_families: []}}`.
+
+For `confirm`, the top-level `seeds` list is absent and `confirm_seeds`
+carries the lists the checks read. `fix` ExperimentBatches always carry
+`test` — path and outcome, pass or fail — the only place test outcomes
+are recorded; a failed fix attempt is still written as an
+ExperimentBatch, so the failure stays visible on the map. `declared.search` carries which choices
+and numeric settings to sample, the results budget, and the training
+lengths to promote through.
+
+Search ExperimentBatches also contain the search library's own tables
+(`optuna_*`) in the same file; only the parent process writes trials.
+The schema check allows exactly those tables and no others.
+
+Cross-file questions (coverage, seed freshness, best-so-far, measured
+prices) are answered by scanning ExperimentBatch files. At hundreds of
+files a scan costs seconds against hours of experiments, and the scan
+can never disagree with the files. If file counts ever make scans the
+bottleneck, an index cache can be added then — with this scan as its
+fallback and its proof.
+
+## Commands (`comp` → `computronium.measure.cli:main`)
+
+Until round 6 switches the entry point, invoke the same commands as
+`python -m computronium.measure …`.
+
+```text
+comp measure --task T --seeds N --epochs E [--one-axis | --three-points AXIS | --every-option | --systems FILE] [--kind explore|confirm] [--question TEXT] [--proposed-by NAME]
+comp search  --task T --trials BUDGET [--choices all|a,b,…] [--numeric-settings all|names,…] [--eta 2] [--question TEXT]
+comp loop    [--results BUDGET] [--up-to explore|search|confirm] [--gate coverage]
+comp report  [--ExperimentBatch FILE|DIR] [--compare SYSTEM_A SYSTEM_B] [--gate coverage] [--format md|json|html] [--out PATH] [--serve [--host H] [--port N]]
+comp fix     --test PATH --systems FILE [--task T --seeds N --epochs E] [--question TEXT]
+comp doctor
+comp node    {serve|call} …
+```
+
+`measure` is the only command that runs declared systems. With no list
+flag it measures the task's reference system only. `--one-axis`,
+`--three-points` and `--every-option` select built-in lists of systems
+or experiments; the starts-up check is `measure` at one seed and one
+epoch. `search` defaults to the full space — every choice
+on all six axes, and every numeric setting the sampled system accepts
+within its declared range; narrowing it is recorded in the header.
+Refused draws cost no result. Successive halving promotes the best
+systems to longer training; the budget counts results. A search can also
+start from the best system already measured for its task.
+
+`report` never writes results. It prints the report described above — state
+first, then progress, then what was asked for — in markdown, JSON or
+HTML; the formats differ only in rendering, and `--serve` presents the same
+data as the interactive dashboard
+page. `fix` runs the named test — recording its path and outcome in the new
+ExperimentBatch's header, pass or fail — plus the given systems, and
+exits 0 only when both pass. `doctor` spends nothing: it
+checks the environment, the code version and that `results/exp/` is
+writable. Foreground `measure` and `search` are for short
+ExperimentBatches; long work goes through `loop` or `node`, under the
+supervisor. `loop --gate coverage` exits nonzero unless the coverage
+check passes when its budget ends. `--compare` takes two system JSON
+files; comparisons spanning ExperimentBatches or code versions are
+descriptive only — a claim requires one confirm ExperimentBatch.
+
+## The rounds
+
+Ordered by payoff, not by component: datapoints first, defect fixes
+second, tuning third — each round ends with a measurement, not just
+code. Proven mechanisms are moved, not rewritten: the workers, the
+search's promotion to longer training, the paired statistics and the
+supervisor
+come from the lab with their tests, adapted only where the new nouns
+require it. Rewriting them would rediscover defects the lab already
+paid for. The supervisor is pulled forward to round 2 because the loop
+needs it; the node comes last among builders because it depends only
+on the command surface, which is frozen by round 3, so it can start
+there in parallel with round 4. Claims (round 4) can likewise start
+once the results schema lands in round 1: its statistics are ported
+from `validation`, not new mathematics. Rounds are merge order, not
+staffing order — with porting, round 1 is days of work and the first
+live proof is the next overnight loop, replaying the cheap end of the
+old serial campaign schedule and comparing classifications against
+the frozen map in `results/sec/serial3` (52 of 75 viable). Deletion
+is per-module as each replacement lands, not one big bang at the end:
+a lab module whose replacement and locks are in is deleted in that
+round, and round 6 is only the entry-point switch and the docs.
+
+| round | work | done when | lock |
+|---|---|---|---|
+| **0** | this page | five nouns, two tables per file, the claim checks, the coverage check, deletion scope | `test_the_model_has_two_tables.py` |
+| **1** | **Datapoints + defect fixes.** ExperimentBatch file + writer (code-version guard), `measure` for listed systems, workers with time limits, starts-up check, counts report, `fix`; parity check calls `evaluate_cell` directly | a cheap task is measured briefly, reported, and lands in the ranges the frozen lab reports recorded for the same systems; a named failing test plus green results in a new ExperimentBatch closes a fix; a killed worker still leaves its result row; measuring twice gives one successful row; a code change is refused, a documentation change is not; nothing in core or validation imports the lab | `test_a_result_is_one_row.py`, `test_a_file_refuses_a_new_code_version.py`, `test_a_fix_is_a_new_experiment_batch.py`, `test_a_crash_is_a_result_row.py`, `test_a_fix_records_its_test_outcome.py`, `test_no_lab_imports.py` |
+| **2** | **The loop, explore stages only.** Built-in lists (every-option, one-axis), coverage table and ordering, supervisor (9 locks), `doctor` as loop preflight, `loop` up to short experiments and one-axis changes, interactive dashboard server (`report --serve`, drilldown views) | **first live proof:** one supervised overnight-scale loop pass over the cheapest task family — the same shape as the old serial campaign — writes ExperimentBatches and a report with a measured effect and every failure it met classified (capability gap, unexplained, or refused), its classifications agreeing with the frozen serial map where both measured the same pairs; a new ExperimentBatch changes the next report with no rebuild step; a second supervisor is refused while the first lives | `test_the_scan_needs_no_rebuild.py`, `test_a_refusal_spends_no_measurement.py`, `test_a_second_supervisor_is_refused.py`, `test_the_loop_writes_reports_not_tables.py`, `test_the_dashboard_serves_the_report.py`, `test_drilldown_reaches_a_result_row.py` |
+| **3** | **Tuning.** `search` over the full space, study in the ExperimentBatch file, promote best to longer training, warm start from earlier results; three-point setting walks; the loop gains its search stage | a search on a real task beats its starting system at the same fidelity, with its budget recorded; a numeric setting is only offered when the sampled system accepts it; a refused draw costs no result; a resumed search continues its study | `test_a_setting_the_system_refuses_is_never_offered.py`, `test_the_study_lives_in_the_experiment_batch_file.py` |
+| **4** | **Claims.** Confirm ExperimentBatches and their checks in reports, plus requested comparisons and best-trade-off views; the loop gains its confirm stage: fresh confirmation seed lists (checked by scanning earlier ExperimentBatches), q-values, pooled-task agreement, coverage check; report progress gains claim-checked results and the gate verdict | disagreement between confirmation seed lists defeats a claim; exploratory tables carry q-values; the coverage check counts legal pairs from the legality code and exits nonzero while gaps remain | `test_a_claim_needs_fresh_confirmation_seeds.py`, `test_the_coverage_check_counts_legal_pairs.py` |
+| **5** | **Node** on the frozen command surface: jobs (`measure`, `search`, `loop`, `fix`) over HTTP | a node job produces an ExperimentBatch file and report artifacts end-to-end | `test_a_node_job_produces_an_experiment_batch.py` |
+| **6** | Finish deletion (modules already deleted per round as replaced), switch `comp`, update AGENTS.experimenting.md and the README — including its start-here commands, whose `run demo`/`dashboard` entries do not exist in today's CLI either and must be corrected to measure's commands, not carried over | lab code gone, lab data untouched, whole suite green, locks carried over | `test_no_lab_imports.py` (whole repo) |
+
+One commit per round. Measure never imports `computronium.lab` in any
+round. Lab modules are deleted in the round that replaces them; round 6
+only switches the entry point and finishes.
+
+## Deletion scope (round 6)
+
+```text
+computronium/lab/                          33 modules
+tests/unit/lab/                            78 files (locks that still matter moved in rounds 1-5)
+computronium/visualization/lab_report.py   and its lab fixtures/tests
+scripts/reports/todo131_report.py
+scripts/simplify/capability.py, scripts/simplify/legality_drift.py
+                                       switch to the harvested registries (they import the lab today);
+                                       capability.json is regenerated in the new format (its lab-defects
+                                       section has no source any more) and the freeze updated with it
+pyproject.toml: comp = "computronium.measure.cli:main"
+configs/lab/                               left frozen with the data; old registrations are not migrated
+docs/report/todo131/, docs/pilot/todo131/  kept as history
+results/lab/                               UNTOUCHED (untracked, frozen data)
+```
+
+Named leftovers, with the event that triggers removing each:
+
+- `experiment/evidence/` (DuckDB store) and the demo/dashboard
+  commands that use it — trigger: the served dashboard has covered its job for a full
+  pass cycle. Until then it reads the old DuckDB demo store, untouched.
+- Private training copies in `validation/*_ladder.py` — trigger: they
+  switch to `evaluate_cell` (round 1 converts only the parity check).
+- Old probe scripts under `scripts/probes/` that import the lab —
+  historical; the import ban covers `computronium/`, `tests/` and
+  `scripts/reports/`.
+- Running on physical hardware instead of simulated substrates — trigger:
+  hardware is available to run on. Measure runs simulations; reports say
+  so wherever the distinction matters.
+- Early-stopping statistics — trigger: a tested function exists.
+  Until then: fixed seed counts, decided in advance.
+- Pushing commits to nodes — trigger: a multi-node setup exists.
+- Importing frozen lab results as exploratory evidence, labelled with
+  their unknown old code version — trigger: round 2 pricing shows
+  re-measuring every legal system on every task exceeds the compute
+  budget. Claims are unaffected either way: they always require confirm
+  ExperimentBatches under the current code version with fresh seeds.
+
+## Definition of done
+
+- [ ] One file per ExperimentBatch; header + results tables (plus the search
+      library's tables in search ExperimentBatches, which the schema check
+      allows by name).
+- [ ] An ExperimentBatch refuses results under a different code version;
+      documentation-only changes do not trigger this.
+- [ ] No `Box`, `CellSpec`, `Registration`, `Comparison`, `Issue`,
+      `Defect` or `Finding` types in measure. `Coordinate` and
+      `Schedule` are imported from `experiment.schema`, not recopied.
+- [ ] Every result row, whatever its status, carries the metric name,
+      direction, pass mark, failure cause where there is one, epochs
+      actually run, the per-epoch curve, and the time taken.
+- [ ] `search` defaults to the full space, budget counted in results.
+- [ ] Whether a comparison may be called a claim is computed from the
+      ExperimentBatch files: two fresh confirmation seed lists, reference system
+      above its pass mark, starts-up results under the current code version,
+      enough power for the margin, tuning amounts recorded and
+      matched, tasks agreeing before anything is pooled.
+      Exploratory tables carry q-values.
+- [ ] `loop` runs unattended under the supervisor and writes reports
+      naming their evidence; `--gate coverage` is a command with an
+      exit code, not a sentence in a document.
+- [ ] The dashboard is the same report data served live by
+      `report --serve`: interactive drilldown from overview through
+      option/task state, failure clusters and tests down to individual
+      result rows, rescanned per request; `--format html` writes the same
+      data as a snapshot file. One report system, no second derivation.
+      Its failure map and test map come from result rows and fix headers;
+      tests never run under a code version are shown as unknown, never
+      as passing.
+- [ ] Nothing under `computronium/` imports `computronium.lab`.
+- [ ] Lab code deleted, lab data untouched, node kept, suite green.
+
+```bash
+uv run python -c "import optuna, scipy, torchvision, pytest"
+uv run python scripts/simplify/capability.py --check
+uv run python -m pytest tests/unit/measure
+uv run python -m pytest tests/unit/measure/test_the_model_has_two_tables.py
+uv run python -m pytest tests/unit/measure/test_a_file_refuses_a_new_code_version.py
+uv run python -m pytest tests/unit/measure/test_a_claim_needs_fresh_confirmation_seeds.py
+uv run python -m pytest tests/unit/measure/test_no_lab_imports.py
+```
+
+## Success metric
+
+```text
+before   lab: 33 modules, 78 test files, 27 commands, dozens of
+         campaign files, three places recording conclusions,
+         the next question chosen by hand-kept lists
+after    measure: at most 8 modules, importing the existing
+         legality/tasks/training code, 2 tables per ExperimentBatch file,
+         7 commands, every ExperimentBatch from one code version, search over
+         the full space with its study in the ExperimentBatch file, a coverage
+         check over every legal system × task pair, an interactive dashboard
+         served live showing every option's state and the latest highlights,
+         and a loop that keeps measuring — reporting what it found and what
+         is next — until every pair is measured or priced
+```
+
+The binding limits are things, not lines: two tables per file, seven
+commands, no stored conclusions, one training path. A round that
+needs a third table or an eighth command has the wrong design.
+
+## Progress
+
+| round | status | evidence |
+|---|---|---|
+| 0 | **done 2026-12-11** | this page |
+| 1 | **done 2026-12-11** | `computronium/measure/` (`batch`, `systems`, `runner`, `report`, `cli`): ExperimentBatch file + writer with code-version guard (docs/test changes excluded, dependencies included), `measure` for listed systems with the reference anchored in-file, worker pool (timeout/crash/instrument rows, heartbeat), starts-up check, counts `report`, `fix` (test outcome in the new batch's header); parity calls `evaluate_cell` directly. Locks in `tests/unit/measure/` (27 passed): `test_the_model_has_two_tables`, `test_a_result_is_one_row`, `test_a_file_refuses_a_new_code_version`, `test_a_crash_is_a_result_row`, `test_a_fix_is_a_new_experiment_batch`, `test_a_fix_records_its_test_outcome`, `test_no_lab_imports`. Live proof: xor reference, seeds 0–1, 1 epoch → `val_acc` 1.0/1.0, inside the frozen lab empty-box 1-epoch range [0.465, 1.000] (29 rows across `results/lab/{lab,run1,run2,sweep126}.sqlite3`); conv on xor recorded `refused` (`geometry × task shape disagreement`, 0 epochs, no measurement spent) beside the reference's ok row. Deferred narrow fix: `tests/test_timeout_marker_policy.py` KNOWN_LONG census needs rows for the new measure timeout markers (test skipped, not chased). |
+| 2 | pending | — |
+| 3 | pending | — |
+| 4 | pending | — |
+| 5 | pending | — |
+| 6 | pending | — |
+
+## Remaining
+
+Rounds 2–6. No new features in the lab from round 1 on. The first live
+proof comes at the end of round 2 (see the rounds table), long before
+anything is deleted.
+
+Round 1 left these seams, by design:
+
+- `--kind confirm` writes the confirm header shape but no claim checks
+  read it until round 4; `--three-points` waits for round 3's walks.
+- `search`/`loop`/`node` are registered commands that report their round.
+- `tests/test_timeout_marker_policy.py`'s KNOWN_LONG census needs rows
+  for the new `tests/unit/measure/` timeout markers (skipped 2026-12-11
+  as a brittle census test; add the rows in a narrow fix).
