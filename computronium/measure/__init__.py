@@ -1,8 +1,9 @@
 """Measure: ExperimentBatches of experiments, measured briefly and reported.
 
 One file per ExperimentBatch (header + result rows, one code version),
-one training path (``evaluate_cell``), and counts read by scanning the
-files. ``Coordinate`` and ``Schedule`` come from ``experiment.schema``.
+one training path (``evaluate_cell``), coverage computed by scanning
+the files, and one report rendered live. ``Coordinate`` and
+``Schedule`` come from ``experiment.schema``.
 """
 
 from __future__ import annotations
@@ -15,7 +16,23 @@ from computronium.measure.batch import (
     current_code_version,
     scan_batches,
 )
-from computronium.measure.report import counts, render_counts
+from computronium.measure.loop import (
+    LoopOutcome,
+    PassOutcome,
+    SecondSupervisorError,
+    Supervisor,
+    run_loop,
+)
+from computronium.measure.report import (
+    build_report,
+    counts,
+    coverage_entries,
+    coverage_gate,
+    dashboard_page,
+    render_counts,
+    render_report_html,
+    render_report_md,
+)
 from computronium.measure.runner import (
     Job,
     Pool,
@@ -30,15 +47,26 @@ __all__ = [
     "CodeVersionError",
     "ExperimentBatch",
     "Job",
+    "LoopOutcome",
+    "PassOutcome",
     "Pool",
     "Result",
+    "SecondSupervisorError",
+    "Supervisor",
+    "build_report",
     "counts",
+    "coverage_entries",
+    "coverage_gate",
     "current_code_version",
+    "dashboard_page",
     "execute_jobs",
     "reference_system",
     "render_counts",
+    "render_report_html",
+    "render_report_md",
     "ruler_for",
     "run_experiment",
+    "run_loop",
     "scan_batches",
     "starts_up",
 ]

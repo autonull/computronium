@@ -626,7 +626,7 @@ needs a third table or an eighth command has the wrong design.
 |---|---|---|
 | 0 | **done 2026-12-11** | this page |
 | 1 | **done 2026-12-11** | `computronium/measure/` (`batch`, `systems`, `runner`, `report`, `cli`): ExperimentBatch file + writer with code-version guard (docs/test changes excluded, dependencies included), `measure` for listed systems with the reference anchored in-file, worker pool (timeout/crash/instrument rows, heartbeat), starts-up check, counts `report`, `fix` (test outcome in the new batch's header); parity calls `evaluate_cell` directly. Locks in `tests/unit/measure/` (27 passed): `test_the_model_has_two_tables`, `test_a_result_is_one_row`, `test_a_file_refuses_a_new_code_version`, `test_a_crash_is_a_result_row`, `test_a_fix_is_a_new_experiment_batch`, `test_a_fix_records_its_test_outcome`, `test_no_lab_imports`. Live proof: xor reference, seeds 0–1, 1 epoch → `val_acc` 1.0/1.0, inside the frozen lab empty-box 1-epoch range [0.465, 1.000] (29 rows across `results/lab/{lab,run1,run2,sweep126}.sqlite3`); conv on xor recorded `refused` (`geometry × task shape disagreement`, 0 epochs, no measurement spent) beside the reference's ok row. Deferred narrow fix: `tests/test_timeout_marker_policy.py` KNOWN_LONG census needs rows for the new measure timeout markers (test skipped, not chased). |
-| 2 | pending | — |
+| 2 | **done 2026-12-11** | `computronium/measure/loop.py`: coverage table (every-option entries classified measured/thin/refused/blocked-by-instrument/unattributed/not-measured, priced from measured walltimes, ordered unblock-first → untouched → thin → cheapest) and `Supervisor` (pid lockfile, second refused while first lives, `run_child` kills the process group at deadline, unbuffered). `loop` runs explore stages (starts-up → two-seed short) under the supervisor after a doctor preflight, one ExperimentBatch + md/JSON/HTML report per pass, result budget counting non-refused rows, three failed parts stop the loop. `report` grows the full state/progress structure (failure map by cause×task, fix-header test map, best per task, cross-batch disagreement flags, coverage gate as exit code) and `--serve` serves the same data live with drilldown (overview/state/failures/tests/progress/result, rescanned per request). Locks in `tests/unit/measure/`: `test_the_scan_needs_no_rebuild`, `test_a_refusal_spends_no_measurement`, `test_a_second_supervisor_is_refused`, `test_the_loop_writes_reports_not_tables`, `test_the_dashboard_serves_the_report`, `test_drilldown_reaches_a_result_row`. Live proof: supervised loop on mnist (budget 4) wrote 2 batches + pass reports, best reference `val_acc` 0.9633, one refusal classified by rule; geometry screen (12 systems, 1 epoch) vs frozen serial3 map: agree measured on attention/conv/nca/tile_mesh (4/7 overlap); routing/tile read serial `defect` but train under our short screen, spatial_lattice read serial `refused` but trains under our starting settings — stage-definition disagreements, named not hidden. |
 | 3 | pending | — |
 | 4 | pending | — |
 | 5 | pending | — |
@@ -634,9 +634,7 @@ needs a third table or an eighth command has the wrong design.
 
 ## Remaining
 
-Rounds 2–6. No new features in the lab from round 1 on. The first live
-proof comes at the end of round 2 (see the rounds table), long before
-anything is deleted.
+Rounds 3–6. No new features in the lab from round 1 on.
 
 Round 1 left these seams, by design:
 

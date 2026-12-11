@@ -24,16 +24,27 @@ from computronium.measure.batch import (
     current_code_version,
     scan_batches,
 )
-from computronium.measure.report import counts, render_counts
+from computronium.measure.loop import (
+    SecondSupervisorError,
+    doctor_failures,
+    run_loop,
+)
+from computronium.measure.report import (
+    build_report,
+    dashboard_page,
+    render_report_html,
+    render_report_md,
+)
 from computronium.measure.runner import Job, execute_jobs
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+    from http.server import ThreadingHTTPServer
 
-__all__ = ["main"]
+__all__ = ["main", "make_server"]
 
-#: Commands whose round has not landed yet (TODO135 rounds 2, 3 and 5).
-_PENDING: dict[str, int] = {"search": 3, "loop": 2, "node": 5}
+#: Commands whose round has not landed yet (TODO135 rounds 3 and 5).
+_PENDING: dict[str, int] = {"search": 3, "node": 5}
 _FALLBACK_TIMEOUT_S = 600.0
 
 
@@ -313,38 +324,123 @@ def _run_fix(args: argparse.Namespace) -> int:
     return 0 if passed and measured_ok else 1
 
 
+def _split_tasks(raw: str | None) -> list[str] | None:
+    if not raw:
+        return None
+    return [part.strip() for part in raw.split(",") if part.strip()]
+
+
+def make_server(
+    results_dir: Path, host: str = "127.0.0.1", port: int = 8000
+) -> ThreadingHTTPServer:
+    """The dashboard server: every request rescans the ExperimentBatch files."""
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from urllib.parse import parse_qs, urlsplit
+
+    root = Path(results_dir)
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            parsed = urlsplit(self.path)
+            view = parsed.path.strip("/") or "overview"
+            query = {k: values[0] for k, values in parse_qs(parsed.query).items()}
+            page = dashboard_page(
+                scan_batches(root), view, query, reports_dir=root / "reports"
+            )
+            body = page.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format: str, *args: object) -> None:
+            _ = (format, args)
+
+    return ThreadingHTTPServer((host, port), Handler)
+
+
+def _serve_report(args: argparse.Namespace) -> int:
+    server = make_server(Path(args.results_dir), args.host, args.port)
+    print(
+        f"report: serving {args.results_dir} at "
+        f"http://{args.host}:{server.server_address[1]}",
+        flush=True,
+    )
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    return 0
+
+
 def _run_report(args: argparse.Namespace) -> int:
+    if args.serve:
+        return _serve_report(args)
     target = Path(args.batch) if args.batch else Path(args.results_dir)
-    data = counts(scan_batches(target))
+    snapshots = scan_batches(target)
+    tasks = _split_tasks(args.tasks)
+    gate_mode = args.gate == "coverage"
+    if gate_mode and tasks is None:
+        from computronium.experiment.registry.task_registry import get_task_registry
+
+        tasks = list(get_task_registry().task_ids())
+    report = build_report(snapshots, tasks=tasks)
     if args.format == "json":
-        text = json.dumps(data, indent=2, sort_keys=True) + "\n"
+        text = json.dumps(report, indent=2, sort_keys=True, default=str) + "\n"
+    elif args.format == "html":
+        text = render_report_html(report)
     else:
-        text = render_counts(data)
+        text = render_report_md(report)
     if args.out:
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)
         Path(args.out).write_text(text, encoding="utf-8")
     else:
-        print(text, end="")
+        print(text, end="" if text.endswith("\n") else "\n")
+    if gate_mode:
+        gate = report["coverage"]["gate"]  # type: ignore[index]
+        return 0 if gate.get("passed") else 1  # type: ignore[attr-defined]
+    return 0
+
+
+def _run_loop(args: argparse.Namespace) -> int:
+    if args.up_to != "explore":
+        print(
+            f"loop: stages beyond explore land in TODO135 round "
+            f"{'3 (search)' if args.up_to == 'search' else '4 (confirm)'}; "
+            "this loop runs explore only",
+            file=sys.stderr,
+        )
+        return 2
+    results_dir = Path(args.results_dir)
+    outcome = run_loop(
+        results_dir=results_dir,
+        budget_results=args.results or 24,
+        tasks=_split_tasks(args.tasks),
+        workers=args.workers,
+        device=args.device,
+        timeout_for=_timeout_for(args, results_dir),
+    )
+    for passed in outcome.passes:
+        print(
+            f"loop pass {passed.index} ({passed.stage}): {passed.batch_id} "
+            f"written={passed.written} ok={passed.ok} "
+            f"refused={passed.refused} spend={passed.spend}"
+        )
+    print(f"loop: spent {outcome.spent}; stopped: {outcome.stopped}")
+    print(f"loop: reports in {results_dir / 'reports'}")
+    passed_gate = bool(outcome.gate.get("passed"))
+    print(f"loop: coverage gate {'PASS' if passed_gate else 'FAIL'}")
+    if args.gate == "coverage" and not passed_gate:
+        return 1
     return 0
 
 
 def _run_doctor(args: argparse.Namespace) -> int:
-    import importlib
-
-    failures: list[str] = []
-    for name in ("optuna", "scipy", "torchvision", "pytest"):
-        try:
-            importlib.import_module(name)
-        except ImportError as exc:
-            failures.append(f"import {name}: {exc}")
     results_dir = Path(args.results_dir)
-    try:
-        results_dir.mkdir(parents=True, exist_ok=True)
-        probe = results_dir / ".doctor-probe"
-        probe.write_text("measure doctor\n", encoding="utf-8")
-        probe.unlink(missing_ok=True)
-    except OSError as exc:
-        failures.append(f"{results_dir} is not writable: {exc}")
+    failures = doctor_failures(results_dir)
     from computronium.measure.batch import code_version_details
 
     version = code_version_details()
@@ -364,6 +460,43 @@ def _run_doctor(args: argparse.Namespace) -> int:
 def _pending(name: str) -> int:
     print(f"{name}: lands in TODO135 round {_PENDING[name]}", file=sys.stderr)
     return 2
+
+
+def _add_report_parser(sub: argparse._SubParsersAction) -> None:
+    report = sub.add_parser(
+        "report", help="the report over ExperimentBatch files; writes no results"
+    )
+    report.add_argument(
+        "--batch", default=None, help="one ExperimentBatch file or a directory"
+    )
+    report.add_argument("--results-dir", default="results/exp")
+    report.add_argument("--format", choices=["md", "json", "html"], default="md")
+    report.add_argument("--out", default=None)
+    report.add_argument(
+        "--tasks", default=None, help="comma list; default: measured tasks"
+    )
+    report.add_argument("--gate", choices=["coverage"], default=None)
+    report.add_argument("--serve", action="store_true", help="serve the dashboard live")
+    report.add_argument("--host", default="127.0.0.1")
+    report.add_argument("--port", type=int, default=8000)
+
+
+def _add_loop_parser(sub: argparse._SubParsersAction) -> None:
+    loop = sub.add_parser("loop", help="the continuous loop, explore stages")
+    loop.add_argument(
+        "--results", type=int, default=None, help="result budget for this run"
+    )
+    loop.add_argument(
+        "--up-to", choices=["explore", "search", "confirm"], default="explore"
+    )
+    loop.add_argument("--gate", choices=["coverage"], default=None)
+    loop.add_argument(
+        "--tasks", default=None, help="comma list; default: every registered task"
+    )
+    loop.add_argument("--workers", type=int, default=1)
+    loop.add_argument("--device", default="auto")
+    loop.add_argument("--timeout-s", type=float, default=None)
+    loop.add_argument("--results-dir", default="results/exp")
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -410,16 +543,7 @@ def _parser() -> argparse.ArgumentParser:
     fix.add_argument("--systems", type=Path, required=True)
     fix.add_argument("--batch", default=None)
 
-    report = sub.add_parser(
-        "report", help="counts over ExperimentBatch files; writes no results"
-    )
-    report.add_argument(
-        "--batch", default=None, help="one ExperimentBatch file or a directory"
-    )
-    report.add_argument("--results-dir", default="results/exp")
-    report.add_argument("--format", choices=["md", "json"], default="md")
-    report.add_argument("--out", default=None)
-
+    _add_report_parser(sub)
     doctor = sub.add_parser(
         "doctor", help="spend nothing: environment, code version, writable store"
     )
@@ -428,12 +552,7 @@ def _parser() -> argparse.ArgumentParser:
     search = sub.add_parser("search", help="full-space search (TODO135 round 3)")
     search.add_argument("--task", default=None)
     search.add_argument("--trials", type=int, default=32)
-    loop = sub.add_parser("loop", help="the continuous loop (TODO135 round 2)")
-    loop.add_argument("--results", type=int, default=None)
-    loop.add_argument(
-        "--up-to", choices=["explore", "search", "confirm"], default="explore"
-    )
-    loop.add_argument("--gate", choices=["coverage"], default=None)
+    _add_loop_parser(sub)
     node = sub.add_parser("node", help="jobs over HTTP (TODO135 round 5)")
     node.add_argument("action", nargs="?", default=None)
     return parser
@@ -447,6 +566,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "fix": _run_fix,
         "report": _run_report,
         "doctor": _run_doctor,
+        "loop": _run_loop,
     }
     handler = handlers.get(args.command)
     if handler is None:
@@ -457,6 +577,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         CodeVersionError,
         FileExistsError,
         FileNotFoundError,
+        SecondSupervisorError,
         TypeError,
         ValueError,
     ) as exc:

@@ -1,21 +1,39 @@
-"""Counts: what the ExperimentBatch files hold, grouped by cause.
+"""Reports: counts, coverage, failures and tests, scanned from the files.
 
-Round 1 renders the counts report — outcome counts by status and cause,
-per task, epochs run and time spent — read by scanning the files
-directly. There is no index to go stale and no rebuild step.
+One data structure (``build_report``) is rendered as markdown, JSON or
+HTML and served live as the dashboard; the formats differ only in
+rendering. There is no index to go stale and no rebuild step: every
+render rescans the ExperimentBatch files.
 """
 
 from __future__ import annotations
 
+import html
+import json
 from collections import Counter
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+    from pathlib import Path
 
-    from computronium.measure.batch import BatchSnapshot
+    from computronium.measure.batch import BatchSnapshot, Result
 
-__all__ = ["counts", "render_counts"]
+__all__ = [
+    "build_report",
+    "counts",
+    "coverage_entries",
+    "coverage_gate",
+    "dashboard_page",
+    "order_entries",
+    "render_counts",
+    "render_report_html",
+    "render_report_md",
+]
+
+#: Classifications that fail the coverage gate while they remain.
+_UNFINISHED: frozenset[str] = frozenset({"not_measured", "thin"})
 
 
 def counts(snapshots: Sequence[BatchSnapshot]) -> dict[str, object]:
@@ -88,3 +106,687 @@ def render_counts(data: dict[str, object]) -> str:
         )
     )
     return "\n".join(lines) + "\n"
+
+
+def _classify(rows: Sequence[Result]) -> tuple[str, str | None, int, str | None]:
+    """One entry's classification from its rows: class, cause, ok seeds, error."""
+    ok_rows = [row for row in rows if row.status == "ok"]
+    if ok_rows:
+        seeds = len({row.seed for row in ok_rows})
+        return ("measured" if seeds >= 2 else "thin"), None, seeds, None
+    refused = [row for row in rows if row.status == "refused"]
+    if refused:
+        return "refused", refused[0].cause, 0, refused[0].error
+    if rows:
+        causes = Counter(row.cause or row.status for row in rows if row.status != "ok")
+        cause = causes.most_common(1)[0][0] if causes else None
+        if cause == "illegal":
+            return "refused", cause, 0, rows[0].error
+        classification = "blocked" if cause == "instrument" else "unattributed"
+        return classification, cause, 0, rows[-1].error
+    return "not_measured", None, 0, None
+
+
+def _index_rows(
+    snapshots: Sequence[BatchSnapshot],
+) -> tuple[
+    dict[tuple[str, str], list[Result]], dict[str, list[float]], dict[str, list[float]]
+]:
+    """Rows by (task, system), plus per-task wall times for pricing."""
+    indexed: dict[tuple[str, str], list[Result]] = {}
+    task_ok_times: dict[str, list[float]] = {}
+    task_times: dict[str, list[float]] = {}
+    for snap in snapshots:
+        for row in snap.results:
+            indexed.setdefault((row.task, row.system_hash), []).append(row)
+            task_times.setdefault(row.task, []).append(row.walltime_s)
+            if row.status == "ok" and row.walltime_s > 0:
+                task_ok_times.setdefault(row.task, []).append(row.walltime_s)
+    return indexed, task_ok_times, task_times
+
+
+def coverage_entries(
+    snapshots: Sequence[BatchSnapshot], tasks: Sequence[str] | None = None
+) -> list[dict[str, object]]:
+    """Every-option entries per task, classified from the scanned rows.
+
+    Legal systems come from the harvested registries via the starting
+    system; a classification counts whatever code version produced it
+    (its version is printed beside it in the failure map).
+    """
+    if tasks is None:
+        from computronium.experiment.registry.task_registry import get_task_registry
+
+        chosen = list(get_task_registry().task_ids())
+    else:
+        chosen = list(tasks)
+    indexed, task_ok_times, task_times = _index_rows(snapshots)
+    entries: list[dict[str, object]] = []
+    for task in chosen:
+        entries.extend(
+            _task_entries(
+                task, indexed, task_ok_times.get(task, []), task_times.get(task, [])
+            )
+        )
+    return entries
+
+
+def _mean(values: Sequence[float]) -> float | None:
+    return sum(values) / len(values) if values else None
+
+
+def _task_entries(
+    task: str,
+    indexed: Mapping[tuple[str, str], Sequence[Result]],
+    task_ok_times: Sequence[float],
+    task_times: Sequence[float],
+) -> list[dict[str, object]]:
+    """One task's every-option entries, classified and priced."""
+    from computronium.measure.systems import every_option_systems
+
+    systems = every_option_systems(task)
+    reference = systems[0]
+    entries: list[dict[str, object]] = []
+    for system in systems:
+        axis = ""
+        value = ""
+        for name in (
+            "substrate",
+            "geometry",
+            "dynamics",
+            "plasticity",
+            "credit",
+            "update",
+        ):
+            if getattr(system, name) != getattr(reference, name):
+                axis, value = name, str(getattr(system, name))
+                break
+        rows = indexed.get((task, system.cell_key()), [])
+        classification, cause, ok_seeds, error = _classify(rows)
+        own_times = [
+            r.walltime_s for r in rows if r.status == "ok" and r.walltime_s > 0
+        ]
+        entries.append({
+            "task": task,
+            "axis": axis,
+            "value": value,
+            "system": system.to_dict(),
+            "system_hash": system.cell_key(),
+            "classification": classification,
+            "cause": cause,
+            "ok_seeds": ok_seeds,
+            "price_s": _mean(own_times) or _mean(task_ok_times) or _mean(task_times),
+            "error": error,
+            "rows": len(rows),
+        })
+    return entries
+
+
+def order_entries(
+    entries: Sequence[Mapping[str, object]],
+) -> list[dict[str, object]]:
+    """Coverage order: unblock first, untouched tasks, thin last, cheapest first."""
+    failing_tasks: dict[tuple[str, str], set[str]] = {}
+    touched: set[str] = set()
+    for entry in entries:
+        if str(entry.get("classification")) in {"measured", "thin"}:
+            touched.add(str(entry.get("task")))
+        if str(entry.get("classification")) in {"blocked", "unattributed"}:
+            key = (str(entry.get("axis")), str(entry.get("value")))
+            failing_tasks.setdefault(key, set()).add(str(entry.get("task")))
+
+    def _key(entry: Mapping[str, object]) -> tuple[object, ...]:
+        option = (str(entry.get("axis")), str(entry.get("value")))
+        price = entry.get("price_s")
+        return (
+            -len(failing_tasks.get(option, set())),
+            0 if str(entry.get("task")) not in touched else 1,
+            0 if entry.get("classification") == "not_measured" else 1,
+            float(price) if isinstance(price, int | float) else float("inf"),
+            str(entry.get("task")),
+            str(entry.get("axis")),
+            str(entry.get("value")),
+        )
+
+    return sorted((dict(e) for e in entries), key=_key)
+
+
+def coverage_gate(entries: Sequence[Mapping[str, object]]) -> dict[str, object]:
+    """Whether every entry is classified finished; thin/not-measured fail."""
+    by_class = Counter(str(e.get("classification")) for e in entries)
+    reasons = [
+        f"{by_class[name]} entr{'ies' if by_class[name] != 1 else 'y'} {name}"
+        for name in sorted(_UNFINISHED)
+        if by_class.get(name)
+    ]
+    return {
+        "passed": not reasons,
+        "reasons": reasons,
+        "by_classification": dict(sorted(by_class.items())),
+    }
+
+
+def _failure_map(snapshots: Sequence[BatchSnapshot]) -> list[dict[str, object]]:
+    clusters: dict[tuple[str, str, str], dict[str, object]] = {}
+    for snap in snapshots:
+        for row in snap.results:
+            if row.status == "ok":
+                continue
+            key = (row.cause or row.status, row.task, row.system_hash)
+            cluster = clusters.setdefault(
+                key,
+                {
+                    "cause": key[0],
+                    "task": row.task,
+                    "system_hash": row.system_hash,
+                    "count": 0,
+                    "error": row.error,
+                    "batches": [],
+                    "versions": [],
+                },
+            )
+            cluster["count"] = int(cast("int", cluster["count"])) + 1
+            batches = cast("list[str]", cluster["batches"])
+            if snap.id not in batches:
+                batches.append(snap.id)
+            versions = cast("list[str]", cluster["versions"])
+            if snap.version not in versions:
+                versions.append(snap.version)
+    return [clusters[k] for k in sorted(clusters)]
+
+
+def _test_map(snapshots: Sequence[BatchSnapshot]) -> list[dict[str, object]]:
+    tests: dict[str, dict[str, object]] = {}
+    for snap in snapshots:
+        raw = snap.header.get("test")
+        if not isinstance(raw, Mapping):
+            continue
+        path = str(raw.get("path", ""))
+        entry = tests.setdefault(path, {"path": path, "history": []})
+        history = cast("list[dict[str, object]]", entry["history"])
+        history.append({
+            "passed": bool(raw.get("passed")),
+            "version": snap.version,
+            "batch": snap.id,
+        })
+        entry["passed"] = bool(raw.get("passed"))
+        entry["version"] = snap.version
+        entry["batch"] = snap.id
+    return [tests[k] for k in sorted(tests)]
+
+
+def _best_per_task(snapshots: Sequence[BatchSnapshot]) -> dict[str, dict[str, object]]:
+    best: dict[str, tuple[float, dict[str, object]]] = {}
+    for snap in snapshots:
+        for row in snap.results:
+            score = row.score()
+            if score is None:
+                continue
+            held = best.get(row.task)
+            better = (
+                held is None
+                or (row.direction == "maximize" and score > held[0])
+                or (row.direction != "maximize" and score < held[0])
+            )
+            if better:
+                best[row.task] = (
+                    score,
+                    {
+                        "value": score,
+                        "metric": row.metric,
+                        "system_hash": row.system_hash,
+                        "batch": snap.id,
+                        "key": row.key,
+                        "seed": row.seed,
+                    },
+                )
+    return {task: payload for task, (_, payload) in sorted(best.items())}
+
+
+def _disagreements(snapshots: Sequence[BatchSnapshot]) -> list[dict[str, object]]:
+    """Same experiment, same code version, different primary metrics."""
+    from computronium.experiment.schema.registries import REPLAY_METRIC_TOLERANCE
+
+    grouped: dict[tuple[str, str], list[tuple[BatchSnapshot, Result]]] = {}
+    for snap in snapshots:
+        for row in snap.results:
+            if row.status == "ok" and row.score() is not None:
+                grouped.setdefault((row.key, snap.version), []).append((snap, row))
+    flagged: list[dict[str, object]] = []
+    for (key, version), pairs in sorted(grouped.items()):
+        if len(pairs) < 2:
+            continue
+        values = [cast("float", row.score()) for _, row in pairs]
+        deterministic = any(
+            bool(row.conditions.get("deterministic")) for _, row in pairs
+        )
+        if deterministic:
+            differs = len(set(values)) > 1
+        else:
+            span = max(values) - min(values)
+            scale = max((abs(v) for v in values), default=0.0)
+            differs = scale > 0 and span / scale > REPLAY_METRIC_TOLERANCE
+        if differs:
+            flagged.append({
+                "key": key,
+                "version": version,
+                "values": values,
+                "batches": [snap.id for snap, _ in pairs],
+            })
+    return flagged
+
+
+def build_report(
+    snapshots: Sequence[BatchSnapshot],
+    *,
+    tasks: Sequence[str] | None = None,
+    previous: Mapping[str, object] | None = None,
+) -> dict[str, object]:
+    """The one report data structure: state first, then progress."""
+    chosen = (
+        list(tasks)
+        if tasks is not None
+        else sorted({r.task for s in snapshots for r in s.results})
+    )
+    entries = coverage_entries(snapshots, chosen) if chosen else []
+    gate = coverage_gate(entries)
+    failures = _failure_map(snapshots)
+    best = _best_per_task(snapshots)
+    classified = sum(
+        int(n)
+        for name, n in cast("dict[str, int]", gate["by_classification"]).items()
+        if name not in _UNFINISHED
+    )
+    prev_classified = 0
+    if previous is not None:
+        prev_gate = previous.get("coverage")
+        if isinstance(prev_gate, Mapping):
+            prev_by = prev_gate.get("by_classification")
+            if isinstance(prev_by, Mapping):
+                prev_classified = sum(
+                    int(n) for name, n in prev_by.items() if name not in _UNFINISHED
+                )
+    findings = [
+        f"best on {task}: {payload['value']} ({payload['metric']}) in {payload['batch']}"
+        for task, payload in best.items()
+    ]
+    if failures:
+        findings.append(
+            f"{len(failures)} failure cluster(s); largest: {failures[0]['cause']}"
+        )
+    batches = []
+    for snap in snapshots:
+        max_results = snap.header.get("max_results")
+        non_ok = any(r.status != "ok" for r in snap.results)
+        if isinstance(max_results, int) and len(snap.results) >= max_results:
+            stopped = "budget spent"
+        elif non_ok:
+            stopped = "stopped with failures"
+        elif snap.results:
+            stopped = "completed"
+        else:
+            stopped = "no results"
+        batches.append({
+            "id": snap.id,
+            "question": snap.header.get("question"),
+            "kind": snap.header.get("kind"),
+            "version": snap.version,
+            "created": snap.created,
+            "results": len(snap.results),
+            "max_results": max_results,
+            "stopped": stopped,
+        })
+    return {
+        "counts": counts(snapshots),
+        "coverage": {"entries": entries, "gate": gate},
+        "best_per_task": best,
+        "failures": failures,
+        "tests": _test_map(snapshots),
+        "batches": batches,
+        "disagreements": _disagreements(snapshots),
+        "progress": {
+            "newly_classified": classified - prev_classified,
+            "findings": findings,
+        },
+    }
+
+
+def _md_cell(value: object) -> str:
+    return str(value).replace("|", "\\|").replace("\n", " ")
+
+
+def render_report_md(report: Mapping[str, object]) -> str:
+    """The full report as markdown: state first, then progress, then the gate."""
+    gate = cast("dict[str, object]", report.get("coverage", {}).get("gate", {}))  # type: ignore[attr-defined]
+    verdict = "PASS" if gate.get("passed") else "FAIL"
+    lines = [
+        "# measure report",
+        "",
+        f"## Coverage gate: {verdict}",
+        "",
+    ]
+    for reason in cast("list[str]", gate.get("reasons") or []):
+        lines.append(f"- {reason}")
+    lines.append("")
+    lines.append(
+        render_counts(cast("dict[str, object]", report.get("counts") or {})).rstrip()
+    )
+    lines.append("")
+    by_class = cast("dict[str, int]", gate.get("by_classification") or {})
+    lines.extend(_table("coverage by classification", sorted(by_class.items())))
+    lines.append("")
+    best = cast("dict[str, dict[str, object]]", report.get("best_per_task") or {})
+    lines.extend(
+        _table(
+            "best per task",
+            [
+                (task, f"{p.get('value')} ({p.get('metric')}) — {p.get('batch')}")
+                for task, p in sorted(best.items())
+            ],
+        )
+    )
+    lines.append("")
+    failures = cast("list[dict[str, object]]", report.get("failures") or [])
+    lines.extend(
+        _table(
+            "failures by cause × task",
+            [
+                (
+                    f"{f.get('cause')} × {f.get('task')}",
+                    f"x{f.get('count')} — {_md_cell(str(f.get('error') or '')[:80])}",
+                )
+                for f in failures
+            ],
+        )
+    )
+    lines.append("")
+    tests = cast("list[dict[str, object]]", report.get("tests") or [])
+    lines.extend(
+        _table(
+            "tests (fix headers)",
+            [
+                (str(t.get("path")), "passed" if t.get("passed") else "failed")
+                for t in tests
+            ],
+        )
+    )
+    lines.append("")
+    batches = cast("list[dict[str, object]]", report.get("batches") or [])
+    lines.extend(
+        _table(
+            "ExperimentBatches",
+            [
+                (
+                    str(b.get("id")),
+                    f"{b.get('kind')} — {b.get('stopped')} — {b.get('results')} row(s)",
+                )
+                for b in batches
+            ],
+        )
+    )
+    progress = cast("dict[str, object]", report.get("progress") or {})
+    lines.extend([
+        "",
+        "## Progress",
+        "",
+        f"- newly classified since previous report: {progress.get('newly_classified', 0)}",
+    ])
+    for finding in cast("list[str]", progress.get("findings") or []):
+        lines.append(f"- {finding}")
+    disagreements = cast("list[dict[str, object]]", report.get("disagreements") or [])
+    if disagreements:
+        lines.append(f"- {len(disagreements)} cross-batch disagreement(s) to explain")
+    return "\n".join(lines) + "\n"
+
+
+def _esc(value: object) -> str:
+    return html.escape(str(value), quote=True)
+
+
+def _page(title: str, body: str) -> str:
+    return (
+        '<!DOCTYPE html>\n<html><head><meta charset="utf-8">'
+        f"<title>measure — {_esc(title)}</title></head><body>"
+        '<nav><a href="/">overview</a> · <a href="/state">state</a> · '
+        '<a href="/failures">failures</a> · <a href="/tests">tests</a> · '
+        '<a href="/progress">progress</a></nav>'
+        f"<h1>{_esc(title)}</h1>{body}</body></html>\n"
+    )
+
+
+def _html_table(headers: Sequence[str], rows: Sequence[Sequence[str]]) -> str:
+    head = "".join(f"<th>{_esc(h)}</th>" for h in headers)
+    body = "".join(
+        "<tr>" + "".join(f"<td>{cell}</td>" for cell in row) + "</tr>" for row in rows
+    )
+    return f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"
+
+
+def render_report_html(report: Mapping[str, object]) -> str:
+    """The same report data as a static HTML snapshot (no live rescan)."""
+    gate = cast("dict[str, object]", report.get("coverage", {}).get("gate", {}))  # type: ignore[attr-defined]
+    by_class = cast("dict[str, int]", gate.get("by_classification") or {})
+    body = (
+        f"<p>Coverage gate: <strong>{'PASS' if gate.get('passed') else 'FAIL'}</strong></p>"
+        + _html_table(
+            ["classification", "count"],
+            [(_esc(k), _esc(v)) for k, v in sorted(by_class.items())],
+        )
+        + "<p>Serve live with <code>report --serve</code> for drilldown.</p>"
+    )
+    return _page("report snapshot", body)
+
+
+def _evidence_link(
+    snapshots: Sequence[BatchSnapshot], task: str, system_hash: str
+) -> str:
+    for snap in snapshots:
+        for row in snap.results:
+            if row.task == task and row.system_hash == system_hash:
+                return (
+                    f'<a href="/result?batch={_esc(snap.id)}&amp;key={_esc(row.key)}'
+                    f'&amp;attempt={row.attempt}">evidence</a>'
+                )
+    return ""
+
+
+def _result_page(snapshots: Sequence[BatchSnapshot], query: Mapping[str, str]) -> str:
+    for snap in snapshots:
+        if snap.id != query.get("batch"):
+            continue
+        for row in snap.results:
+            if row.key == query.get("key") and str(row.attempt) == query.get(
+                "attempt", "0"
+            ):
+                body = (
+                    _html_table(
+                        ["field", "value"],
+                        [
+                            ("status", _esc(row.status)),
+                            ("cause", _esc(row.cause or "")),
+                            ("error", _esc(row.error or "")),
+                            ("metric", f"{_esc(row.metric)}={_esc(row.score())}"),
+                            ("bar", _esc(row.bar)),
+                            ("direction", _esc(row.direction)),
+                            ("epochs_run", _esc(row.epochs_run)),
+                            ("param_count", _esc(row.param_count)),
+                            ("walltime_s", _esc(row.walltime_s)),
+                            (
+                                "system",
+                                _esc(
+                                    json.dumps(
+                                        dict(row.system), sort_keys=True, default=str
+                                    )
+                                ),
+                            ),
+                            (
+                                "curve",
+                                _esc(
+                                    json.dumps(
+                                        [dict(c) for c in row.curve], default=str
+                                    )
+                                ),
+                            ),
+                            (
+                                "conditions",
+                                _esc(
+                                    json.dumps(
+                                        dict(row.conditions),
+                                        sort_keys=True,
+                                        default=str,
+                                    )
+                                ),
+                            ),
+                        ],
+                    )
+                    + '<p><a href="/failures">back to failures</a></p>'
+                )
+                return _page("result", body)
+    return _page("result", "<p>No such result row.</p>")
+
+
+def _failures_page(
+    snapshots: Sequence[BatchSnapshot], report: Mapping[str, object]
+) -> str:
+    rows = []
+    for failure in cast("list[dict[str, object]]", report["failures"]):
+        rows.append((
+            _esc(failure["cause"]),
+            _esc(failure["task"]),
+            _esc(failure["count"]),
+            _esc(str(failure["error"] or "")[:160]),
+            _evidence_link(
+                snapshots, str(failure["task"]), str(failure["system_hash"])
+            ),
+        ))
+    return _page(
+        "failures",
+        _html_table(
+            ["cause", "task", "count", "representative error", "evidence"], rows
+        ),
+    )
+
+
+def _tests_page(report: Mapping[str, object]) -> str:
+    rows = [
+        (
+            _esc(t["path"]),
+            _esc("passed" if t["passed"] else "failed"),
+            _esc(str(t.get("batch", ""))),
+        )
+        for t in cast("list[dict[str, object]]", report["tests"])
+    ]
+    return _page("tests", _html_table(["test", "latest outcome", "batch"], rows))
+
+
+def _progress_page(query: Mapping[str, str], reports_dir: Path | None) -> str:
+    listing = ""
+    if reports_dir is not None and reports_dir.exists():
+        links = []
+        for path in sorted(reports_dir.glob("*.json")):
+            links.append(
+                f'<li><a href="/progress?pass={_esc(path.stem)}">{_esc(path.stem)}</a></li>'
+            )
+        listing = "<ul>" + "".join(links) + "</ul>"
+    detail = ""
+    chosen = query.get("pass")
+    if chosen and reports_dir is not None:
+        path = reports_dir / f"{chosen}.json"
+        if path.exists():
+            try:
+                past = json.loads(path.read_text(encoding="utf-8"))
+                past_gate = cast(
+                    "dict[str, object]", past.get("coverage", {}).get("gate", {})
+                )
+                detail = (
+                    f"<p>Pass {_esc(chosen)}: gate "
+                    f"{'PASS' if past_gate.get('passed') else 'FAIL'}; counts "
+                    f"{_esc(past.get('counts', {}).get('results'))} row(s).</p>"
+                )
+            except OSError, json.JSONDecodeError:
+                detail = "<p>Unreadable archived report.</p>"
+    return _page("progress", listing + detail)
+
+
+def _state_page(
+    snapshots: Sequence[BatchSnapshot],
+    report: Mapping[str, object],
+    query: Mapping[str, str],
+) -> str:
+    entries = cast("list[dict[str, object]]", report["coverage"]["entries"])  # type: ignore[index]
+    rows = []
+    for entry in entries:
+        if query.get("task") and entry["task"] != query["task"]:
+            continue
+        if query.get("axis") and entry["axis"] != query["axis"]:
+            continue
+        if query.get("value") and entry["value"] != query["value"]:
+            continue
+        rows.append((
+            _esc(entry["task"]),
+            _esc(entry["axis"]),
+            _esc(entry["value"]),
+            _esc(entry["classification"]),
+            _esc(entry["cause"] or ""),
+            _evidence_link(snapshots, str(entry["task"]), str(entry["system_hash"])),
+        ))
+    return _page(
+        "state",
+        _html_table(
+            ["task", "axis", "value", "classification", "cause", "evidence"], rows
+        ),
+    )
+
+
+def _overview_page(report: Mapping[str, object]) -> str:
+    gate = cast("dict[str, object]", report["coverage"]["gate"])  # type: ignore[index]
+    by_class = cast("dict[str, int]", gate.get("by_classification") or {})
+    highlights = (
+        cast("dict[str, object]", report.get("progress") or {}).get("findings") or []
+    )
+    body = (
+        f"<p>Coverage gate: <strong>{'PASS' if gate.get('passed') else 'FAIL'}</strong></p>"
+        + _html_table(
+            ["classification", "count"],
+            [(_esc(k), _esc(v)) for k, v in sorted(by_class.items())],
+        )
+        + "<h2>Latest highlights</h2><ul>"
+        + "".join(f"<li>{_esc(h)}</li>" for h in cast("list[str]", highlights))
+        + "</ul>"
+        + _html_table(
+            ["task", "best"],
+            [
+                (
+                    f'<a href="/state?task={_esc(task)}">{_esc(task)}</a>',
+                    f"{_esc(p.get('value'))} ({_esc(p.get('metric'))})",
+                )
+                for task, p in cast(
+                    "dict[str, dict[str, object]]", report.get("best_per_task") or {}
+                ).items()
+            ],
+        )
+    )
+    return _page("overview", body)
+
+
+def dashboard_page(
+    snapshots: Sequence[BatchSnapshot],
+    view: str,
+    query: Mapping[str, str],
+    *,
+    reports_dir: Path | None = None,
+) -> str:
+    """One dashboard page; the caller rescans the files on every request."""
+    if view == "result":
+        return _result_page(snapshots, query)
+    tasks = sorted({r.task for s in snapshots for r in s.results})
+    report = build_report(snapshots, tasks=tasks)
+    if view == "failures":
+        return _failures_page(snapshots, report)
+    if view == "tests":
+        return _tests_page(report)
+    if view == "progress":
+        return _progress_page(query, reports_dir)
+    if view == "state":
+        return _state_page(snapshots, report, query)
+    return _overview_page(report)
