@@ -1,10 +1,10 @@
 # The lab report: a page with its figures
 
 - stores: `results/lab/todo130/v1.sqlite3`, `results/lab/todo130/digits.sqlite3`, `results/lab/todo131/replicate.sqlite3`
-- cells: 3835
+- cells: 3845
 - defects: 315 (162 open)
 - figures: 6
-- registrations: 4 committed, 4 claim(s), 1 without cells, 1 unregistered
+- registrations: 5 committed, 4 claim(s), 1 without cells, 1 unregistered
 - the page is a query over the stores; no cell was spent
 
 ## The remarkable results the report names
@@ -15,11 +15,12 @@
 4. **A claim no registration names** — `geometry=attention` at `digits`, +0.0939 [+0.0356, +0.1483], p=0.0463, MDE 0.0569, 5 paired seeds, verdict claim — the interval is measured, the registration is missing, so the page names a gap, not a claim.
 5. **A pre-registration that is not a claim** — `geometry=attention x substrate=analog` at `digits`, +0.0317 [+0.0022, +0.0656], p=0.1206, MDE 0.0320, 5 paired seeds, verdict coordinate (single-task); registered at `configs/lab/digits_33efaac81b0d6423_04cebdb5e5a5c60e.json`.
 6. **A pre-registration without cells** — `geometry=conv` at `spiral` (single-task); registered at `configs/lab/spiral_81833ed493c8d5ee_311321e97b7ce6fc.json` — no cell measures both arms, so it is a plan, not a claim.
-7. **The screen is a valid dev unit** — the 2-seed verdict agrees with the claim's 5-seed verdict on **20 of 20** arms read at both — the reason a screen can spend 40 % of a claim's cells.
-8. **A chance-level ladder point learns under a moved law** — `digits`: 41 of 61 arms closed (20 open, by axis: credit 11, dynamics 5, geometry 1, plasticity 2, substrate 1) and `schedule_free` at `step_size=0.1` read 0.0917 under feedforward and 0.6806 under attention.
-9. **The law fix at a claim-strength read** — `breast_cancer`: 43 of 43 arms closed at five seeds (0 open).
-10. **The library is closed under its index** — 75 primitives over 6 axes resolve in the freeze, 0 unresolved boxes.
-11. **What is not a result** — 162 open defects, 0 timeouts, 0 job errors — the queue is work, not a page. The 99 open error cause(s) are the next defects: a composer's missing shape or a rule's refusal, not a claim.
+7. **A pre-registration that is not a claim** — `geometry=recurrent` at `synthetic_forecast`, -0.0016 [-0.0029, +0.0001], p=0.1297, MDE 0.0015, 5 paired seeds, verdict negative (single-task); registered at `configs/lab/synthetic_forecast_81833ed493c8d5ee_a11509df854c9fef.json`.
+8. **The screen is a valid dev unit** — the 2-seed verdict agrees with the claim's 5-seed verdict on **20 of 20** arms read at both — the reason a screen can spend 40 % of a claim's cells.
+9. **A chance-level ladder point learns under a moved law** — `digits`: 41 of 61 arms closed (20 open, by axis: credit 11, dynamics 5, geometry 1, plasticity 2, substrate 1) and `schedule_free` at `step_size=0.1` read 0.0917 under feedforward and 0.6806 under attention.
+10. **The law fix at a claim-strength read** — `breast_cancer`: 43 of 43 arms closed at five seeds (0 open).
+11. **The library is closed under its index** — 75 primitives over 6 axes resolve in the freeze, 0 unresolved boxes.
+12. **What is not a result** — 162 open defects, 0 timeouts, 0 job errors — the queue is work, not a page. The 99 open error cause(s) are the next defects: a composer's missing shape or a rule's refusal, not a claim.
 
 ## The figures
 
@@ -66,10 +67,10 @@
 ### Figure 5 — The campaign
 
 - store(s): `results/lab/todo130/v1.sqlite3`
-- task(s): `acrobot`, `breast_cancer`, `cartpole`, `char_ngram`, `cifar10`, `circles`, `citeseer`, `digits`, `iris`, `wine`, `xor`
+- task(s): `acrobot`, `breast_cancer`, `cartpole`, `char_ngram`, `cifar10`, `circles`, `citeseer`, `digits`, `iris`, `synthetic_forecast`, `wine`, `xor`
 - seeds: 0, 1, 2, 3, 4, 5, 6, 7, 8, 9
-- n: 3018
-- shows: 3018 cells and their open defects over 1.0 h
+- n: 3028
+- shows: 3028 cells and their open defects over 1.0 h
 
 ![The campaign](figures/campaign.png)
 
@@ -92,4 +93,4 @@
 
 Freeze: `configs/lab/capability.json` names 75 primitives over 35 tasks and 6 axes.
 
-Campaign store: `results/lab/todo130/v1.sqlite3`; figure 5 reads 3018 cells and 272 defects.
+Campaign store: `results/lab/todo130/v1.sqlite3`; figure 5 reads 3028 cells and 272 defects.

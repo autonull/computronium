@@ -81,9 +81,10 @@ round 4 spends the ovh sweep's budget, merged by key.
 
 | rule | where | test |
 |---|---|---|
-| a claim is a first measurement | `registration.post_hoc` | `test_a_claim_starts_fresh.py` |
-| a claim moves the reference, a coordinate does not | `cli._save_reference` | `test_a_claim_moves_the_reference.py` |
-| the pair is one axis apart at one budget | `Registration.verify` | the first lock |
+| a claim is a first measurement | `registration.post_hoc` | `test_the_loop_decides_and_records.py` |
+| the free read is the trainer's rule | `rungs.compatibility_rule` via `search_space.task_refusal` | `test_rungs.py` |
+| the pair is one axis apart at one budget | `Registration.verify` | `test_rungs.py` |
+| a reference is the task's own | `cli._reference`, `cli._save_reference` | `test_a_reference_is_reserved_per_task.py` |
 | each command declares only the flags it reads | `cli._COMMAND_SPECIFIC`, the freeze | `test_each_command_declares_only_the_flags_it_reads.py` |
 
 Planted defects, watched to fail: a registration written after the
@@ -106,8 +107,8 @@ save guard), a pair that moves two axes (the verify lock).
 ```bash
 uv run python -c "import optuna, scipy, torchvision, pytest"
 uv run python scripts/simplify/capability.py --check
-uv run python -m pytest tests/unit/lab/test_a_claim_starts_fresh.py
-uv run python -m pytest tests/unit/lab/test_a_claim_moves_the_reference.py
+uv run python -m pytest tests/unit/lab/test_rungs.py
+uv run python -m pytest tests/unit/lab/test_hpo_uses_successive_halving_under_a_budget.py
 uv run python -m pytest tests/unit/lab/test_each_command_declares_only_the_flags_it_reads.py
 ```
 
@@ -115,8 +116,9 @@ uv run python -m pytest tests/unit/lab/test_each_command_declares_only_the_flags
 
 ```text
 before   spiral: 0 cells | the pair unmeasured
-after    a named refusal: conv cannot run on spiral (5 error cells)
-         the free rule missed it; the next fix is the rule, not a retry
+after    one named refusal (spiral, fixed by one rule) and one negative
+         pair (synthetic_forecast: -0.0016, p=0.13, MDE 0.0015, 5 seeds)
+         no reference moved; the next pair starts from the same reference
 ```
 
 ## Progress
@@ -124,14 +126,16 @@ after    a named refusal: conv cannot run on spiral (5 error cells)
 | round | status | evidence |
 |---|---|---|
 | 0 | **draft 2026-12-11** | this page |
-| 1 | **done 2026-12-11** | `configs/lab/spiral_81833ed493c8d5ee_311321e97b7ce6fc.json` precedes the cells: the reference ran 5 seeds (0.5025-0.8600), the treatment 5/5 `error` |
-| 2 | **refused 2026-12-11** | `geometry × task shape disagreement` on `conv`/`spiral`: no paired seed, so no claim; the refusal is named, not retried |
-| 3 | not reached | a refusal writes nothing to `reference.json` |
-| 4 | in progress | the ovh `xor` sweep is running; the page re-renders when it merges |
+| 1 | **done 2026-12-11** | two fresh pairs, both registered before their cells: `spiral` (refused) and `synthetic_forecast` (feedforward vs recurrent, 5 seeds, 3 epochs) |
+| 2 | **done 2026-12-11** | `spiral`: a named refusal (`conv` cannot run on a flat task), fixed by `ad3126f5`; `synthetic_forecast`: -0.0016 [-0.0029, +0.0001], p=0.130, MDE 0.0015, verdict `negative`, gate single-task |
+| 3 | **not reached** | a negative result does not move the reference; `reference.json` is unchanged |
+| 4 | **done 2026-12-11** | the ovh `xor` sweep (447 cells added, 861 duplicates, 0 conflicts) merged by key; the page counts 3845 cells |
 
-The surprising result: the free read (`compatibility_rule`) returned
-`None` for `conv` on `spiral`, so the pair was registered as legal. The
-run refused it 5/5: the composer's free rule and the trainer's shape
-check disagree. The pair spent five cells to learn a refusal the free
-read should have named. That gap is the next fix, and it is the error
-lane's one real cost.
+Two findings. First: the free read (`compatibility_rule`) returned `None`
+for `conv` on `spiral`, so the pair spent five cells to learn a refusal
+the free read should have named; `ad3126f5` makes the free read the
+trainer's own rule (`search_space.task_refusal`), and `test_rungs.py`
+locks `conv`/`spiral` refused and `conv`/`digits` admitted. Second: the
+first pre-registered pair is a negative result - recurrence does not beat
+feedforward on `synthetic_forecast` (-0.0016, p=0.13, MDE 0.0015), which
+is a result, and it does not move the reference.
