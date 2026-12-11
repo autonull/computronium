@@ -27,12 +27,14 @@ def _cell(
     score: float,
     epochs: int = 10,
     status: Literal["ok", "error"] = "ok",
+    loss: float | None = None,
 ) -> CellResult:
     spec = CellSpec(box=box, task="breast_cancer", seed=seed, epochs=epochs)
+    metrics = {"val_acc": score} if loss is None else {"val_acc": score, "loss": loss}
     return CellResult(
         spec=spec,
         status=status,
-        metrics={"val_acc": score},
+        metrics=metrics,
         ruler="val_acc",
         direction="maximize",
         bar=0.1,
@@ -216,6 +218,19 @@ def test_a_budget_is_part_of_the_cell_not_the_seed() -> None:
         _cell(Box(), 1, 0.3684, epochs=3),
     ]
     assert sec.seed_defect(rows, "breast_cancer") is None
+
+
+def test_a_saturated_ruler_is_not_a_missing_seed(tmp_path: Path) -> None:
+    """A box on the majority class repeats its ruler; its loss still moves."""
+    rows = [_cell(Box(), seed, 0.6316, loss=0.617 + seed / 1000) for seed in range(3)]
+    assert sec.seed_defect(rows, "breast_cancer") is None
+    defect = _defect(Box(update="adam", params=(("update.step_size", 1e-5),)))
+    question = sec.decide(
+        rows, [defect], tmp_path / "lab.sqlite3", "breast_cancer", "x"
+    )
+    assert question is not None
+    assert question.rung == 2
+    assert question.argv[0] == "law"
 
 
 def test_a_round_is_recorded_once(tmp_path: Path) -> None:

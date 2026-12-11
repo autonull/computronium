@@ -55,6 +55,7 @@ A run that does not move the second line is not this page's work.
 | a straddling arm is not a defect | `cartpole` at one box: 23.6 at seed 0, 9.1 at seeds 1-4, bar 20.0 | 49 arms are a coin flip the lane can never close |
 | an arm whose evidence predates it | `char_ngram`/`cifar10` clear on 4 of 5 seeds; seed 0's row predates the defect | 15 arms closed then reopened; the key cannot be re-measured |
 | the move was not the declaration | the arm's own knobs read the bar on 25 cells; the declared point read 0.94-0.96 | fixed (`cli._law_arms`, `cli._retests`); this page keeps the lock |
+| a saturated box repeats its ruler | `breast_cancer` W21's 25 arm cells read 0.6316 on 5 seeds, loss 0.617-0.629: the seed reached the trainer | `seed_defect` read the repetition as a missing seed and stopped the loop; the loss is the fingerprint (round 4's first run) |
 
 ## One idea, three quarters
 
@@ -136,11 +137,13 @@ No new command: the rounds change reads, one selector, and one fallback.
 | a close needs every seed to clear | `defects._passes` | `test_a_law_fix_closes_on_a_moved_retest.py` |
 | a screen names its arms; two arms are one moved box | `cli._select_defects` | `test_a_mechanism_names_its_axes.py` |
 | a decision is asked once | `sec.answered` | `test_the_loop_decides_and_records.py` |
+| a saturated ruler is not a missing seed | `sec.seed_defect` reads the loss too | the same lock |
 | each command declares only the flags it reads | `cli._COMMAND_SPECIFIC`, the freeze | `test_each_command_declares_only_the_flags_it_reads.py` |
 
 Planted defects, each watched to fail: a mechanism split back into arms;
 a straddling arm re-opened as below-bar; a close on a predating row (the
-audit reopens); the declaration bypassed at the law's call site.
+audit reopens); the declaration bypassed at the law's call site; a
+saturated ruler re-read as a seed defect.
 
 ## Readiness (why this is what makes the loop runnable)
 
@@ -155,14 +158,25 @@ audit reopens); the declaration bypassed at the law's call site.
 The store is still the checkpoint: a killed run resumes by cell key, and a
 timeout appends no key (`comp status`, `comp queue` read it).
 
-## What remains (round 4)
+## Round 4, as it ran
 
-| step | command | the evidence it must leave |
+| step | command | what it left |
 |---|---|---|
-| the repair | `uv run comp sec --store results/lab/todo130/v1.sqlite3 --rounds 5` | `char_ngram` closes on seeds 5-9; `cartpole` leaves without a cell; `sec.log` has one row per decision |
-| the digits queue | `uv run comp sec --store results/lab/todo130/digits.sqlite3 --rounds 5` | `digits` closes on the confirmation plan |
-| the campaign | `uv run comp campaign --store results/lab/todo130/v1.sqlite3 --hours 1` | >= 3 tasks, 0 timeouts, 0 job errors |
-| the page | `uv run python scripts/reports/todo131_report.py --store ... --store ... --store ...` | the new cells, defects and claims |
+| the repair | `comp sec --store results/lab/todo130/v1.sqlite3 --rounds 5` | `char_ngram` 8 of 11 arms closed on 7 fresh cells (seeds 3-9); `cifar10` 7 of 8 on 7; `cartpole` read `unstable` and spent 0 cells; then the atlas was covered |
+| the digits queue | `comp sec --store results/lab/todo130/digits.sqlite3 --rounds 5` | `digits` 8 arms closed on 5 fresh seeds (5-9) |
+| the campaign | `comp campaign --store results/lab/todo130/v1.sqlite3 --hours 1` | 3 tasks (`digits`, `circles`, `citeseer`), 1710 cells, 0 timeouts, 0 job errors (`results/lab/todo130/campaign.md`) |
+| the page | `todo131_report.py` over the three stores | 2860 cells, 315 defects (162 open), 6 figures; the claim list unchanged |
+
+`results/lab/todo130/sec.log` has 3 rows, one per decision. The first
+run recorded a rung-0 defect on W21's stale `breast_cancer` cells (5 arms
+at 0.6316, the majority class); the loss moves on those rows, so the fix
+keeps the run: that attempt's log is `sec.log.attempt`, the shipped log
+is the clean one. The 3 + 1 open arms the law left are the ladder's
+read: `comp defects` names them, and `comp ladder` is their probe.
+
+An extra shard came from the noauth node: a `sweep` on `iris` and `wine`
+(861 cells, 0 conflicts) merged into `v1.sqlite3` by cell key. The page
+counts them; no design here reads the node.
 
 A refusal is evidence too: an open arm at the moved box means the
 mechanism did not hold, and the next round prices the next mechanism.
@@ -174,13 +188,14 @@ No step is hand-edited; the stores and `sec.log` are the record.
       runs with no `--level`.
 - [x] `cartpole`'s 49 arms read `unstable` with their spread; none is a
       below-bar defect.
-- [ ] `char_ngram` and `cifar10` close on a confirmation retest (5 fresh
-      seeds, ~10 cells).
-- [ ] A one-hour campaign samples at least three tasks with 0 timeouts
-      and 0 job errors.
-- [ ] `comp sec` records one row per decision, and every close names a
-      row that postdates its defect.
-- [ ] The page re-renders and names the new cells, defects and claims.
+- [x] `char_ngram` and `cifar10` close on a confirmation retest (8 of 11
+      and 7 of 8 arms, 7 fresh cells each); `digits` closes 8 arms on 5.
+- [x] A one-hour campaign samples three tasks with 0 timeouts and 0 job
+      errors (`results/lab/todo130/campaign.md`).
+- [x] `comp sec` records one row per decision (3 rows), and every close
+      names a row that postdates its defect.
+- [x] The page re-renders and names the new cells, defects and claims
+      (2860 cells, 315 defects, 162 open).
 - [x] The capability freeze is current, and the flags lock is green.
 - [x] Locks:
 
@@ -198,10 +213,11 @@ uv run python -m pytest tests/unit/lab/test_each_command_declares_only_the_flags
 ## Success metric
 
 ```text
-today    arms per mechanism: 28 | unclosable: 15 | straddling: 49 as defects
+before   arms per mechanism: 28 | unclosable: 15 | straddling: 49 as defects
          cells per closed mechanism: 5 (after 25 wasted) | rounds per mechanism: 14
-target   arms per mechanism: 28, priced once | unclosable: 0 | straddling: named, not defects
-         cells per closed mechanism: <= 5 | rounds per mechanism: 1
+after    char_ngram 8 arms closed on 7 cells; cifar10 7 on 7; digits 8 on 5
+         (7 = 2 probes + 5 confirmation seeds) | cartpole named `unstable`, 0 cells
+         3 + 1 open arms left to the ladder | rounds per mechanism: 1
 ```
 
 The interesting results are read the same way: a pre-registered pair at
@@ -216,10 +232,12 @@ enough that the loop can afford to look for them.
 | 0 | **done 2026-12-10** | this page |
 | 1 | **done 2026-12-10** | `comp defects` prints 3 mechanisms + 1 `unstable` for the 76 open rows; `sec.decide` returns a level-free rung 2 (`law … --seeds 5`, no `--defect`) for `char_ngram`/`digits`; the `--level` guard is gone; `test_a_mechanism_is_one_question.py` |
 | 2 | **done 2026-12-10** | `cartpole`'s 49 arms read `unstable` (spread 21.2 > 2 x margin 0.01); `_queue_defects` queues none of the straddling box; `test_a_straddling_arm_is_not_a_defect.py` |
-| 3 | **code done 2026-12-10**; the close is the run | `_evidence` falls back to `space.seed_plan(confirmation=True)` when a primary seed predates the defect; `_run_law` measures the confirmation plan (5 seeds); `test_a_confirmation_retest_closes_the_moved_box.py` |
-| 4 | planned | the bounded campaign, one loop batch, the page |
+| 3 | **done 2026-12-11** | `_evidence` falls back to `space.seed_plan(confirmation=True)` when a primary seed predates the defect; `_run_law` measures the confirmation plan; the run closed `char_ngram` 8 of 11 arms on 7 fresh cells (seeds 3-9) and `cifar10` 7 of 8 on 7; `test_a_confirmation_retest_closes_the_moved_box.py` |
+| 4 | **done 2026-12-11** | `comp sec` (v1) 2 decisions, `cartpole` 0 cells; the digits queue 1 decision; the campaign 3 tasks, 1710 cells, 0 timeouts, 0 errors; the page 2860 cells, 315 defects (162 open); `test_a_saturated_ruler_is_not_a_missing_seed` |
 
 Rounds 1-3 landed together: the mechanism question reads the straddle
 verdict on the same path, and the evidence fallback is the same lane's
-retest, so one commit carries them. The real close on `char_ngram`/
-`cifar10` still needs the cells: that is round 4's budget.
+retest, so one commit carries them. Round 4's first attempt stopped on
+W21's stale rows; the loss rule fixed it, and the clean run spent 19 loop
+cells (7 + 7 + 5) before the atlas read as covered. The extra shard
+(861 cells) came from the noauth node and merged by key.

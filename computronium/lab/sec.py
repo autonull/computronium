@@ -103,23 +103,56 @@ def _scores(
     return values
 
 
+def _losses(
+    rows: Sequence[CellResult], task: str
+) -> dict[tuple[str, int], dict[int, float]]:
+    """Each box's loss per seed: the seed's fingerprint beside its ruler.
+
+    The ruler is quantized (``breast_cancer`` moves in steps of 1/114), so a
+    box stuck on the majority class repeats it however many seeds it sees.
+    The loss is not quantized: a seed that reached the trainer moves it.
+    """
+    losses: dict[tuple[str, int], dict[int, float]] = {}
+    for row in rows:
+        if row.spec.task != task or row.status != "ok":
+            continue
+        loss = row.metrics.get("loss")
+        if loss is not None:
+            losses.setdefault((row.spec.box.key(), row.spec.epochs), {})[
+                row.spec.seed
+            ] = round(loss, 6)
+    return losses
+
+
 def seed_defect(rows: Sequence[CellResult], task: str) -> str | None:
     """One arm where every seed reads the same value: the seed never arrived.
 
-    The test is exact repetition, not a thin spread: ``breast_cancer``'s ruler
-    moves in steps of 1/114, so five seeds landing on two neighbouring values
-    is quantization (this loop flagged it twice before the rule learned), while
-    five seeds on one value is a seed that never reached the trainer.
+    The test is exact repetition, not a thin spread: five seeds landing on two
+    neighbouring values is quantization (this loop flagged it twice before the
+    rule learned). A repeated ruler is not enough — a box that saturates on the
+    majority class repeats it too (W21's 25 cells, measured 2026-12-10). The
+    seed's fingerprint is the loss as well: a moving loss on a repeated ruler
+    is a saturated box, not a missing seed.
     """
-    for (key, epochs), per_seed in _scores(rows, task).items():
+    scores = _scores(rows, task)
+    losses = _losses(rows, task)
+    for (key, epochs), per_seed in scores.items():
         seeds = [seed for seed, seen in per_seed.items() if seen]
         distinct = {value for seen in per_seed.values() for value in seen}
-        if len(seeds) >= MIN_SEEDS and len(distinct) == 1:
-            spread = ", ".join(f"{value:.4f}" for value in sorted(distinct))
-            return (
-                f"`{key}` at `{task}`, {epochs} epoch(s): {len(seeds)} seeds "
-                f"read {len(distinct)} value(s) ({spread})"
-            )
+        if len(seeds) < MIN_SEEDS or len(distinct) != 1:
+            continue
+        moved = {
+            loss
+            for seed in seeds
+            if (loss := losses.get((key, epochs), {}).get(seed)) is not None
+        }
+        if len(moved) > 1:
+            continue
+        spread = ", ".join(f"{value:.4f}" for value in sorted(distinct))
+        return (
+            f"`{key}` at `{task}`, {epochs} epoch(s): {len(seeds)} seeds "
+            f"read {len(distinct)} value(s) ({spread})"
+        )
     return None
 
 
