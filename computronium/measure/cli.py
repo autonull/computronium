@@ -24,6 +24,7 @@ from computronium.measure.batch import (
     current_code_version,
     scan_batches,
 )
+from computronium.measure.claims import freeze_confirm, fresh_seed_lists
 from computronium.measure.loop import (
     SecondSupervisorError,
     doctor_failures,
@@ -199,10 +200,28 @@ def _run_pipeline(
     )
 
 
+def _parse_confirm_seeds(raw: str) -> list[list[int]]:
+    """``1,2,3;10,11,12`` → two frozen seed lists."""
+    lists: list[list[int]] = []
+    for part in raw.split(";"):
+        seeds = [int(s) for s in part.split(",") if s.strip()]
+        if not seeds:
+            msg = f"bad --confirm-seeds {raw!r}: empty seed list"
+            raise ValueError(msg)
+        lists.append(seeds)
+    if len(lists) < 2:
+        msg = "--confirm-seeds needs at least two ';'-separated lists"
+        raise ValueError(msg)
+    return lists
+
+
 def _seeds_and_header(
-    args: argparse.Namespace, kind: str, systems: Sequence[tuple[Coordinate, str]]
+    args: argparse.Namespace,
+    kind: str,
+    systems: Sequence[tuple[Coordinate, str]],
+    *,
+    confirm_seed_lists: Sequence[Sequence[int]] | None = None,
 ) -> tuple[list[int], dict[str, object]]:
-    seeds = list(range(args.seeds))
     declared = {"systems": [system.to_dict() for system, _ in systems]}
     tasks = sorted({task for _, task in systems})
     header: dict[str, object] = {
@@ -216,10 +235,38 @@ def _seeds_and_header(
         "max_results": 0,  # filled by the caller once jobs are counted
     }
     if kind == "confirm":
-        header["confirm"] = {"confirm_seeds": [seeds]}
-    else:
-        header["seeds"] = seeds
+        lists = confirm_seed_lists or []
+        header["confirm"] = freeze_confirm(
+            tasks[0],
+            [system for system, _ in systems],
+            lists,
+            margin=getattr(args, "margin", None),
+            alpha=float(getattr(args, "alpha", 0.05)),
+            tuning_factor=float(getattr(args, "tuning_factor", 1.0)),
+            tuning_results=[int(getattr(args, "tuning_results", 0))] * len(systems),
+        )
+        return [seed for one in lists for seed in one], header
+    seeds = list(range(args.seeds))
+    header["seeds"] = seeds
     return seeds, header
+
+
+def _confirm_ordering(
+    args: argparse.Namespace, systems: list[Coordinate], reference: Coordinate
+) -> tuple[list[Coordinate], list[list[int]]]:
+    """Treatments first, reference last, with the frozen seed lists."""
+    treatments = [s for s in systems if s.cell_key() != reference.cell_key()]
+    if not treatments:
+        msg = "confirm needs a treatment system besides the reference (--systems)"
+        raise ValueError(msg)
+    ordered = [*treatments, reference]
+    if args.confirm_seeds:
+        return ordered, _parse_confirm_seeds(args.confirm_seeds)
+    hashes = [s.cell_key() for s in ordered]
+    lists = fresh_seed_lists(
+        scan_batches(Path(args.results_dir)), hashes, args.task, per_list=args.seeds
+    )
+    return ordered, lists
 
 
 def _run_measure(args: argparse.Namespace) -> int:
@@ -257,8 +304,13 @@ def _run_measure(args: argparse.Namespace) -> int:
     else:
         systems = [reference]
     systems = dedup(systems)
+    confirm_lists: list[list[int]] | None = None
+    if args.kind == "confirm":
+        systems, confirm_lists = _confirm_ordering(args, systems, reference)
     paired = [(system, args.task) for system in systems]
-    seeds, header = _seeds_and_header(args, args.kind, paired)
+    seeds, header = _seeds_and_header(
+        args, args.kind, paired, confirm_seed_lists=confirm_lists
+    )
     jobs = _jobs_for(args, paired, seeds)
     header["max_results"] = len(jobs)
     results_dir = Path(args.results_dir)
@@ -387,7 +439,11 @@ def _run_report(args: argparse.Namespace) -> int:
         from computronium.experiment.registry.task_registry import get_task_registry
 
         tasks = list(get_task_registry().task_ids())
-    report = build_report(snapshots, tasks=tasks)
+    compare_pair_hashes: tuple[str, str] | None = None
+    if args.compare:
+        pair = [_load_systems(Path(p))[0][0].cell_key() for p in args.compare]
+        compare_pair_hashes = (pair[0], pair[1])
+    report = build_report(snapshots, tasks=tasks, compare=compare_pair_hashes)
     if args.format == "json":
         text = json.dumps(report, indent=2, sort_keys=True, default=str) + "\n"
     elif args.format == "html":
@@ -439,13 +495,6 @@ def _run_search(args: argparse.Namespace) -> int:
 
 
 def _run_loop(args: argparse.Namespace) -> int:
-    if args.up_to == "confirm":
-        print(
-            "loop: the confirm stage lands in TODO135 round 4; "
-            "this loop runs explore and search only",
-            file=sys.stderr,
-        )
-        return 2
     results_dir = Path(args.results_dir)
     outcome = run_loop(
         results_dir=results_dir,
@@ -509,6 +558,13 @@ def _add_report_parser(sub: argparse._SubParsersAction) -> None:
         "--tasks", default=None, help="comma list; default: measured tasks"
     )
     report.add_argument("--gate", choices=["coverage"], default=None)
+    report.add_argument(
+        "--compare",
+        nargs=2,
+        metavar=("SYSTEM_A", "SYSTEM_B"),
+        default=None,
+        help="two system JSON files; descriptive comparison in Progress",
+    )
     report.add_argument("--serve", action="store_true", help="serve the dashboard live")
     report.add_argument("--host", default="127.0.0.1")
     report.add_argument("--port", type=int, default=8000)
@@ -593,6 +649,20 @@ def _parser() -> argparse.ArgumentParser:
     group.add_argument("--every-option", action="store_true")
     group.add_argument("--three-points", metavar="AXIS", default=None)
     measure.add_argument("--kind", choices=["explore", "confirm"], default="explore")
+    measure.add_argument(
+        "--confirm-seeds",
+        default=None,
+        help="'1,2,3;10,11,12'; default: two fresh lists scanned from earlier batches",
+    )
+    measure.add_argument("--margin", type=float, default=None)
+    measure.add_argument("--alpha", type=float, default=0.05)
+    measure.add_argument("--tuning-factor", type=float, default=1.0)
+    measure.add_argument(
+        "--tuning-results",
+        type=int,
+        default=0,
+        help="results each compared system was tuned with (0 = never tuned)",
+    )
     measure.add_argument(
         "--batch", default=None, help="ExperimentBatch id (resumes if present)"
     )

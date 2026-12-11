@@ -16,6 +16,14 @@ from computronium.measure.batch import (
     current_code_version,
     scan_batches,
 )
+from computronium.measure.claims import (
+    compare_pair,
+    evaluate_claims,
+    exploratory_comparisons,
+    freeze_confirm,
+    fresh_seed_lists,
+    margin_for,
+)
 from computronium.measure.loop import (
     LoopOutcome,
     PassOutcome,
@@ -56,12 +64,18 @@ __all__ = [
     "SecondSupervisorError",
     "Supervisor",
     "build_report",
+    "compare_pair",
     "counts",
     "coverage_entries",
     "coverage_gate",
     "current_code_version",
     "dashboard_page",
+    "evaluate_claims",
     "execute_jobs",
+    "exploratory_comparisons",
+    "freeze_confirm",
+    "fresh_seed_lists",
+    "margin_for",
     "reference_system",
     "render_counts",
     "render_report_html",

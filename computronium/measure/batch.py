@@ -556,13 +556,48 @@ def _validate_header(header: Mapping[str, object]) -> None:
         msg = "ExperimentBatch header needs a positive max_results"
         raise ValueError(msg)
     if kind == "confirm":
-        confirm = header.get("confirm")
-        lists = confirm.get("confirm_seeds") if isinstance(confirm, Mapping) else None  # type: ignore[attr-defined]
-        if not lists:
-            msg = "a confirm ExperimentBatch declares its confirm_seeds before running"
-            raise ValueError(msg)
+        _validate_confirm(header.get("confirm"))
     elif not isinstance(header.get("seeds"), list):
         msg = "an explore or search ExperimentBatch declares its top-level seeds"
+        raise ValueError(msg)
+
+
+def _validate_confirm(confirm: object) -> None:
+    """A confirm header freezes lists, ruler, margin, alpha and systems."""
+    if not isinstance(confirm, Mapping):
+        msg = "a confirm ExperimentBatch freezes its confirm block before running"
+        raise TypeError(msg)
+    lists = confirm.get("confirm_seeds")
+    flat: list[int] = []
+    valid = isinstance(lists, list) and len(lists) >= 2
+    if valid:
+        for one in lists:  # type: ignore[union-attr]
+            if (
+                not isinstance(one, list)
+                or not one
+                or not all(isinstance(s, int) for s in one)
+            ):
+                valid = False
+                break
+            flat.extend(one)
+    if not valid or len(flat) != len(set(flat)):
+        msg = "a confirm ExperimentBatch declares at least two disjoint confirm_seeds lists"
+        raise ValueError(msg)
+    margin = confirm.get("margin")
+    alpha = confirm.get("alpha")
+    systems = confirm.get("systems")
+    frozen = (
+        isinstance(confirm.get("metric"), str)
+        and confirm.get("direction") in {"maximize", "minimize"}
+        and isinstance(margin, int | float)
+        and margin > 0
+        and isinstance(alpha, int | float)
+        and 0 < alpha < 1
+        and isinstance(systems, list)
+        and len(systems) >= 2
+    )
+    if not frozen:
+        msg = "a confirm ExperimentBatch freezes metric, direction, margin, alpha and ≥2 systems"
         raise ValueError(msg)
 
 

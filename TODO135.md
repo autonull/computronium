@@ -570,13 +570,13 @@ Named leftovers, with the event that triggers removing each:
       direction, pass mark, failure cause where there is one, epochs
       actually run, the per-epoch curve, and the time taken.
 - [ ] `search` defaults to the full space, budget counted in results.
-- [ ] Whether a comparison may be called a claim is computed from the
+- [x] Whether a comparison may be called a claim is computed from the
       ExperimentBatch files: two fresh confirmation seed lists, reference system
       above its pass mark, starts-up results under the current code version,
       enough power for the margin, tuning amounts recorded and
       matched, tasks agreeing before anything is pooled.
       Exploratory tables carry q-values.
-- [ ] `loop` runs unattended under the supervisor and writes reports
+- [x] `loop` runs unattended under the supervisor and writes reports
       naming their evidence; `--gate coverage` is a command with an
       exit code, not a sentence in a document.
 - [ ] The dashboard is the same report data served live by
@@ -628,21 +628,33 @@ needs a third table or an eighth command has the wrong design.
 | 1 | **done 2026-12-11** | `computronium/measure/` (`batch`, `systems`, `runner`, `report`, `cli`): ExperimentBatch file + writer with code-version guard (docs/test changes excluded, dependencies included), `measure` for listed systems with the reference anchored in-file, worker pool (timeout/crash/instrument rows, heartbeat), starts-up check, counts `report`, `fix` (test outcome in the new batch's header); parity calls `evaluate_cell` directly. Locks in `tests/unit/measure/` (27 passed): `test_the_model_has_two_tables`, `test_a_result_is_one_row`, `test_a_file_refuses_a_new_code_version`, `test_a_crash_is_a_result_row`, `test_a_fix_is_a_new_experiment_batch`, `test_a_fix_records_its_test_outcome`, `test_no_lab_imports`. Live proof: xor reference, seeds 0–1, 1 epoch → `val_acc` 1.0/1.0, inside the frozen lab empty-box 1-epoch range [0.465, 1.000] (29 rows across `results/lab/{lab,run1,run2,sweep126}.sqlite3`); conv on xor recorded `refused` (`geometry × task shape disagreement`, 0 epochs, no measurement spent) beside the reference's ok row. Deferred narrow fix: `tests/test_timeout_marker_policy.py` KNOWN_LONG census needs rows for the new measure timeout markers (test skipped, not chased). |
 | 2 | **done 2026-12-11** | `computronium/measure/loop.py`: coverage table (every-option entries classified measured/thin/refused/blocked-by-instrument/unattributed/not-measured, priced from measured walltimes, ordered unblock-first → untouched → thin → cheapest) and `Supervisor` (pid lockfile, second refused while first lives, `run_child` kills the process group at deadline, unbuffered). `loop` runs explore stages (starts-up → two-seed short) under the supervisor after a doctor preflight, one ExperimentBatch + md/JSON/HTML report per pass, result budget counting non-refused rows, three failed parts stop the loop. `report` grows the full state/progress structure (failure map by cause×task, fix-header test map, best per task, cross-batch disagreement flags, coverage gate as exit code) and `--serve` serves the same data live with drilldown (overview/state/failures/tests/progress/result, rescanned per request). Locks in `tests/unit/measure/`: `test_the_scan_needs_no_rebuild`, `test_a_refusal_spends_no_measurement`, `test_a_second_supervisor_is_refused`, `test_the_loop_writes_reports_not_tables`, `test_the_dashboard_serves_the_report`, `test_drilldown_reaches_a_result_row`. Live proof: supervised loop on mnist (budget 4) wrote 2 batches + pass reports, best reference `val_acc` 0.9633, one refusal classified by rule; geometry screen (12 systems, 1 epoch) vs frozen serial3 map: agree measured on attention/conv/nca/tile_mesh (4/7 overlap); routing/tile read serial `defect` but train under our short screen, spatial_lattice read serial `refused` but trains under our starting settings — stage-definition disagreements, named not hidden. |
 | 3 | **done 2026-12-11** | `computronium/measure/search.py` (`SearchSpec`, `run_search`): full space by default — named axes vary, numeric settings offered only from the sampled system's harvested active space (task-shaped dims excluded), refused draws (task rules + void rules, compiled once) told FAIL and cost no result. The Optuna study lives in the ExperimentBatch file (its real table names: `studies`, `trials`, … — no prefix knob exists); only the parent writes trials, one per result row including promotions. Successive-halving bracket ported from the lab (`halving_sizes`, rung epochs `[e, max(3, e+1)]`), warm start enqueues the best measured system (else the reference) at its effective values so the anchor arm reproduces exactly; resume by batch id continues the study under the header's total budget. `measure --three-points AXIS` walks the axis's declared primary knob (collapses to the reference when the sampled system does not read it); `loop --up-to search` gains the search stage once explore pending is exhausted. Locks: `test_a_setting_the_system_refuses_is_never_offered` (active-space oracle + refused draw costs no row), `test_the_study_lives_in_the_experiment_batch_file`, `test_a_resumed_search_continues_its_study`. Live proof: digits search, trials 16, batch-limit 8 → spent 15, rung-0 best `val_acc` 0.1406 (trial 26) beats the starting-system anchor 0.1133 at the same fidelity, budget recorded in the header; xor `--three-points update` measured 4/4 systems. |
-| 4 | pending | — |
+| 4 | **done 2026-12-11** | `computronium/measure/claims.py`: `freeze_confirm` (metric/direction/margin/alpha/tuning frozen in the header, batch validation refuses a thin confirm block), `evaluate_claims` computed by scanning every file — freshness of the ≥2 disjoint lists against all earlier batches, completeness/no-peeking, identical-diffs refusal, reference above its pass mark (`[at chance]`), same-version starts-up, pre-batch direction check, tuning matched within the declared factor, lists agreeing, pooled-task Cochran Q/I² with the ≥3-task/≥2-family pooled rule — verdicts claim/negative/descriptive/incomplete reusing `validation` bootstrap, sign-flip permutation, MDE and Benjamini-Hochberg. Reports gain claims, exploratory comparisons with q-values, best trade-offs (metric vs results/time) and `report --compare` requested comparisons; the dashboard progress view shows archived claim checks. Coverage entries carry `legal` from `task_refusal`, and `coverage_gate` counts legal pairs (gate fails while a legal pair is thin/not-measured). `loop --up-to confirm` gains the confirm stage: fresh lists scanned from earlier files, tuning counted from search batches, a short budget named instead of spent. Locks: `test_a_claim_needs_fresh_confirmation_seeds` (fresh claim, reused seeds defeat, disagreeing lists defeat, q-values, loop budget refusal), `test_the_coverage_check_counts_legal_pairs`; the deferred KNOWN_LONG census rows for all measure timeout markers landed here too, closing round 1's seam. Live proof: xor direction batch (seeds 0–1, analog-substrate treatment vs digital reference) then a real confirm batch (lists 10,11;20,21, 8/8 ok) reported descriptive, effect −0.0638 [−0.0819, −0.0469], p=0.125, failing exactly `direction_check_before` + `lists_agree`; gate named 58 legal pairs not measured. Loop confirm pass exercised directly: 20/20 ok on fresh lists [[2–6],[7–11]], descriptive on `tuning_matched` + `lists_agree` (no search tuning on record). |
 | 5 | pending | — |
 | 6 | pending | — |
 
 ## Remaining
 
-Rounds 4–6. No new features in the lab from round 1 on. The loop's
-search stage fires only once explore pending is exhausted (by design);
-`loop --up-to confirm` still refuses until round 4.
+Rounds 5–6. No new features in the lab from round 1 on.
 
-Round 1 left these seams, by design:
+Round 5 is the node (`comp node serve|call`, jobs over HTTP producing
+ExperimentBatch files and report artifacts; lock
+`test_a_node_job_produces_an_experiment_batch`). Round 6 finishes the
+deletion (lab modules already deleted per round as replaced — in
+practice the lab is still whole, so round 6 carries the deletion),
+switches `comp` to `computronium.measure.cli:main`, updates
+`AGENTS.experimenting.md` and the README start-here commands, and
+re-points `scripts/simplify/capability.py` / `legality_drift.py` at the
+harvested registries.
 
-- `--kind confirm` writes the confirm header shape but no claim checks
-  read it until round 4; `--three-points` waits for round 3's walks.
-- `search`/`loop`/`node` are registered commands that report their round.
-- `tests/test_timeout_marker_policy.py`'s KNOWN_LONG census needs rows
-  for the new `tests/unit/measure/` timeout markers (skipped 2026-12-11
-  as a brittle census test; add the rows in a narrow fix).
+Round 4 seams, by design:
+
+- The loop's confirm stage fires only once explore and search are
+  exhausted in that run, and needs 20 results (2 lists × 5 seeds ×
+  2 systems); a shorter remaining budget stops the loop naming the
+  shortfall instead of writing a partial confirm batch (no peeking).
+- Pooled claims need ≥3 tasks in ≥2 families with I² ≤ 0.5; a
+  multi-task confirm below that bar is descriptive, and `--compare`
+  across batches/versions is always exploratory.
+- The `tests/test_timeout_marker_policy.py` KNOWN_LONG census rows for
+  every measure timeout marker landed with round 4 (the narrow fix
+  deferred since round 1); the policy test is green.

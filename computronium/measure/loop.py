@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Self
 
 from computronium.measure.batch import ExperimentBatch, scan_batches
+from computronium.measure.claims import freeze_confirm
 from computronium.measure.report import (
     build_report,
     coverage_entries,
@@ -35,8 +36,8 @@ from computronium.measure.runner import Job, execute_jobs
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
-    from computronium.experiment.schema.coordinate import Schedule
-    from computronium.measure.batch import Result
+    from computronium.experiment.schema.coordinate import Coordinate, Schedule
+    from computronium.measure.batch import BatchSnapshot, Result
 
 __all__ = [
     "LoopOutcome",
@@ -54,7 +55,10 @@ __all__ = [
 _STAGES: dict[str, tuple[tuple[int, ...], int]] = {
     "startup": ((0,), 2),
     "short": ((0, 1), 1),
+    "confirm": ((), 3),
 }
+_CONFIRM_PER_LIST = 5
+_CONFIRM_LISTS = 2
 _FAILED_PARTS_LIMIT = 3
 
 
@@ -427,7 +431,7 @@ def _run_search_stage(
     timeout_for: Callable[[Job], float] | None,
 ) -> tuple[PassOutcome | None, bool]:
     """The search stage for an exhausted explore table: pass and streak delta."""
-    if up_to != "search":
+    if up_to not in {"search", "confirm"}:
         return None, False
     passed = _search_pass(
         results_dir,
@@ -442,6 +446,252 @@ def _run_search_stage(
     if passed is None:
         return None, False
     return passed, passed.ok == 0 and passed.spend > 0
+
+
+def _confirm_candidate(
+    snapshots: Sequence[BatchSnapshot], task: str, device: str
+) -> tuple[Coordinate, Coordinate] | None:
+    """(best measured treatment, reference) for one task's confirm pass."""
+    from computronium.experiment.schema.coordinate import Coordinate
+    from computronium.measure.systems import reference_system
+
+    reference = reference_system(task, device=device)
+    best_row: Result | None = None
+    best_score: float | None = None
+    for snap in snapshots:
+        for row in snap.results:
+            if (
+                row.task != task
+                or row.system_hash == reference.cell_key()
+                or row.status != "ok"
+            ):
+                continue
+            score = row.score()
+            if score is None:
+                continue
+            better = (
+                best_score is None
+                or (row.direction == "maximize" and score > best_score)
+                or (row.direction != "maximize" and score < best_score)
+            )
+            if better:
+                best_row, best_score = row, score
+    if best_row is None:
+        return None
+    try:
+        treatment = Coordinate.from_dict(dict(best_row.system))
+    except Exception:  # ruff: ignore[blind-except] - an unreadable best cannot be confirmed
+        return None
+    return treatment, reference
+
+
+def _already_confirmed(
+    snapshots: Sequence[BatchSnapshot], task: str, pair: frozenset[str]
+) -> bool:
+    """Whether a confirm batch for this task already covers this pair."""
+    for snap in snapshots:
+        header = snap.header
+        if header.get("kind") != "confirm":
+            continue
+        tasks = header.get("tasks")
+        confirm = header.get("confirm")
+        metas = confirm.get("systems") if isinstance(confirm, dict) else None
+        if (
+            not isinstance(tasks, list)
+            or task not in tasks
+            or not isinstance(metas, list)
+        ):
+            continue
+        hashes = {
+            str(m.get("system_hash"))
+            for m in metas
+            if isinstance(m, dict) and m.get("system_hash")
+        }
+        if pair <= hashes:
+            return True
+    return False
+
+
+def _write_confirm_pass(  # ruff: ignore[too-many-arguments] - one confirm pass's write inputs
+    results_dir: Path,
+    index: int,
+    task: str,
+    treatment: Coordinate,
+    reference: Coordinate,
+    seed_lists: Sequence[Sequence[int]],
+    tuning: Sequence[int],
+    *,
+    workers: int,
+    device: str,
+    timeout_for: Callable[[Job], float] | None,
+) -> PassOutcome:
+    """Write one confirm batch (frozen header first) and run its jobs."""
+    confirm = freeze_confirm(
+        task, [treatment, reference], seed_lists, tuning_results=tuning
+    )
+    jobs = [
+        Job(
+            coordinate=coordinate, schedule=_schedule_for("confirm", task, seed, device)
+        )
+        for coordinate in (treatment, reference)
+        for one in seed_lists
+        for seed in one
+    ]
+    header: dict[str, object] = {
+        "question": f"loop confirm {task}",
+        "proposed_by": "loop",
+        "kind": "confirm",
+        "declared": {"systems": [c.to_dict() for c in (treatment, reference)]},
+        "tasks": [task],
+        "epochs": _STAGES["confirm"][1],
+        "fidelity": "L1",
+        "max_results": len(jobs),
+        "confirm": confirm,
+    }
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S")
+    path = results_dir / f"loop-confirm-{index:04d}-{stamp}.sqlite3"
+    batch = ExperimentBatch.create(path, header)
+    try:
+        written = execute_jobs(batch, jobs, workers=workers, timeout_for=timeout_for)
+    finally:
+        batch.close()
+    return PassOutcome(
+        index=index,
+        batch_id=batch.id,
+        path=path,
+        stage="confirm",
+        written=len(written),
+        ok=sum(1 for row in written if row.status == "ok"),
+        refused=sum(1 for row in written if row.status == "refused"),
+        spend=sum(1 for row in written if row.status != "refused"),
+    )
+
+
+def _confirm_pass(
+    results_dir: Path,
+    index: int,
+    entries: Sequence[Mapping[str, object]],
+    snapshots: Sequence[BatchSnapshot],
+    remaining: int,
+    *,
+    workers: int,
+    device: str,
+    timeout_for: Callable[[Job], float] | None,
+) -> tuple[PassOutcome | None, str]:
+    """One confirm pass: fresh seed lists, frozen header, full short length."""
+    from computronium.measure.claims import fresh_seed_lists
+
+    needed = _CONFIRM_PER_LIST * _CONFIRM_LISTS * 2
+    for entry in entries:
+        task = str(entry.get("task"))
+        candidate = _confirm_candidate(snapshots, task, device)
+        if candidate is None:
+            continue
+        treatment, reference = candidate
+        pair = frozenset({treatment.cell_key(), reference.cell_key()})
+        if _already_confirmed(snapshots, task, pair):
+            continue
+        if remaining < needed:
+            return (
+                None,
+                f"confirm stage needs {needed} results for {task}; budget short",
+            )
+        hashes = [treatment.cell_key(), reference.cell_key()]
+        seed_lists = fresh_seed_lists(
+            snapshots, hashes, task, n_lists=_CONFIRM_LISTS, per_list=_CONFIRM_PER_LIST
+        )
+        tuning = [
+            sum(
+                1
+                for snap in snapshots
+                if snap.header.get("kind") == "search"
+                for row in snap.results
+                if row.task == task
+                and row.system_hash == system_hash
+                and row.status == "ok"
+            )
+            for system_hash in hashes
+        ]
+        return _write_confirm_pass(
+            results_dir,
+            index,
+            task,
+            treatment,
+            reference,
+            seed_lists,
+            tuning,
+            workers=workers,
+            device=device,
+            timeout_for=timeout_for,
+        ), ""
+    return None, "no entries left at the explore, search or confirm stages"
+
+
+def _run_confirm_stage(
+    results_dir: Path,
+    index: int,
+    entries: Sequence[Mapping[str, object]],
+    snapshots: Sequence[BatchSnapshot],
+    remaining: int,
+    *,
+    workers: int,
+    device: str,
+    timeout_for: Callable[[Job], float] | None,
+) -> tuple[PassOutcome | None, bool, str]:
+    """The confirm stage once explore and search are exhausted."""
+    passed, reason = _confirm_pass(
+        results_dir,
+        index,
+        entries,
+        snapshots,
+        remaining,
+        workers=workers,
+        device=device,
+        timeout_for=timeout_for,
+    )
+    failed = passed is not None and passed.ok == 0 and passed.spend > 0
+    return passed, failed, reason
+
+
+def _exhausted_pass(  # ruff: ignore[too-many-arguments] - search+confirm dispatch needs the loop state
+    results_dir: Path,
+    index: int,
+    entries: Sequence[Mapping[str, object]],
+    snapshots: Sequence[BatchSnapshot],
+    searched: set[str],
+    remaining: int,
+    *,
+    up_to: str,
+    workers: int,
+    device: str,
+    timeout_for: Callable[[Job], float] | None,
+) -> tuple[PassOutcome | None, bool, str]:
+    """Search, then confirm, once the explore table has no pending entries."""
+    searched_pass, failed_delta = _run_search_stage(
+        results_dir,
+        index,
+        entries,
+        searched,
+        remaining,
+        up_to=up_to,
+        workers=workers,
+        device=device,
+        timeout_for=timeout_for,
+    )
+    if searched_pass is not None:
+        return searched_pass, failed_delta, ""
+    if up_to == "confirm":
+        return _run_confirm_stage(
+            results_dir,
+            index,
+            entries,
+            snapshots,
+            remaining,
+            workers=workers,
+            device=device,
+            timeout_for=timeout_for,
+        )
+    return None, False, "no entries left at the explore stages"
 
 
 def _run_loop_body(  # ruff: ignore[too-many-locals] - one loop: budget, passes, failure streak, gate
@@ -471,10 +721,11 @@ def _run_loop_body(  # ruff: ignore[too-many-locals] - one loop: budget, passes,
             if (stage := _stage_for(entry)) is not None
         ]
         if not pending:
-            searched_pass, failed_delta = _run_search_stage(
+            stage_pass, failed_delta, exhausted = _exhausted_pass(
                 results_dir,
                 index,
                 entries,
+                snapshots,
                 searched,
                 budget_results - spent,
                 up_to=up_to,
@@ -482,11 +733,11 @@ def _run_loop_body(  # ruff: ignore[too-many-locals] - one loop: budget, passes,
                 device=device,
                 timeout_for=timeout_for,
             )
-            if searched_pass is None:
-                stopped = "no entries left at the explore stages"
+            if stage_pass is None:
+                stopped = exhausted
                 break
-            passes.append(searched_pass)
-            spent += searched_pass.spend
+            passes.append(stage_pass)
+            spent += stage_pass.spend
             failed_parts = failed_parts + 1 if failed_delta else 0
             report_paths.extend(
                 _write_pass_reports(results_dir, reports_dir, index, tasks)

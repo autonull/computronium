@@ -14,6 +14,12 @@ from collections import Counter
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, cast
 
+from computronium.measure.claims import (
+    compare_pair,
+    evaluate_claims,
+    exploratory_comparisons,
+)
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
@@ -182,7 +188,7 @@ def _task_entries(
     task_times: Sequence[float],
 ) -> list[dict[str, object]]:
     """One task's every-option entries, classified and priced."""
-    from computronium.measure.systems import every_option_systems
+    from computronium.measure.systems import every_option_systems, refusal_for
 
     systems = every_option_systems(task)
     reference = systems[0]
@@ -203,6 +209,7 @@ def _task_entries(
                 break
         rows = indexed.get((task, system.cell_key()), [])
         classification, cause, ok_seeds, error = _classify(rows)
+        refusal = refusal_for(system, task)
         own_times = [
             r.walltime_s for r in rows if r.status == "ok" and r.walltime_s > 0
         ]
@@ -213,6 +220,8 @@ def _task_entries(
             "system": system.to_dict(),
             "system_hash": system.cell_key(),
             "classification": classification,
+            "legal": refusal is None,
+            "refusal": refusal,
             "cause": cause,
             "ok_seeds": ok_seeds,
             "price_s": _mean(own_times) or _mean(task_ok_times) or _mean(task_times),
@@ -252,17 +261,26 @@ def order_entries(
 
 
 def coverage_gate(entries: Sequence[Mapping[str, object]]) -> dict[str, object]:
-    """Whether every entry is classified finished; thin/not-measured fail."""
+    """Whether every legal pair is classified finished; thin/not-measured fail.
+
+    Legal pairs are counted from the legality code (each entry's ``legal``
+    flag, set by ``refusal_for``); an illegal pair needs no measurement to
+    be finished, though a refused row may still record why.
+    """
+    legal = [e for e in entries if e.get("legal", True)]
+    legal_by_class = Counter(str(e.get("classification")) for e in legal)
     by_class = Counter(str(e.get("classification")) for e in entries)
     reasons = [
-        f"{by_class[name]} entr{'ies' if by_class[name] != 1 else 'y'} {name}"
+        f"{legal_by_class[name]} legal entr{'ies' if legal_by_class[name] != 1 else 'y'} {name}"
         for name in sorted(_UNFINISHED)
-        if by_class.get(name)
+        if legal_by_class.get(name)
     ]
     return {
         "passed": not reasons,
         "reasons": reasons,
         "by_classification": dict(sorted(by_class.items())),
+        "legal_pairs": len(legal),
+        "illegal_pairs": len(entries) - len(legal),
     }
 
 
@@ -376,11 +394,32 @@ def _disagreements(snapshots: Sequence[BatchSnapshot]) -> list[dict[str, object]
     return flagged
 
 
+def _best_tradeoffs(snapshots: Sequence[BatchSnapshot]) -> list[dict[str, object]]:
+    """Best per task against what measuring that system cost (results, time)."""
+    best = _best_per_task(snapshots)
+    tradeoffs: list[dict[str, object]] = []
+    for task, payload in sorted(best.items()):
+        rows = [
+            row
+            for snap in snapshots
+            for row in snap.results
+            if row.task == task and row.system_hash == payload["system_hash"]
+        ]
+        tradeoffs.append({
+            **payload,
+            "task": task,
+            "results_spent": len(rows),
+            "walltime_s": sum(row.walltime_s for row in rows),
+        })
+    return tradeoffs
+
+
 def build_report(
     snapshots: Sequence[BatchSnapshot],
     *,
     tasks: Sequence[str] | None = None,
     previous: Mapping[str, object] | None = None,
+    compare: tuple[str, str] | None = None,
 ) -> dict[str, object]:
     """The one report data structure: state first, then progress."""
     chosen = (
@@ -406,10 +445,25 @@ def build_report(
                 prev_classified = sum(
                     int(n) for name, n in prev_by.items() if name not in _UNFINISHED
                 )
+    claims_section = {
+        "claims": evaluate_claims(snapshots),
+        "exploratory": exploratory_comparisons(snapshots),
+        "best_tradeoffs": _best_tradeoffs(snapshots),
+        "requested_comparison": (
+            compare_pair(snapshots, compare[0], compare[1])
+            if compare is not None
+            else None
+        ),
+    }
     findings = [
         f"best on {task}: {payload['value']} ({payload['metric']}) in {payload['batch']}"
         for task, payload in best.items()
     ]
+    findings.extend(
+        f"claim check {claim['batch']}: {claim['verdict']}"
+        + (f" effect {claim['effect']}" if claim.get("effect") is not None else "")
+        for claim in cast("list[dict[str, object]]", claims_section["claims"])
+    )
     if failures:
         findings.append(
             f"{len(failures)} failure cluster(s); largest: {failures[0]['cause']}"
@@ -440,6 +494,8 @@ def build_report(
         "counts": counts(snapshots),
         "coverage": {"entries": entries, "gate": gate},
         "best_per_task": best,
+        "claims": claims_section["claims"],
+        "exploratory": claims_section["exploratory"],
         "failures": failures,
         "tests": _test_map(snapshots),
         "batches": batches,
@@ -447,6 +503,9 @@ def build_report(
         "progress": {
             "newly_classified": classified - prev_classified,
             "findings": findings,
+            "claims": claims_section["claims"],
+            "best_tradeoffs": claims_section["best_tradeoffs"],
+            "requested_comparison": claims_section["requested_comparison"],
         },
     }
 
@@ -524,7 +583,62 @@ def render_report_md(report: Mapping[str, object]) -> str:
             ],
         )
     )
+    claims = cast("list[dict[str, object]]", report.get("claims") or [])
+    lines.append("")
+    lines.extend(
+        _table(
+            "claims (confirm ExperimentBatches)",
+            [
+                (
+                    str(c.get("batch")),
+                    f"{c.get('verdict')} — effect {c.get('effect')} "
+                    f"[{c.get('lo')}, {c.get('hi')}] p={c.get('p_value')}"
+                    + (
+                        " — failed: "
+                        + ", ".join(
+                            str(ch.get("name"))
+                            for ch in cast(
+                                "list[dict[str, object]]", c.get("checks") or []
+                            )
+                            if not ch.get("passed")
+                        )
+                        if any(
+                            not ch.get("passed")
+                            for ch in cast(
+                                "list[dict[str, object]]", c.get("checks") or []
+                            )
+                        )
+                        else ""
+                    ),
+                )
+                for c in claims
+            ],
+        )
+    )
+    exploratory = cast("list[dict[str, object]]", report.get("exploratory") or [])
+    lines.append("")
+    lines.extend(
+        _table(
+            "exploratory comparisons vs reference (q-values)",
+            [
+                (
+                    f"{e.get('task')} × {str(e.get('treatment'))[:12]}",
+                    f"effect {e.get('effect')} p={e.get('p_value')} "
+                    f"q={e.get('q_value')} n={e.get('n')}",
+                )
+                for e in exploratory
+            ],
+        )
+    )
+    lines.append("")
     progress = cast("dict[str, object]", report.get("progress") or {})
+    requested = progress.get("requested_comparison")
+    if isinstance(requested, Mapping):
+        lines.append(
+            f"- requested comparison: {requested.get('verdict')} "
+            f"(pooled {cast('dict[str, object]', requested.get('pooled') or {}).get('effect')})"
+        )
+        lines.append("")
     lines.extend([
         "",
         "## Progress",
@@ -566,11 +680,20 @@ def render_report_html(report: Mapping[str, object]) -> str:
     """The same report data as a static HTML snapshot (no live rescan)."""
     gate = cast("dict[str, object]", report.get("coverage", {}).get("gate", {}))  # type: ignore[attr-defined]
     by_class = cast("dict[str, int]", gate.get("by_classification") or {})
+    claims = cast("list[dict[str, object]]", report.get("claims") or [])
     body = (
-        f"<p>Coverage gate: <strong>{'PASS' if gate.get('passed') else 'FAIL'}</strong></p>"
+        f"<p>Coverage gate: <strong>{'PASS' if gate.get('passed') else 'FAIL'}</strong> "
+        f"({gate.get('legal_pairs')} legal pairs, {gate.get('illegal_pairs')} illegal)</p>"
         + _html_table(
             ["classification", "count"],
             [(_esc(k), _esc(v)) for k, v in sorted(by_class.items())],
+        )
+        + _html_table(
+            ["claim batch", "verdict", "effect"],
+            [
+                (_esc(c.get("batch")), _esc(c.get("verdict")), _esc(c.get("effect")))
+                for c in claims
+            ],
         )
         + "<p>Serve live with <code>report --serve</code> for drilldown.</p>"
     )
@@ -703,6 +826,19 @@ def _progress_page(query: Mapping[str, str], reports_dir: Path | None) -> str:
                     f"{'PASS' if past_gate.get('passed') else 'FAIL'}; counts "
                     f"{_esc(past.get('counts', {}).get('results'))} row(s).</p>"
                 )
+                past_claims = cast("list[dict[str, object]]", past.get("claims") or [])
+                if past_claims:
+                    detail += _html_table(
+                        ["claim batch", "verdict", "effect"],
+                        [
+                            (
+                                _esc(c.get("batch")),
+                                _esc(c.get("verdict")),
+                                _esc(c.get("effect")),
+                            )
+                            for c in past_claims
+                        ],
+                    )
             except OSError, json.JSONDecodeError:
                 detail = "<p>Unreadable archived report.</p>"
     return _page("progress", listing + detail)
