@@ -13,10 +13,13 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import http.client
+import ipaddress
 import json
 import os
 import secrets
 import signal
+import socket
 import subprocess  # ruff: ignore[suspicious-subprocess-import] - fix runs the named test; node jobs are children
 import sys
 import threading
@@ -24,7 +27,7 @@ import time
 import urllib.error
 import urllib.request
 from datetime import UTC, datetime
-from http.server import BaseHTTPRequestHandler
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 from urllib.parse import unquote, urlsplit
@@ -53,7 +56,6 @@ from computronium.measure.runner import Job, execute_jobs
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
-    from http.server import ThreadingHTTPServer
 
 __all__ = ["main", "make_node_server", "make_server"]
 
@@ -654,12 +656,95 @@ def _node_token(args: argparse.Namespace) -> str | None:
     return token
 
 
+def _allow_networks(
+    entries: Sequence[str],
+) -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...]:
+    """Resolve ``--allow-from`` entries to networks, or refuse to serve.
+
+    An entry is an IP, a CIDR range, or a hostname resolved now (a server
+    restart re-resolves it); an entry that resolves to nothing fails
+    closed — the node does not start accepting everyone by mistake.
+    """
+    networks: list[ipaddress.IPv4Network | ipaddress.IPv6Network] = []
+    for raw in entries:
+        entry = raw.strip()
+        if not entry:
+            continue
+        candidates: list[str] = []
+        try:
+            if "/" in entry:
+                networks.append(ipaddress.ip_network(entry, strict=False))
+                continue
+            candidates = [str(ipaddress.ip_address(entry))]
+        except ValueError:
+            try:
+                candidates = sorted({
+                    str(info[4][0])
+                    for info in socket.getaddrinfo(entry, None)
+                    if info[4]
+                })
+            except OSError:
+                candidates = []
+            if not candidates:
+                msg = f"--allow-from {entry!r} is not an IP, CIDR range or resolvable hostname"
+                raise ValueError(msg) from None
+        for candidate in candidates:
+            address = ipaddress.ip_address(candidate)
+            prefix = 32 if address.version == 4 else 128
+            networks.append(ipaddress.ip_network(f"{candidate}/{prefix}"))
+    return tuple(dict.fromkeys(networks))
+
+
+def _client_allowed(
+    networks: Sequence[ipaddress.IPv4Network | ipaddress.IPv6Network],
+    client_ip: str,
+) -> bool:
+    """Whether ``client_ip`` is inside any allow-from network (empty = any)."""
+    if not networks:
+        return True
+    try:
+        address = ipaddress.ip_address(client_ip)
+    except ValueError:
+        return False
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
+        address = address.ipv4_mapped
+    return any(
+        address.version == network.version and address in network
+        for network in networks
+    )
+
+
+class _NodeServer(ThreadingHTTPServer):
+    """The node server: refused peers are closed before any handler runs."""
+
+    allow_networks: ClassVar[
+        tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...]
+    ] = ()
+
+    def process_request(
+        self, request: socket.socket, client_address: tuple[str, int]
+    ) -> None:
+        client_ip = str(client_address[0])
+        if not _client_allowed(self.allow_networks, client_ip):
+            print(
+                f"node: refused connection from {client_ip} (not in --allow-from)",
+                file=sys.stderr,
+                flush=True,
+            )
+            with contextlib.suppress(OSError):
+                request.shutdown(socket.SHUT_RDWR)
+            request.close()
+            return
+        super().process_request(request, client_address)
+
+
 class _NodeHandler(BaseHTTPRequestHandler):
     """Node HTTP endpoints for one bound _NodeJobs instance."""
 
     jobs: ClassVar[_NodeJobs]
     root: Path
     token: str | None
+    allow_from: ClassVar[tuple[str, ...]] = ()
 
     def _send(self, code: int, payload: dict[str, object]) -> None:
         body = (json.dumps(payload, indent=2, sort_keys=True) + "\n").encode()
@@ -685,7 +770,7 @@ class _NodeHandler(BaseHTTPRequestHandler):
     def _get(self) -> None:
         path = urlsplit(self.path).path
         if path in {"/v1/health", "/v1/status"}:
-            self._send(200, self.jobs.status())
+            self._send(200, {**self.jobs.status(), "allow_from": list(self.allow_from)})
         elif path.startswith("/v1/jobs/"):
             self._one_job(path.removeprefix("/v1/jobs/"))
         elif path.startswith("/v1/artifacts/"):
@@ -755,29 +840,43 @@ def make_node_server(
     port: int = 8000,
     *,
     token: str | None = None,
+    allow_from: Sequence[str] = (),
 ) -> ThreadingHTTPServer:
-    """The node HTTP server: health/status, jobs, cancel, artifacts."""
-    from http.server import ThreadingHTTPServer
+    """The node HTTP server: health/status, jobs, cancel, artifacts.
 
+    ``allow_from`` entries (IPs, CIDR ranges, hostnames) restrict which
+    clients may connect at all — checked at accept time, before the token
+    — so a tokenless node can still refuse every unlisted peer.
+    """
     root = Path(results_dir)
     jobs = _NodeJobs(root)
+    allowed = tuple(allow_from)
     handler = type(
         "BoundNodeHandler",
         (_NodeHandler,),
-        {"jobs": jobs, "root": root, "token": token},
+        {"jobs": jobs, "root": root, "token": token, "allow_from": allowed},
     )
-    server = ThreadingHTTPServer((host, port), handler)
+    server_class = type(
+        "BoundNodeServer", (_NodeServer,), {"allow_networks": _allow_networks(allowed)}
+    )
+    server = server_class((host, port), handler)
     server.node_jobs = jobs  # type: ignore[attr-defined]
     return server
 
 
 def _serve_node(args: argparse.Namespace) -> int:
+    allowed = tuple(getattr(args, "allow_from", None) or ())
     server = make_node_server(
-        Path(args.results_dir), args.host, args.port, token=_node_token(args)
+        Path(args.results_dir),
+        args.host,
+        args.port,
+        token=_node_token(args),
+        allow_from=allowed,
     )
+    restriction = f" (allow-from: {', '.join(allowed)})" if allowed else ""
     print(
         f"node: serving {args.results_dir} at "
-        f"http://{args.host}:{server.server_address[1]}",
+        f"http://{args.host}:{server.server_address[1]}{restriction}",
         flush=True,
     )
     try:
@@ -809,6 +908,12 @@ def _node_request(
     except urllib.error.HTTPError as exc:
         body = json.loads(exc.read() or b"{}")
         return exc.code, body if isinstance(body, dict) else {"error": str(body)}
+    except (
+        urllib.error.URLError,
+        http.client.RemoteDisconnected,
+        ConnectionError,
+    ) as exc:
+        return 0, {"error": f"node unreachable at {base}: {exc}"}
 
 
 def _run_node_call(args: argparse.Namespace) -> int:
@@ -968,6 +1073,17 @@ def _add_node_parser(sub: argparse._SubParsersAction) -> None:
     serve.add_argument("--port", type=int, default=8000)
     serve.add_argument("--results-dir", default="results/exp")
     serve.add_argument("--token-file", default=None)
+    serve.add_argument(
+        "--allow-from",
+        "--auth-host",
+        dest="allow_from",
+        action="append",
+        default=None,
+        metavar="CLIENT",
+        help="only accept connections from CLIENT (IP, CIDR range or hostname; "
+        "repeatable; default: any). Checked before the token, so it "
+        "restricts a tokenless node too. --auth-host is an alias",
+    )
     call = actions.add_parser("call", help="direct a node")
     call.add_argument("--host", default="127.0.0.1")
     call.add_argument("--port", type=int, default=8000)

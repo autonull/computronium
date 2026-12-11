@@ -51,8 +51,15 @@ def _request(
 
 
 @contextmanager
-def _node(results_dir: Path) -> Generator[str]:
-    server = make_node_server(results_dir, "127.0.0.1", 0, token=_TOKEN)
+def _node(
+    results_dir: Path,
+    *,
+    token: str | None = _TOKEN,
+    allow_from: tuple[str, ...] = (),
+) -> Generator[str]:
+    server = make_node_server(
+        results_dir, "127.0.0.1", 0, token=token, allow_from=allow_from
+    )
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -126,6 +133,41 @@ def test_a_node_job_produces_an_experiment_batch(tmp_path: Path) -> None:
         )
         with urllib.request.urlopen(request, timeout=30) as response:  # ruff: ignore[suspicious-url-open-usage] - loopback test server
             assert response.read(15) == b"SQLite format 3"
+
+
+def test_allow_from_accepts_only_listed_clients(tmp_path: Path) -> None:
+    # No token at all: the allowlist alone decides who may connect.
+    with _node(tmp_path / "exp", token=None, allow_from=("127.0.0.1",)) as base:
+        code, payload = _request(base, "GET", "/v1/health", token=None)
+        assert code == 200
+        assert payload["allow_from"] == ["127.0.0.1"]
+    with _node(tmp_path / "exp2", token=None, allow_from=("localhost",)) as base:
+        code, _payload = _request(base, "GET", "/v1/health", token=None)
+        assert code == 200
+    with _node(tmp_path / "exp3", token=None, allow_from=("127.0.0.0/8",)) as base:
+        code, _payload = _request(base, "GET", "/v1/health", token=None)
+        assert code == 200
+
+
+def test_allow_from_closes_unlisted_peers(tmp_path: Path) -> None:
+    import http.client
+
+    with (
+        _node(tmp_path / "exp", token=None, allow_from=("192.0.2.1",)) as base,
+        pytest.raises((
+            urllib.error.URLError,
+            http.client.RemoteDisconnected,
+            ConnectionError,
+        )),
+    ):
+        _request(base, "GET", "/v1/health", token=None)
+
+
+def test_an_unresolvable_allow_from_refuses_to_serve(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match=r"does not resolve|not an IP"):
+        make_node_server(
+            tmp_path / "exp", "127.0.0.1", 0, allow_from=("nonexistent.invalid",)
+        )
 
 
 def test_no_token_no_control(tmp_path: Path) -> None:
