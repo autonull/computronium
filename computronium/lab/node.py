@@ -105,7 +105,11 @@ class JobNotFoundError(KeyError):
 
 @dataclass(frozen=True, slots=True)
 class NodeConfig:
-    """One node's identity and its lab files. Absolutes keep jobs honest."""
+    """One node's identity and its lab files. Absolutes keep jobs honest.
+
+    ``noauth`` is an explicit operator choice: every control route answers
+    without a token, so the bind must stay on a trusted network.
+    """
 
     host_id: str
     root: Path
@@ -113,6 +117,7 @@ class NodeConfig:
     pilot: Path
     report: Path
     token: str = ""
+    noauth: bool = False
 
     @property
     def jobs_dir(self) -> Path:
@@ -726,12 +731,22 @@ class NodeTarget:
     factor: float = 1.0
 
 
-def write_node_file(path: Path, *, name: str, base_url: str, token_file: Path) -> Path:
-    """Write the one-entry nodes file a coordinator reads, atomically."""
+def write_node_file(
+    path: Path, *, name: str, base_url: str, token_file: Path | None
+) -> Path:
+    """Write the one-entry nodes file a coordinator reads, atomically.
+
+    ``token_file`` is ``None`` for an open node: the entry names an empty
+    token, so the client sends no credential and the open server accepts it.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
-    entries = [{"name": name, "base_url": base_url, "token_file": str(token_file)}]
+    entry: dict[str, object] = {"name": name, "base_url": base_url}
+    if token_file is None:
+        entry["token"] = ""
+    else:
+        entry["token_file"] = str(token_file)
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(entries, indent=2), encoding="utf-8")
+    tmp.write_text(json.dumps([entry], indent=2), encoding="utf-8")
     tmp.replace(path)
     return path
 
@@ -1010,6 +1025,8 @@ class UpdateRequest(BaseModel):
 
 
 def _authorize(config: NodeConfig, request: object) -> None:
+    if config.noauth:
+        return
     if not config.token:
         msg = "node has no token configured; refusing all control"
         raise HTTPException(status_code=503, detail=msg)

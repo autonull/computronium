@@ -227,6 +227,10 @@ _SPECIFIC_FLAGS = {
     "lane": {"default": None, "choices": ("measure", "fix"), "help": "round lane"},
     "mcp": {"action": "store_true", "help": "serve MCP"},
     "node": {"default": None, "help": "node URL to pull from"},
+    "noauth": {
+        "action": "store_true",
+        "help": "serve without a token; every control route is open (trusted networks only)",
+    },
     "nodes_file": {
         "type": Path,
         "default": None,
@@ -317,6 +321,7 @@ _COMMAND_SPECIFIC = {
         "bind",
         "port",
         "token_file",
+        "noauth",
         "host_id",
         "node",
         "into",
@@ -324,7 +329,15 @@ _COMMAND_SPECIFIC = {
         "nodes_file",
         "pilot",
     ),
-    "server": ("bind", "port", "token_file", "host_id", "advertise", "pilot"),
+    "server": (
+        "bind",
+        "port",
+        "token_file",
+        "noauth",
+        "host_id",
+        "advertise",
+        "pilot",
+    ),
     "update": ("nodes_file", "to", "check", "json"),
     "status": ("json",),
     "doctor": ("baseline", "pilot"),
@@ -2811,7 +2824,11 @@ def _beside(path: Path, root: Path) -> Path:
 
 
 def _node_config(
-    config: LabConfig, host_id: str, token_file: Path | None
+    config: LabConfig,
+    host_id: str,
+    token_file: Path | None,
+    *,
+    noauth: bool = False,
 ) -> NodeConfig:
     """One node's files: the store's parent is its root, the token its value."""
     from computronium.lab.node import NodeConfig
@@ -2828,6 +2845,7 @@ def _node_config(
         pilot=config.pilot_path,
         report=config.report_path,
         token=token,
+        noauth=noauth,
     )
 
 
@@ -2836,8 +2854,14 @@ def _server_argv(args: argparse.Namespace) -> list[str]:
     argv = [sys.executable, "-m", "computronium.lab.cli", "server"]
     for flag in (*_COMMON_FLAGS, *_COMMAND_SPECIFIC["server"]):
         value = getattr(args, flag, None)
-        if value is not None:
-            argv += [f"--{flag.replace('_', '-')}", str(value)]
+        option = f"--{flag.replace('_', '-')}"
+        if isinstance(value, bool):
+            if value:
+                argv.append(option)
+            continue
+        if value is None:
+            continue
+        argv += [option, str(value)]
     return argv
 
 
@@ -2860,13 +2884,19 @@ def _run_server(args: argparse.Namespace) -> int:
         print("server: needs a virtualenv; the update syncs sys.prefix")
         return 2
     root = config.store.parent
-    token_path = args.token_file or root / "node.token"
-    try:
-        ensure_token(token_path)
-    except ValueError as exc:
-        print(f"server: {exc}")
-        return 2
-    node_config = _node_config(config, args.host_id or socket.gethostname(), token_path)
+    token_path = None if args.noauth else (args.token_file or root / "node.token")
+    if token_path is not None:
+        try:
+            ensure_token(token_path)
+        except ValueError as exc:
+            print(f"server: {exc}")
+            return 2
+    node_config = _node_config(
+        config,
+        args.host_id or socket.gethostname(),
+        token_path,
+        noauth=args.noauth,
+    )
     port = args.port or DEFAULT_PORT
     host = args.advertise or lan_address()
     try:
@@ -2879,12 +2909,15 @@ def _run_server(args: argparse.Namespace) -> int:
         root / "node.json",
         name=node_config.host_id,
         base_url=f"http://{host}:{port}",
-        token_file=_beside(token_path, root),
+        token_file=None if token_path is None else _beside(token_path, root),
     )
     bind = args.bind or SERVER_BIND
     print(f"server: {bind}:{port}")
     print(f"server: node file {node_file}")
-    print(f"server: token file {token_path}")
+    if token_path is None:
+        print("server: noauth; every control route is open (trusted networks only)")
+    else:
+        print(f"server: token file {token_path}")
     serve(
         node_config,
         bind=bind,
@@ -2947,12 +2980,15 @@ def _run_node(args: argparse.Namespace) -> int:
 
     config = _config(args)
     node_config = _node_config(
-        config, args.host_id or socket.gethostname(), args.token_file
+        config,
+        args.host_id or socket.gethostname(),
+        args.token_file,
+        noauth=args.noauth,
     )
     code = 2
     if args.serve or args.mcp:
-        if args.serve and not node_config.token:
-            print("node: --serve needs --token-file with the node token")
+        if args.serve and not node_config.token and not node_config.noauth:
+            print("node: --serve needs --token-file, or --noauth")
         else:
             if args.mcp:
                 from computronium.lab.node_mcp import serve_mcp

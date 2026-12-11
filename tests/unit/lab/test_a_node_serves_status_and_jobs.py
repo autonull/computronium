@@ -17,6 +17,7 @@ one-job guard removed (409 test), merge switched to INSERT OR REPLACE
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import secrets
 import socket
@@ -226,6 +227,14 @@ def test_node_requires_token_and_runs_a_job(tmp_path: Path) -> None:
         )
         assert final["status"] == "done"
         assert "node-job-ok" in str(final["log_tail"])
+
+
+def test_a_noauth_node_answers_without_a_token(tmp_path: Path) -> None:
+    """The operator's explicit choice: no token, the control routes answer."""
+    config = dataclasses.replace(_config(tmp_path), token="", noauth=True)
+    with _server(config, _print_argv) as base:
+        health = json.loads(_raw(base, "/v1/health", token=None))
+        assert health["host_id"] == "test-node"
 
 
 def test_node_refuses_a_second_job_until_cancelled(tmp_path: Path) -> None:
