@@ -1,0 +1,130 @@
+# TODO134 — a claim starts at two fresh boxes
+
+> Continues TODO133 (the loop) and TODO132 (the node). The loop and its
+> six rules are unchanged; this page applies the guard to one fresh pair.
+
+The measured state (digits, 2026-12-11):
+
+```text
+the reference's tuned point  0.9278 at 3 epochs (numeric-only search)
+the walk's best box          0.9806 at 10 epochs
+TPE on the walk's box        0.9639 at 3 epochs (--tune, 128 cells)
+full 6-axis TPE              0.8889 (25 legal completes)
+```
+
+`registration.post_hoc` refuses a claim when *either* box has a cell
+before the registration. Both boxes of the digits pair are measured, so
+0.9639 vs 0.9278 is an exploratory effect, never a claim. The walk and
+the tune produce candidates and references; they cannot carry a claim.
+
+**One idea: a claim is a fresh pair.** Pick two boxes the store has
+never measured (same task, same budget, one axis apart), write the
+registration, then measure them at five seeds. The first measurement is
+the claim; a second one is a coordinate. Exploration guides which pair
+is worth running; the fresh pair carries the claim.
+
+## The strategy, in six lines
+
+| # | rule | lives in |
+|---|---|---|
+| 1 | the queue's unit is the identity that moves, never a row | `defects.Defect.key`; `cli._select_defects` |
+| 2 | the cheapest rung that can settle it answers: rule → one cell → batch → claim | `sec.decide` |
+| 3 | a verdict is a seed set: cleared, refused, `unstable`; a straddle is named | `triage.seed_set` |
+| 4 | a close postdates its defect and clears every seed | `cli._retests`, `defects._passes` |
+| 5 | spend is declared before it runs: hours, rounds, cells | `campaign --hours`, `sec --rounds` |
+| 6 | the page is a query; the store and `sec.log` are the record | `render_lab_report`, `sec.record` |
+
+Rules 1-4 are TODO133's; 5-6 are the guardrails. This page adds no rule:
+rule 4 is why the pair must be fresh.
+
+## What this page is not
+
+- not the tuned box as a claim (both boxes measured: exploratory);
+- not the error lane (refused boxes are a free read, not a page);
+- not the remote lane (TODO132 closed the update and the restart);
+- no new command, no new dependency, no second ledger.
+
+## The one thing that runs
+
+```text
+uv run comp claim --registration configs/lab/spiral_*.json \
+  --store results/lab/todo130/digits.sqlite3 --task spiral --epochs 3
+```
+
+The pair: `spiral`, feedforward vs conv, `update.step_size=0.02`, five
+paired seeds, 3 epochs. `spiral` has 0 cells; both boxes are unmeasured
+there; the registration is written before them.
+
+## The two numbers
+
+```text
+before   spiral: 0 cells; the pair unmeasured; margin 0.01
+target   the paired effect with CI, p and MDE; a claim, a coordinate or a named refusal
+```
+
+A run that does not move the second line is not this page's work.
+
+## The rounds
+
+| round | batch | done when | lock |
+|---|---|---|---|
+| **0** | this page: the fresh pair and the guard | the plan names the pair, its budget and what is not the work | — |
+| **1** | **the pair**: the registration, then the cells | the cells postdate the registration; `post_hoc` reads false | `test_a_claim_starts_fresh.py` |
+| **2** | **the verdict**: the paired effect, its CI, p, MDE | a claim clears; a coordinate or a refusal is named, not retried | the same lock |
+| **3** | **the reference**: a claim writes the treatment as the task's reference | `reference.json` gains the spiral box; a coordinate writes nothing | `test_a_claim_moves_the_reference.py` |
+| **4** | **the run**: the claim on spiral, an ovh sweep on xor, the page | the page names the pair, its cells and verdict; the xor shard merges by key | the loop and page locks |
+
+One commit per round. Rounds 1-2 spend 10 cells (5 seeds, 2 boxes);
+round 4 spends the ovh sweep's budget, merged by key.
+
+## Rules enforced in code
+
+| rule | where | test |
+|---|---|---|
+| a claim is a first measurement | `registration.post_hoc` | `test_a_claim_starts_fresh.py` |
+| a claim moves the reference, a coordinate does not | `cli._save_reference` | `test_a_claim_moves_the_reference.py` |
+| the pair is one axis apart at one budget | `Registration.verify` | the first lock |
+| each command declares only the flags it reads | `cli._COMMAND_SPECIFIC`, the freeze | `test_each_command_declares_only_the_flags_it_reads.py` |
+
+Planted defects, watched to fail: a registration written after the
+cells (the post-hoc guard), a coordinate written as the reference (the
+save guard), a pair that moves two axes (the verify lock).
+
+## Definition of done
+
+- [ ] The spiral pair is registered before its cells; `post_hoc` false.
+- [ ] The pair measures at 5 seeds and 3 epochs; CI, p, MDE recorded.
+- [ ] The verdict is a claim, a coordinate, or a refusal, and the page
+      names it.
+- [ ] A claim writes the treatment into `reference.json`; a coordinate
+      does not.
+- [ ] An ovh sweep on `xor` merges by key; the page counts it.
+- [ ] The page re-renders with the pair and the shard.
+- [ ] The capability freeze is current, and the flags lock is green.
+- [ ] Locks:
+
+```bash
+uv run python -c "import optuna, scipy, torchvision, pytest"
+uv run python scripts/simplify/capability.py --check
+uv run python -m pytest tests/unit/lab/test_a_claim_starts_fresh.py
+uv run python -m pytest tests/unit/lab/test_a_claim_moves_the_reference.py
+uv run python -m pytest tests/unit/lab/test_each_command_declares_only_the_flags_it_reads.py
+```
+
+## Success metric
+
+```text
+before   spiral: 0 cells | the pair unmeasured
+after    the fixed-n pair's effect with its CI and p; a claim, or a named refusal
+         and, on a claim, the reference the next round starts from
+```
+
+## Progress
+
+| round | status | evidence |
+|---|---|---|
+| 0 | **draft 2026-12-11** | this page |
+| 1 | planned | the registration and the pair |
+| 2 | planned | the paired verdict |
+| 3 | planned | the reference move on a claim |
+| 4 | planned | the run, the shard and the page |
