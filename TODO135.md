@@ -668,20 +668,18 @@ needs a third table or an eighth command has the wrong design.
    the round-6 row); demo `run_records` churn reverted.
 4. [x] `git push origin main` - pushed `533ae432` 2026-12-11 (operator
    go-ahead).
-5. [ ] ovh as measure node: relaunched by the operator 2026-12-12
+5. [x] ovh as measure node - done 2026-12-12: relaunched by the operator
    (`comp node serve`, `--allow-from 71.182.163.12`, no token; status ok).
-   Proven end to end: `node call status`, a real `measure --task xor`
-   job (done, rc 0), batch artifact downloaded and read back. Remaining:
-   the node's env lacks the vision extra, so the cell row recorded
-   `error` (ImportError: torchvision.datasets ... `uv sync --extra
-   vision`) at 0 epochs - the crash-as-row design working, but no
-   measurement spent. Fix needs shell on ovh: sync the vision extra
-   (or test-full) in the node's checkout, restart the node, and one
-   ok xor row closes this. The lab `/v1/update` mechanism cannot apply
-   a lab-era tree to it (smoke imports the deleted
-   `computronium.lab.node`; restart re-enters the deleted lab serve) -
-   not needed: the node already runs measure code (its batch header
-   version matches its reported `code_version` fingerprint exactly).
+   Proven end to end: `node call status`, real `measure --task xor` jobs
+   (done, rc 0), batch artifacts downloaded and read back, header version
+   matching the node's `code_version` fingerprint. The first job's row
+   recorded `error` (vision extra missing on the node, 0 epochs - the
+   crash-as-row design working); after the operator synced the extra and
+   restarted the node, the rerun row is `ok`, `val_acc` 1.0 at 1 epoch.
+   The lab `/v1/update` mechanism cannot apply a lab-era tree to it
+   (smoke imports the deleted `computronium.lab.node`; restart re-enters
+   the deleted lab serve) - not needed: the node already runs measure
+   code.
 
 Nothing beyond that in the rounds table. Round 6 (below) finished the deletion,
 switched `comp` to `computronium.measure.cli:main`, updated
