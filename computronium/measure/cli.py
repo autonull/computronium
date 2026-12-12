@@ -169,6 +169,12 @@ def _jobs_for(
     ]
 
 
+#: The watchdog never goes below this, however fast the measured cell was:
+#: a sub-second budget (2x a 0.3 s xor cell) times out cold workers on
+#: first-job lazy initialisation and manufactures timeout rows.
+_MIN_TIMEOUT_S = 30.0
+
+
 def _timeout_for(args: argparse.Namespace, results_dir: Path):
     """Twice the measured time from a first timed result; fallback 600 s."""
     snapshots = scan_batches(results_dir)
@@ -182,7 +188,7 @@ def _timeout_for(args: argparse.Namespace, results_dir: Path):
         if args.timeout_s is not None:
             return float(args.timeout_s)
         measured = prices.get(job.key)
-        return 2.0 * measured if measured else _FALLBACK_TIMEOUT_S
+        return max(2.0 * measured, _MIN_TIMEOUT_S) if measured else _FALLBACK_TIMEOUT_S
 
     return _price
 
