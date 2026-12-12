@@ -794,6 +794,7 @@ extra compute must receive disjoint tasks/entry slices to pay.
 
 | campaign | **search stage + gate PASS 2026-12-12 (15)** | Local loop `--up-to search` (after C8 dataloader fix, watchdog floor, CPU device): explore stages exhausted under prior batches, one search pass per task (8 rows each, 30 ok / 1 timeout / 1 genuine long settle trial). Store: 20 batches / 918 results (784 ok). Coverage gate PASS on xor/digits/split_mnist/mnist: 252 legal — 209 measured, 60 refused, 3 blocked, 0 thin. Best: xor 1.0, split_mnist 1.0, mnist 0.9687, digits 0.9444 (search improved digits from 0.9306; search mnist best 0.9650 feedforward/gradient/ortho_adam). Notable: thermodynamic_contrast produced an ok xor row under search (recurrent/predictive_settling, 0.5275) in a killed run's batch — its startup `illegal` errors are task/settings-scoped, feeding challenge C2. Loop stopped on stage exhaustion, not budget (spent 32/240). |
 | challenge probes | **C1-C4 verdicts + void-refusal wiring 2026-12-12 (16)** | Probes on xor/digits (`scripts/probes/todo135_refusal_challenges.py`): C1 confirmed — sequence credits die at compose even with task_refusal patched out (`sequence_credit_requires_recurrent_geometry`); implementations cannot consume flat batches. C4 confirmed — causal_transformer trains on digits (rank-3 declared shape, vision patch mode) and the token-lane refusal is correct on flat tasks. C2/C3 root-caused: every `illegal` error in the store is a cross-axis void rule (surrogate->routing, thermodynamic->settle dynamics, diffusion->recurrent, settle dynamics->their credit sets, readout-plasticity x gradient) enforced at compose but missing from `task_refusal`, so cells died in workers instead of refusing — this also explains C6's settle-dynamics 0-ok startup rows (paired with the reference by the one-axis sweep, never with their required credits/geometries). Fix: `task_refusal` now applies the compiled void constraints (cached compile; single source remains the legality registry, which `System.validate` already evaluates). Correct pairings verified legal + trainable; locks in `test_task_shape_refusal_lock`. C8 done (f7ff64db). Remaining open: C5 pair enumeration, C6 settle pairings trainability, C7 tuned verdicts. |
+| post-6 | **handoff 2026-12-12 (17)** | Plan updated for a fresh session: state snapshot, resume checklist, ordered next work (C5, C6, C7, widen tasks, confirm on operator decision), and measured constraints (CPU>GPU here, fingerprint lineage, ovh stood down at 0.33x with disjoint-work requirement). 10 commits unpushed pending operator go-ahead. |
 ## Remaining
 
 **Resume checklist (round-6 close-out) - done 2026-12-11 except the ovh tail:**
@@ -850,6 +851,69 @@ Round 5–6 seams, by design:
   claims need ≥3 tasks/≥2 families with I² ≤ 0.5.
 - The timeout-marker census is closed (round 4); new marked tests add
   their KNOWN_LONG row in the same commit.
+
+### Resume here (handoff 2026-12-12, rows 10-16 landed)
+
+State at handoff: HEAD `3a0cc65b`, **10 commits ahead of `origin/main`, not
+pushed** (push needs operator go-ahead, as before). Working tree clean; no
+loop or node process running; no supervisor lock. Evidence store
+`results/exp/`: 20 batches / 918 results (784 ok) at the row-15 report;
+coverage gate **PASS** on xor/digits/split_mnist/mnist (252 legal: 209
+measured, 60 refused, 3 blocked, 0 thin). Best: xor 1.0, split_mnist 1.0,
+mnist 0.9687, digits 0.9444.
+
+Resume checklist:
+
+1. Dev-env smoke (`uv run python -c "import optuna, scipy, torchvision,
+   pytest"`) and `git status` / `git log --oneline -5`.
+2. Operator decision: push the 10 unpushed commits.
+3. Pick next work from the ordered list below; the challenge table
+   (C1-C8) above rows 10-16 records verdicts already reached.
+
+Next work, in order:
+
+1. **C5** geometry x shape refusals (14 rows): enumerate exact pairs from
+   the store failure map; probe each on digits/xor via direct
+   `evaluate_cell` (bypass pattern in
+   `scripts/probes/todo135_refusal_challenges.py`).
+2. **C6** settle pairings with their *required* partners (diffusion +
+   recurrent + its credit set; error_predictive_coding /
+   predictive_settling + equilibrium/local_goodness credits; pc_alm
+   dynamics + pc_alm credit; spike_integration + temporal_trace): now
+   legal cells after row 16, so small direct probes first, then let loop
+   search reach them.
+3. **C7** flat credits (homeostatic, pc_alm, temporal_trace,
+   target_inversion) under a real search budget: loop search passes wrote
+   only 8 rows/task; use `comp search` per task with a named trial budget
+   for verdicts.
+4. **Widen tasks:** loop `--up-to explore` over the remaining registered
+   tasks to price them (only xor/digits/split_mnist/mnist are priced).
+   Reference mnist cells now cost ~5 s amortized after `f7ff64db`;
+   settle cells still 40-300 s.
+5. **Confirm stage** only on operator decision (claim-grade semantics).
+
+Constraints and measured facts a fresh session must not relearn:
+
+- **Device: CPU.** GPU measured slower at these cell sizes (5.47 s vs
+  5.26 s profile cell; 8.6 s vs 4.75 s full epoch amortized). Relaunches
+  used `OMP_NUM_THREADS=4 MKL_NUM_THREADS=4`.
+- **Fingerprint:** any code change starts a new version lineage (old rows
+  stay exploratory evidence); docs/tests do not enter it. Prices stored
+  for mnist predate the dataloader fix — re-derive from new-version rows.
+- **Probes on digits/xor;** mnist only to confirm. Direct `evaluate_cell`
+  probes persist nothing.
+- **ovh stood down** by the operator (serve stopped on that machine). If
+  reused: restart serve, `node call update` first (ovh is behind by the
+  perf/watchdog/void commits; its fingerprint is constant across updates
+  — no `.git` there), and give it **disjoint** work: identical fan-out
+  duplicated 180/181 keys. Measured ovh speed: 0.33x local.
+- **Search-stage pool is serial by design** (ask/tell; one worker, churn
+  on timeout discard). Watchdog floors at 30 s (`6d3a4887`).
+  `walltime_s` in mixed chunks is collection latency, not pure execution
+  — small-task prices in mixed startup chunks are inflated.
+- Claim semantics are fixed-count (planned looks declined, sequential
+  sizing deleted, row 10). Do not rebuild them without an operator request.
+
 
 ### Remaining work, clarified 2026-12-12
 
