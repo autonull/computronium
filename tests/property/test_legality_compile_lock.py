@@ -12,9 +12,13 @@ decides the opposite of its DSL evaluation.
 
 from __future__ import annotations
 
+from dataclasses import fields, is_dataclass
+from itertools import product
+
 import pytest
 
 from computronium.experiment.legality.dsl import (
+    Var,
     add,
     call,
     const,
@@ -104,16 +108,21 @@ def test_no_declared_row_is_a_constant() -> None:
     does not contain (TODO94 S12). Neither could ever fire, so neither was the
     refusal its name promised.
     """
-    from itertools import product
-
     from computronium.experiment.kernel.search_space import _compile_expr
     from computronium.experiment.schema.axis import AXES_REGISTRIES, StructuralAxis
 
     seed_all_registries()
-    fields = ("substrate", "geometry", "dynamics", "plasticity", "credit", "update")
+    axis_fields = (
+        "substrate",
+        "geometry",
+        "dynamics",
+        "plasticity",
+        "credit",
+        "update",
+    )
     values = [
         [spec.name for spec in AXES_REGISTRIES[StructuralAxis(field)].values()]
-        for field in fields
+        for field in axis_fields
     ]
     for constraint in CONSTRAINTS_REGISTRY.values():
         if constraint.kind != ConstraintKind.VOID or constraint.predicate is None:
@@ -123,9 +132,41 @@ def test_no_declared_row_is_a_constant() -> None:
         if "task" in str(constraint.predicate):
             continue
         rule = _compile_expr(constraint.predicate)
-        answers = {bool(rule((*vals, ""))) for vals in product(*values)}
+        # A compiled rule reads only the axes its Vars name, so its answer
+        # set over the full product equals its answer set over the
+        # projection onto those axes (other slots fixed) - and the lock
+        # only needs both answers, so stop once both appear. The full
+        # product is 2,068,416 tuples per rule (measured: ~37 s at -n0).
+        referenced = sorted({
+            axis_fields.index(name) for name in _var_names(constraint.predicate)
+        })
+        base = [axis_values[0] for axis_values in values]
+        answers: set[bool] = set()
+        for combo in product(*(values[i] for i in referenced)):
+            vals = tuple(
+                combo[referenced.index(i)] if i in referenced else base[i]
+                for i in range(len(axis_fields))
+            )
+            answers.add(bool(rule((*vals, ""))))
+            if len(answers) == 2:
+                break
         assert answers != {True}, f"{constraint.name} refuses no coordinate"
         assert answers != {False}, f"{constraint.name} refuses every coordinate"
+
+
+def _var_names(expr: object) -> set[str]:
+    """Every ``Var`` name in an Expr tree, for projection in the lock above."""
+    names: set[str] = set()
+    stack = [expr]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, Var):
+            names.add(node.name)
+        elif is_dataclass(node):
+            stack.extend(getattr(node, field.name) for field in fields(node))
+        elif isinstance(node, (tuple, list)):
+            stack.extend(node)
+    return names
 
 
 def test_a_decision_node_names_its_constraint() -> None:

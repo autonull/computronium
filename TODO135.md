@@ -572,15 +572,30 @@ Named leftovers, with the event that triggers removing each:
   re-measuring every legal system on every task exceeds the compute
   budget. Claims are unaffected either way: they always require confirm
   ExperimentBatches under the current code version with fresh seeds.
-- Profiling the release gate before trimming it further — trigger: next
-  round close. Aggregate the suites' duration output by file (the gate
-  already prints slowest-25 and the >5 s discovery list per suite), then
-  py-spy/cProfile the top offenders to separate training work from
-  harness overhead (syncs, imports, fixture setup). Trim or optimize
-  with that evidence recorded; do not trim on vibes. Round 6's attempts
-  measured the stage costs (demo suite the long pole at 12–20 min,
-  acceleration 4–7 min, unit 5–9 min by worker count).
-
+- Profiling the release gate before trimming it further - done
+  2026-12-12 (trigger met at round-6 close). Suite costs from the
+  round-6 gate logs (non-coverage): property 140 s, acceleration
+  317 s, unit 203 s at `-n 2`, primitives 28 s, fast-suite 49 s,
+  serial smoke + measure (audit/build/docs) the remainder; coverage
+  population (serial) comparable. Slowest-files aggregation over the
+  suites' slowest-25 lists: `test_legality_compile_lock` 95 s summed,
+  `test_task_shape_lock` 84 s, `test_dynamics` 63 s, measure tests
+  ~206 s combined (resumed-search 62 s and node-job 51 s are real
+  subprocess measurement - intrinsic training work, not harness).
+  cProfile (`-n0`, in-process) of the legality compile lock: 43-77M
+  calls into the predicate lambdas in
+  `experiment/kernel/search_space.py:92-112`, driven by
+  `test_no_declared_row_is_a_constant` evaluating every params-free
+  void rule over the full 2,068,416-combo product. Trim landed: the
+  lock now projects each rule onto the axes its Vars name and stops
+  once both answers appear - same assertions (a compiled rule reads
+  only its Vars; answer sets over the full product and the projection
+  verified identical for all 29 rules, offline full-product check),
+  6.6 s at `-n0` (file total; the single test dominated the ~37 s
+  standalone runtime). No other trim taken: remaining top costs are
+  training work or already-parallel suites; demos stay out of the
+  gate (figure lock guards them). Re-profile after the DuckDB
+  migration changes suite membership.
 ## Definition of done
 
 - [x] One file per ExperimentBatch; header + results tables (plus the search
