@@ -34,7 +34,7 @@ test passing plus a green experiment in a new ExperimentBatch.
 | After a fix | A new ExperimentBatch. Every ExperimentBatch records its code version (git commit + uncommitted code changes + library versions + device) and refuses results written under a different one. |
 | Defects | No defect table. The named mechanism plus its failing test are the record; `comp fix` re-runs that test plus probe experiments in a new ExperimentBatch. Failures nobody has explained yet are result rows, listed in reports grouped by cause. |
 | Old lab data | Frozen on disk, never read by measure, never deleted here. Measure starts empty. |
-| Workers and node | Worker processes with time limits, a supervisor for long jobs, and the HTTP node are kept, ported slim. Pushing commits to nodes (`update`) is dropped until a multi-node setup actually needs it. The dashboard's separate DuckDB store is out of scope (named below). |
+| Workers and node | Worker processes with time limits, a supervisor for long jobs, and the HTTP node are kept, ported slim. Pushing commits to nodes (`update`) landed 2026-12-12, superseding the original "dropped until a multi-node setup needs it"; multi-node task assignment remains open (see Remaining). The dashboard's separate DuckDB store was removed with DuckDB on 2026-12-12; the measure dashboard is the only dashboard. |
 
 ## Why the previous draft of this page was wrong
 
@@ -141,9 +141,11 @@ can never support a claim or a negative result.
 list is complete at exactly that count, no claim may be reported;
 interim reports print the count reached and the current smallest
 detectable effect. A tested sequential-stopping function exists
-(`validation.statistics.sequential_decision`, 2026-12-12) but claims do
-not use it yet: confirm lists stay fixed-count until claims adopt
-planned looks.
+(`validation.statistics.sequential_decision`, 2026-12-12) and confirm
+sizing already uses it pre-freeze (post-6 row 4: sized lists freeze in
+the header as `seed_sizing`). Frozen lists stay fixed-count and every
+claim check is unchanged; adopting planned looks inside the frozen
+claim checks remains open (see Remaining).
 
 **Many comparisons at once.** Scans make thousands of comparisons;
 applied naively, some will look significant by chance. Scan results
@@ -332,9 +334,9 @@ per pass: newly classified entries, gate movement, claims gained —
 each pass selectable to view its full report). From round 4 the
 progress view gains claim-checked results. This page is how an
 operator sees at a glance what is broken, what is unoptimized, what is
-ready, and what was learned lately. The older interactive dashboard
-over the DuckDB demo store is left untouched until this page covers
-its job (see follow-ons). Round 5's node may serve the same dashboard;
+ready, and what was learned lately. (The older interactive dashboard
+over the DuckDB demo store was deleted with DuckDB on 2026-12-12; this
+page covers its job.) Round 5's node may serve the same dashboard;
 there is one implementation.
 
 ## Reliability
@@ -742,6 +744,7 @@ needs a third table or an eighth command has the wrong design.
 | post-6 | **leftover done 2026-12-12 (2)** | sequential seed-stopping statistics landed as a tested function (`sequential_decision`, 19 locks); claims wiring and node push remain open (see leftovers). |
 | post-6 | **leftover done 2026-12-12 (3)** | node commit-push landed: `node call update` + guarded `/v1/update` with exec restart, live subprocess proof; sequential-stopping claims wiring remains open. |
 | post-6 | **leftover done 2026-12-12 (4)** | confirm lists sized from earlier paired effects via `sequential_decision` (pre-freeze only; frozen claim checks unchanged), `seed_sizing` in the header, live `_confirm_pass` freeze proof. |
+| post-6 | **plan clarified 2026-12-12 (5)** | Remaining-work audit (docs only, no code change): stale statements reconciled with landed work (node-push decision row, no-peeking paragraph, DuckDB dashboard sentence, round 5–6 seam on pushing); every named leftover below now carries its trigger, next concrete step and acceptance condition in "Remaining work, clarified 2026-12-12". Census measured 2026-12-12: 298 files under `scripts/probes/`, 9 import the deleted `computronium.lab`; coverage over the local (empty) `results/exp` is 2380 entries / 2024 legal pairs / 356 illegal / 0 priced, gate failing on the 2024 not-measured — the frozen-lab-import trigger (priced re-measurement exceeding budget) is still unmet and currently unevaluable (no prices, no operator budget named). |
 
 ## Remaining
 
@@ -772,13 +775,13 @@ switched `comp` to `computronium.measure.cli:main`, updated
 `AGENTS.experimenting.md` and the README, and re-pointed
 `scripts/simplify/capability.py` / `legality_drift.py` at the harvested
 registries. Done since round-6 close: DuckDB removal and release-gate
-profiling (leftovers above), ovh as measure node (checklist item 5), and
-the substrate ladder's switch to `evaluate_cell`. What remains is the
-named leftovers above, each with its trigger: the routing/plasticity
-instruments (until the one training path can probe mid-training gradients
-or run continual streams), the historical probe scripts, and the
-frozen lab results as labelled exploratory evidence (its trigger is
-still unmet).
+profiling (leftovers above), ovh as measure node (checklist item 5),
+the substrate ladder's switch to `evaluate_cell`, sequential-stopping
+sizing of confirm lists, and node commit-push. What remains is the
+named leftovers above plus the claims planned-looks adoption; each now
+carries its trigger, next concrete step and acceptance condition in
+"Remaining work, clarified 2026-12-12" at the end of this section. The
+frozen-lab-results trigger is still unmet (census in post-6 row 5).
 
 Round 5–6 seams, by design:
 
@@ -791,10 +794,28 @@ Round 5–6 seams, by design:
   clients by IP/CIDR/hostname at connection level, before any token
   check; with neither token nor allowlist the node trusts its bind
   address only — binding beyond loopback without one of them is the
-  operator's explicit choice. Multi-node task assignment and pushing
-  commits to nodes stay named leftovers above.
+  operator's explicit choice. Multi-node task assignment stays a named
+  leftover (see "Remaining work, clarified" below); pushing commits
+  landed 2026-12-12.
 - The loop confirm seam from round 4 stands: confirm fires only after
   explore+search are exhausted in a run and needs 20 results; pooled
   claims need ≥3 tasks/≥2 families with I² ≤ 0.5.
 - The timeout-marker census is closed (round 4); new marked tests add
   their KNOWN_LONG row in the same commit.
+
+### Remaining work, clarified 2026-12-12
+
+Nothing below is blocking: the rounds and the Definition of done are
+closed. Each item states the event that starts it, the next concrete
+step, and how completion is recognised. Items needing an operator
+decision say so; do not start them on inference.
+
+| leftover | trigger | next concrete step | done when |
+|---|---|---|---|
+| Routing ladder on the one training path (`validation/routing_ladder.py`: bespoke `RoutingNet`, `_gradient_gap` probed mid-training at declared `PROBE_STEPS`) | A composed routing geometry exists, or a step-probe hook lands (below) | Add an optional step probe to the trainer config, following the `deadline_check` precedent in `experiment/kernel/_trainer_utils.py` (`params` → `SystemTrainerConfig`, `None` = no behaviour change): called with the system, batch and global step at declared steps, reads-only apart from the probe's own temporary finite-difference perturbation. Then expose the router surface (`router_parameters`, selection) on the composed cell the ladder measures | A routing cell trains through `evaluate_cell`; its STE gap at the same seed/settings matches the bespoke `RoutingNet` reading within the ladder's declared tolerance, locked by a test beside the substrate-ladder locks |
+| Plasticity ladder on the one training path (`validation/plasticity_ladder.py` via `core.continual.run_continual_learning`, arms from `_ARM_BUILDERS`) | `Schedule` gains a task sequence | Add an optional task sequence to `Schedule`; `evaluate_cell` trains task after task, swapping the data provider at each boundary and reading the accuracy matrix between tasks (BWT/forgetting as derived metrics). The ladder then builds arms from composed `Coordinate`s instead of `CLConfig`/`_ARM_BUILDERS` | A `matched_null` cell through `evaluate_cell` reproduces the continual runner's BWT/forgetting at the same seed within tolerance, locked by a test |
+| Claims adopt planned looks (sequential_decision is used pre-freeze for sizing only; frozen checks are fixed-count) | Operator accepts the design change — it alters claim semantics, so it is a decision, not a refactor | Freeze the planned look points in the confirm header beside the seed lists; `evaluate_claims` applies the group-sequential boundaries per look and the completeness/no-peeking check reads "stopped at a planned look" as complete | A claim stops early at a planned look under the sequential rule and the checks still refuse peeking between looks; locks beside `test_a_claim_needs_fresh_confirmation_seeds` |
+| Frozen lab results as labelled exploratory evidence (`results/lab/*.sqlite3`, unknown code version) | Round-2 pricing shows re-measuring every legal pair exceeds the compute budget. Still unmet and unevaluable on 2026-12-12: coverage is 2024 legal pairs with 0 priced (local `results/exp` empty) and no budget hours named | Operator names a budget in hours; once at least one priced batch per task exists, sum `price_s` over legal entries from `coverage_entries`. Only if that total exceeds the budget: add a report-only reader that imports lab rows labelled with their unknown version. Claims are unaffected either way | Either the priced total fits the named budget (trigger closed, nothing imported) or the importer ships with a lock proving lab rows can never enter a claim check |
+| Historical probe scripts importing the deleted lab (9 of 298 under `scripts/probes/`: `lazy_tolerance`, `legality_drift_evidence`, `sparsity_out_of_domain`, `todo130_candidates`, `todo130_library_audit`, `todo130_v4_retest`, `todo130_v9_audit`, `todo131_raises`, `todo131_retest`) | Operator decision: leave historical, delete the 9, or repoint them | If repointing/deleting is chosen: fix or remove the 9, then extend `test_no_lab_imports` from `computronium/`+`tests/`+`scripts/reports/` to `scripts/probes/` | The ban covers `scripts/probes/` and the suite stays green; or the plan records "leave historical" as the decision and this row closes |
+| Multi-node task assignment (`node call` targets one endpoint; one job at a time per node) | A second node exists to assign to (only ovh is proven, 2026-12-12) | Client-side fan-out in `node call`: accept several `--url` endpoints, post one job per endpoint, poll all, collect artifacts per node. No server change needed — assignment is a client policy | One command fans a run out over two local subprocess nodes and both produce ExperimentBatches, locked beside the node-job test |
+| Physical hardware runs (measure currently runs simulated substrates) | Hardware is available to run on | Serve a node on the hardware; its batches already record the device in the header/code version, so no schema change is expected | A batch from the hardware node shows the physical device and trains; reports keep stating simulated vs physical wherever the distinction matters |
