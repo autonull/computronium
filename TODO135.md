@@ -854,6 +854,9 @@ Round 5–6 seams, by design:
 
 ### Resume here (handoff 2026-12-12, rows 10-16 landed)
 
+**Active successor: `TODO136.md`** (drafted 2026-12-12). This file is now
+the record; TODO136 is the queue. Start there in a fresh session.
+
 State at handoff: HEAD `3a0cc65b`, **10 commits ahead of `origin/main`, not
 pushed** (push needs operator go-ahead, as before). Working tree clean; no
 loop or node process running; no supervisor lock. Evidence store
