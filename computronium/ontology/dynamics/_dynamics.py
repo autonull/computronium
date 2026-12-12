@@ -1319,6 +1319,11 @@ class EnergyMinimizationDynamics(_SettleTelemetry):
             and not use_checkpointing
             and not self.config.track_free_energy_per_iter
             and on_step is None
+            # Graph geometry settles eager: batched node counts are
+            # symbolic per batch and the compiled layered loop cannot
+            # assume them (measured 2026-12-12, TODO136 F11: Dynamo
+            # fake-tensor failure on graph_classification).
+            and not getattr(geometry, "accepts_graph_kwargs", False)
         )
 
         compiled_path_type = None

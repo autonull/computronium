@@ -132,7 +132,21 @@ def accepted_numeric(coordinate: Coordinate) -> dict[str, HyperparameterSpec]:
         key = f"{spec.axis_name}.{spec.name}"
         if key not in _STRUCTURAL:
             offered[key] = spec
+    if _dual_beta_pairing(coordinate):
+        offered.pop("credit.beta", None)
     return offered
+
+
+def _dual_beta_pairing(coordinate: Coordinate) -> bool:
+    """Whether this pairing names the PC-ALM dual scale twice.
+
+    ``dynamics.beta`` and a dual credit's ``credit.beta`` are one scale
+    (``PC_ALM_DUAL_CREDITS`` in ``ontology.system``, which refuses a
+    box naming both unequal); search offers the dynamics side only.
+    """
+    from computronium.ontology.system import PC_ALM_DUAL_CREDITS
+
+    return coordinate.dynamics == "pc_alm" and coordinate.credit in PC_ALM_DUAL_CREDITS
 
 
 def _sample_value(spec: HyperparameterSpec, rng: random.Random) -> float | int:
@@ -220,6 +234,8 @@ def _trial_params(
             continue
         key = f"{spec.axis_name}.{spec.name}"
         if key in _STRUCTURAL or not _numeric_wanted(key, numeric):
+            continue
+        if key == "credit.beta" and _dual_beta_pairing(coordinate):
             continue
         value = active.values.get(key, coordinate.params.get(key))
         lo, hi = spec.domain.lo, spec.domain.hi

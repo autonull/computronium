@@ -61,6 +61,61 @@ def test_a_restricted_search_offers_only_the_named_axes_and_settings() -> None:
     assert step_keys <= {"update.step_size"}
 
 
+def test_pc_alm_dual_beta_is_never_offered_twice() -> None:
+    """PC-ALM names one dual scale: dynamics.beta only (TODO136 F1).
+
+    Measured 2026-12-12: a digits search trial naming pc_alm dynamics
+    and pc_alm credit died at compose ("dual scale is declared twice")
+    because the two betas were sampled independently. The credit takes
+    its scale from the dynamics, so search offers dynamics.beta and
+    never credit.beta for this pairing.
+    """
+    from computronium.measure.search import _trial_params
+    from computronium.measure.systems import coordinate_for
+
+    reference = reference_system("digits", device="cpu")
+    axes = {
+        name: getattr(reference, name)
+        for name in (
+            "substrate",
+            "geometry",
+            "dynamics",
+            "plasticity",
+            "credit",
+            "update",
+        )
+    }
+    coordinate = coordinate_for(
+        {**axes, "dynamics": "pc_alm", "credit": "pc_alm"}, "digits", device="cpu"
+    )
+    offered = accepted_numeric(coordinate)
+    assert "dynamics.beta" in offered
+    assert "credit.beta" not in offered
+    assert "credit.beta" not in _trial_params(
+        coordinate, reference, ("dynamics", "credit"), None
+    )
+
+    from computronium.measure.systems import levels_for_task
+
+    rng = random.Random(0)
+    levels = {
+        **levels_for_task("digits"),
+        "dynamics": ["pc_alm"],
+        "credit": ["pc_alm"],
+    }
+    drawn = sample_system(
+        "digits",
+        reference=reference,
+        choices=("dynamics", "credit"),
+        rng=rng,
+        levels=levels,
+        device="cpu",
+    )
+    assert drawn.dynamics == "pc_alm" and drawn.credit == "pc_alm"
+    assert "credit.beta" not in drawn.params
+    assert "dynamics.beta" in drawn.params
+
+
 @pytest.mark.timeout(180)
 def test_a_refused_draw_costs_no_result(tmp_path: Path) -> None:
     results_dir = tmp_path / "exp"

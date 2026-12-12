@@ -134,7 +134,7 @@ class QuantumCircuitLearningTask(DomainTask):
             total_fidelity = 0.0
             with torch.no_grad():
                 for i, (batch_x, batch_y) in enumerate(loader):
-                    if max_batches is not None and i >= max_batches:
+                    if max_batches and i >= max_batches:
                         break
                     x = batch_x.to(self.device)
                     y = batch_y.to(self.device)

@@ -50,6 +50,27 @@ def test_metrics_custom_round_trip(loss, custom_keys):
         assert restored.custom[k] == pytest.approx(CUSTOM_VALUE)
 
 
+def test_quantum_evaluate_treats_zero_max_batches_as_unlimited() -> None:
+    """max_batches=0 means unlimited, as every sibling domain task reads it.
+
+    Measured 2026-12-12 (TODO136 F2): quantum was the only domain task
+    checking ``max_batches is not None``, so the measure path's
+    unlimited convention (batch_limit=0) evaluated zero batches and
+    returned infinite loss; every quantum cell died ``numerical``.
+    """
+    import math
+
+    from torch import nn
+
+    from computronium.domains.base import TaskSplit
+    from computronium.domains.quantum import QuantumCircuitLearningTask
+
+    task = QuantumCircuitLearningTask(quick_mode=True)
+    task.setup()
+    metrics = task.evaluate(nn.Linear(36, 2), split=TaskSplit.VAL, max_batches=0)
+    assert math.isfinite(metrics.loss)
+
+
 @pytest.mark.parametrize("acc,ppl", [(ACC, PPL), (None, None)])
 def test_metrics_to_dict_reserved_presence(acc, ppl):
     """accuracy/perplexity appear in to_dict only when not None."""

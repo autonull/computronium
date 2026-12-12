@@ -105,6 +105,57 @@ def test_compiled_flag_in_config_round_trip() -> None:
     assert config.dynamics_type == "predictive_settling"
 
 
+def test_compiled_settle_falls_back_on_graph_geometry() -> None:
+    """Graph geometry is excluded from the compiled settle (TODO136 F11).
+
+    Measured 2026-12-12: energy_minimization on graph_classification
+    died with a Dynamo fake-tensor shape failure under the compiled
+    settle; eager settling reaches the deeper defect — per-sample
+    error injection (``_settle_kernel``) against node-batched graph
+    activations (570 nodes vs 32 graphs). Compiled eligibility
+    excludes ``accepts_graph_kwargs`` geometries, so the failure is
+    the plain shape mismatch, never the cryptic Dynamo one. The
+    per-graph error broadcast fix remains F11 scope.
+    """
+    import pytest
+
+    from computronium.experiment.kernel.evaluate import EvaluationError, evaluate_cell
+    from computronium.experiment.schema.coordinate import Schedule
+    from computronium.measure.systems import coordinate_for
+
+    coordinate = coordinate_for(
+        {
+            "substrate": "digital",
+            "geometry": "graph",
+            "dynamics": "energy_minimization",
+            "plasticity": "null",
+            "credit": "gradient",
+            "update": "euclidean",
+        },
+        "graph_classification",
+        device="cpu",
+    )
+    with pytest.raises(EvaluationError) as raised:
+        evaluate_cell(
+            coordinate,
+            Schedule(
+                fidelity="L0",
+                seed=0,
+                n_seeds=1,
+                epochs=1,
+                batch_limit=2,
+                budget_id="f11_lock",
+                task_id="graph_classification",
+                batch_size=32,
+                device="cpu",
+                deterministic=True,
+            ),
+        )
+    assert "Dynamo" not in str(raised.value)
+    assert "fake tensor" not in str(raised.value)
+    assert "must match" in str(raised.value)
+
+
 def test_compiled_eqprop_config_round_trip() -> None:
     config = StateDynamicsConfig.energy_minimization(max_steps=5, compiled=True)
     assert config.compiled is True
