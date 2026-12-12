@@ -96,6 +96,18 @@ KNOWN_LONG: tuple[tuple[str, int], ...] = (
     ),
     ("tests/integration/test_pc_alm_validation.py::test_pcalm_depth_scaling", 300),
     ("tests/integration/test_quickstart.py::test_backprop_vs_eqprop_mnist", 600),
+    (
+        "tests/integration/test_step_probe.py::test_a_readonly_step_probe_changes_no_metric",
+        300,
+    ),
+    (
+        "tests/integration/test_step_probe.py::test_step_probe_disabled_by_default_or_zero_interval",
+        300,
+    ),
+    (
+        "tests/integration/test_step_probe.py::test_step_probe_fires_at_declared_steps_with_system_and_batch",
+        300,
+    ),
     ("tests/integration/test_wheel_acceptance.py::test_wheel_installs_and_runs", 300),
     ("tests/probes/test_t51_probes.py::test_t51_energy_model_probe", 120),
     ("tests/probes/test_t51_probes.py::test_t51_learning_signal_probe", 300),

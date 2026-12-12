@@ -38,6 +38,10 @@ def _create_trainer_config(
     deadline_check_every_n_steps = (
         params.get("deadline_check_every_n_steps", 0) if params else 0
     )
+    step_probe = params.get("step_probe") if params else None
+    step_probe_every_n_steps = (
+        params.get("step_probe_every_n_steps", 0) if params else 0
+    )
     log_every_n_steps = params.get("log_every_n_steps", 0) if params else 0
 
     return SystemTrainerConfig(
@@ -58,6 +62,8 @@ def _create_trainer_config(
         # Deadline enforcement (WS2.7)
         deadline_check=deadline_check,
         deadline_check_every_n_steps=deadline_check_every_n_steps,
+        step_probe=step_probe,
+        step_probe_every_n_steps=step_probe_every_n_steps,
         # Distributed training (Phase E1)
         distributed_backend=schedule.distributed_backend,
         ddp_backend=schedule.ddp_backend,

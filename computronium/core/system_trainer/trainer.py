@@ -250,6 +250,10 @@ class SystemTrainer:
         called at epoch boundaries and every ``config.deadline_check_every_n_steps``
         batches. If it returns False, training stops early and the epoch is
         marked with ``deadline_exceeded=True`` in resources.
+
+        Mid-training probe: if ``config.step_probe`` is provided, it is
+        called after the update every ``config.step_probe_every_n_steps``
+        global steps with ``(system, x, y, global_step)``.
         """
         self.system.geometry.train()
         self._begin_epoch()
@@ -385,6 +389,13 @@ class SystemTrainer:
 
             if self.step_callback is not None:
                 self.step_callback(metrics)
+
+            if (
+                self.config.step_probe is not None
+                and self.config.step_probe_every_n_steps > 0
+                and self.global_step % self.config.step_probe_every_n_steps == 0
+            ):
+                self.config.step_probe(self.system, x, y, self.global_step)
 
             if (
                 self.config.log_every_n_steps > 0

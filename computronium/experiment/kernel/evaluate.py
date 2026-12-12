@@ -690,7 +690,8 @@ def evaluate_cell(
         geometry: Topology overrides for the geometry axis.
         checkpoint_dir: Optional directory to save checkpoints. If provided and
             schedule.checkpoint_every_n > 0, checkpoints are saved here.
-        params: Optional experiment parameters, may include deadline_check callback.
+        params: Optional experiment parameters, may include deadline_check
+            and step_probe callbacks.
 
     Returns:
         CellEvaluation carrying the measured metrics and the effective

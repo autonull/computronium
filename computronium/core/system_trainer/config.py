@@ -68,6 +68,8 @@ class SystemTrainerConfig:
         # Deadline enforcement (WS2.7)
         deadline_check: Callable[[], bool] | None = None  # Returns True to continue, False to stop
         deadline_check_every_n_steps: int = 0  # 0 = only at epoch boundaries
+        step_probe: Callable[[object, Tensor, Tensor, int], None] | None = None
+        step_probe_every_n_steps: int = 0  # 0 = disabled
     """
 
     max_epochs: int = 10
@@ -102,6 +104,13 @@ class SystemTrainerConfig:
         None  # Returns True to continue, False to stop
     )
     deadline_check_every_n_steps: int = 0  # 0 = only at epoch boundaries
+    # Mid-training probe (TODO135 routing instrument): called after the
+    # update at every step_probe_every_n_steps-th global step with
+    # (system, x, y, global_step). A probe that perturbs the system
+    # (e.g. a finite-difference reading) must restore it before
+    # returning; the trainer does not guard the system between steps.
+    step_probe: Callable[[object, Tensor, Tensor, int], None] | None = None
+    step_probe_every_n_steps: int = 0  # 0 = disabled
     # Distributed training (Phase E1)
     distributed_backend: Literal["none", "ddp", "fsdp"] = "none"
     ddp_backend: str = "nccl"
