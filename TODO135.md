@@ -659,15 +659,15 @@ needs a third table or an eighth command has the wrong design.
 
 ## Remaining
 
-**Resume checklist (round-6 close-out) - done 2026-12-11 except the ovh/push tail:**
+**Resume checklist (round-6 close-out) - done 2026-12-11 except the ovh tail:**
 1. [x] `scripts/run_local_gates.sh` green (numbers in the round-6 row above).
 2. [x] `COVERAGE=1` population run; ratchet re-baselined (`--update` from
    `logs/coverage.json`, 38638 statements / 26387 covered) and re-checked held.
 3. [x] Round-6 row closed with final numbers; last Definition-of-done box
    checked; committed. `docs/report/todo131/*` regeneration included (see
    the round-6 row); demo `run_records` churn reverted.
-4. [ ] `git push origin main` - pending the operator's go-ahead at commit
-   time. ovh: shut down by the operator 2026-12-11, so no `/v1/update`
+4. [x] `git push origin main` - pushed `533ae432` 2026-12-11 (operator
+   go-ahead). Remaining [ ]: ovh: shut down by the operator 2026-12-11, so no `/v1/update`
    push to it; relaunching it as a measure node (`uv run comp node serve`)
    needs shell access there - ask the operator for the SSH username
    (`me/ubuntu/debian/root` were denied). The lab `/v1/update` mechanism
