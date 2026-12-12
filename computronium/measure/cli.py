@@ -510,7 +510,7 @@ class _NodeJobs:
             sig = tuple(
                 sorted(
                     (p.name, p.stat().st_mtime_ns, p.stat().st_size)
-                    for p in self.results_dir.glob("*.sqlite3")
+                    for p in self.results_dir.glob("*.sqlite3*")
                 )
             )
         except OSError:
