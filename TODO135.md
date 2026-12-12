@@ -762,6 +762,36 @@ needs a third table or an eighth command has the wrong design.
 | campaign | **scaled campaign 2026-12-12 (13)** | Fan-out loop explore, budget 240/node, tasks xor/digits/split_mnist/mnist, cpu, 4 workers. Local DONE in 37 min: store 7 batches / 356 results (281 ok), best mnist 0.9664, split_mnist 0.9995, digits 0.9306, xor 1.0; coverage on the 4 tasks: 252 legal pairs — 27 measured, 182 thin, 60 refused, 3 blocked, gate fails only on thin. Entry prices sum 4187s (mnist 3592s dominates); full 2024-pair cost still needs the remaining tasks priced. ovh closed without waiting (operator decision: ovh contribution is insignificant; its value is pathfinding extra compute): pass-0 snapshot fetched via `/v1/artifacts` incl. `-wal` (150 rows, 99 ok) merged into the local store and the ovh job cancelled; WAL-signature fix pushed to ovh after. Combined store: 8 batches / 506 results (380 ok), best mnist 0.9687 (an ovh row), split_mnist 0.9995, digits 0.9306, xor 1.0. Local node stopped; ovh idle on fixed code. Side fix landed mid-campaign: status scan signature now includes `-wal` sidecars (counts went stale for whole passes). |
 | campaign | **local continuation 2026-12-12 (14)** | Loop `--up-to search` budget 240 (xor/digits/split_mnist/mnist, cpu): spent entirely in the short stage — 1 pass, 239 ok / 1 timeout. Store now 9 batches / 746 results (619 ok); coverage on the 4 tasks: 252 legal — 147 measured (was 27), 62 thin (was 182), 60 refused, 3 blocked; gate fails only on thin. Best: split_mnist now 1.0 (seed-1 row), mnist 0.9687, digits 0.9306, xor 1.0; seed variance visible (digits seed-1 best 0.8722 vs seed-0 0.9306). Search stage still pending: the next loop run clears the remaining thin entries, then enters search. ovh stood down by the operator; remote compute deferred (fan-out path proven, needs disjoint work + faster nodes). |
 
+### Open challenges (recorded 2026-12-12, from campaign rows 11-14)
+
+Defects, wrong assumptions and tuning debt found by the first campaigns.
+Rule: a refusal is a hypothesis (declared AxisSpec flag applied by
+`task_refusal`, `experiment/kernel/search_space.py:517`), not a fact —
+challenge each by composing the refused cell directly on a tiny task and
+observing train-or-die; fix wrong rules at the declaration. All probes run
+after the in-flight loop finishes (mid-run code changes invalidates the
+batch fingerprint).
+
+| # | problem | evidence | next step | done when |
+|---|---|---|---|---|
+| C1 | eligibility_prop / rtrl_reference / unbiased_rtrl refused on flat tasks by static `sequence_credit` bool (`search_space.py:391`) | 8 refusals each, 0 ok rows | Bypass probe: compose each credit on xor flat batches directly; if it trains, the flag is stale | Verdict locked: rule confirmed, narrowed to settings, or flag corrected |
+| C2 | surrogate + thermodynamic_contrast: `illegal` errors, never an ok row | 5 errors each on mnist/digits | Reproduce smallest case (xor); defect vs legality-should-refuse-upfront | Fix landed with failing-test lock, or legality refuses pre-run |
+| C3 | gradient credit x specific dynamics: `illegal` errors on image tasks | 37 errors, feedforward+gradient | Enumerate (dynamics, task) pairs from store; reproduce smallest per pair | Same as C2 per pair class |
+| C4 | causal_transformer token-lane refusal vs conv reshape accommodation | 2 refusals; builder vision patch mode exists (`_geometry_builders.py:825`), rule admits only rank>=3 declared shapes (`search_space.py:340`) | Probe patch mode on digits-shaped (rank-2) input; decide task-shape declaration vs builder reshape | Consistent treatment locked by test either way |
+| C5 | geometry x shape refusals, 14 rows | store failure map | Enumerate pairs; probe each builder's reshape path | Per-pair verdict locked |
+| C6 | settle dynamics 0 ok on image tasks (diffusion, predictive_settling, spike_integration, error_predictive_coding); lazy/energy_minimization fine | 0-for-3 each at starting settings | Search-stage verdict first (in-flight loops); if still 0 after tuning, challenge defaults/legality | Tuned result or defect lock |
+| C7 | trained-but-flat credits at starting settings (homeostatic 0.072, pc_alm/temporal_trace 0.142, target_inversion 0.150 best on mnist/digits) | short-stage rows | Search stage owns this bucket; revisit only if tuned results stay flat | Search verdict recorded |
+| C8 | per-cell overhead unknown: mnist ok cell mean 53s CPU vs digits 0.95s | walltimes in store | Profile one mnist `evaluate_cell` after campaign (sampling profiler, idle machine); fix low-effort tier only (syncs, dataloader, repeated schema work), report rest ranked | Hotspot list + low-effort fixes landed with before/after cell walltimes |
+
+Solutions established by the same campaigns (do not regress): fixed-count
+claims, planned looks declined and sequential sizing deleted (rows 10-14);
+one training path (plasticity ladder migrated, routing surface exposed);
+node status caching + WAL-signature fix (rows 12-13); artifact recovery
+incl. `-wal` sidecars after a kill (rows 12-13). Fan-out lesson: identical
+jobs per node duplicate work (180/181 ovh keys already measured locally) —
+extra compute must receive disjoint tasks/entry slices to pay.
+
+
 ## Remaining
 
 **Resume checklist (round-6 close-out) - done 2026-12-11 except the ovh tail:**
