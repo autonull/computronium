@@ -4,20 +4,24 @@
 
 <!-- gen:cli_table -->
 
-The lab writes one append-only SQLite row per cell; a rerun measures only
-what is missing. A cell runs in its own spawned process with a watchdog, so
-a timeout or a crash is a row, never a lost campaign.
+Measure writes one ExperimentBatch file per run: a header (declared systems,
+seeds, kind, code version) plus one result row per attempt. A rerun under a
+different code version refuses the file; documentation changes do not. A
+result runs in its own spawned worker with a time limit, so a timeout or a
+crash is a row, never a lost batch.
 
-Lab operations:
+Measure operations:
 
 ```bash
-uv run comp preflight --task xor          # one smoke cell; names what is missing
-uv run comp star --task xor --seeds 3     # reference + one-axis moves
-uv run comp search --task xor --trials 24 # TPE over the knobs, then promotion
-uv run comp report --task xor             # census, contrasts, Pareto, failures
-uv run comp status                        # the store's census
+uv run comp measure --task xor --seeds 3 --epochs 5        # the reference system
+uv run comp measure --task xor --one-axis --seeds 2        # reference + one-axis moves
+uv run comp search --task xor --trials 24                  # full-space search, study in the batch file
+uv run comp report --gate coverage                         # exit 0 only when every legal pair is classified
+uv run comp doctor                                         # spend nothing; names what is missing
 ```
 
-A star run's verdict is `claim`, `coordinate` or `negative`: a claim needs
-five paired seeds and a CI that clears the task's margin. The old campaign
-machinery is archived under `archive/experiment_v1/`.
+A confirm batch (`measure --kind confirm`) supports a claim only through
+the checks in the report: two fresh seed lists, the reference above its pass
+mark, matched tuning, agreeing lists, enough power. Verdicts are `claim`,
+`negative`, `descriptive` or `incomplete`. The old campaign machinery is
+archived under `archive/experiment_v1/`.

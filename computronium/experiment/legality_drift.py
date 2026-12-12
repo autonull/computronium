@@ -33,7 +33,7 @@ if TYPE_CHECKING:
 
 __all__ = ["CENSUS_PATH", "Drift", "census", "drift", "probed"]
 
-#: The committed census. ``lab`` sits two levels below the repo root.
+#: The committed census. ``experiment`` sits two levels below the repo root.
 CENSUS_PATH = Path(__file__).resolve().parents[2] / "configs/lab/legality_drift.json"
 
 
@@ -79,23 +79,23 @@ def drift(payload: Mapping[str, Any] | None = None) -> tuple[Drift, ...]:
 
     The registry side is asked the question the search space asks: the
     structural void rules that read no hyperparameter, evaluated over the
-    pairing's own six names with the lab's defaults elsewhere.
+    pairing's own six names with ``DEFAULT_AXES`` elsewhere.
     """
+    from computronium.experiment.capability import build, canonical
     from computronium.experiment.legality.dsl import (
         CoordinateContext,
         evaluate,
     )
     from computronium.experiment.legality.engine import void_rules
+    from computronium.experiment.schema.coordinate import DEFAULT_AXES
     from computronium.experiment.schema.seed_registries import seed_all_registries
-    from computronium.lab.capability import build, canonical
-    from computronium.lab.space import AXES, Box
 
     page: Mapping[str, Any] = (
         json.loads(canonical(build())) if payload is None else payload
     )
     seed_all_registries()
     rules = void_rules()
-    defaults = {axis: getattr(Box(), axis) for axis in AXES}
+    defaults = dict(DEFAULT_AXES)
     found: list[Drift] = []
     for section, pair in page["pairings"].items():
         axis_a, axis_b = section.split("|")
@@ -140,7 +140,7 @@ def census(found: Sequence[Drift], pairings: int) -> dict[str, Any]:
         "by_direction": dict(sorted(direction.items())),
         "by_section": dict(sorted(by_section.items())),
         "sha256": hashlib.sha256("\n".join(lines).encode()).hexdigest(),
-        "measured": "2026-12-09",
+        "measured": "2026-12-11",
     }
 
 

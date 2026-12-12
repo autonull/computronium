@@ -285,17 +285,25 @@ def coverage_gate(entries: Sequence[Mapping[str, object]]) -> dict[str, object]:
 
 
 def _failure_map(snapshots: Sequence[BatchSnapshot]) -> list[dict[str, object]]:
+    from computronium.experiment.schema.coordinate import DEFAULT_AXES
+
     clusters: dict[tuple[str, str, str], dict[str, object]] = {}
     for snap in snapshots:
         for row in snap.results:
             if row.status == "ok":
                 continue
             key = (row.cause or row.status, row.task, row.system_hash)
+            option = ";".join(
+                f"{axis}={row.system.get(axis)}"
+                for axis in DEFAULT_AXES
+                if row.system.get(axis) not in {None, DEFAULT_AXES[axis]}
+            )
             cluster = clusters.setdefault(
                 key,
                 {
                     "cause": key[0],
                     "task": row.task,
+                    "option": option or "reference",
                     "system_hash": row.system_hash,
                     "count": 0,
                     "error": row.error,
@@ -310,10 +318,20 @@ def _failure_map(snapshots: Sequence[BatchSnapshot]) -> list[dict[str, object]]:
             versions = cast("list[str]", cluster["versions"])
             if snap.version not in versions:
                 versions.append(snap.version)
-    return [clusters[k] for k in sorted(clusters)]
+    return sorted(
+        clusters.values(),
+        key=lambda c: (
+            -int(cast("int", c["count"])),
+            str(c["cause"]),
+            str(c["task"]),
+            str(c["system_hash"]),
+        ),
+    )
 
 
-def _test_map(snapshots: Sequence[BatchSnapshot]) -> list[dict[str, object]]:
+def _test_map(
+    snapshots: Sequence[BatchSnapshot], current_version: str
+) -> list[dict[str, object]]:
     tests: dict[str, dict[str, object]] = {}
     for snap in snapshots:
         raw = snap.header.get("test")
@@ -330,6 +348,11 @@ def _test_map(snapshots: Sequence[BatchSnapshot]) -> list[dict[str, object]]:
         entry["passed"] = bool(raw.get("passed"))
         entry["version"] = snap.version
         entry["batch"] = snap.id
+        entry["outcome"] = (
+            ("passed" if entry["passed"] else "failed")
+            if snap.version == current_version
+            else "unknown"
+        )
     return [tests[k] for k in sorted(tests)]
 
 
@@ -490,6 +513,8 @@ def build_report(
             "max_results": max_results,
             "stopped": stopped,
         })
+    from computronium.measure.batch import current_code_version
+
     return {
         "counts": counts(snapshots),
         "coverage": {"entries": entries, "gate": gate},
@@ -497,7 +522,7 @@ def build_report(
         "claims": claims_section["claims"],
         "exploratory": claims_section["exploratory"],
         "failures": failures,
-        "tests": _test_map(snapshots),
+        "tests": _test_map(snapshots, current_code_version()),
         "batches": batches,
         "disagreements": _disagreements(snapshots),
         "progress": {
@@ -551,7 +576,7 @@ def render_report_md(report: Mapping[str, object]) -> str:
             "failures by cause × task",
             [
                 (
-                    f"{f.get('cause')} × {f.get('task')}",
+                    f"{f.get('cause')} × {f.get('task')} × {f.get('option', '')}",
                     f"x{f.get('count')} — {_md_cell(str(f.get('error') or '')[:80])}",
                 )
                 for f in failures
@@ -564,7 +589,11 @@ def render_report_md(report: Mapping[str, object]) -> str:
         _table(
             "tests (fix headers)",
             [
-                (str(t.get("path")), "passed" if t.get("passed") else "failed")
+                (
+                    str(t.get("path")),
+                    f"{t.get('outcome') or ('passed' if t.get('passed') else 'failed')}"
+                    f" ({t.get('version')})",
+                )
                 for t in tests
             ],
         )
@@ -681,6 +710,10 @@ def render_report_html(report: Mapping[str, object]) -> str:
     gate = cast("dict[str, object]", report.get("coverage", {}).get("gate", {}))  # type: ignore[attr-defined]
     by_class = cast("dict[str, int]", gate.get("by_classification") or {})
     claims = cast("list[dict[str, object]]", report.get("claims") or [])
+    best = cast("dict[str, dict[str, object]]", report.get("best_per_task") or {})
+    failures = cast("list[dict[str, object]]", report.get("failures") or [])
+    tests = cast("list[dict[str, object]]", report.get("tests") or [])
+    batches = cast("list[dict[str, object]]", report.get("batches") or [])
     body = (
         f"<p>Coverage gate: <strong>{'PASS' if gate.get('passed') else 'FAIL'}</strong> "
         f"({gate.get('legal_pairs')} legal pairs, {gate.get('illegal_pairs')} illegal)</p>"
@@ -689,10 +722,59 @@ def render_report_html(report: Mapping[str, object]) -> str:
             [(_esc(k), _esc(v)) for k, v in sorted(by_class.items())],
         )
         + _html_table(
+            ["task", "best"],
+            [
+                (_esc(task), f"{_esc(p.get('value'))} ({_esc(p.get('metric'))})")
+                for task, p in sorted(best.items())
+            ],
+        )
+        + _html_table(
+            ["cause", "task", "option", "count", "representative error"],
+            [
+                (
+                    _esc(f.get("cause")),
+                    _esc(f.get("task")),
+                    _esc(f.get("option")),
+                    _esc(f.get("count")),
+                    _esc(str(f.get("error") or "")[:160]),
+                )
+                for f in failures
+            ],
+        )
+        + _html_table(
+            ["test", "latest outcome", "code version", "batch"],
+            [
+                (
+                    _esc(t.get("path")),
+                    _esc(
+                        str(
+                            t.get("outcome")
+                            or ("passed" if t.get("passed") else "failed")
+                        )
+                    ),
+                    _esc(t.get("version")),
+                    _esc(t.get("batch")),
+                )
+                for t in tests
+            ],
+        )
+        + _html_table(
             ["claim batch", "verdict", "effect"],
             [
                 (_esc(c.get("batch")), _esc(c.get("verdict")), _esc(c.get("effect")))
                 for c in claims
+            ],
+        )
+        + _html_table(
+            ["ExperimentBatch", "kind", "stopped", "results"],
+            [
+                (
+                    _esc(b.get("id")),
+                    _esc(b.get("kind")),
+                    _esc(b.get("stopped")),
+                    _esc(b.get("results")),
+                )
+                for b in batches
             ],
         )
         + "<p>Serve live with <code>report --serve</code> for drilldown.</p>"
@@ -725,6 +807,12 @@ def _result_page(snapshots: Sequence[BatchSnapshot], query: Mapping[str, str]) -
                     _html_table(
                         ["field", "value"],
                         [
+                            ("batch", _esc(snap.id)),
+                            ("code_version", _esc(snap.version)),
+                            ("task", _esc(row.task)),
+                            ("seed", _esc(row.seed)),
+                            ("attempt", _esc(row.attempt)),
+                            ("system_hash", _esc(row.system_hash)),
                             ("status", _esc(row.status)),
                             ("cause", _esc(row.cause or "")),
                             ("error", _esc(row.error or "")),
@@ -776,6 +864,7 @@ def _failures_page(
         rows.append((
             _esc(failure["cause"]),
             _esc(failure["task"]),
+            _esc(failure.get("option", "")),
             _esc(failure["count"]),
             _esc(str(failure["error"] or "")[:160]),
             _evidence_link(
@@ -785,7 +874,8 @@ def _failures_page(
     return _page(
         "failures",
         _html_table(
-            ["cause", "task", "count", "representative error", "evidence"], rows
+            ["cause", "task", "option", "count", "representative error", "evidence"],
+            rows,
         ),
     )
 
@@ -794,12 +884,16 @@ def _tests_page(report: Mapping[str, object]) -> str:
     rows = [
         (
             _esc(t["path"]),
-            _esc("passed" if t["passed"] else "failed"),
+            _esc(str(t.get("outcome") or ("passed" if t["passed"] else "failed"))),
+            _esc(str(t.get("version", ""))),
             _esc(str(t.get("batch", ""))),
         )
         for t in cast("list[dict[str, object]]", report["tests"])
     ]
-    return _page("tests", _html_table(["test", "latest outcome", "batch"], rows))
+    return _page(
+        "tests",
+        _html_table(["test", "latest outcome", "code version", "batch"], rows),
+    )
 
 
 def _progress_page(query: Mapping[str, str], reports_dir: Path | None) -> str:
@@ -858,18 +952,33 @@ def _state_page(
             continue
         if query.get("value") and entry["value"] != query["value"]:
             continue
+        price = entry.get("price_s")
         rows.append((
             _esc(entry["task"]),
             _esc(entry["axis"]),
             _esc(entry["value"]),
             _esc(entry["classification"]),
             _esc(entry["cause"] or ""),
+            _esc(str(entry.get("error") or "")[:120]),
+            _esc(entry.get("refusal") or ""),
+            _esc(f"{price:.3f}" if isinstance(price, (int, float)) else ""),
             _evidence_link(snapshots, str(entry["task"]), str(entry["system_hash"])),
         ))
     return _page(
         "state",
         _html_table(
-            ["task", "axis", "value", "classification", "cause", "evidence"], rows
+            [
+                "task",
+                "axis",
+                "value",
+                "classification",
+                "cause",
+                "error",
+                "refusal",
+                "price s",
+                "evidence",
+            ],
+            rows,
         ),
     )
 
@@ -880,8 +989,13 @@ def _overview_page(report: Mapping[str, object]) -> str:
     highlights = (
         cast("dict[str, object]", report.get("progress") or {}).get("findings") or []
     )
+    reasons = "".join(
+        f"<li>{_esc(r)}</li>" for r in cast("list[str]", gate.get("reasons") or [])
+    )
     body = (
-        f"<p>Coverage gate: <strong>{'PASS' if gate.get('passed') else 'FAIL'}</strong></p>"
+        f"<p>Coverage gate: <strong>{'PASS' if gate.get('passed') else 'FAIL'}</strong> "
+        f"({gate.get('legal_pairs')} legal pairs, {gate.get('illegal_pairs')} illegal)</p>"
+        + (f"<ul>{reasons}</ul>" if reasons else "")
         + _html_table(
             ["classification", "count"],
             [(_esc(k), _esc(v)) for k, v in sorted(by_class.items())],

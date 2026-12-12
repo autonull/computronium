@@ -3,7 +3,7 @@
 ``uv run python scripts/simplify/capability.py`` rewrites
 ``configs/lab/capability.json`` from the tree; ``--check`` exits 1 when the
 committed freeze differs. The generation lives in
-``computronium.lab.capability`` — this script is the command the rounds run.
+``computronium.experiment.capability`` — this script is the command the rounds run.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from computronium.lab.capability import FREEZE_PATH, build, canonical
+from computronium.experiment.capability import FREEZE_PATH, build, canonical
 
 
 def main(argv: list[str] | None = None) -> int:

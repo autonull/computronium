@@ -202,68 +202,6 @@ KNOWN_LONG: tuple[tuple[str, int], ...] = (
         300,
     ),
     (
-        "tests/unit/lab/test_a_claim_moves_the_reference.py::test_a_claim_writes_the_treatment_as_the_reference",
-        300,
-    ),
-    (
-        "tests/unit/lab/test_a_claim_starts_fresh.py::test_a_fresh_pair_measures_a_claim",
-        300,
-    ),
-    (
-        "tests/unit/lab/test_a_mechanism_names_its_axes.py::test_one_moved_box_closes_every_original_arm",
-        300,
-    ),
-    (
-        "tests/unit/lab/test_a_node_serves_status_and_jobs.py::test_daemon_shutdown_takes_its_job_with_it",
-        300,
-    ),
-    (
-        "tests/unit/lab/test_an_instrument_failure_is_not_a_defect.py::test_an_instrument_row_is_not_work",
-        300,
-    ),
-    (
-        "tests/unit/lab/test_end_to_end.py::test_a_short_search_carries_its_best_box",
-        300,
-    ),
-    (
-        "tests/unit/lab/test_end_to_end.py::test_a_star_rerun_measures_nothing_twice",
-        600,
-    ),
-    (
-        "tests/unit/lab/test_end_to_end.py::test_a_star_run_writes_rows_and_a_report",
-        600,
-    ),
-    (
-        "tests/unit/lab/test_learning_lock.py::test_a_boolean_knob_reaches_the_config",
-        300,
-    ),
-    ("tests/unit/lab/test_learning_lock.py::test_a_gradient_cell_learns_its_task", 300),
-    ("tests/unit/lab/test_pilot.py::test_a_warm_pool_pays_the_startup_once", 300),
-    (
-        "tests/unit/lab/test_pool.py::test_a_cell_over_its_watchdog_is_a_timeout_row",
-        120,
-    ),
-    ("tests/unit/lab/test_pool.py::test_an_unknown_task_is_an_error_row", 120),
-    ("tests/unit/lab/test_pool.py::test_two_cells_run_and_both_land", 300),
-    (
-        "tests/unit/lab/test_rungs.py::test_a_class_law_is_refused_on_a_continuous_target",
-        300,
-    ),
-    ("tests/unit/lab/test_rungs.py::test_a_wired_cell_moves_its_loss", 300),
-    (
-        "tests/unit/lab/test_rungs.py::test_the_same_free_read_admits_conv_on_an_image_task",
-        300,
-    ),
-    (
-        "tests/unit/lab/test_rungs.py::test_the_same_free_read_refuses_conv_on_a_flat_task",
-        300,
-    ),
-    (
-        "tests/unit/lab/test_rungs.py::test_the_same_law_is_admitted_on_a_class_task",
-        300,
-    ),
-    ("tests/unit/lab/test_the_capability_freeze_is_current.py", 300),
-    (
         "tests/unit/measure/test_a_cheap_task_is_measured_and_reported.py::test_xor_reference_is_measured_and_counted",
         300,
     ),
@@ -339,13 +277,6 @@ KNOWN_LONG: tuple[tuple[str, int], ...] = (
         "tests/unit/measure/test_the_study_lives_in_the_experiment_batch_file.py::test_the_study_lives_in_the_experiment_batch_file",
         300,
     ),
-    ("tests/unit/visualization/test_a_figure_names_its_store_task_and_seeds.py", 300),
-    ("tests/unit/visualization/test_the_page_reads_the_registrations.py", 300),
-    (
-        "tests/unit/visualization/test_the_report_is_byte_identical_to_the_stores.py",
-        300,
-    ),
-    ("tests/unit/visualization/test_the_report_renders_every_claim.py", 300),
 )
 
 _MARKER = re.compile(r"^pytest\.mark\.timeout$")

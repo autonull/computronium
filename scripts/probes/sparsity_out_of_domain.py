@@ -23,10 +23,11 @@ reads ``illegal`` before any training runs.
 
 from __future__ import annotations
 
+from computronium.lab.space import Box
+
 from computronium.core.exceptions import StructuralVoidError
 from computronium.experiment.kernel.compose import compose_cell_system
 from computronium.experiment.schema.coordinate import Coordinate
-from computronium.lab.space import Box
 
 
 def main() -> None:

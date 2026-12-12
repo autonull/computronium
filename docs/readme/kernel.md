@@ -1,41 +1,49 @@
-## The Experiment Lab
+## Measure: the experiment loop
 
-`computronium.lab` runs cells and reports a paired effect:
+`computronium.measure` runs declared systems and reports over the files
+they land in:
 
 ```text
-Box ──► CellSpec ──► Pool (spawned workers) ──► SQLite row ──► paired report
+Coordinate + Schedule ──► ExperimentBatch file ──► scanned report ──► claim checks / coverage gate
 ```
 
-- **`space.py`** — `Box` (six axes and numeric params), the star design, and
-  the replicate seed plan. A matched pair shares a seed; a box never owns one.
-- **`cell.py`** — `CellSpec` / `CellResult`; the only trainer call, behind a
-  lazy import so a report never pays torch's import.
-- **`pool.py`** — Pebble process pool with `spawn` workers: one watchdog per
-  cell and one crash row per cell, then the pool replaces the worker.
-- **`store.py`** — one SQLite table, append-only. A rerun inserts what is
-  missing and skips what exists; no migrations, no mirror, no server.
-- **`stats.py`** — a paired contrast over the repository's bootstrap,
-  permutation, Cohen's dz and MDE primitives.
-- **`search.py`** — Optuna TPE in worker-sized batches, then one promotion
-  pass at the next fidelity.
-- **`report.py`** — census, failures, top boxes, star contrasts, Pareto.
-- **`cli.py`** — `star`, `search`, `report`, `status`, `preflight`.
+- **`systems.py`** — the declared lists: the task's reference system, one-axis
+  moves, every option, three-point walks and loop-generated confirmation
+  lists. Legality comes from the harvested registries, never a second table.
+- **`batch.py`** — one file per ExperimentBatch (header + result rows), the
+  code-version guard, and the scan every report reads.
+- **`runner.py`** — spawned workers with time limits over the one training
+  path (`evaluate_cell`); a timeout or crash still leaves its result row.
+- **`search.py`** — full-space search: every choice on all six axes and every
+  numeric setting the sampled system accepts; the Optuna study lives in the
+  ExperimentBatch file and refused draws cost no result.
+- **`loop.py`** — the continuous loop under a supervisor (one at a time):
+  starts-up, short measurements, search and confirm stages, each pass writing
+  its batches and reports.
+- **`claims.py`** — whether a comparison may be called a claim, computed by
+  scanning the files (fresh seed lists, reference above its pass mark,
+  tuning matched, lists agreeing, pooled-task agreement).
+- **`cli.py`** — `measure`, `search`, `loop`, `report`, `fix`, `doctor`,
+  `node`: the `comp` entry point.
 
-**Searched knobs.** `search` draws each numeric knob from its range:
+**Declared knobs.** A walk or a search draws each numeric setting from the
+range its axis declares:
 
 <!-- gen:policy_table -->
 
-**The command surface.** `python -m computronium.lab <command>`:
+**The command surface.** `python -m computronium.measure <command>`:
 
 <!-- gen:cli_table -->
 
-**What the lab keeps from the kernel.** `schema/` (the six axes, their
+**What measure keeps from the kernel.** `schema/` (the six axes, their
 registries, `Coordinate` and `Schedule`), `kernel/` (compose, train, measure),
-`registry/task_registry.py` (tasks, bars, objectives), `legality/`, and the
-`evidence/` records the claim ledger reads. Everything that scheduled work is
-archived under `archive/experiment_v1/`.
+`registry/task_registry.py` (tasks, bars, objectives), and `legality/`.
+Everything that scheduled work in the old lab is archived under
+`archive/experiment_v1/`; old lab data stays frozen on disk, unread.
 
-**The rules the report states.** A claim needs five paired seeds, a CI that
-clears the task's margin, and a p-value below alpha. Anything less is a
-`coordinate`. A `negative` needs the power gate: the design could have seen
-the margin and did not. Every number carries its ruler, its box and its n.
+**The rules the report states.** A claim needs two fresh confirmation seed
+lists, the reference above its pass mark (`[at chance]` otherwise), the same
+code version, tuning amounts matched, the lists agreeing, and enough power
+for the margin. Anything less is `descriptive` or `incomplete`, naming the
+checks it failed. Every number carries its metric, its pass mark and its
+epochs run.

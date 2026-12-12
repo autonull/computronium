@@ -35,31 +35,32 @@ uv run python -m pytest tests/property/test_kernel_isolation_lock.py \
 6. whitelist the new `dynamics_type` in every `SystemConfig.validate()` credit/substrate branch;
 7. if shipping a demo, add one `DEMOS` row in `computronium/visualization/gallery.py` and re-pin `docs/figures/manifest.json`.
 
-**Adding a searched knob** — declare it once in its axis's `hyperparameters()` (a `domain` and, for the knob its axis ladders, `primary: True`); the ladder, the TPE search and the report read that row, so no table is kept beside the schema.
+**Adding a searched knob** — declare it once in its axis's `hyperparameters()` (a `domain` and, for the knob its axis walks, `primary: True`); the three-point walk, the search and the report read that row, so no table is kept beside the schema.
 
 **Good first additions** (designed, not built): `capabilities` command · per-stage timing fields · silent-drop detector · C12 ruler-geometry fallback · `defect revoke` re-probe · policy-aware compatibility sampling. Each is a named row in [Status and scope](#status-and-scope), not a silent absence.
 
-### Two Entry Points, One Cell
+### One Command Surface, One Training Path
 
-The lab exposes two entry points that share the same `Box`, `CellSpec`,
-`Pool` and `Store`:
+`measure` is the only command that runs declared systems; `search`, `loop`
+and `fix` declare systems and spend them through it:
 
 | Entry Point | Use Case | Flow |
 |-------------|----------|------|
-| `star` | A controlled comparison | Reference → one-axis moves → `CellSpec` → `Pool` → `Store` → paired report |
-| `search` | A knob search | Optuna TPE → `CellSpec` → `Pool` → promotion pass → `Store` → report |
+| `measure` | Declared systems | Reference and one-axis moves → worker pool → ExperimentBatch file → scanned report |
+| `search` | A full-space search | Optuna study in the batch file → promotion to longer training → report |
 
-- **`star`** (`computronium/lab/cli.py`) runs a reference box and one-axis
-  moves at matched replicate seeds, then reports each move's paired effect
-  against the reference. The verdict is `claim`, `coordinate` or `negative`:
-  a claim needs five paired seeds and a CI that clears the task's margin.
-- **`search`** (`computronium/lab/search.py`) asks Optuna's TPE for knobs in
-  worker-sized batches, re-measures the best quarter at the next fidelity,
-  and returns the best box with its score and its ruler.
+- **`measure`** (`computronium/measure/cli.py`) runs the declared systems at
+  matched seeds into one ExperimentBatch (one code version per file). A claim
+  is computed from confirm batches only: two fresh seed lists, the reference
+  above its pass mark, tuning matched, lists agreeing, enough power.
+- **`search`** (`computronium/measure/search.py`) samples the full space —
+  every choice on all six axes and every numeric setting the sampled system
+  accepts — promotes the best to longer training, and records its whole
+  budget in the batch file. Refused draws cost no result.
 
-Both paths spend cells through the same `Pool` (spawned worker processes,
-one watchdog and one crash row per cell) and write the same append-only
-SQLite table. The old campaign machinery is archived under
+Both paths spend attempts through the same worker pool (spawned processes,
+one time limit and one crash row per attempt) over the one training path
+(`evaluate_cell`). The old campaign machinery is archived under
 `archive/experiment_v1/`.
 
 ### 🛠️ Kernel Development Workflow

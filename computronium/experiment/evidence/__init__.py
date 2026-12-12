@@ -11,6 +11,14 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from types import ModuleType
 
+    from computronium.experiment.evidence import (
+        artifacts,
+        claims,
+        mirror,
+        procedures,
+        protocol,
+        status,
+    )
     from computronium.experiment.evidence.artifacts import (
         Artifact,
         ArtifactInput,

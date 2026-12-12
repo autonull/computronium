@@ -34,7 +34,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 RUNNER = REPO_ROOT / "scripts" / "run_tiered_suite.sh"
 TESTS_ROOT = REPO_ROOT / "tests"
 
-EXCLUDED_TIERS = frozenset({"slow", "__pycache__"})
+# `acceptance` holds only a helper module (its test files retired);
+# `composition` holds no tests. Neither is a tier the runner can run.
+EXCLUDED_TIERS = frozenset({"slow", "__pycache__", "acceptance", "composition"})
 
 # A directory with collected tests is a tier. A directory with none (e.g. a
 # package holding only fixtures) is not silently skipped — it just has nothing
@@ -98,7 +100,8 @@ def test_runner_discovers_exactly_the_directories_it_will_run() -> None:
             "-c",
             (
                 'cd "$0" && find tests -mindepth 1 -maxdepth 1 -type d '
-                "-not -name 'slow' -not -name '__pycache__' -printf '%f\\n' | sort"
+                "-not -name 'slow' -not -name '__pycache__' -not -name 'acceptance' "
+                "-not -name 'composition' -printf '%f\\n' | sort"
             ),
             str(REPO_ROOT),
         ],

@@ -15,8 +15,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from computronium.lab.capability import build
-from computronium.lab.legality_drift import CENSUS_PATH, census, drift, probed
+from computronium.experiment.capability import build
+from computronium.experiment.legality_drift import CENSUS_PATH, census, drift, probed
 
 
 def _text() -> str:

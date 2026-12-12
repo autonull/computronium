@@ -33,53 +33,46 @@ The library provides the composable primitives; the experiment kernel provides t
 
 ## Start here
 
-Six commands, no second document.
+Seven commands, no second document. Every measured thing lands in one
+ExperimentBatch file per run — a header plus one result row per attempt —
+and every report is computed by scanning those files.
 
 ```bash
 uv sync --dev --group test-full
-uv run comp run demo --dry-run          # the declared space, priced
-uv run comp demo --store demo.duckdb    # seven beats: space, run, ledger, report, coverage, results
-uv run comp report --store demo.duckdb --format text
-uv run comp coverage report --store demo.duckdb
-uv run comp --help                      # core commands; --help-all shows every command
+uv run comp measure --task xor --seeds 2 --epochs 1   # the task's reference system
+uv run comp report --results-dir results/exp         # state, failures, claims, gate
+uv run comp doctor                                   # spend nothing: env + code version
+uv run comp --help                                   # the seven commands
 ```
 
-**Live dashboard** (watch campaigns in real time):
+**Live dashboard** (the same report, served over the files):
 
 ```bash
-# Terminal 1: launch dashboard
-uv run comp dashboard --store experiment.duckdb
-
-# Terminal 2: run a campaign
-uv run comp run demo --store experiment.duckdb
+uv run comp report --serve            # overview → state → failures/tests → one result row
+uv run comp loop --results 20         # keep measuring in another terminal
 ```
 
-The dashboard shows the run as it happens: the cells it measured, the gaps
-nobody has measured, and the cells the system refuses — with the rule that
-refuses each one under the cursor.
+Every dashboard request rescans the ExperimentBatch files, so a new batch
+changes the next page with no rebuild. The dashboard shows what has been
+measured, what the declared space refuses (with the rule that refuses it),
+which failures cluster, which fix tests pass under the current code version,
+and what the coverage gate still owes.
 
 What comes out:
 
-- a controlled contrast — five of six axes fixed, one varied — with `n`, `std`
-  and an `[at chance]` flag on every row;
-- claims with `n` and variance, and limitations that name the filter which
-  re-derives them (`[insufficient_power]`, `[unpreregistered_claim]`,
-  `[cells_abandoned]`, …);
-- a verdict of `PASSED`, `REJECTED`, or `INSUFFICIENT`, with `power_achieved`;
-- the price of a real answer: 63 seeds per group for a d=0.5 effect, times
-  every arm and every axis.
-
-The demo does not promise a win. It promises a protocol: the control arm must
-clear chance before a comparison is published, and an underpowered run says so
-instead of declaring "no effect".
+- one result row per attempt — crashes, timeouts and refusals included —
+  carrying the metric, its direction, the pass mark, the epochs actually run,
+  the per-epoch curve and the time taken;
+- claims computed from the files: a claim needs two fresh confirmation seed
+  lists, the reference above its pass mark, matched tuning, agreeing lists
+  and enough power for the margin — anything less is reported as exactly
+  that, with the checks it failed named;
+- a coverage gate with an exit code (`comp report --gate coverage`): every
+  legal system × task pair measured, refused, or priced and deferred.
 
 The Python library is separate and usable on its own — see
 [Machine learning library](#machine-learning-library) below, or run the
 60-second snippet it contains.
-
-A six-minute shot list — every command and the sentence to say over it — is in
-[`docs/DEMO.md`](docs/DEMO.md); `tests/acceptance/test_demo_script.py` runs the
-same commands, so the recording cannot drift from the software.
 
 ### Documentation site
 
@@ -105,7 +98,7 @@ built lives in [Status and scope](#status-and-scope).
 | Layer | What it is | What you get |
 |---|---|---|
 | **ML library** (`computronium` core) | Composable 6-axis learning systems behind one training API | Any coordinate of Substrate × Geometry × StateDynamics × Plasticity × CreditAssignment × ParameterUpdate (5-D systems are `P = NullPlasticity`); Backprop, EqProp, FA, DFA, Forward-Forward, PEPITA, Target Prop, Predictive Coding, Hebbian/STDP, SNN, TileNet and 6-D joint rules under one `SystemTrainer`; digital, memristive, neuromorphic, optical and quantum substrates; spectral-radius, Lyapunov, settling-time, basin-stability and free-energy analysis; frozen-θ ψ lifecycles and a credit-swap demo |
-| **Experiment lab** (`computronium.lab`) | Box → `CellSpec` → worker pool → SQLite → paired report | A reference and one-axis moves at matched seeds, or a TPE search with one promotion pass; 6 searched knobs and 63 objectives (54 measured); one append-only row per cell, a watchdog and a crash row per cell; a report that names every ruler, box and n |
+| **Measure** (`computronium.measure`) | Declared systems → ExperimentBatch files → scanned report | A reference and one-axis moves at matched seeds, a full-space search whose study lives in the batch file, and a continuous loop with a coverage gate; 6 declared knobs and 63 objectives (54 measured); one result row per attempt — crash, timeout and refusal included; a report that names every metric, pass mark and n, and claims computed from the files |
 | **Scientific program** (hypotheses + governance) | Motivating hypotheses on locality, plasticity, stability and physical constraints; standalone CEEC governance ledger | Labeled empirical investigation — every claim carries a verification level; a fairness contract, pre-registered thresholds, generated identity cards, a corrections log, and three findings that survived audit ([findings this project owns](docs/FINDINGS.md)). The motivating hypothesis is an *agenda*, not a result |
 
 **Claim-strength discipline.** Every claim in this README is labeled by its verification level: (1) analytical, (2) machine-checked, (3) certified numerical, (4) sampled numerical, (5) empirical. Levels are defined in `computronium.verification` and enforced against banned overclaim phrases.
@@ -220,14 +213,14 @@ Entry Points → Tasks & Data → Experiment Kernel → 6-Axis Ontology → Syst
 
 | Panel | Key Contents |
 |-------|--------------|
-| **🚪 Entry Points** | 21 subcommands, 142 Python API symbols, 6 demos + 21 gallery figures |
+| **🚪 Entry Points** | 7 subcommands, 142 Python API symbols, 6 demos + 21 gallery figures |
 | **🎯 Tasks & Data** | 11 domains, 35 tasks |
-| **🧪 Experiment Lab** | `star` and `search` over the six-axis space; 6 searched knobs, 63 objectives (54 measured); one SQLite row per cell, one watchdog and one crash row per cell |
+| **🧪 Measure** | `measure`, `search` and `loop` over the six-axis space into ExperimentBatch files; 6 declared knobs, 63 objectives (54 measured); one result row per attempt, a time limit per worker, claims computed by scanning the files |
 | **🧬 6-Axis Ontology** | 10 substrates, 12 geometries, 8 dynamics, 6 plasticities, 19 credits, 18 updates = 73 primitives |
 | **🏗️ System & Composition** | 6-axis config × SystemTrainerConfig (34 fields), `compose_joint_system` factory |
 | **⚡ Training Loop** | Epoch history: train_acc, train_energy, train_loss, val_acc, val_loss + evaluator adds param_count, walltime_s |
 | **💾 Evidence Store** | DuckDB, single-writer, 12 RecordStore methods, schema v3 with 19 fields, 3-tier claim status |
-| **📊 Surface & Governance** | 5 verification levels (L1–L5), 4 workspace packages, `comp report/export/conformance/status` |
+| **📊 Surface & Governance** | 5 verification levels (L1–L5), 4 workspace packages, `comp measure/search/loop/report` |
 
 ### Artifacts
 
@@ -668,30 +661,36 @@ Current substrate implementations are primarily computational models; physical-h
 **Terminology:** *simulated energy*, *estimated energy*, *hardware-measured energy*. Avoid generic "energy efficiency" unless measurement methodology is stated.
 </details>
 
-## The Experiment Lab
+## Measure: the experiment loop
 
-`computronium.lab` runs cells and reports a paired effect:
+`computronium.measure` runs declared systems and reports over the files
+they land in:
 
 ```text
-Box ──► CellSpec ──► Pool (spawned workers) ──► SQLite row ──► paired report
+Coordinate + Schedule ──► ExperimentBatch file ──► scanned report ──► claim checks / coverage gate
 ```
 
-- **`space.py`** — `Box` (six axes and numeric params), the star design, and
-  the replicate seed plan. A matched pair shares a seed; a box never owns one.
-- **`cell.py`** — `CellSpec` / `CellResult`; the only trainer call, behind a
-  lazy import so a report never pays torch's import.
-- **`pool.py`** — Pebble process pool with `spawn` workers: one watchdog per
-  cell and one crash row per cell, then the pool replaces the worker.
-- **`store.py`** — one SQLite table, append-only. A rerun inserts what is
-  missing and skips what exists; no migrations, no mirror, no server.
-- **`stats.py`** — a paired contrast over the repository's bootstrap,
-  permutation, Cohen's dz and MDE primitives.
-- **`search.py`** — Optuna TPE in worker-sized batches, then one promotion
-  pass at the next fidelity.
-- **`report.py`** — census, failures, top boxes, star contrasts, Pareto.
-- **`cli.py`** — `star`, `search`, `report`, `status`, `preflight`.
+- **`systems.py`** — the declared lists: the task's reference system, one-axis
+  moves, every option, three-point walks and loop-generated confirmation
+  lists. Legality comes from the harvested registries, never a second table.
+- **`batch.py`** — one file per ExperimentBatch (header + result rows), the
+  code-version guard, and the scan every report reads.
+- **`runner.py`** — spawned workers with time limits over the one training
+  path (`evaluate_cell`); a timeout or crash still leaves its result row.
+- **`search.py`** — full-space search: every choice on all six axes and every
+  numeric setting the sampled system accepts; the Optuna study lives in the
+  ExperimentBatch file and refused draws cost no result.
+- **`loop.py`** — the continuous loop under a supervisor (one at a time):
+  starts-up, short measurements, search and confirm stages, each pass writing
+  its batches and reports.
+- **`claims.py`** — whether a comparison may be called a claim, computed by
+  scanning the files (fresh seed lists, reference above its pass mark,
+  tuning matched, lists agreeing, pooled-task agreement).
+- **`cli.py`** — `measure`, `search`, `loop`, `report`, `fix`, `doctor`,
+  `node`: the `comp` entry point.
 
-**Searched knobs.** `search` draws each numeric knob from its range:
+**Declared knobs.** A walk or a search draws each numeric setting from the
+range its axis declares:
 
 | Knob | Range | Scale |
 |---|---|---|
@@ -702,42 +701,30 @@ Box ──► CellSpec ──► Pool (spawned workers) ──► SQLite row ─
 | `credit.feedback_scale` | 0.001 – 10 | log |
 | `update.step_size` | 1e-05 – 1 | log |
 
-**The command surface.** `python -m computronium.lab <command>`:
+**The command surface.** `python -m computronium.measure <command>`:
 
 | Command | Purpose |
 |---|---|
-| `preflight` | run rung 0 on the reference box and name what is missing |
-| `probe` | run rungs 0 and 1: wired, then trains above the bar |
-| `ladder` | run rung 2: a 3-point ladder on the primary knob |
-| `star` | run the reference and one-axis moves at matched seeds |
-| `claim` | run rung 3: the pre-registered paired claim |
-| `search` | search the knobs with TPE, then promote the best |
-| `pilot` | measure one cell and price its watchdog |
-| `triage` | classify the stored cells and record the defects |
-| `defects` | list the open defects and their probes |
-| `campaign` | run the star on the thinnest tasks, in store order |
-| `report` | render the stored cells |
-| `patterns` | pool each axis move across tasks and test heterogeneity |
-| `health` | one cell per primitive per task: the ontology's health matrix |
-| `sweep` | walk the whole matrix unattended and write health.json |
-| `queue` | rank the broken primitives by leverage, with probes and locks |
-| `record` | write a measured number into its identity card's patch site |
-| `propose` | pre-register the highest-value two-axis interaction |
-| `round` | declare, run and close one batch: one plan, one run, one page |
-| `node` | serve or direct a Computronium node over HTTP: status, jobs, artifacts, merge |
-| `status` | print the store's census |
-| `doctor` | answer before any spend whether this environment can produce auditable rows |
+| `measure` | run declared systems into an ExperimentBatch |
+| `search` | full-space search into a search ExperimentBatch |
+| `loop` | the continuous loop: explore, search and confirm stages |
+| `report` | the report over ExperimentBatch files; writes no results |
+| `fix` | run a test plus probe systems into a new ExperimentBatch |
+| `doctor` | spend nothing: environment, code version, writable store |
+| `node` | declared jobs over HTTP, one at a time |
 
-**What the lab keeps from the kernel.** `schema/` (the six axes, their
+**What measure keeps from the kernel.** `schema/` (the six axes, their
 registries, `Coordinate` and `Schedule`), `kernel/` (compose, train, measure),
-`registry/task_registry.py` (tasks, bars, objectives), `legality/`, and the
-`evidence/` records the claim ledger reads. Everything that scheduled work is
-archived under `archive/experiment_v1/`.
+`registry/task_registry.py` (tasks, bars, objectives), and `legality/`.
+Everything that scheduled work in the old lab is archived under
+`archive/experiment_v1/`; old lab data stays frozen on disk, unread.
 
-**The rules the report states.** A claim needs five paired seeds, a CI that
-clears the task's margin, and a p-value below alpha. Anything less is a
-`coordinate`. A `negative` needs the power gate: the design could have seen
-the margin and did not. Every number carries its ruler, its box and its n.
+**The rules the report states.** A claim needs two fresh confirmation seed
+lists, the reference above its pass mark (`[at chance]` otherwise), the same
+code version, tuning amounts matched, the lists agreeing, and enough power
+for the margin. Anything less is `descriptive` or `incomplete`, naming the
+checks it failed. Every number carries its metric, its pass mark and its
+epochs run.
 
 ## CLI reference
 
@@ -745,45 +732,35 @@ the margin and did not. Every number carries its ruler, its box and its n.
 
 | Command | Purpose |
 |---|---|
-| `preflight` | run rung 0 on the reference box and name what is missing |
-| `probe` | run rungs 0 and 1: wired, then trains above the bar |
-| `ladder` | run rung 2: a 3-point ladder on the primary knob |
-| `star` | run the reference and one-axis moves at matched seeds |
-| `claim` | run rung 3: the pre-registered paired claim |
-| `search` | search the knobs with TPE, then promote the best |
-| `pilot` | measure one cell and price its watchdog |
-| `triage` | classify the stored cells and record the defects |
-| `defects` | list the open defects and their probes |
-| `campaign` | run the star on the thinnest tasks, in store order |
-| `report` | render the stored cells |
-| `patterns` | pool each axis move across tasks and test heterogeneity |
-| `health` | one cell per primitive per task: the ontology's health matrix |
-| `sweep` | walk the whole matrix unattended and write health.json |
-| `queue` | rank the broken primitives by leverage, with probes and locks |
-| `record` | write a measured number into its identity card's patch site |
-| `propose` | pre-register the highest-value two-axis interaction |
-| `round` | declare, run and close one batch: one plan, one run, one page |
-| `node` | serve or direct a Computronium node over HTTP: status, jobs, artifacts, merge |
-| `status` | print the store's census |
-| `doctor` | answer before any spend whether this environment can produce auditable rows |
+| `measure` | run declared systems into an ExperimentBatch |
+| `search` | full-space search into a search ExperimentBatch |
+| `loop` | the continuous loop: explore, search and confirm stages |
+| `report` | the report over ExperimentBatch files; writes no results |
+| `fix` | run a test plus probe systems into a new ExperimentBatch |
+| `doctor` | spend nothing: environment, code version, writable store |
+| `node` | declared jobs over HTTP, one at a time |
 
-The lab writes one append-only SQLite row per cell; a rerun measures only
-what is missing. A cell runs in its own spawned process with a watchdog, so
-a timeout or a crash is a row, never a lost campaign.
+Measure writes one ExperimentBatch file per run: a header (declared systems,
+seeds, kind, code version) plus one result row per attempt. A rerun under a
+different code version refuses the file; documentation changes do not. A
+result runs in its own spawned worker with a time limit, so a timeout or a
+crash is a row, never a lost batch.
 
-Lab operations:
+Measure operations:
 
 ```bash
-uv run comp preflight --task xor          # one smoke cell; names what is missing
-uv run comp star --task xor --seeds 3     # reference + one-axis moves
-uv run comp search --task xor --trials 24 # TPE over the knobs, then promotion
-uv run comp report --task xor             # census, contrasts, Pareto, failures
-uv run comp status                        # the store's census
+uv run comp measure --task xor --seeds 3 --epochs 5        # the reference system
+uv run comp measure --task xor --one-axis --seeds 2        # reference + one-axis moves
+uv run comp search --task xor --trials 24                  # full-space search, study in the batch file
+uv run comp report --gate coverage                         # exit 0 only when every legal pair is classified
+uv run comp doctor                                         # spend nothing; names what is missing
 ```
 
-A star run's verdict is `claim`, `coordinate` or `negative`: a claim needs
-five paired seeds and a CI that clears the task's margin. The old campaign
-machinery is archived under `archive/experiment_v1/`.
+A confirm batch (`measure --kind confirm`) supports a claim only through
+the checks in the report: two fresh seed lists, the reference above its pass
+mark, matched tuning, agreeing lists, enough power. Verdicts are `claim`,
+`negative`, `descriptive` or `incomplete`. The old campaign machinery is
+archived under `archive/experiment_v1/`.
 
 ## Demonstrations
 
@@ -798,89 +775,33 @@ Programmatic demos built on the same kernel APIs as the acceptance suite live in
 | `demo_policy_swap.py` | U4 policy interchangeability — 4 policies, same RunSpec/Space/Store. |
 | `demo_unified_pipeline.py` | U1 end-to-end (question → RunSpec → Synthesis → pipeline → store → report). |
 
-## The dashboard, in pictures
+## The dashboard
 
-The live dashboard is a Dockview-powered application that watches a campaign and shows
-what it is doing: the space it is searching, the cells it has measured, the
-cells the system refuses, and the charts the evidence draws. Its canvas is a
-stage: the same run can be seen as a space, a terrain, a frontier, a matrix, a
-family of curves, a stack of sheets, or as the spread and the cost of its own
-evidence. It says what it is doing in words, at the bottom of the screen, so a
-reader who sees only the picture can follow it.
+There is one dashboard: the report, served live.
 
 ```bash
-uv run comp dashboard --store experiment.duckdb   # the dashboard
-uv run comp run demo --store experiment.duckdb     # a campaign to watch
+uv run comp report --serve                       # drilldown over the ExperimentBatch files
+uv run comp report --format html --out report.html   # the same data as a snapshot file
 ```
 
-| The whole system | The space, alone | One cell's evidence |
-|---|---|---|
-| ![The dashboard](docs/screenshots/assets/dashboard-hero.png) | ![The discovery map](docs/screenshots/assets/dashboard-map.png) | ![A measured cell](docs/screenshots/assets/panel-legend.png) |
+`--serve` presents the report data as pages — overview (gate verdict and
+reasons, classification counts, latest highlights, best per task), state
+(per option × task, with cause, error, refusal and price), failures (ranked
+clusters by cause × option × task), tests (each fix test's latest outcome,
+code version and batch — a test last run under another code version reads
+`unknown`, never passing), progress (archived pass reports), and one result
+row's full record (system, conditions, metrics, curve, error, provenance).
+Every request rescans the ExperimentBatch files, so the page always reflects
+the latest loop pass, fix or search with no regeneration step; the server
+never writes batches.
 
-| What the system refuses | The charts | The caption |
-|---|---|---|
-| ![A void cell](docs/screenshots/assets/panel-legend.png) | ![The Pareto chart](docs/screenshots/assets/panel-pareto.png) | ![The caption](docs/screenshots/assets/panel-caption.png) |
+```bash
+uv run comp loop --results 20   # in another terminal: keep measuring
+```
 
-And the dashboard is an instrument, not a picture: the verbs at the bottom of
-the screen reach the run itself, through a control plane the run in another
-process reads. The rail down the right edge says which panels are open, and
-the legend's toolbar holds every view of the stage at once:
-
-| The control bar | The control panel | Mission Control | Discovery Legend |
-|---|---|---|---|
-| ![The control bar](docs/screenshots/assets/panel-control-bar.png) | ![The control panel](docs/screenshots/assets/panel-control-panel.png) | ![Mission Control](docs/screenshots/assets/panel-hud.png) | ![Discovery Legend](docs/screenshots/assets/panel-legend.png) |
-
-| Pareto | Ablation | Variability | Live Rail | Caption |
-|---|---|---|---|---|
-| ![Pareto](docs/screenshots/assets/panel-pareto.png) | ![Ablation](docs/screenshots/assets/panel-ablation.png) | ![Variability](docs/screenshots/assets/panel-variability.png) | ![Live Rail](docs/screenshots/assets/panel-live-rail.png) | ![Caption](docs/screenshots/assets/panel-caption.png) |
-
-Play and pause the run, step it one batch at a time, move the ceiling on the
-cells in flight at once, and start a run from nothing — all of it from the
-browser, and all of it reaching the run rather than a picture of it.
-
-**Workspaces** — four named arrangements, one switch:
-| Watch | Audit | Drive | Free |
-|---|---|---|---|
-| ![Watch](docs/screenshots/assets/dashboard-watch.png) | ![Audit](docs/screenshots/assets/dashboard-audit.png) | ![Drive](docs/screenshots/assets/dashboard-drive.png) | ![Free](docs/screenshots/assets/dashboard-free.png) |
-
-The canvas is a stage, and the view is a choice: `V` cycles the views, the
-number keys pick one — and a view that does not fit in the numbers has a
-letter of its own — and the legend names the view that is on.
-
----
-
-### Stage Views (captured from live dashboard)
-
-| Space (Discovery Map) | Terrain | Frontier | Matrix | Convergence |
-|---|---|---|---|---|
-| ![Space](docs/screenshots/tour/stage-space.png) | ![Terrain](docs/screenshots/tour/stage-terrain.png) | ![Frontier](docs/screenshots/tour/stage-frontier.png) | ![Matrix](docs/screenshots/tour/stage-matrix.png) | ![Convergence](docs/screenshots/tour/stage-convergence.png) |
-
-| Layers | Slices | Multi-run | Ledger | Timeline |
-|---|---|---|---|---|
-| ![Layers](docs/screenshots/tour/stage-layers.png) | ![Slices](docs/screenshots/tour/stage-slices.png) | ![Multi-run](docs/screenshots/tour/stage-multirun.png) | ![Ledger](docs/screenshots/tour/stage-ledger.png) | ![Timeline](docs/screenshots/tour/stage-timeline.png) |
-
-| Small Multiples | Spread | Claim Cost | Uncertainty | Contrast |
-|---|---|---|---|---|
-| ![Small Multiples](docs/screenshots/tour/stage-small-multiples.png) | ![Spread](docs/screenshots/tour/stage-spread.png) | ![Claim Cost](docs/screenshots/tour/stage-claim-cost.png) | ![Uncertainty](docs/screenshots/tour/stage-uncertainty.png) | ![Contrast](docs/screenshots/tour/stage-contrast.png) |
-
-| Flow | Effect | Trajectory | Spectrum | Basin |
-|---|---|---|---|---|
-| ![Flow](docs/screenshots/tour/stage-flow.png) | ![Effect](docs/screenshots/tour/stage-effect.png) | ![Trajectory](docs/screenshots/tour/stage-trajectory.png) | ![Spectrum](docs/screenshots/tour/stage-spectrum.png) | ![Basin](docs/screenshots/tour/stage-basin.png) |
-
-| Landscape | Trained Trajectory | Trained Spectrum | Trained Basin | Trained Landscape |
-|---|---|---|---|---|
-| ![Landscape](docs/screenshots/tour/stage-landscape.png) | ![Trained Trajectory](docs/screenshots/tour/stage-trained-trajectory.png) | ![Trained Spectrum](docs/screenshots/tour/stage-trained-spectrum.png) | ![Trained Basin](docs/screenshots/tour/stage-trained-basin.png) | ![Trained Landscape](docs/screenshots/tour/stage-trained-landscape.png) |
-
-| Plot2D | Ramp |
-|---|---|
-| ![Plot2D](docs/screenshots/tour/stage-plot2d.png) | ![Ramp](docs/screenshots/tour/stage-ramp.png) |
-
----
-
-*All stage view images above are live captures from the Dockview-migrated dashboard (TODO73), cropped to the stage panel. Full dashboard workspace shots are the four presets above (Watch, Audit, Drive, Free).*
-
-See [the dashboard guide](docs/DASHBOARD.md) for the endpoints, the keyboard
-shortcuts, and how the pictures are made.
+The older interactive dashboard over the DuckDB demo store (`experiment/`
+dashboard commands) is left untouched until this page has covered its job
+for a full pass cycle.
 
 ## Evidence & claims
 
@@ -1449,31 +1370,32 @@ uv run python -m pytest tests/property/test_kernel_isolation_lock.py \
 6. whitelist the new `dynamics_type` in every `SystemConfig.validate()` credit/substrate branch;
 7. if shipping a demo, add one `DEMOS` row in `computronium/visualization/gallery.py` and re-pin `docs/figures/manifest.json`.
 
-**Adding a searched knob** — declare it once in its axis's `hyperparameters()` (a `domain` and, for the knob its axis ladders, `primary: True`); the ladder, the TPE search and the report read that row, so no table is kept beside the schema.
+**Adding a searched knob** — declare it once in its axis's `hyperparameters()` (a `domain` and, for the knob its axis walks, `primary: True`); the three-point walk, the search and the report read that row, so no table is kept beside the schema.
 
 **Good first additions** (designed, not built): `capabilities` command · per-stage timing fields · silent-drop detector · C12 ruler-geometry fallback · `defect revoke` re-probe · policy-aware compatibility sampling. Each is a named row in [Status and scope](#status-and-scope), not a silent absence.
 
-### Two Entry Points, One Cell
+### One Command Surface, One Training Path
 
-The lab exposes two entry points that share the same `Box`, `CellSpec`,
-`Pool` and `Store`:
+`measure` is the only command that runs declared systems; `search`, `loop`
+and `fix` declare systems and spend them through it:
 
 | Entry Point | Use Case | Flow |
 |-------------|----------|------|
-| `star` | A controlled comparison | Reference → one-axis moves → `CellSpec` → `Pool` → `Store` → paired report |
-| `search` | A knob search | Optuna TPE → `CellSpec` → `Pool` → promotion pass → `Store` → report |
+| `measure` | Declared systems | Reference and one-axis moves → worker pool → ExperimentBatch file → scanned report |
+| `search` | A full-space search | Optuna study in the batch file → promotion to longer training → report |
 
-- **`star`** (`computronium/lab/cli.py`) runs a reference box and one-axis
-  moves at matched replicate seeds, then reports each move's paired effect
-  against the reference. The verdict is `claim`, `coordinate` or `negative`:
-  a claim needs five paired seeds and a CI that clears the task's margin.
-- **`search`** (`computronium/lab/search.py`) asks Optuna's TPE for knobs in
-  worker-sized batches, re-measures the best quarter at the next fidelity,
-  and returns the best box with its score and its ruler.
+- **`measure`** (`computronium/measure/cli.py`) runs the declared systems at
+  matched seeds into one ExperimentBatch (one code version per file). A claim
+  is computed from confirm batches only: two fresh seed lists, the reference
+  above its pass mark, tuning matched, lists agreeing, enough power.
+- **`search`** (`computronium/measure/search.py`) samples the full space —
+  every choice on all six axes and every numeric setting the sampled system
+  accepts — promotes the best to longer training, and records its whole
+  budget in the batch file. Refused draws cost no result.
 
-Both paths spend cells through the same `Pool` (spawned worker processes,
-one watchdog and one crash row per cell) and write the same append-only
-SQLite table. The old campaign machinery is archived under
+Both paths spend attempts through the same worker pool (spawned processes,
+one time limit and one crash row per attempt) over the one training path
+(`evaluate_cell`). The old campaign machinery is archived under
 `archive/experiment_v1/`.
 
 ### 🛠️ Kernel Development Workflow

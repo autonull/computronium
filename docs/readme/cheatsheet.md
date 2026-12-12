@@ -18,12 +18,12 @@ Entry Points → Tasks & Data → Experiment Kernel → 6-Axis Ontology → Syst
 |-------|--------------|
 | **🚪 Entry Points** | <!-- gen:cli_count --> subcommands, <!-- gen:api_count --> Python API symbols, <!-- gen:demo_count --> demos + <!-- gen:gallery_count --> gallery figures |
 | **🎯 Tasks & Data** | <!-- gen:domain_count --> domains, <!-- gen:task_count --> tasks |
-| **🧪 Experiment Lab** | `star` and `search` over the six-axis space; <!-- gen:policy_count --> searched knobs, <!-- gen:objective_count --> objectives (<!-- gen:measured_objective_count --> measured); one SQLite row per cell, one watchdog and one crash row per cell |
+| **🧪 Measure** | `measure`, `search` and `loop` over the six-axis space into ExperimentBatch files; <!-- gen:policy_count --> declared knobs, <!-- gen:objective_count --> objectives (<!-- gen:measured_objective_count --> measured); one result row per attempt, a time limit per worker, claims computed by scanning the files |
 | **🧬 6-Axis Ontology** | <!-- gen:substrate_count --> substrates, <!-- gen:geometry_count --> geometries, <!-- gen:dynamics_count --> dynamics, <!-- gen:plasticity_count --> plasticities, <!-- gen:credit_count --> credits, <!-- gen:update_count --> updates = <!-- gen:primitive_total --> primitives |
 | **🏗️ System & Composition** | 6-axis config × SystemTrainerConfig (<!-- gen:trainer_config_fields --> fields), `compose_joint_system` factory |
 | **⚡ Training Loop** | Epoch history: train_acc, train_energy, train_loss, val_acc, val_loss + evaluator adds param_count, walltime_s |
 | **💾 Evidence Store** | DuckDB, single-writer, <!-- gen:store_method_count --> RecordStore methods, schema v<!-- gen:schema_version --> with <!-- gen:record_field_count --> fields, 3-tier claim status |
-| **📊 Surface & Governance** | 5 verification levels (L1–L5), <!-- gen:package_count --> workspace packages, `comp report/export/conformance/status` |
+| **📊 Surface & Governance** | 5 verification levels (L1–L5), <!-- gen:package_count --> workspace packages, `comp measure/search/loop/report` |
 
 ### Artifacts
 

@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
 __all__ = ["FREEZE_PATH", "build", "canonical"]
 
-#: The committed freeze. ``lab`` sits two levels below the repo root.
+#: The committed freeze. ``experiment`` sits two levels below the repo root.
 FREEZE_PATH = Path(__file__).resolve().parents[2] / "configs/lab/capability.json"
 
 #: Canonical probe arguments for factory keyword-only parameters a pairing
@@ -228,7 +228,7 @@ def _comp_flags_section() -> dict[str, Any]:
     """
     import argparse
 
-    from computronium.lab.cli import _parser
+    from computronium.measure.cli import _parser
 
     parser = _parser()
     subparsers = next(
@@ -263,19 +263,20 @@ def build_config(axis: str, name: str) -> Any:
 def _pairings_section(axes: Mapping[str, Any]) -> dict[str, Any]:
     """Every two-axis pairing's verdict, probed through ``SystemConfig.validate``.
 
-    The base box is the lab's own default per axis (``space.Box``), so a
-    pairing reads as the lab would compose it plus one moved coordinate.
+    The base coordinate is ``DEFAULT_AXES``, so a pairing reads as a
+    composed system plus one moved coordinate.
     """
     from computronium.core.exceptions import StructuralVoidError
-    from computronium.lab.space import AXES, Box
+    from computronium.experiment.schema.coordinate import DEFAULT_AXES
     from computronium.ontology.system import SystemConfig
 
-    defaults = {axis: getattr(Box(), axis) for axis in AXES}
+    order = tuple(DEFAULT_AXES)
+    defaults = dict(DEFAULT_AXES)
     built: dict[str, dict[str, Any]] = {
-        axis: {name: build_config(axis, name) for name in axes[axis]} for axis in AXES
+        axis: {name: build_config(axis, name) for name in axes[axis]} for axis in order
     }
     section: dict[str, Any] = {}
-    for axis_a, axis_b in itertools.combinations(AXES, 2):
+    for axis_a, axis_b in itertools.combinations(order, 2):
         pair: dict[str, Any] = {}
         for name_a in sorted(axes[axis_a]):
             row: dict[str, Any] = {}
@@ -288,7 +289,7 @@ def _pairings_section(axes: Mapping[str, Any]) -> dict[str, Any]:
                         if axis == axis_b
                         else defaults[axis]
                     ]
-                    for axis in AXES
+                    for axis in order
                 })
                 try:
                     config.validate()

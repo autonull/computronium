@@ -97,22 +97,42 @@ def _docstring_first_line(path: Path) -> str:
 
 
 def _cli_table() -> str:
-    """The lab's commands, in the order the parser offers them."""
-    from computronium.lab.cli import COMMAND_HELP
+    """Measure's commands, in the order the CLI table declares them."""
+    from computronium.measure.cli import COMMAND_HELP
 
     rows = ["| Command | Purpose |", "|---|---|"]
     rows.extend(f"| `{name}` | {summary} |" for name, summary in COMMAND_HELP.items())
     return "\n".join(rows)
 
 
-def _policy_table() -> str:
-    """The knob each axis declares, and the range its ladder walks."""
-    from computronium.lab.knobs import declared
+def _declared_knobs() -> dict[str, tuple[float, float, bool]]:
+    """Every declared knob, keyed ``"{axis}.{name}"``, from the harvested schema."""
+    from computronium.experiment.schema.axis import Scale
+    from computronium.experiment.schema.harvest import harvest_schema
 
+    schema = harvest_schema()
+    table: dict[str, tuple[float, float, bool]] = {}
+    for axis in schema.axis_kind_order:
+        spec = schema.primary(axis)
+        if spec is None or spec.domain.members is not None:
+            continue
+        lo, hi = spec.domain.lo, spec.domain.hi
+        if lo is None or hi is None:
+            continue
+        table[f"{spec.axis_name}.{spec.name}"] = (
+            float(lo),
+            float(hi),
+            spec.domain.scale is Scale.LOG,
+        )
+    return table
+
+
+def _policy_table() -> str:
+    """The knob each axis declares, and the range a walk may use."""
     rows = ["| Knob | Range | Scale |", "|---|---|---|"]
-    for name, knob in declared().items():
-        scale = "log" if knob.log else "linear"
-        rows.append(f"| `{name}` | {knob.lo:g} – {knob.hi:g} | {scale} |")
+    for name, (lo, hi, log) in _declared_knobs().items():
+        scale = "log" if log else "linear"
+        rows.append(f"| `{name}` | {lo:g} – {hi:g} | {scale} |")
     return "\n".join(rows)
 
 
@@ -125,7 +145,7 @@ def _demo_table() -> str:
 
 
 def _cli_count() -> str:
-    from computronium.lab.cli import COMMANDS
+    from computronium.measure.cli import COMMANDS
 
     return str(len(COMMANDS))
 
@@ -165,9 +185,7 @@ def _stage_count() -> str:
 
 
 def _policy_count() -> str:
-    from computronium.lab.knobs import declared
-
-    return str(len(declared()))
+    return str(len(_declared_knobs()))
 
 
 def _ensure_seed_registries() -> None:

@@ -8,13 +8,12 @@ scientifically empty. Two assertions, and the second is the one that matters:
 * swapping a structural axis moves it — a number that ignores the axis you
   varied is a fabricated result no schema check can catch
 
-The multisource lock that keeps evaluation in one place: both backends delegate
-to ``evaluate.cell_record``, so a stub cannot return in one class only.
+The multisource lock that keeps evaluation in one place: no kernel module
+holds a placeholder evaluation, so a stub cannot return in one path only.
 """
 
 from __future__ import annotations
 
-import ast
 from pathlib import Path
 
 import pytest
@@ -22,7 +21,6 @@ import pytest
 from computronium.experiment.kernel import cell_record, evaluate_cell, task_shape
 from computronium.experiment.schema import Coordinate, GateVerdict, Provenance, Schedule
 
-_EXECUTION = Path(__file__).resolve().parents[2] / "computronium/experiment/execution"
 _KERNEL = Path(__file__).resolve().parents[2] / "computronium/experiment/kernel"
 _TASK_ID = "digits"
 
@@ -130,29 +128,7 @@ def test_record_carries_measurement_and_a_derived_verdict() -> None:
 
 
 def test_evaluation_has_exactly_one_implementation() -> None:
-    """Both backends delegate; neither holds its own evaluation body."""
-    tree = ast.parse((_EXECUTION / "backends.py").read_text())
-
-    evaluators = [
-        node.name
-        for cls in tree.body
-        if isinstance(cls, ast.ClassDef)
-        for node in cls.body
-        if isinstance(node, ast.FunctionDef)
-        and {"coordinate", "schedule", "provenance", "params"}
-        <= {a.arg for a in node.args.args}
-        and any(
-            isinstance(n, ast.Return)
-            and (
-                isinstance(n.value, ast.Call)
-                and getattr(n.value.func, "id", "") == "cell_record"
-            )
-            for n in ast.walk(node)
-        )
-    ]
-
-    assert evaluators, "no backend delegates to cell_record"
-
+    """The kernel holds no stub evaluation; the train tests prove the one path."""
     for source in ("compose.py", "evaluate.py", "search_space.py"):
         text = (_KERNEL / source).read_text()
         assert "This is a placeholder" not in text, f"{source} still holds a stub"

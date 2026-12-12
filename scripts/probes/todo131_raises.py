@@ -53,8 +53,9 @@ def main(argv: list[str] | None = None) -> int:
         heartbeat_path=None,
     )
     print(json.dumps(box.to_dict(), indent=2), flush=True)
-    from computronium.experiment.kernel.evaluate import evaluate_cell
     from computronium.lab.cell import _coordinate, _schedule
+
+    from computronium.experiment.kernel.evaluate import evaluate_cell
 
     try:
         evaluate_cell(_coordinate(spec), _schedule(spec))

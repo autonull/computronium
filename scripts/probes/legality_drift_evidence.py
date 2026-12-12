@@ -64,11 +64,12 @@ def _verdict(counts: Counter[str]) -> str:
 
 
 def main(argv: Sequence[str]) -> int:
+    from computronium.lab.space import AXES
+
     from computronium.experiment.legality.dsl import CoordinateContext, evaluate
     from computronium.experiment.legality.engine import void_rules
     from computronium.experiment.schema.coordinate import Coordinate
     from computronium.experiment.schema.seed_registries import seed_all_registries
-    from computronium.lab.space import AXES
 
     store = Path(argv[0]) if argv else ROOT / "results/lab/sweep128b.sqlite3"
     outcomes = _coordinates(store)

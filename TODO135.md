@@ -441,8 +441,8 @@ fallback and its proof.
 
 ## Commands (`comp` → `computronium.measure.cli:main`)
 
-Until round 6 switches the entry point, invoke the same commands as
-`python -m computronium.measure …`.
+`comp` is `computronium.measure.cli:main` (switched in round 6);
+`python -m computronium.measure …` runs the same surface.
 
 ```text
 comp measure --task T --seeds N --epochs E [--one-axis | --three-points AXIS | --every-option | --systems FILE] [--kind explore|confirm] [--question TEXT] [--proposed-by NAME]
@@ -536,9 +536,26 @@ results/lab/                               UNTOUCHED (untracked, frozen data)
 
 Named leftovers, with the event that triggers removing each:
 
-- `experiment/evidence/` (DuckDB store) and the demo/dashboard
-  commands that use it — trigger: the served dashboard has covered its job for a full
-  pass cycle. Until then it reads the old DuckDB demo store, untouched.
+- **Remove DuckDB.** Measured 2026-12-11: `duckdb` is imported only
+  under `experiment/evidence/` (`store/`, `artifacts.py`, `mirror.py`);
+  measure never reads it and the evaluate path imports only pure
+  evidence logic (`procedures`/`status`/`claims`) lazily — the kernel
+  `__init__` already forbids paying for the store. The schema
+  flexibility DuckDB was bought for never materialized: `_schema.py`
+  is rigid DDL (5 CREATE TABLEs), the same burden as measure's SQLite
+  schema, so this is a second persistence system for no flexibility.
+  What still depends on the store: `experiment/learning/`
+  (`surrogate`/`icu`/`reasoning`/`benchmark` take a `RecordStore`),
+  the kernel `__init__` re-export map, and ~10 store locks. Removal
+  scope: migrate or retire the learning package's store persistence,
+  delete `evidence/store/` and the DuckDB parts of `artifacts`/`mirror`,
+  drop `duckdb` from the core/search/dev dependencies, retire or
+  repoint the store locks, and keep the pure evidence logic
+  (`claims`/`status`/`procedures`/`protocol`) the kernel uses. Trigger:
+  a session picks up the learning-persistence migration. (The
+  experiment dashboard code retired with the surface CLI in 564c1864 —
+  before this plan — so there is no dashboard left to cover; gallery
+  demos remain and are guarded by the figure lock.)
 - Private training copies in `validation/*_ladder.py` — trigger: they
   switch to `evaluate_cell` (round 1 converts only the parity check).
 - Old probe scripts under `scripts/probes/` that import the lab —
@@ -555,6 +572,14 @@ Named leftovers, with the event that triggers removing each:
   re-measuring every legal system on every task exceeds the compute
   budget. Claims are unaffected either way: they always require confirm
   ExperimentBatches under the current code version with fresh seeds.
+- Profiling the release gate before trimming it further — trigger: next
+  round close. Aggregate the suites' duration output by file (the gate
+  already prints slowest-25 and the >5 s discovery list per suite), then
+  py-spy/cProfile the top offenders to separate training work from
+  harness overhead (syncs, imports, fixture setup). Trim or optimize
+  with that evidence recorded; do not trim on vibes. Round 6's attempts
+  measured the stage costs (demo suite the long pole at 12–20 min,
+  acceleration 4–7 min, unit 5–9 min by worker count).
 
 ## Definition of done
 
@@ -579,7 +604,7 @@ Named leftovers, with the event that triggers removing each:
 - [x] `loop` runs unattended under the supervisor and writes reports
       naming their evidence; `--gate coverage` is a command with an
       exit code, not a sentence in a document.
-- [ ] The dashboard is the same report data served live by
+- [x] The dashboard is the same report data served live by
       `report --serve`: interactive drilldown from overview through
       option/task state, failure clusters and tests down to individual
       result rows, rescanned per request; `--format html` writes the same
@@ -588,7 +613,7 @@ Named leftovers, with the event that triggers removing each:
       tests never run under a code version are shown as unknown, never
       as passing.
 - [x] Nothing under `computronium/` imports `computronium.lab`.
-- [ ] Lab code deleted, lab data untouched, node kept, suite green.
+- [x] Lab code deleted, lab data untouched, node kept, suite green.
 
 ```bash
 uv run python -c "import optuna, scipy, torchvision, pytest"
@@ -630,19 +655,35 @@ needs a third table or an eighth command has the wrong design.
 | 3 | **done 2026-12-11** | `computronium/measure/search.py` (`SearchSpec`, `run_search`): full space by default — named axes vary, numeric settings offered only from the sampled system's harvested active space (task-shaped dims excluded), refused draws (task rules + void rules, compiled once) told FAIL and cost no result. The Optuna study lives in the ExperimentBatch file (its real table names: `studies`, `trials`, … — no prefix knob exists); only the parent writes trials, one per result row including promotions. Successive-halving bracket ported from the lab (`halving_sizes`, rung epochs `[e, max(3, e+1)]`), warm start enqueues the best measured system (else the reference) at its effective values so the anchor arm reproduces exactly; resume by batch id continues the study under the header's total budget. `measure --three-points AXIS` walks the axis's declared primary knob (collapses to the reference when the sampled system does not read it); `loop --up-to search` gains the search stage once explore pending is exhausted. Locks: `test_a_setting_the_system_refuses_is_never_offered` (active-space oracle + refused draw costs no row), `test_the_study_lives_in_the_experiment_batch_file`, `test_a_resumed_search_continues_its_study`. Live proof: digits search, trials 16, batch-limit 8 → spent 15, rung-0 best `val_acc` 0.1406 (trial 26) beats the starting-system anchor 0.1133 at the same fidelity, budget recorded in the header; xor `--three-points update` measured 4/4 systems. |
 | 4 | **done 2026-12-11** | `computronium/measure/claims.py`: `freeze_confirm` (metric/direction/margin/alpha/tuning frozen in the header, batch validation refuses a thin confirm block), `evaluate_claims` computed by scanning every file — freshness of the ≥2 disjoint lists against all earlier batches, completeness/no-peeking, identical-diffs refusal, reference above its pass mark (`[at chance]`), same-version starts-up, pre-batch direction check, tuning matched within the declared factor, lists agreeing, pooled-task Cochran Q/I² with the ≥3-task/≥2-family pooled rule — verdicts claim/negative/descriptive/incomplete reusing `validation` bootstrap, sign-flip permutation, MDE and Benjamini-Hochberg. Reports gain claims, exploratory comparisons with q-values, best trade-offs (metric vs results/time) and `report --compare` requested comparisons; the dashboard progress view shows archived claim checks. Coverage entries carry `legal` from `task_refusal`, and `coverage_gate` counts legal pairs (gate fails while a legal pair is thin/not-measured). `loop --up-to confirm` gains the confirm stage: fresh lists scanned from earlier files, tuning counted from search batches, a short budget named instead of spent. Locks: `test_a_claim_needs_fresh_confirmation_seeds` (fresh claim, reused seeds defeat, disagreeing lists defeat, q-values, loop budget refusal), `test_the_coverage_check_counts_legal_pairs`; the deferred KNOWN_LONG census rows for all measure timeout markers landed here too, closing round 1's seam. Live proof: xor direction batch (seeds 0–1, analog-substrate treatment vs digital reference) then a real confirm batch (lists 10,11;20,21, 8/8 ok) reported descriptive, effect −0.0638 [−0.0819, −0.0469], p=0.125, failing exactly `direction_check_before` + `lists_agree`; gate named 58 legal pairs not measured. Loop confirm pass exercised directly: 20/20 ok on fresh lists [[2–6],[7–11]], descriptive on `tuning_matched` + `lists_agree` (no search tuning on record). |
 | 5 | **done 2026-12-11** | `node serve|call` in `computronium/measure/cli.py` (no new module): stdlib HTTP, optional `--token-file` (created on serve, required as `X-Node-Token` when set — 401 without), one job at a time (409 while one runs), jobs are child processes of the frozen commands (`measure`/`search`/`loop`/`fix`) with `--results-dir` forced to the node's directory, persisted record + log under `node-jobs/`, cancel kills the process group, artifacts are the batch files and reports the job actually wrote (mtime-diffed), downloadable at `/v1/artifacts/<name>` with traversal refused. `node call run` posts, polls and exits with the job; `node call status` prints health + records. Dropped from the lab node by design: calibration, shard merge, LAN discovery — measure artifacts are self-contained files. Lock: `test_a_node_job_produces_an_experiment_batch` (401, 409+cancel, HTTP measure job → batch + persisted record + artifact download, `node call` end-to-end). Live proof: `node serve` on 127.0.0.1:8791 + `node call run loop --results 2 --tasks xor` → done, returncode 0, artifacts = 2 loop-pass ExperimentBatches + pass-0000/pass-0001 reports in md/json/html; a watcher-thread serialization defect found by this proof (job record not persisted) is fixed and locked by the persisted-record assertion. Post-round-5 hardening (2026-12-11, after stranger IPs appeared in a serve log): `node serve --allow-from CLIENT` (alias `--auth-host`) accepts connections only from listed IPs/CIDR ranges/hostnames (hostnames resolved at startup; an unresolvable entry refuses to serve, fail closed), checked at accept time before the token so a tokenless node still refuses unlisted peers; refusals are logged (`node: refused connection from <ip>`) and the socket closed with no handler run. The flag is named for the source it allows (`--allow-from`, nginx-style), with the requested `--auth-host` kept as an alias. Live proof: allow-from 192.0.2.1 → call gets connection closed + server log names 127.0.0.1 refused; `--auth-host 127.0.0.1` (no token) → status ok and reports its allow_from. |
-| 6 | pending | — |
+| 6 | **done 2026-12-11** | Lab deleted (`computronium/lab/` 33 modules, `tests/unit/lab/` 75 files, `visualization/lab_report.py` + its tests/conftest, untracked `scripts/reports/todo131_report.py` removed from disk); 3 non-lab tests moved to `tests/unit/ontology/`; `results/lab/` untouched, `configs/lab/` frozen (capability/drift regenerated). `comp` = `computronium.measure.cli:main`. Freeze engines moved verbatim to `computronium/experiment/capability.py` + `legality_drift.py` (parser → `measure.cli._parser`, defaults → `DEFAULT_AXES`); `capability.json` regenerated with only `comp_flags` changed (27 lab commands → 7 measure commands; all other sections byte-identical), drift census identical except measured date (153, same hash). Dashboard gaps closed: stale fix tests read `unknown` under a foreign code version, failure clusters ranked by count with option named, HTML snapshot carries failures/tests/batches, state page shows error/refusal/price, overview shows gate reasons, result page shows provenance. Locks: `test_a_stale_test_is_shown_as_unknown`, `test_the_cli_table_matches_the_parser`, `test_readme_build_lock` (restored), `test_no_lab_imports` now whole-repo (`computronium/`, `tests/`, `scripts/reports/`); task-shape lock retargeted off the lab (ledger test dropped with the lab). README rebuilt from snippets (start-here/cli/kernel/dashboard/what-is/cheatsheet/developers corrected to measure; `build_readme` generators re-pointed at the measure CLI table + harvested schema); `AGENTS.experimenting.md` pointers re-pointed (supervisor, locks, gates, confirm headers). Pre-existing gate rot fixed en route: dead `comp run` readiness step and acceptance suites removed from `run_gates.py` (serial step now a measure smoke), stale layering exemptions and surface-population entries retired, evidence `__init__` TYPE_CHECKING imports added (pyright ratchet 0/0 restored), probe import sorting after the lab reclassification (lint baseline stays 0), dead lane-table rows and fast-suite entries pruned, dashboard-keys lock retired with its deleted TypeScript subject, stability `measure_guard_overhead` gained warmup iterations (cold ratio 0.39 → warmed 2.48; failed at HEAD too). Affected tier: 477 passed. **Close-out (2026-12-11):** one clean full release pass green (`scripts/run_local_gates.sh`: static format/lint/pyright-ratchet 0/0 + identity locks 97; base fast-suite 1334 passed/171 skipped + import-lock 9; property 2189 passed, experiment invariants 7 skipped by design; rest primitives 128, acceleration 357, unit 778 at `-n 2`; serial measure smoke; audit/build/docs). `COVERAGE=1` population (full+measure stages) all suites passed; ratchet re-baselined 61819->38638 statements, 42214->26387 covered (68.29% both, slack 150, measured 2026-12-11), re-check held. Two close-out fixes: `run_gates.py` coverage cleanup pointed at `logs/.coverage*` while coverage writes root `.coverage` (stale appended data named the long-deleted `benchmarks/algorithm_migration.py` and failed the coverage-json step); baseline population text updated to the post-deletion selection. Transient host GPU/CPU contention failed individual unrelated tests on later attempts (CUDA alloc/OOM vs foreign processes holding the GPU; each passed standalone and in the green pass) - not tree defects. `docs/report/todo131/*` regeneration included in this commit (last regeneration before its generator's deletion; +90 spiral cells already in the frozen stores); demo `run_records` provenance-only churn reverted. ovh: node shut down by the operator 2026-12-11; `/v1/update` cannot move a lab node to this tree (smoke imports the deleted `computronium.lab.node`, restart re-enters the deleted lab serve) - relaunching it as a measure node needs shell access there (see Remaining). |
 
 ## Remaining
 
-Round 6 only. No new features in the lab from round 1 on.
+**Resume checklist (round-6 close-out) - done 2026-12-11 except the ovh/push tail:**
+1. [x] `scripts/run_local_gates.sh` green (numbers in the round-6 row above).
+2. [x] `COVERAGE=1` population run; ratchet re-baselined (`--update` from
+   `logs/coverage.json`, 38638 statements / 26387 covered) and re-checked held.
+3. [x] Round-6 row closed with final numbers; last Definition-of-done box
+   checked; committed. `docs/report/todo131/*` regeneration included (see
+   the round-6 row); demo `run_records` churn reverted.
+4. [ ] `git push origin main` - pending the operator's go-ahead at commit
+   time. ovh: shut down by the operator 2026-12-11, so no `/v1/update`
+   push to it; relaunching it as a measure node (`uv run comp node serve`)
+   needs shell access there - ask the operator for the SSH username
+   (`me/ubuntu/debian/root` were denied). The lab `/v1/update` mechanism
+   cannot apply this tree to a lab node (its smoke imports the deleted
+   `computronium.lab.node`; restart re-enters the deleted lab serve).
 
-Round 6 finishes the
-deletion (lab modules already deleted per round as replaced — in
-practice the lab is still whole, so round 6 carries the deletion),
-switches `comp` to `computronium.measure.cli:main`, updates
-`AGENTS.experimenting.md` and the README start-here commands, and
-re-points `scripts/simplify/capability.py` / `legality_drift.py` at the
-harvested registries.
+Nothing beyond that in the rounds table. Round 6 (below) finished the deletion,
+switched `comp` to `computronium.measure.cli:main`, updated
+`AGENTS.experimenting.md` and the README, and re-pointed
+`scripts/simplify/capability.py` / `legality_drift.py` at the harvested
+registries. What remains is the named leftovers above, each with its
+trigger: removing DuckDB (the evidence store), the
+private training copies in `validation/*_ladder.py`, the historical
+probe scripts, early-stopping statistics, multi-node work, the frozen
+lab results as labelled exploratory evidence, and profiling the release
+gate before trimming it further.
 
 Round 5–6 seams, by design:
 

@@ -22,11 +22,9 @@ from computronium import _surface
 # invocations, and dotted references. Each has to be in the population, or the
 # import-time check is guarding less than this round put it there to guard.
 EXPECTED_PATHS = {
-    "computronium/experiment/execution/policy.py",
     "computronium/ontology/substrate/spec.py",
 }
 EXPECTED_DOTTED = {
-    "computronium.experiment",
     "computronium.models.native",
     "computronium.verification",
 }

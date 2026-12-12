@@ -37,19 +37,21 @@ Two locks:
   * **11 table-driven lazy shims** -- every one resolves its names from a table
     declared in the same file, so the population *is* statically derivable:
 
-    - ``_LAZY`` (4): ``computronium/__init__.py``, ``cli``, ``core`` and
-      ``experiment/execution/dashboard``, whose web dashboard import is
-      deferred so the package surface does not require FastAPI.
+    - ``_LAZY`` (2): ``computronium/__init__.py`` and ``core``.
       The root ``__all__``/``_LAZY`` wiring lock covers these.
     - ``_ALGORITHMS`` (1): ``algorithms``.
     - ``_CANONICAL_TRANSFORMS`` (1): ``data/transforms.py``, whose dataset
       transforms are built on first access so ``torchvision`` stays optional.
-    - ``_symbol_to_module`` (6): the experiment kernel packages -- ``experiment``
-      and its ``schema``, ``evidence``, ``execution``, ``surface`` subpackages
+    - ``_symbol_to_module`` (5): the experiment kernel packages -- ``experiment``
+      and its ``schema``, ``evidence``, ``execution`` subpackages
       -- and the ``harness`` package, whose case builders must stay off the
       system-composition path. Each maps every re-exported symbol to the
       submodule that defines it, so the package import stays off the
       ``torch``/``ontology`` path until a name is actually touched.
+    - ``_SYMBOL_TO_MODULE`` (1): ``experiment/kernel``, the same table under
+      its uppercase name.
+    - ``__all__`` (1): ``experiment/learning``, whose ``__getattr__`` resolves
+      submodule names from its own ``__all__``.
 
     The rest have no lock of their own, so they are named here.
   * **No hand-written single-name modules remain.** The two that once resolved
@@ -289,15 +291,14 @@ def test_every_known_blocked_file_still_blocks_for_the_stated_reason() -> None:
 #: two disagree, which is the point of writing it down.
 GETATTR_SHIMS: dict[str, str] = {
     "computronium/__init__.py": "_LAZY",
-    "computronium/cli/__init__.py": "_LAZY",
     "computronium/core/__init__.py": "_LAZY",
     "computronium/algorithms/__init__.py": "_ALGORITHMS",
     "computronium/experiment/__init__.py": "_symbol_to_module",
     "computronium/experiment/schema/__init__.py": "_symbol_to_module",
     "computronium/experiment/evidence/__init__.py": "_symbol_to_module",
     "computronium/experiment/execution/__init__.py": "_symbol_to_module",
-    "computronium/experiment/surface/__init__.py": "_symbol_to_module",
-    "computronium/experiment/execution/dashboard/__init__.py": "_LAZY",
+    "computronium/experiment/kernel/__init__.py": "_SYMBOL_TO_MODULE",
+    "computronium/experiment/learning/__init__.py": "__all__",
     "computronium/harness/__init__.py": "_symbol_to_module",
     "computronium/data/transforms.py": "_CANONICAL_TRANSFORMS",
 }
@@ -312,6 +313,8 @@ _LAZY_TABLES = (
     "_ALGORITHMS",
     "_symbol_to_module",
     "_CANONICAL_TRANSFORMS",
+    "_SYMBOL_TO_MODULE",
+    "__all__",
 )
 
 

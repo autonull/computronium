@@ -1,7 +1,7 @@
-"""Nothing in measure, core or validation imports the lab.
+"""Nothing in the tree imports the lab: the lab is deleted (TODO135 round 6).
 
-Measure imports the existing legality, task registry and kernel code;
-the lab is deleted in round 6 and nothing may reach for it meanwhile.
+The ban covers ``computronium/``, ``tests/`` and ``scripts/reports/``;
+historical probe scripts under ``scripts/probes/`` are exempt by design.
 """
 
 from __future__ import annotations
@@ -9,7 +9,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-_ROOTS = ("computronium/measure", "computronium/validation", "computronium/core")
+_ROOTS = ("computronium", "tests", "scripts/reports")
 
 
 def _lab_imports(path: Path) -> list[str]:

@@ -23,18 +23,11 @@ from computronium.visualization.gallery import (
     canonicalize_floats,
     render_gallery,
 )
-from computronium.visualization.lab_report import (
-    LabReport,
-    ReportFigure,
-    render_lab_report,
-)
 
 __all__ = [
     "DEMOS",
     "DemoSpec",
     "FigureMeta",
-    "LabReport",
-    "ReportFigure",
     "bars_panel",
     "canonicalize_floats",
     "figure_from_spec",
@@ -43,7 +36,6 @@ __all__ = [
     "heatmap_panel",
     "lines_panel",
     "render_gallery",
-    "render_lab_report",
     "scatter_panel",
     "tree_panel",
 ]

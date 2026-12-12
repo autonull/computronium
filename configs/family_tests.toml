@@ -7,16 +7,9 @@
 
 "tests/primitives/test_geometry_forward_contract.py" = ["torch_geometric"]
 
-"tests/property/test_campaign_economics_lock.py" = ["torchvision"]
-"tests/property/test_cli_surface_lock.py" = ["torchvision"]
-"tests/property/test_surface_cli_science_lock.py" = ["torchvision"]
-"tests/property/test_prune_diagnostics_lock.py" = ["torchvision"]
-"tests/property/test_corpus_coverage_lock.py" = ["torchvision"]
-"tests/property/test_axis_liveness_lock.py" = ["torchvision"]
 "tests/property/test_width_contract_lock.py" = ["torchvision"]
 "tests/property/test_task_surface_lock.py" = ["torchvision"]
 "tests/property/test_dry_run_gate_lock.py" = ["torchvision"]
-"tests/property/test_multi_axis_campaign_lock.py" = ["torchvision"]
 
 "tests/property/test_rl_training_lane_lock.py" = ["gymnasium"]
 "tests/property/test_dry_run_gate_scope_lock.py" = ["gymnasium"]

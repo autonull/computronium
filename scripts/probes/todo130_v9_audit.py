@@ -16,10 +16,13 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from computronium.lab.cell import CellResult
 from computronium.lab.defects import TABLE, reopen
 from computronium.lab.store import Store
+
+if TYPE_CHECKING:
+    from computronium.lab.cell import CellResult
 
 __all__ = ["main"]
 

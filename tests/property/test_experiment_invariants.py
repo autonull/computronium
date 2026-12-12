@@ -4,9 +4,9 @@ These tests validate invariants on experiment databases, ensuring regression saf
 by checking that measured cells satisfy expected properties.
 
 They need a store to read: the caller passes one, and the file's own tests skip
-without it. ``scripts/run_local_gates.sh`` builds the 40-record readiness
-campaign and passes it, so the invariants run once in the release instead of
-skipping (W45).
+without it. The release gate passes none — its readiness-store builder
+retired with the experiment surface CLI (TODO135 round 6) — so the invariants
+run when a caller supplies a store.
 
 Run with: pytest tests/property/test_experiment_invariants.py \
     --experiment-db /tmp/readiness.duckdb

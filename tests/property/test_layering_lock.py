@@ -44,7 +44,7 @@ PRESENTATION_LAYERS = frozenset({
     "widgets",
     "dashboard",
 })
-LAYER_DIRS = frozenset(PRESENTATION_LAYERS | {"cli", "experiment/surface"})
+LAYER_DIRS = frozenset(PRESENTATION_LAYERS)
 
 # Import names of rendering libraries that must not be pulled in by
 # `import computronium`.
@@ -59,14 +59,7 @@ RENDER_MODULES = ("rich", "plotly", "matplotlib", "altair", "bokeh", "dash")
 # recorded in TODO34 §2.9, not smuggled in here.
 EXTRA_MANAGED = ("plotly", "matplotlib")
 
-EXEMPT: dict[str, str] = {
-    # The CLI is a consumer, not core: it selects a renderer by name at
-    # dispatch time, which is the correct direction of dependency.
-    "cli": "entry point; dispatches to renderers, never the reverse",
-    # experiment/surface/cli.py is the experiment kernel's surface CLI entry
-    # point; it dispatches to renderers (gallery) but contains no science.
-    "experiment/surface": "experiment kernel surface CLI; dispatches to renderers",
-}
+EXEMPT: dict[str, str] = {}
 
 
 def _module_imports(path: Path) -> list[tuple[int, str]]:
@@ -145,7 +138,7 @@ def test_the_scanner_actually_scans() -> None:
         "domain/uses_relative.py": "from . import sibling\n",
         "domain/uses_render_dep.py": "import plotly.graph_objects as go\n",
         "visualization/uses_renderer.py": "from computronium.visualization import atlas\n",
-        "cli/uses_renderer.py": "from computronium.visualization.gallery import main\n",
+        "dashboard/uses_renderer.py": "from computronium.visualization.gallery import main\n",
     }
 
     flagged = {name for name, source in fixtures.items() if _scan(Path(name), source)}

@@ -1,52 +1,45 @@
 ## Start here
 
-Six commands, no second document.
+Seven commands, no second document. Every measured thing lands in one
+ExperimentBatch file per run — a header plus one result row per attempt —
+and every report is computed by scanning those files.
 
 ```bash
 uv sync --dev --group test-full
-uv run comp run demo --dry-run          # the declared space, priced
-uv run comp demo --store demo.duckdb    # seven beats: space, run, ledger, report, coverage, results
-uv run comp report --store demo.duckdb --format text
-uv run comp coverage report --store demo.duckdb
-uv run comp --help                      # core commands; --help-all shows every command
+uv run comp measure --task xor --seeds 2 --epochs 1   # the task's reference system
+uv run comp report --results-dir results/exp         # state, failures, claims, gate
+uv run comp doctor                                   # spend nothing: env + code version
+uv run comp --help                                   # the seven commands
 ```
 
-**Live dashboard** (watch campaigns in real time):
+**Live dashboard** (the same report, served over the files):
 
 ```bash
-# Terminal 1: launch dashboard
-uv run comp dashboard --store experiment.duckdb
-
-# Terminal 2: run a campaign
-uv run comp run demo --store experiment.duckdb
+uv run comp report --serve            # overview → state → failures/tests → one result row
+uv run comp loop --results 20         # keep measuring in another terminal
 ```
 
-The dashboard shows the run as it happens: the cells it measured, the gaps
-nobody has measured, and the cells the system refuses — with the rule that
-refuses each one under the cursor.
+Every dashboard request rescans the ExperimentBatch files, so a new batch
+changes the next page with no rebuild. The dashboard shows what has been
+measured, what the declared space refuses (with the rule that refuses it),
+which failures cluster, which fix tests pass under the current code version,
+and what the coverage gate still owes.
 
 What comes out:
 
-- a controlled contrast — five of six axes fixed, one varied — with `n`, `std`
-  and an `[at chance]` flag on every row;
-- claims with `n` and variance, and limitations that name the filter which
-  re-derives them (`[insufficient_power]`, `[unpreregistered_claim]`,
-  `[cells_abandoned]`, …);
-- a verdict of `PASSED`, `REJECTED`, or `INSUFFICIENT`, with `power_achieved`;
-- the price of a real answer: 63 seeds per group for a d=0.5 effect, times
-  every arm and every axis.
-
-The demo does not promise a win. It promises a protocol: the control arm must
-clear chance before a comparison is published, and an underpowered run says so
-instead of declaring "no effect".
+- one result row per attempt — crashes, timeouts and refusals included —
+  carrying the metric, its direction, the pass mark, the epochs actually run,
+  the per-epoch curve and the time taken;
+- claims computed from the files: a claim needs two fresh confirmation seed
+  lists, the reference above its pass mark, matched tuning, agreeing lists
+  and enough power for the margin — anything less is reported as exactly
+  that, with the checks it failed named;
+- a coverage gate with an exit code (`comp report --gate coverage`): every
+  legal system × task pair measured, refused, or priced and deferred.
 
 The Python library is separate and usable on its own — see
 [Machine learning library](#machine-learning-library) below, or run the
 60-second snippet it contains.
-
-A six-minute shot list — every command and the sentence to say over it — is in
-[`docs/DEMO.md`](docs/DEMO.md); `tests/acceptance/test_demo_script.py` runs the
-same commands, so the recording cannot drift from the software.
 
 ### Documentation site
 

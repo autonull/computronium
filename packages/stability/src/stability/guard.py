@@ -455,7 +455,17 @@ def measure_guard_overhead(
     guard: StabilityGuard,
     n_steps: int = 50,
 ) -> float:
-    """Ratio of mean probe cost to mean transition-step cost."""
+    """Ratio of mean probe cost to mean transition-step cost.
+
+    Both loops are warmed up first: at small ``n_steps`` the cold first loop
+    pays launch and cache costs the second loop no longer sees, which reads
+    as a probe cheaper than a bare step (measured: fast_proxy ratio 0.39
+    cold, 2.48 warmed, on the PR-5 demo harvest).
+    """
+    for _ in range(10):
+        transition_fn(z, context)
+        guard.probe(transition_fn, z, context)
+
     start = time.perf_counter()
     for _ in range(n_steps):
         transition_fn(z, context)

@@ -177,6 +177,4 @@ tests/property/generated/test_primitive_geometry_ntm_invariants.py
 tests/property/test_domains.py
 tests/property/test_icu_ingestion_lock.py
 tests/property/test_surface_cli_store_lock.py
-tests/property/test_research_directions.py
-tests/property/test_surface_cli_repro_lock.py
 tests/property/test_binding_condition.py

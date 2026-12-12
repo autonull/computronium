@@ -57,12 +57,24 @@ from computronium.measure.runner import Job, execute_jobs
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-__all__ = ["main", "make_node_server", "make_server"]
+__all__ = ["COMMANDS", "COMMAND_HELP", "main", "make_node_server", "make_server"]
 
 _FALLBACK_TIMEOUT_S = 600.0
 #: Commands a node job may run (``report``/``doctor`` spend nothing and
 #: need no job; ``node`` itself never nests).
 _NODE_COMMANDS = frozenset({"measure", "search", "loop", "fix"})
+
+#: The one command table: parser help and the docs' CLI table read it.
+COMMAND_HELP: dict[str, str] = {
+    "measure": "run declared systems into an ExperimentBatch",
+    "search": "full-space search into a search ExperimentBatch",
+    "loop": "the continuous loop: explore, search and confirm stages",
+    "report": "the report over ExperimentBatch files; writes no results",
+    "fix": "run a test plus probe systems into a new ExperimentBatch",
+    "doctor": "spend nothing: environment, code version, writable store",
+    "node": "declared jobs over HTTP, one at a time",
+}
+COMMANDS = tuple(COMMAND_HELP)
 
 
 def _stamp() -> str:
@@ -1066,7 +1078,7 @@ def _run_doctor(args: argparse.Namespace) -> int:
 
 
 def _add_node_parser(sub: argparse._SubParsersAction) -> None:
-    node = sub.add_parser("node", help="declared jobs over HTTP, one at a time")
+    node = sub.add_parser("node", help=COMMAND_HELP["node"])
     actions = node.add_subparsers(dest="node_action", required=True)
     serve = actions.add_parser("serve", help="serve jobs on this machine")
     serve.add_argument("--host", default="127.0.0.1")
@@ -1095,9 +1107,7 @@ def _add_node_parser(sub: argparse._SubParsersAction) -> None:
 
 
 def _add_report_parser(sub: argparse._SubParsersAction) -> None:
-    report = sub.add_parser(
-        "report", help="the report over ExperimentBatch files; writes no results"
-    )
+    report = sub.add_parser("report", help=COMMAND_HELP["report"])
     report.add_argument(
         "--batch", default=None, help="one ExperimentBatch file or a directory"
     )
@@ -1121,9 +1131,7 @@ def _add_report_parser(sub: argparse._SubParsersAction) -> None:
 
 
 def _add_search_parser(sub: argparse._SubParsersAction) -> None:
-    search = sub.add_parser(
-        "search", help="full-space search into a search ExperimentBatch"
-    )
+    search = sub.add_parser("search", help=COMMAND_HELP["search"])
     search.add_argument("--task", required=True)
     search.add_argument("--trials", type=int, default=32, help="results budget")
     search.add_argument(
@@ -1150,7 +1158,7 @@ def _add_search_parser(sub: argparse._SubParsersAction) -> None:
 
 
 def _add_loop_parser(sub: argparse._SubParsersAction) -> None:
-    loop = sub.add_parser("loop", help="the continuous loop, explore stages")
+    loop = sub.add_parser("loop", help=COMMAND_HELP["loop"])
     loop.add_argument(
         "--results", type=int, default=None, help="result budget for this run"
     )
@@ -1189,9 +1197,7 @@ def _parser() -> argparse.ArgumentParser:
         p.add_argument("--question", default=None)
         p.add_argument("--proposed-by", default="measure")
 
-    measure = sub.add_parser(
-        "measure", help="run declared systems into an ExperimentBatch"
-    )
+    measure = sub.add_parser("measure", help=COMMAND_HELP["measure"])
     _common(measure, task_required=True)
     group = measure.add_mutually_exclusive_group()
     group.add_argument("--systems", type=Path, default=None)
@@ -1217,18 +1223,14 @@ def _parser() -> argparse.ArgumentParser:
         "--batch", default=None, help="ExperimentBatch id (resumes if present)"
     )
 
-    fix = sub.add_parser(
-        "fix", help="run a test plus probe systems into a new ExperimentBatch"
-    )
+    fix = sub.add_parser("fix", help=COMMAND_HELP["fix"])
     _common(fix)
     fix.add_argument("--test", required=True)
     fix.add_argument("--systems", type=Path, required=True)
     fix.add_argument("--batch", default=None)
 
     _add_report_parser(sub)
-    doctor = sub.add_parser(
-        "doctor", help="spend nothing: environment, code version, writable store"
-    )
+    doctor = sub.add_parser("doctor", help=COMMAND_HELP["doctor"])
     doctor.add_argument("--results-dir", default="results/exp")
 
     _add_search_parser(sub)
