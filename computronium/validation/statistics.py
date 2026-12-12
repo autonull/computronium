@@ -3,7 +3,8 @@
 Implements the small, dependency-free statistics surface the reporter and the
 nightly gate need: bootstrap confidence intervals (percentile + bias-corrected
 and accelerated BCa), two-sample effect sizes (Cohen's d, Cliff's δ),
-Benjamini-Hochberg FDR control, and a two-sample power estimate.
+Benjamini-Hochberg FDR control, a two-sample power estimate, and a
+group-sequential seed-stopping decision for paired per-seed effects.
 
 The shared primitives — bootstrap percentile intervals, paired and unpaired
 effect sizes, permutation tests, and power — live in
@@ -17,6 +18,8 @@ golden values live in ``tests/unit/validation/``.
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
+from enum import StrEnum
 from fractions import Fraction
 from typing import TYPE_CHECKING
 
@@ -36,6 +39,8 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
 __all__ = [
+    "SequentialDecision",
+    "SequentialState",
     "Statistic",
     "benjamini_hochberg",
     "bootstrap_bca_ci",
@@ -47,6 +52,7 @@ __all__ = [
     "fisher_exact_p_one_sided",
     "permutation_test_p",
     "power_for_two_sample",
+    "sequential_decision",
     "spearman_rho",
 ]
 
@@ -261,3 +267,144 @@ def spearman_rho(a: Sequence[float], b: Sequence[float]) -> float:
     if denom == 0.0:
         return 0.0
     return float((da * db).sum() / denom)
+
+
+class SequentialState(StrEnum):
+    """Where a sequential seed decision stopped."""
+
+    CONTINUE = "continue"
+    POSITIVE = "positive"
+    NEGATIVE = "negative"
+    EQUIVALENT = "equivalent"
+    UNDECIDED = "undecided"
+
+
+@dataclass(frozen=True, slots=True)
+class SequentialDecision:
+    """One sequential look's verdict over paired per-seed effects.
+
+    ``lower``/``upper`` are the Bonferroni-adjusted interval at this look:
+    alpha is split across the planned looks, so the family of intervals
+    covers simultaneously at level ``alpha`` whichever look stops.
+    """
+
+    state: SequentialState
+    look: int
+    n: int
+    mean: float
+    lower: float
+    upper: float
+
+
+def _validate_sequential_box(
+    arr: np.ndarray, margin: float, alpha: float, max_looks: int, look_size: int
+) -> None:
+    """Refuse a sequential box whose level or looks cannot be judged."""
+    if arr.size == 0:
+        raise ValueError(
+            "sequential_decision requires at least one effect"
+        )  # descriptive message is the public API
+    if not np.all(np.isfinite(arr)):
+        raise ValueError(
+            "sequential_decision requires finite effects"
+        )  # descriptive message is the public API
+    if margin <= 0:
+        raise ValueError(
+            "sequential_decision requires a positive margin"
+        )  # descriptive message is the public API
+    if not 0.0 < alpha < 1.0:
+        raise ValueError(
+            "sequential_decision requires alpha in (0, 1)"
+        )  # descriptive message is the public API
+    if max_looks < 1:
+        raise ValueError(
+            "sequential_decision requires at least one look"
+        )  # descriptive message is the public API
+    if look_size < 2:
+        raise ValueError(
+            "sequential_decision requires look_size >= 2"
+        )  # descriptive message is the public API
+    if arr.size < look_size:
+        raise ValueError(
+            "sequential_decision requires at least look_size effects"
+        )  # descriptive message is the public API
+
+
+def _look_state(
+    lower: float, upper: float, margin: float, look: int, max_looks: int
+) -> SequentialState:
+    """One look's verdict, in precedence order (see ``sequential_decision``)."""
+    if lower > 0.0:
+        return SequentialState.POSITIVE
+    if upper < 0.0:
+        return SequentialState.NEGATIVE
+    if lower >= -margin and upper <= margin:
+        return SequentialState.EQUIVALENT
+    return SequentialState.CONTINUE if look < max_looks else SequentialState.UNDECIDED
+
+
+def sequential_decision(
+    diffs: Sequence[float],
+    *,
+    margin: float,
+    alpha: float = 0.05,
+    max_looks: int = 5,
+    look_size: int = 2,
+) -> SequentialDecision:
+    """Stop or continue seed replication at planned looks (group-sequential).
+
+    Paired per-seed effects are judged at looks of ``look_size`` new seeds,
+    up to ``max_looks`` looks. Each look's t-interval uses
+    ``alpha / max_looks``, so peeking at the planned looks keeps the
+    family-wise level at ``alpha``; the fixed-count alternative decided in
+    advance needed no correction, and this is its price.
+
+    Per look, in precedence order: interval above 0 is ``positive`` (stop),
+    below 0 is ``negative`` (stop), inside ``(-margin, margin)`` is
+    ``equivalent`` (stop). An inconclusive look is ``continue`` while
+    planned looks remain — including when the supplied effects run out at
+    that look, which is the caller's cue to measure the next block — and
+    ``undecided`` once the planned looks are exhausted.
+
+    Args:
+        diffs: Paired per-seed effects in measurement order.
+        margin: Equivalence band half-width, in effect units.
+        alpha: Family-wise two-sided level across the planned looks.
+        max_looks: Planned look count the alpha split is computed over.
+        look_size: New seeds per look (at least 2, for a t-interval).
+
+    Returns:
+        The stopping decision and the interval it was taken on.
+
+    Raises:
+        ValueError: For a non-positive margin, alpha outside (0, 1),
+            ``max_looks`` below 1, ``look_size`` below 2, fewer than
+            ``look_size`` effects, or a non-finite effect.
+    """
+    arr = np.asarray(diffs, dtype=float)
+    _validate_sequential_box(arr, margin, alpha, max_looks, look_size)
+
+    from scipy.stats import t as t_dist
+
+    looks_available = min(max_looks, arr.size // look_size)
+    decision: SequentialDecision | None = None
+    for look in range(1, looks_available + 1):
+        sample = arr[: look * look_size]
+        mean = float(sample.mean())
+        se = float(sample.std(ddof=1) / math.sqrt(sample.size))
+        crit = float(t_dist.ppf(1 - alpha / (2 * max_looks), df=sample.size - 1))
+        lower, upper = mean - crit * se, mean + crit * se
+        state = _look_state(lower, upper, margin, look, max_looks)
+        decision = SequentialDecision(
+            state=state,
+            look=look,
+            n=int(sample.size),
+            mean=mean,
+            lower=float(lower),
+            upper=float(upper),
+        )
+        if state is not SequentialState.CONTINUE:
+            return decision
+    if decision is None:  # unreachable: look_size <= arr.size guarantees one look
+        raise RuntimeError("sequential_decision evaluated no look")
+    return decision

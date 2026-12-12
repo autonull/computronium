@@ -140,8 +140,10 @@ can never support a claim or a negative result.
 **No peeking.** The seed count is fixed in the header. Until every
 list is complete at exactly that count, no claim may be reported;
 interim reports print the count reached and the current smallest
-detectable effect. There is no early-stopping statistics until one
-exists as a tested function.
+detectable effect. A tested sequential-stopping function exists
+(`validation.statistics.sequential_decision`, 2026-12-12) but claims do
+not use it yet: confirm lists stay fixed-count until claims adopt
+planned looks.
 
 **Many comparisons at once.** Scans make thousands of comparisons;
 applied naively, some will look significant by chance. Scan results
@@ -597,9 +599,19 @@ Named leftovers, with the event that triggers removing each:
 - Running on physical hardware instead of simulated substrates — trigger:
   hardware is available to run on. Measure runs simulations; reports say
   so wherever the distinction matters.
-- Early-stopping statistics — trigger: a tested function exists.
-  Until then: fixed seed counts, decided in advance.
-- Pushing commits to nodes — trigger: a multi-node setup exists.
+- Early-stopping statistics — function done 2026-12-12:
+  `sequential_decision` in `validation/statistics.py` (group-sequential
+  t-intervals, Bonferroni alpha split over the planned looks;
+  positive/negative/equivalent stop, continue while planned looks
+  remain, undecided when they are exhausted; 19 locks in
+  `tests/unit/validation/test_statistics_sequential.py`). Remaining:
+  wiring into confirm seed counts — claims keep fixed no-peeking lists
+  until they adopt planned looks. Trigger for wiring: a confirm
+  campaign whose seed budget needs adaptive replication.
+- Pushing commits to nodes — trigger met 2026-12-12 (local + ovh nodes
+  proven, Remaining item 5); not yet implemented. The lab `/v1/update`
+  seam is dead (it imports deleted lab code); a measure-native update
+  endpoint is the work.
 - Importing frozen lab results as exploratory evidence, labelled with
   their unknown old code version — trigger: round 2 pricing shows
   re-measuring every legal system on every task exceeds the compute
@@ -705,6 +717,7 @@ needs a third table or an eighth command has the wrong design.
 | 5 | **done 2026-12-11** | `node serve|call` in `computronium/measure/cli.py` (no new module): stdlib HTTP, optional `--token-file` (created on serve, required as `X-Node-Token` when set — 401 without), one job at a time (409 while one runs), jobs are child processes of the frozen commands (`measure`/`search`/`loop`/`fix`) with `--results-dir` forced to the node's directory, persisted record + log under `node-jobs/`, cancel kills the process group, artifacts are the batch files and reports the job actually wrote (mtime-diffed), downloadable at `/v1/artifacts/<name>` with traversal refused. `node call run` posts, polls and exits with the job; `node call status` prints health + records. Dropped from the lab node by design: calibration, shard merge, LAN discovery — measure artifacts are self-contained files. Lock: `test_a_node_job_produces_an_experiment_batch` (401, 409+cancel, HTTP measure job → batch + persisted record + artifact download, `node call` end-to-end). Live proof: `node serve` on 127.0.0.1:8791 + `node call run loop --results 2 --tasks xor` → done, returncode 0, artifacts = 2 loop-pass ExperimentBatches + pass-0000/pass-0001 reports in md/json/html; a watcher-thread serialization defect found by this proof (job record not persisted) is fixed and locked by the persisted-record assertion. Post-round-5 hardening (2026-12-11, after stranger IPs appeared in a serve log): `node serve --allow-from CLIENT` (alias `--auth-host`) accepts connections only from listed IPs/CIDR ranges/hostnames (hostnames resolved at startup; an unresolvable entry refuses to serve, fail closed), checked at accept time before the token so a tokenless node still refuses unlisted peers; refusals are logged (`node: refused connection from <ip>`) and the socket closed with no handler run. The flag is named for the source it allows (`--allow-from`, nginx-style), with the requested `--auth-host` kept as an alias. Live proof: allow-from 192.0.2.1 → call gets connection closed + server log names 127.0.0.1 refused; `--auth-host 127.0.0.1` (no token) → status ok and reports its allow_from. |
 | 6 | **done 2026-12-11** | Lab deleted (`computronium/lab/` 33 modules, `tests/unit/lab/` 75 files, `visualization/lab_report.py` + its tests/conftest, untracked `scripts/reports/todo131_report.py` removed from disk); 3 non-lab tests moved to `tests/unit/ontology/`; `results/lab/` untouched, `configs/lab/` frozen (capability/drift regenerated). `comp` = `computronium.measure.cli:main`. Freeze engines moved verbatim to `computronium/experiment/capability.py` + `legality_drift.py` (parser → `measure.cli._parser`, defaults → `DEFAULT_AXES`); `capability.json` regenerated with only `comp_flags` changed (27 lab commands → 7 measure commands; all other sections byte-identical), drift census identical except measured date (153, same hash). Dashboard gaps closed: stale fix tests read `unknown` under a foreign code version, failure clusters ranked by count with option named, HTML snapshot carries failures/tests/batches, state page shows error/refusal/price, overview shows gate reasons, result page shows provenance. Locks: `test_a_stale_test_is_shown_as_unknown`, `test_the_cli_table_matches_the_parser`, `test_readme_build_lock` (restored), `test_no_lab_imports` now whole-repo (`computronium/`, `tests/`, `scripts/reports/`); task-shape lock retargeted off the lab (ledger test dropped with the lab). README rebuilt from snippets (start-here/cli/kernel/dashboard/what-is/cheatsheet/developers corrected to measure; `build_readme` generators re-pointed at the measure CLI table + harvested schema); `AGENTS.experimenting.md` pointers re-pointed (supervisor, locks, gates, confirm headers). Pre-existing gate rot fixed en route: dead `comp run` readiness step and acceptance suites removed from `run_gates.py` (serial step now a measure smoke), stale layering exemptions and surface-population entries retired, evidence `__init__` TYPE_CHECKING imports added (pyright ratchet 0/0 restored), probe import sorting after the lab reclassification (lint baseline stays 0), dead lane-table rows and fast-suite entries pruned, dashboard-keys lock retired with its deleted TypeScript subject, stability `measure_guard_overhead` gained warmup iterations (cold ratio 0.39 → warmed 2.48; failed at HEAD too). Affected tier: 477 passed. **Close-out (2026-12-11):** one clean full release pass green (`scripts/run_local_gates.sh`: static format/lint/pyright-ratchet 0/0 + identity locks 97; base fast-suite 1334 passed/171 skipped + import-lock 9; property 2189 passed, experiment invariants 7 skipped by design; rest primitives 128, acceleration 357, unit 778 at `-n 2`; serial measure smoke; audit/build/docs). `COVERAGE=1` population (full+measure stages) all suites passed; ratchet re-baselined 61819->38638 statements, 42214->26387 covered (68.29% both, slack 150, measured 2026-12-11), re-check held. Two close-out fixes: `run_gates.py` coverage cleanup pointed at `logs/.coverage*` while coverage writes root `.coverage` (stale appended data named the long-deleted `benchmarks/algorithm_migration.py` and failed the coverage-json step); baseline population text updated to the post-deletion selection. Transient host GPU/CPU contention failed individual unrelated tests on later attempts (CUDA alloc/OOM vs foreign processes holding the GPU; each passed standalone and in the green pass) - not tree defects. `docs/report/todo131/*` regeneration included in this commit (last regeneration before its generator's deletion; +90 spiral cells already in the frozen stores); demo `run_records` provenance-only churn reverted. ovh: node shut down by the operator 2026-12-11; `/v1/update` cannot move a lab node to this tree (smoke imports the deleted `computronium.lab.node`, restart re-enters the deleted lab serve) - relaunching it as a measure node needs shell access there (see Remaining). |
 | post-6 | **leftover done 2026-12-12** | substrate ladder trains through `evaluate_cell` (private `_build_system`/`SystemTrainer` copy deleted; live ternary/control cells above FLOOR, forward-equivalents 20.0/2.0); DuckDB removed and the release gate profiled the same week — evidence in the Deletion-scope leftovers below. |
+| post-6 | **leftover done 2026-12-12 (2)** | sequential seed-stopping statistics landed as a tested function (`sequential_decision`, 19 locks); claims wiring and node push remain open (see leftovers). |
 
 ## Remaining
 
@@ -739,8 +752,9 @@ profiling (leftovers above), ovh as measure node (checklist item 5), and
 the substrate ladder's switch to `evaluate_cell`. What remains is the
 named leftovers above, each with its trigger: the routing/plasticity
 instruments (until the one training path can probe mid-training gradients
-or run continual streams), the historical probe scripts, early-stopping
-statistics, multi-node work (pushing commits to nodes), and the frozen
+or run continual streams), the historical probe scripts, wiring
+sequential stopping into confirm seed counts, pushing commits to nodes
+(trigger met, work open), and the frozen
 lab results as labelled exploratory evidence.
 
 Round 5–6 seams, by design:
