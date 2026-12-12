@@ -1,10 +1,11 @@
 """Nothing in the tree imports the lab or duckdb: both are deleted.
 
-The lab ban (TODO135 round 6) covers ``computronium/``, ``tests/`` and
-``scripts/reports/``. The duckdb ban (the evidence store's retirement)
-covers ``computronium/`` and ``tests/``; measure's SQLite
-ExperimentBatch files are the one persistence system. Historical probe
-scripts under ``scripts/probes/`` are exempt from both by design.
+The lab ban (TODO135 round 6) covers ``computronium/``, ``tests/``,
+``scripts/reports/`` and — since the nine lab-importing historical
+probes were deleted on 2026-12-12 — ``scripts/probes/`` as well. The
+duckdb ban (the evidence store's retirement) covers ``computronium/``
+and ``tests/``; measure's SQLite ExperimentBatch files are the one
+persistence system.
 """
 
 from __future__ import annotations
@@ -44,7 +45,10 @@ def _offenders(
 
 def test_no_lab_imports() -> None:
     assert (
-        _offenders(("computronium", "tests", "scripts/reports"), ("computronium.lab",))
+        _offenders(
+            ("computronium", "tests", "scripts/reports", "scripts/probes"),
+            ("computronium.lab",),
+        )
         == {}
     )
 
