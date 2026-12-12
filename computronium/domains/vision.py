@@ -77,71 +77,56 @@ class VisionTask(DomainTask):
         datasets = require("torchvision.datasets")
 
         key = self.dataset_name.lower()
+        custom_transforms = (
+            self.train_transform is not None or self.val_transform is not None
+        )
         default_transform = build_transform(key) if key in normalization else None
         if self.train_transform is None:
             self.train_transform = default_transform
         if self.val_transform is None:
             self.val_transform = default_transform
 
+        def _ds(train: bool):
+            # Default transforms are deterministic: serve the shared
+            # pre-transformed tensor cache (data/vision.py) instead of
+            # re-running PIL transforms per sample in every epoch. Custom
+            # transforms keep the per-sample torchvision path.
+            if not custom_transforms:
+                return get_vision_dataset(
+                    key, root=self.data_dir, train=train, download=self.download
+                )
+            classes = {
+                "mnist": datasets.MNIST,
+                "cifar10": datasets.CIFAR10,
+                "cifar100": datasets.CIFAR100,
+                "fashion_mnist": datasets.FashionMNIST,
+            }
+            return classes[key](
+                self.data_dir,
+                train=train,
+                download=self.download,
+                transform=self.train_transform if train else self.val_transform,
+            )
+
         # Load dataset based on name
         if self.dataset_name.lower() == "mnist":
-            train_ds = datasets.MNIST(
-                self.data_dir,
-                train=True,
-                download=self.download,
-                transform=self.train_transform,
-            )
-            val_ds = datasets.MNIST(
-                self.data_dir,
-                train=False,
-                download=self.download,
-                transform=self.val_transform,
-            )
+            train_ds = _ds(True)
+            val_ds = _ds(False)
             self._input_dim = (1, 28, 28)
             self._output_dim = 10
         elif self.dataset_name.lower() == "cifar10":
-            train_ds = datasets.CIFAR10(
-                self.data_dir,
-                train=True,
-                download=self.download,
-                transform=self.train_transform,
-            )
-            val_ds = datasets.CIFAR10(
-                self.data_dir,
-                train=False,
-                download=self.download,
-                transform=self.val_transform,
-            )
+            train_ds = _ds(True)
+            val_ds = _ds(False)
             self._input_dim = (3, 32, 32)
             self._output_dim = 10
         elif self.dataset_name.lower() == "cifar100":
-            train_ds = datasets.CIFAR100(
-                self.data_dir,
-                train=True,
-                download=self.download,
-                transform=self.train_transform,
-            )
-            val_ds = datasets.CIFAR100(
-                self.data_dir,
-                train=False,
-                download=self.download,
-                transform=self.val_transform,
-            )
+            train_ds = _ds(True)
+            val_ds = _ds(False)
             self._input_dim = (3, 32, 32)
             self._output_dim = 100
         elif self.dataset_name.lower() == "fashion_mnist":
-            train_ds = datasets.FashionMNIST(
-                self.data_dir,
-                train=True,
-                download=self.download,
-                transform=self.train_transform,
-            )
-            val_ds = datasets.FashionMNIST(
-                self.data_dir,
-                train=False,
-                download=self.download,
-                transform=self.val_transform,
-            )
+            train_ds = _ds(True)
+            val_ds = _ds(False)
             self._input_dim = (1, 28, 28)
             self._output_dim = 10
         else:

@@ -174,3 +174,47 @@ def test_metrics_computation():
     metrics_wrong = task.compute_metrics_domain(outputs_wrong, targets, 1.0)
     assert metrics_wrong.loss == pytest.approx(1.0)
     assert metrics_wrong.accuracy == pytest.approx(0.0)
+
+
+@pytest.mark.timeout(300)
+def test_default_vision_transforms_serve_the_cached_tensors() -> None:
+    """Default-transform MNIST serves the pre-transformed tensor cache.
+
+    Identical values to the per-sample torchvision path (same standard
+    transform), without re-running PIL transforms every epoch; a custom
+    transform keeps the per-sample path.
+    """
+    from torch.utils.data import TensorDataset
+    from torchvision import datasets
+
+    from computronium.data.transforms import build_transform
+    from computronium.domains.base import TaskSplit
+    from computronium.domains.vision import VisionTask
+
+    task = VisionTask(
+        name="mnist_cached", dataset_name="mnist", device="cpu", num_workers=0
+    )
+    task.setup()
+    dataset = task.get_dataloader(TaskSplit.TRAIN).dataset
+    assert isinstance(dataset, TensorDataset)
+    reference = datasets.MNIST(
+        task.data_dir,
+        train=True,
+        download=True,
+        transform=build_transform("mnist"),
+    )
+    for index in (0, 7, 123):
+        expected_x, expected_y = reference[index]
+        got_x, got_y = dataset[index]
+        assert torch.equal(got_x, expected_x)
+        assert int(got_y) == int(expected_y)
+
+    custom = VisionTask(
+        name="mnist_custom",
+        dataset_name="mnist",
+        device="cpu",
+        num_workers=0,
+        train_transform=build_transform("mnist"),
+    )
+    custom.setup()
+    assert not isinstance(custom.get_dataloader(TaskSplit.TRAIN).dataset, TensorDataset)
