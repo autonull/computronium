@@ -604,10 +604,21 @@ Named leftovers, with the event that triggers removing each:
   t-intervals, Bonferroni alpha split over the planned looks;
   positive/negative/equivalent stop, continue while planned looks
   remain, undecided when they are exhausted; 19 locks in
-  `tests/unit/validation/test_statistics_sequential.py`). Remaining:
-  wiring into confirm seed counts — claims keep fixed no-peeking lists
-  until they adopt planned looks. Trigger for wiring: a confirm
-  campaign whose seed budget needs adaptive replication.
+  `tests/unit/validation/test_statistics_sequential.py`). Wiring done
+  2026-12-12 (pre-freeze only): `claims.sized_seed_lists` sizes confirm
+  lists from earlier paired effects through `sequential_decision` — a
+  stopped rule sizes to its stop point (house floor 5/list applied), an
+  undecided rule plans the full look budget (10/list), no paired diffs
+  keep the floor. The loop confirm pass budgets by the sized lists and
+  the sizing provenance freezes in the header (`seed_sizing`). Frozen
+  lists stay fixed-count and every claim check is unchanged: sizing
+  spends seeds where earlier effects were hard to read, it cannot
+  weaken a claim. Locks:
+  `test_confirm_lists_are_sized_from_earlier_effects` (4 passed). Live
+  proof: `_confirm_pass` on alternating-effect explore rows froze
+  [10, 10] lists with `seed_sizing.state=undecided` (job execution in
+  the sandbox pool failed environmentally — crash-as-row, 40/40; job
+  execution itself is covered by the loop suites under pytest).
 - Pushing commits to nodes — done 2026-12-12: `node call update` pushes
   the committed tree (`git archive HEAD` of `computronium/` +
   `pyproject.toml` + `uv.lock`, ~1.5 MB gzipped); `POST /v1/update`
@@ -730,6 +741,7 @@ needs a third table or an eighth command has the wrong design.
 | post-6 | **leftover done 2026-12-12** | substrate ladder trains through `evaluate_cell` (private `_build_system`/`SystemTrainer` copy deleted; live ternary/control cells above FLOOR, forward-equivalents 20.0/2.0); DuckDB removed and the release gate profiled the same week — evidence in the Deletion-scope leftovers below. |
 | post-6 | **leftover done 2026-12-12 (2)** | sequential seed-stopping statistics landed as a tested function (`sequential_decision`, 19 locks); claims wiring and node push remain open (see leftovers). |
 | post-6 | **leftover done 2026-12-12 (3)** | node commit-push landed: `node call update` + guarded `/v1/update` with exec restart, live subprocess proof; sequential-stopping claims wiring remains open. |
+| post-6 | **leftover done 2026-12-12 (4)** | confirm lists sized from earlier paired effects via `sequential_decision` (pre-freeze only; frozen claim checks unchanged), `seed_sizing` in the header, live `_confirm_pass` freeze proof. |
 
 ## Remaining
 
@@ -764,10 +776,9 @@ profiling (leftovers above), ovh as measure node (checklist item 5), and
 the substrate ladder's switch to `evaluate_cell`. What remains is the
 named leftovers above, each with its trigger: the routing/plasticity
 instruments (until the one training path can probe mid-training gradients
-or run continual streams), the historical probe scripts, wiring
-sequential stopping into confirm seed counts and the frozen
-lab results as labelled exploratory evidence (its trigger is still
-unmet).
+or run continual streams), the historical probe scripts, and the
+frozen lab results as labelled exploratory evidence (its trigger is
+still unmet).
 
 Round 5–6 seams, by design:
 

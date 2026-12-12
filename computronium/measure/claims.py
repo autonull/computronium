@@ -32,11 +32,17 @@ __all__ = [
     "margin_for",
     "paired_stats",
     "pool_effects",
+    "sized_seed_lists",
 ]
 
 #: The house floor of seeds per confirmation list (a rule, not statistics).
 CONFIRM_PER_LIST = 5
 _CONFIRM_LISTS = 2
+#: Pre-freeze sizing looks over earlier paired effects. Sizing only ever
+#: chooses the frozen lists' length before anything runs; the frozen lists
+#: themselves stay fixed-count and no-peeking (``sequential_decision``).
+SIZING_MAX_LOOKS = 5
+SIZING_LOOK_SIZE = 2
 
 
 def margin_for(task: str) -> float:
@@ -59,6 +65,7 @@ def freeze_confirm(
     alpha: float = 0.05,
     tuning_factor: float = 1.0,
     tuning_results: Sequence[int] | None = None,
+    sizing: Mapping[str, object] | None = None,
 ) -> dict[str, object]:
     """The frozen ``confirm`` header block for one comparison set.
 
@@ -74,7 +81,7 @@ def freeze_confirm(
         raise ValueError(msg)
     metric, direction, _bar = ruler_for(task)
     amounts = list(tuning_results or [0] * len(systems))
-    return {
+    block: dict[str, object] = {
         "metric": metric,
         "direction": direction,
         "margin": margin_for(task) if margin is None else float(margin),
@@ -92,6 +99,9 @@ def freeze_confirm(
         ],
         "replicate_families": [],
     }
+    if sizing is not None:
+        block["seed_sizing"] = {str(k): v for k, v in sizing.items()}
+    return block
 
 
 def fresh_seed_lists(
@@ -115,6 +125,89 @@ def fresh_seed_lists(
         list(range(start + i * per_list, start + (i + 1) * per_list))
         for i in range(n_lists)
     ]
+
+
+def sized_seed_lists(
+    snapshots: Sequence[BatchSnapshot],
+    system_hashes: Sequence[str],
+    task: str,
+    *,
+    margin: float | None = None,
+    alpha: float = 0.05,
+    max_looks: int = SIZING_MAX_LOOKS,
+    look_size: int = SIZING_LOOK_SIZE,
+    n_lists: int = _CONFIRM_LISTS,
+) -> tuple[list[list[int]], dict[str, object]]:
+    """Fresh confirm lists sized from earlier paired effects on this pair.
+
+    Sizing is pre-freeze and exploratory: the paired diffs already
+    measured for ``system_hashes[0]`` against the reference (last hash),
+    first ok row per seed signed so positive is better, go through the
+    group-sequential rule at ``margin``. A stopped rule sizes its lists
+    to the stop point (house floor applied); an undecided rule plans the
+    full look budget. Fewer than one look of paired diffs keeps the
+    floor. The returned lists are ordinary fresh lists — once frozen
+    they are fixed-count, and every claim check reads them exactly as
+    before, so sizing can never weaken a claim, only spend seeds where
+    earlier effects were hard to read.
+
+    Returns:
+        ``(lists, sizing)`` where ``sizing`` is the JSON-safe provenance
+        record for the confirm header's ``seed_sizing`` block.
+    """
+    if len(system_hashes) < 2:
+        msg = "sizing needs a treatment and a reference system hash"
+        raise ValueError(msg)
+    treatment_hash, reference_hash = system_hashes[0], system_hashes[-1]
+    first_ok = _first_ok(snapshots)
+    seeds = sorted(
+        set(_seeds_for(first_ok, task, treatment_hash))
+        & set(_seeds_for(first_ok, task, reference_hash))
+    )
+    diffs = _diffs_for(first_ok, task, treatment_hash, reference_hash, seeds)
+    margin_value = margin_for(task) if margin is None else float(margin)
+    info: dict[str, object] = {
+        "state": "floor",
+        "per_list": CONFIRM_PER_LIST,
+        "paired_seeds": len(diffs),
+        "stop_n": 0,
+        "margin": margin_value,
+        "alpha": float(alpha),
+        "max_looks": int(max_looks),
+        "look_size": int(look_size),
+    }
+    per_list = CONFIRM_PER_LIST
+    if len(diffs) >= look_size:
+        from computronium.validation.statistics import (
+            SequentialState,
+            sequential_decision,
+        )
+
+        decision = sequential_decision(
+            diffs,
+            margin=margin_value,
+            alpha=alpha,
+            max_looks=max_looks,
+            look_size=look_size,
+        )
+        stopped_states = {
+            SequentialState.POSITIVE,
+            SequentialState.NEGATIVE,
+            SequentialState.EQUIVALENT,
+        }
+        wanted = (
+            decision.n if decision.state in stopped_states else max_looks * look_size
+        )
+        per_list = max(CONFIRM_PER_LIST, min(wanted, max_looks * look_size))
+        info.update({
+            "state": str(decision.state),
+            "per_list": per_list,
+            "stop_n": decision.n,
+        })
+    lists = fresh_seed_lists(
+        snapshots, system_hashes, task, n_lists=n_lists, per_list=per_list
+    )
+    return lists, info
 
 
 def _sign_flip_p(diffs: Sequence[float]) -> float | None:
