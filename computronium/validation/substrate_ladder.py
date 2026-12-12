@@ -34,6 +34,15 @@ a hardware claim:
   is recorded as a **declared** cost, never claimed as a saving: an in-situ
   device would hold the weights, not a second fp32 copy.
 
+**Training path.** Cells train through ``evaluate_cell`` (the one training
+path, TODO135 leftover): the box below is a composed ``Coordinate`` plus
+``Schedule``, so a ladder cell and a measure row are the same computation.
+Declared differences from the pre-conversion instrument: the registry
+``mnist`` task replaces the quick-mode loaders, ``val_acc`` reads the task
+VAL split, and settling runs as composed (``dynamics.compiled`` is not an
+accepted composed param); the settling step size stays the energy-minimisation
+factory default.
+
 **Gate (pre-registered).** Controls first: the backprop arm must clear
 :data:`FLOOR` (else the run is invalid, not the substrate) and the digital
 control is the parity reference. A constrained arm **promotes to D2** only
@@ -53,24 +62,22 @@ Run it with::
 from __future__ import annotations
 
 import argparse
+import inspect
 import itertools
 import json
 import logging
 import math
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import torch
 
-from computronium.domains.base import TaskSplit
-
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable
 
-    from computronium.core.system_trainer._resources import EpochResource
-    from computronium.ontology.system import System
+    from computronium.experiment.schema.coordinate import Coordinate
 
 logger = logging.getLogger(__name__)
 
@@ -162,126 +169,117 @@ class SubstrateReport:
     reason: str
 
 
-class _CappedLoader:
-    """A loader view with a batch cap and a length the trainer can price."""
-
-    __slots__ = ("_cap", "_loader")
-
-    def __init__(self, loader: Iterable, cap: int) -> None:
-        self._loader = loader
-        self._cap = cap
-
-    def __iter__(self):
-        return itertools.islice(self._loader, self._cap)  # type: ignore[arg-type]
-
-    def __len__(self) -> int:
-        return min(len(self._loader), self._cap)  # type: ignore[arg-type]
-
-
-def _substrate(arm: str, device: str):
-    """The substrate instance for an arm (the ontology models, not adapters)."""
-    from computronium import (
-        DigitalSubstrate,
-        MemristiveSubstrate,
-        QuantizedSubstrate,
-        SubstrateConfig,
-    )
-    from computronium.ontology import TernarySubstrate
-
-    match arm:
-        case "digital":
-            return DigitalSubstrate(SubstrateConfig.digital(device=device))
-        case "qdq":
-            return QuantizedSubstrate()
-        case "ternary":
-            return TernarySubstrate(SubstrateConfig.ternary(device=device))
-        case "memristive":
-            return MemristiveSubstrate(SubstrateConfig.memristive(device=device))
-        case _:
-            raise ValueError(f"unknown substrate arm: {arm!r}")
-
-
-def _build_system(
+def _coordinate(
     arm: str,
-    seed: int,
+    *,
     lr: float,
     max_steps: int,
     device: str = "cpu",
-    *,
     hidden_dims: tuple[int, ...] = HIDDEN_DIMS,
-) -> System:
-    """Compose the declared box; every arm shares architecture and budget."""
-    from computronium import (
-        BackpropCredit,
-        CreditAssignmentConfig,
-        EnergyMinimizationDynamics,
-        EuclideanUpdate,
-        FeedforwardGeometry,
-        GeometryConfig,
-        InstantaneousDynamics,
-        NullPlasticity,
-        ParameterUpdateConfig,
-        StateDynamicsConfig,
-        ThermodynamicContrast,
-        compose_joint_system,
-    )
+) -> Coordinate:
+    """The declared box as one composed system plus its ladder knobs.
 
-    torch.manual_seed(seed)
+    The composed feedforward is uniform-width, so the box carries one width
+    and a layer count; a heterogeneous ``hidden_dims`` is refused here rather
+    than silently reshaped. ``qdq`` likewise has no composed substrate.
+    """
+    from computronium.measure.systems import coordinate_for
+
+    if arm not in {*SUBSTRATE_ARMS, LEARNING_CONTROL}:
+        msg = f"unknown substrate arm: {arm!r}"
+        raise ValueError(msg)
+    if len(set(hidden_dims)) != 1:
+        msg = f"composed feedforward is uniform-width, got hidden_dims={hidden_dims}"
+        raise ValueError(msg)
     if arm == LEARNING_CONTROL:
-        dynamics = InstantaneousDynamics(StateDynamicsConfig.instantaneous())
-        credit = BackpropCredit(CreditAssignmentConfig.gradient())
+        axes = {
+            "substrate": "digital",
+            "geometry": "feedforward",
+            "dynamics": "instantaneous",
+            "plasticity": "null",
+            "credit": "gradient",
+            "update": "euclidean",
+        }
     else:
-        dynamics = EnergyMinimizationDynamics(
-            StateDynamicsConfig.energy_minimization(
-                max_steps=max_steps, beta=BETA, compiled=False
-            )
-        )
-        credit = ThermodynamicContrast(
-            CreditAssignmentConfig.thermodynamic_contrast(beta=BETA)
-        )
-    joint = compose_joint_system(
-        substrate=_substrate("digital" if arm == LEARNING_CONTROL else arm, device),
-        geometry=FeedforwardGeometry(
-            GeometryConfig.feedforward(
-                input_dim=INPUT_DIM,
-                output_dim=NUM_CLASSES,
-                hidden_dims=hidden_dims,
-            )
-        ),
-        dynamics=dynamics,
-        plasticity=NullPlasticity(),
-        credit=credit,
-        update=EuclideanUpdate(
-            ParameterUpdateConfig.euclidean(step_size=lr, grad_clip=1e9)
-        ),
+        axes = {
+            "substrate": arm,
+            "geometry": "feedforward",
+            "dynamics": "energy_minimization",
+            "plasticity": "null",
+            "credit": "thermodynamic_contrast",
+            "update": "euclidean",
+        }
+    coordinate = coordinate_for(axes, "mnist", device=device)
+    params = dict(coordinate.params)
+    params.update({
+        "geometry.hidden_dim": hidden_dims[0],
+        "geometry.num_layers": len(hidden_dims),
+        "update.step_size": lr,
+        "update.grad_clip": 1e9,
+    })
+    if arm != LEARNING_CONTROL:
+        params.update({
+            "dynamics.max_steps": max_steps,
+            "dynamics.beta": BETA,
+            "dynamics.step_size": _settling_step_size(),
+            "credit.beta": BETA,
+        })
+    return replace(coordinate, params=params)
+
+
+def _settling_step_size() -> float:
+    """The energy-minimisation factory's own step size (the ladder box's)."""
+    from computronium.ontology.dynamics import StateDynamicsConfig
+
+    default = (
+        inspect
+        .signature(StateDynamicsConfig.energy_minimization)
+        .parameters["step_size"]
+        .default
     )
-    return cast("System", joint)
+    return float(default)
 
 
-def device_state(system: System, arm: str) -> tuple[int, float]:
-    """Device state per step (bytes, bytes/weight) from the substrate's width.
+def _weights(hidden_dims: tuple[int, ...]) -> int:
+    """Weight-matrix elements of the declared feedforward box."""
+    widths = (INPUT_DIM, *hidden_dims, NUM_CLASSES)
+    return sum(a * b for a, b in itertools.pairwise(widths))
+
+
+def device_state(
+    arm: str, hidden_dims: tuple[int, ...] = HIDDEN_DIMS
+) -> tuple[int, float]:
+    """Device state per step (bytes, bytes/weight) for the declared box.
 
     Only weight matrices are counted; biases and one fp32 per-tensor scale for
     a quantised substrate are declared beside the ruler. ``digital`` is the
-    reference width.
+    reference width. The widths are the box's own declaration, so the ruler
+    needs no composed system beside the measured cell.
     """
-    weights = [p for p in system.geometry.params.values() if p.ndim >= 2]
-    weights_numel = sum(int(p.numel()) for p in weights)
     bits = DEVICE_BITS["digital" if arm == LEARNING_CONTROL else arm]
-    scale_bytes = TERNARY_SCALE_BYTES * len(weights) if arm in {"ternary", "qdq"} else 0
-    total = math.ceil(weights_numel * bits / 8) + scale_bytes
-    return total, total / weights_numel
+    widths = (INPUT_DIM, *hidden_dims, NUM_CLASSES)
+    weights = _weights(hidden_dims)
+    scale_bytes = (
+        TERNARY_SCALE_BYTES * (len(widths) - 1) if arm in {"ternary", "qdq"} else 0
+    )
+    total = math.ceil(weights * bits / 8) + scale_bytes
+    return total, total / weights
 
 
-def _accuracy(system: System, loader: Iterable, device: str = "cpu") -> float:
-    """Held-out accuracy over the full test split (10k samples, sigma 0.3 pp)."""
-    correct, total = 0, 0
-    with torch.no_grad():
-        for x, y in loader:
-            logits = system.geometry(x.view(x.size(0), -1).to(device))
-            correct += int((logits.argmax(dim=-1) == y).sum())
-            total += int(y.numel())
-    return correct / total
+@dataclass(frozen=True, slots=True)
+class _TrainOutcome:
+    """What one measured cell carries back to its row."""
+
+    val_acc: float
+    train_acc: float | None
+    params_mb: float | None
+    optimizer_mb: float | None
+    activations_mb: float | None
+    steps: int
+    time_s: float
+    forward_equivalents: float | None
+    device_state_bytes: int
+    device_state_per_weight: float
 
 
 def _train(
@@ -291,64 +289,61 @@ def _train(
     lr: float,
     max_steps: int,
     device: str,
-    train_loader: Iterable,
-    test_loader: Iterable,
     hidden_dims: tuple[int, ...] = HIDDEN_DIMS,
-) -> tuple[float, float, EpochResource, int, float, float, float | None]:
-    """One epoch at the declared budget: (val, train, cost, bytes, B/w, s, fwd-eq)."""
-    from computronium import SystemTrainer, SystemTrainerConfig
+) -> _TrainOutcome:
+    """One epoch at the declared budget, through ``evaluate_cell``."""
+    from computronium.experiment.kernel.evaluate import evaluate_cell
+    from computronium.experiment.schema.coordinate import Schedule
 
-    system = _build_system(arm, seed, lr, max_steps, device, hidden_dims=hidden_dims)
-    device_bytes, per_weight = device_state(system, arm)
-    trainer = SystemTrainer(
-        system=system,
-        config=SystemTrainerConfig(
-            max_epochs=EPOCHS,
-            device=device,
+    coordinate = _coordinate(
+        arm, lr=lr, max_steps=max_steps, device=device, hidden_dims=hidden_dims
+    )
+    device_bytes, per_weight = device_state(arm, hidden_dims)
+    evaluation = evaluate_cell(
+        coordinate,
+        Schedule(
+            fidelity="L0",
             seed=seed,
-            track_flops=True,
-            track_memory=True,
+            n_seeds=1,
+            epochs=EPOCHS,
+            batch_limit=BATCHES_PER_EPOCH,
+            budget_id="substrate_ladder",
+            task_id="mnist",
+            batch_size=BATCH_SIZE,
+            param_budget=0,
+            device=device,
         ),
-        train_data=_CappedLoader(train_loader, BATCHES_PER_EPOCH),
     )
-    started = time.perf_counter()
-    history = trainer.fit()
-    elapsed = time.perf_counter() - started
-    resource = trainer.epoch_resources[-1]
-    one_forward = _one_forward_flops(system)
-    forward_equivalents = (
-        resource.forward_flops / resource.steps / one_forward
-        if resource.forward_flops and resource.steps and one_forward
-        else None
-    )
-    return (
-        _accuracy(system, test_loader, device),
-        float(history[-1]["train_acc"]),
-        resource,
-        device_bytes,
-        per_weight,
-        elapsed,
-        forward_equivalents,
-    )
-
-
-def _one_forward_flops(system: System) -> int | None:
-    """One forward pass's matmul FLOPs, or ``None`` when the stack is absent."""
-    from computronium.ontology._settle_kernel import extract_layered_params
-
-    layered = extract_layered_params(system.geometry)
-    if layered is None:
-        return None
-    return sum(
-        2 * BATCH_SIZE * int(w.shape[0]) * int(w.shape[1]) for w in layered.weights
+    metrics = evaluation.metrics
+    val_acc = metrics.get("val_acc")
+    if val_acc is None:
+        msg = f"{arm}: evaluate_cell returned no val_acc"
+        raise RuntimeError(msg)
+    one_forward = 2 * BATCH_SIZE * _weights(hidden_dims)
+    flops = metrics.get("flops")
+    return _TrainOutcome(
+        val_acc=float(val_acc),
+        train_acc=float(metrics["train_acc"]) if "train_acc" in metrics else None,
+        params_mb=metrics.get("params_mb"),
+        optimizer_mb=metrics.get("optimizer_mb"),
+        activations_mb=metrics.get("activations_mb"),
+        # The batch cap binds on mnist (1,875 batches/epoch at this batch
+        # size), so the trainer runs exactly the declared budget per epoch.
+        steps=BATCHES_PER_EPOCH * EPOCHS,
+        time_s=evaluation.walltime_s,
+        forward_equivalents=float(flops) / one_forward if flops else None,
+        device_state_bytes=device_bytes,
+        device_state_per_weight=per_weight,
     )
 
 
-def _train_state_bytes(resource: EpochResource) -> int | None:
+def _train_state_bytes(
+    params_mb: float | None, optimizer_mb: float | None
+) -> int | None:
     """fp32 latent weights + optimizer buffer, in bytes (the declared cost)."""
-    if resource.params_mb is None or resource.optimizer_mb is None:
+    if params_mb is None or optimizer_mb is None:
         return None
-    return int((resource.params_mb + resource.optimizer_mb) * 1024**2)
+    return int((params_mb + optimizer_mb) * 1024**2)
 
 
 def _refusal_cell(  # ruff: ignore[too-many-arguments]
@@ -364,8 +359,7 @@ def _refusal_cell(  # ruff: ignore[too-many-arguments]
     hidden_dims: tuple[int, ...] = HIDDEN_DIMS,
 ) -> SubstrateCell:
     """A crash is a refusal with a trigger, recorded as a row -- never skipped."""
-    system = _build_system(arm, seed, lr, max_steps, device, hidden_dims=hidden_dims)
-    device_bytes, per_weight = device_state(system, arm)
+    device_bytes, per_weight = device_state(arm, hidden_dims)
     return SubstrateCell(
         arm=arm,
         stage=stage,
@@ -397,30 +391,18 @@ def _run_cell(  # ruff: ignore[too-many-arguments]
     lr: float,
     max_steps: int,
     device: str,
-    train_loader: Iterable,
-    test_loader: Iterable,
     progress: str | Path | None,
     hidden_dims: tuple[int, ...] = HIDDEN_DIMS,
 ) -> SubstrateCell:
     """Measure one cell, then log it before the next cell runs."""
     started = time.perf_counter()
     try:
-        (
-            val_acc,
-            train_acc,
-            resource,
-            device_bytes,
-            per_weight,
-            elapsed,
-            forward_equivalents,
-        ) = _train(
+        outcome = _train(
             arm,
             seed=seed,
             lr=lr,
             max_steps=max_steps,
             device=device,
-            train_loader=train_loader,
-            test_loader=test_loader,
             hidden_dims=hidden_dims,
         )
     except (RuntimeError, ValueError) as exc:
@@ -445,18 +427,18 @@ def _run_cell(  # ruff: ignore[too-many-arguments]
         lr=lr,
         max_steps=max_steps,
         device=device,
-        val_acc=val_acc,
-        train_acc=train_acc,
-        device_state_bytes=device_bytes,
-        device_state_per_weight=per_weight,
-        train_state_bytes=_train_state_bytes(resource),
-        params_mb=resource.params_mb,
-        optimizer_mb=resource.optimizer_mb,
-        activations_mb=resource.activations_mb,
-        steps=resource.steps,
-        time_s=elapsed,
-        forward_equivalents=forward_equivalents,
-        note=_note(arm, val_acc),
+        val_acc=outcome.val_acc,
+        train_acc=outcome.train_acc,
+        device_state_bytes=outcome.device_state_bytes,
+        device_state_per_weight=outcome.device_state_per_weight,
+        train_state_bytes=_train_state_bytes(outcome.params_mb, outcome.optimizer_mb),
+        params_mb=outcome.params_mb,
+        optimizer_mb=outcome.optimizer_mb,
+        activations_mb=outcome.activations_mb,
+        steps=outcome.steps,
+        time_s=outcome.time_s,
+        forward_equivalents=outcome.forward_equivalents,
+        note=_note(arm, outcome.val_acc),
     )
     _write_cell(cell, progress)
     return cell
@@ -516,8 +498,6 @@ def _cell_or_measure(  # ruff: ignore[too-many-arguments]
     lr: float,
     max_steps: int,
     device: str,
-    train_loader: Iterable,
-    test_loader: Iterable,
     progress: str | Path | None,
     hidden_dims: tuple[int, ...] = HIDDEN_DIMS,
 ) -> SubstrateCell:
@@ -532,8 +512,6 @@ def _cell_or_measure(  # ruff: ignore[too-many-arguments]
         lr=lr,
         max_steps=max_steps,
         device=device,
-        train_loader=train_loader,
-        test_loader=test_loader,
         progress=progress,
         hidden_dims=hidden_dims,
     )
@@ -655,7 +633,7 @@ def _box(
 ) -> dict[str, object]:
     """The declared box every cell runs inside."""
     return {
-        "task": "MNIST quick mode; full 10k test split (1 sigma = 0.3 pp)",
+        "task": "mnist registry task through evaluate_cell; val_acc on the task VAL split",
         "architecture": f"feedforward {INPUT_DIM}-{'-'.join(map(str, hidden_dims))}-{NUM_CLASSES}",
         "batch": BATCH_SIZE,
         "batches_per_epoch": BATCHES_PER_EPOCH,
@@ -752,15 +730,9 @@ def run_substrate_ladder(
     progress: str | Path | None = None,
 ) -> SubstrateReport:
     """The per-arm LR ladder, then the settle ladder at each arm's best LR."""
-    from computronium import create_task
-
     done = _resume_cells(progress)
     if done:
         logger.info("reusing %d measured cells from %s", len(done), progress)
-    task = create_task("mnist", device="cpu", quick_mode=True)
-    task.setup()
-    train_loader = task.get_dataloader(TaskSplit.TRAIN)
-    test_loader = task.get_dataloader(TaskSplit.TEST)
 
     def measure(
         arm: str, stage: str, *, seed: int, lr: float, steps: int
@@ -776,8 +748,6 @@ def run_substrate_ladder(
             lr=lr,
             max_steps=steps,
             device=device,
-            train_loader=train_loader,
-            test_loader=test_loader,
             progress=progress,
         )
         return done[key]
