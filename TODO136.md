@@ -167,9 +167,67 @@ now: 16/35 tasks (incl. the original four, excl. delayed_cue).
 usps cheap (mean 2.0 s/cell, 47/51 legal measured); fashion_mnist
 mean 33.1 s (median 17.0, max 304) and kmnist mean 29.4 s (median
 15.6, max 322) — priced, mostly thin. Accounted (priced or
-named-blocked incl. delayed_cue): 20/35. Remaining 15: cifar10,
-optical_mnist_sim, sequential_mnist, spiking_mnist, the five graph
-tasks, copy_task, tiny_shakespeare, dvs_gestures, and RL×3.
+named-blocked incl. delayed_cue): 20/35.
+
+**G3b priced 2026-12-12.** Loop on cifar10/optical_mnist_sim/
+sequential_mnist/spiking_mnist (budget 350, spent 350: startup 198 ok
+/ 72 refused, short 150 ok). All four priced; mean cell price
+24.4–37.4 s (median ~17–18 s, max 170–438 s), measured+thin, no
+systemic error class. Accounted: 24/35. Remaining 11: the five graph
+tasks, copy_task, tiny_shakespeare, dvs_gestures, and RL×3 (G4a
+launched 2026-12-12 on the graph tasks + copy_task +
+tiny_shakespeare, budget 550; dvs_gestures and RL split out as costly).
+
+**G4a priced 2026-12-12.** Loop on the five graph tasks + copy_task +
+tiny_shakespeare (budget 550, spent 550: startup 227 ok / 215 refused,
+short 283 ok). Graph tasks cheap (mean 0.09–3.07 s/cell; pubs/transductive
+best rows graph+gradient: cora 0.444, citeseer 0.262, pubmed 0.738,
+proteins 0.6413, graph_classification 0.6579); copy_task mean 2.54 s
+(best 0.592). tiny_shakespeare priced but extreme: mean 240 s/cell,
+14/32 legal blocked by instrument timeouts, best 0.3613
+(causal_transformer). Two graph tasks carry 6 unattributed runtime
+errors each → insight 15 / F11. Accounted: 31/35 (dvs_gestures + RL×3
+running as G4b, budget 400).
+
+**F2 closed 2026-12-12 (fix + lock + re-price).** Root cause: quantum
+was the only domain task treating `max_batches=0` as literal zero
+(`domains/quantum.py` `is not None` check vs every sibling's truthiness
+check for the system's unlimited convention) — validation evaluated
+zero batches and returned infinite loss, killing all 49 legal cells
+`numerical`. One-line fix at the declaration + lock in
+`test_domains.py`; quantum re-measured every-option: 49 ok / 19 refused.
+
+**F3 closed 2026-12-12 (paired probe + measure).** recurrent ×
+{eligibility_prop, rtrl_reference, unbiased_rtrl} all train on
+delayed_cue (probe, chance at 4 batches) and are measured ok into the
+store (3 ok rows, epochs=2). The blocker was one-axis entry generation,
+not the task; full delayed_cue pricing via paired entries remains
+entry-generation work, but the paired core is priced.
+
+**G4b priced 2026-12-12 — W4 complete.** Loop on dvs_gestures/
+cartpole/acrobot/pendulum (budget 400, spent 400: startup 164 ok /
+104 refused, short 232 ok). All far cheaper than feared: dvs_gestures
+mean 1.93 s/cell (median 0.36), cartpole 1.89, acrobot 10.4, pendulum
+19.8. RL tasks restrict to error-blind credits (11 `rl_credit_must_be_
+error_blind` refusals each, 39 legal entries); their metric is return,
+not accuracy — homeostatic holds the best row on all three RL tasks
+(cartpole 144.0, acrobot −77.3, pendulum −505.2 spatial_lattice).
+**Every registered task is now priced, classified, or named-blocked
+(35/35).** All-task gate reads: 825 measured, 694 thin, 739 refused,
+34 blocked, 21 unattributed, 67 not_measured (delayed_cue's refused
+one-axis entries) of 1,562 legal pairs — thin entries are the short
+stage budget remainder, priced but single-seed.
+
+**F11 partial 2026-12-12 (compiled exclusion + lock; broadcast fix
+open).** Reproduced both classes on graph_classification: credits
+(forward_tangent et al.) and energy_minimization settle die on
+per-sample-vs-node-batched shapes (570 nodes vs 32 graphs; cora
+single-graph trains fine). Root cause: per-sample error injection in
+`_settle_kernel.py` and credit folds assume rows == samples. Landed:
+compiled-settle eligibility excludes `accepts_graph_kwargs`
+geometries (kills the cryptic Dynamo failure; lock in
+`test_compiled_settle`). Remaining: per-graph error broadcast for the
+settle kernel and the folding credits on batched-graph tasks.
 
 ### W5 — C7: search verdicts for flat families
 
@@ -222,6 +280,32 @@ independently, so a tuned pc_alm-credit row needs a targeted trial
 naming only `dynamics.beta`. No split_mnist/mnist search run: no flat
 family became a finalist on digits.
 
+**F1 outcome 2026-12-12 (probe + fix + lock).** Targeted digits trials
+naming only `dynamics.beta` (0.05/0.1/0.18, ff; 0.1 recurrent) all train
+(chance at 4 batches). Fix landed in `measure/search.py`: search no
+longer offers `credit.beta` for the pc_alm dual pairing
+(`_dual_beta_pairing`, keyed on the single-source `PC_ALM_DUAL_CREDITS`
+set) in both ask and sample paths; lock
+`test_pc_alm_dual_beta_is_never_offered_twice`. Quality verdict at
+longer training remains F4/F5 scope.
+
+**F4/F5 longer-training verdicts 2026-12-12.** Search run 3 (digits,
+48 trials, 4 epochs, choices credit,dynamics,geometry, seed 2; 44 ok /
+3 error / 1 timeout; best 0.9528 attention+gradient+momentum — new
+store best on digits). Flat families at 4 epochs: homeostatic 0.097
+(8 trials — worse than its 1-epoch best, still flat), temporal_trace
+0.147 (6), target_inversion 0.144 (5 ok) — longer training does not
+rescue any of them; verdicts strengthened. The sampler again starved
+settle dynamics (diffusion/EPC/spike: 0 trials; predictive_settling:
+2 ok at 0.0917 with sampled numerics; energy_minimization: 10 trials
+peaking 0.097 under sampled settings), so settle legal pairings were
+measured directly at 4 epochs (forced systems, 8 ok rows): predictive_
+settling+ff+local_goodness **0.3306** (the only settle pairing above
+plateau — partial learning, the live lead), pc_alm+ff+pc_alm 0.2028
+(first pc_alm-credit store rows; recurrent pairing 0.0944), diffusion
+0.1194, EPC 0.1056/0.0917, spike_integration 0.1333/0.1306 — the rest
+at chance at starting numerics. Reference row same batch: 0.8028.
+
 ### W6 — confirm proposals (operator-gated, last)
 
 Only after W2-W5 and the W7 fix-and-improve pass: prepare candidate
@@ -253,6 +337,115 @@ budget until the digital verdicts close.
 | F5 | settle survivors at longer training | diffusion/EPC/predictive_settling/spike_integration flat in the same short searches | Same longer-training search as F4 (legal geometries included), settle steps at their own knobs | Quality verdict per dynamics, or a named defect with lock |
 | F6 | memristor_simulation cost | Mean 32.6 s/cell, max 368 s (vision-shaped loader; cf. the mnist dataloader cache fix `f7ff64db`) | Profile one reference cell the C8 way; fix the low-effort tier (repeated loading/schema work) if present | Before/after cell walltimes recorded; price re-derived |
 | F7 | kernel utilization as library surface (Triton/CUDA + compiled settle) | Goal (operator, 2026-12-12): Computronium as an ML library used for its reference implementations of primitives — the kernels are the parity-verified accelerated form of those references, selectable by library users, not only an internal campaign speedup. Parity-tested kernels exist and stay wired in: `evaluate_cell` attaches a promoted kernel rung only when forward+step parity holds (`test_kernel_equivalence`, `test_compiled_settle` locks); campaigns run CPU because GPU measured slower at current cell sizes (twice) | Audit which algorithm specs currently hold promoted status; fresh benchmark on this machine at campaign cell sizes *and* at larger sizes (bigger batches/param budgets, vision) where GPU should win; enable the kernel rung (device auto/cuda) for matching coordinates in measure campaigns under the existing parity locks. Make the rung dynamically selectable (native / native.compiled / kernel / triton): dispatch already names rungs (`auto`/`reference`/`kernel`/`triton`, `acceleration/dispatch.py`) and compiled settle is already a per-dynamics config flag, but `evaluate_cell` hard-codes `"auto"` (`evaluate.py:129`) and no rung is recorded per result. Plumb rung selection through the evaluate/measure path and record the rung on every row (no `system_hash` collisions between rungs of one coordinate), so rung comparison is a fixed coordinate×seed × rung matrix (digits/digital first: outcome parity + walltime), not anecdotal timing. This is the fresh benchmark the "CPU is the campaign device" decision requires for revisiting | At least one campaign-relevant algorithm runs its kernel rung under parity lock with a measured speedup at a stated cell size — or the benchmark confirms CPU still wins and the decision stands with fresh numbers; and the rung is selectable through the public library surface (backend choice on a composed system, parity locks as the contract), with promoted-kernel coverage prioritized by the primitives library users compose on the digital substrate first; rung selection dynamic per cell and recorded per row, so native vs compiled vs kernel/triton comparisons are like-for-like measurements |
+| F8 | regression-task quality signal | diabetes/lorenz_state/pendulum_state/synthetic_forecast: every ok row carries `val_acc = 0.0` (112 rows on diabetes alone) — priced and classified measured, but no quality signal in the accuracy column | Inspect which metrics regression rows do carry (loss/R²); surface best-by-that-metric in the report/`_best_per_task` and qualify "measured" for continuous-target tasks | Reports name a real best system per regression task; coverage reading no longer overstates them |
+| F9 | gradient-alignment audit per credit | Several credits sit at the inert plateau (digits best: local_goodness 0.144, homeostatic 0.150, target_inversion 0.150) where gradient learns 0.944 at the same settings — too low for mere mis-tuning, but pepita already beats gradient on cifar10 (0.4321) and score_function reaches 0.6083 on digits, so the gap is family-specific | On one fixed digits batch (digital, feedforward), measure each credit's pseudo-gradient vs the composed backprop gradient (cosine + norm ratio), sweeping settle steps / beta / step size; classify each family aligned-but-mistuned vs misaligned-defect vs structurally-not-backprop; defects go to mechanism tests in the routing-ladder style (finite-difference validated) | Alignment table recorded; every family classified; defect-classified families have a named implementation gap or a failing mechanism lock |
+| F10 | paired two-axis ablation + confirm candidates | Paired digits deltas are thin (geometry n=2) and interactions dominate main effects (insight 11); store-best leads exist (attention+gradient digits 0.9444, pepita cifar10 0.4321) but at mixed fidelities | Paired ablation table (credit×dynamics, geometry×credit) on digits/xor from existing rows, then confirm-grade paired cells for the top hypothesis (attention vs feedforward on digits first) sized fixed-count | Candidate comparisons named with paired effects; feeds the M5 confirm packet with sizing evidence |
+| F11 | graph-geometry runtime defects | graph_classification/proteins: 6 unattributed runtime errors each — batch-shape mismatches under forward_tangent/score_function/zeroth_order/lazy, Dynamo fake-tensor failure under energy_minimization (compiled settle × graph) | Reproduce smallest (graph_classification, graph+instantaneous+forward_tangent, tiny budget); localize the reshape assumption; compiled-path condition for graph geometry (exclude or fix) | Named defect fixed at source with lock, or graph×credit/dynamics refusals declared by name; G4a entries reclassified |
+
+## Insights and concerns (store scan 2026-12-12, 3,496 rows)
+
+Patterns in the accumulated evidence, each with its plan consequence:
+
+1. **Regression tasks are hollowly "measured".** diabetes,
+   lorenz_state, pendulum_state, synthetic_forecast: all ok rows have
+   `val_acc = 0.0` (continuous targets). Coverage counts them measured;
+   no quality ranking exists. → F8.
+2. **Identical scores mark inert predictions.** xor 0.5125 across 10
+   credits (42 rows), iris 0.3333 across 13 credits (62 rows) — the
+   majority-class plateau. This explains identical pc_alm/
+   temporal_trace bests (both often inert at startup settings).
+   Verdicts must state best-vs-ruler (majority/chance baseline per
+   task), and plateau-equal "bests" read as inert, not tuned.
+3. **Reference dominance, with named exceptions.** ff+instantaneous+
+   gradient holds the best row on 24/28 tasks with data. Exceptions
+   worth watching as confirm candidates later: pepita on cifar10
+   (0.4321), attention+gradient on digits (0.9444, the store best),
+   routing on iris; score_function is the second credit on digits
+   (0.6083) — non-gradient learning is real but capped well below
+   gradient.
+4. **Substrate matters only when the task is hard.** xor: all
+   substrates except sparse at 1.0. digits: digital 0.944 vs the field
+   at 0.28–0.43; sparse worst on every task checked. Non-digital
+   clusters at identical values are plateau again. Evidence backs
+   the digital-first decision; sparse-substrate entries are priced
+   coverage only.
+5. **Price is schedule×dataset, not difficulty — and result budgets
+   are not time budgets.** Median cell ≈17–18 s on every 28×28 vision
+   task; settle median 16.7 s vs instantaneous 0.83 s (20×);
+   tiny_shakespeare best row 0.1796 at 261 s/cell is the worst value
+   in the store. Future loop budgets should name an expected walltime
+   (Σ `price_s` over legal entries once priced), not only a result
+   count — the RL/dvs groups will otherwise surprise on time.
+6. **Saturated tasks cannot discriminate.** split_mnist: 99 rows
+   ≥0.9995 across credits; wine/circles/xor at 1.0. These are smoke
+   tests, not verdict carriers; split_mnist search stays deprioritized
+   (already: no finalists from digits).
+7. **Search allocation is not evidence.** temporal_trace took
+   24/112 digits trials (most of any credit) and stayed flat.
+   Read search batches by best-of-trials per family, never by
+   sampler attention.
+8. **Settle-dynamics coverage is structurally thin.** Only
+   energy_minimization (65 ok rows) and lazy (51) appear as ok
+   dynamics besides instantaneous (2,561); diffusion/EPC/predictive/
+   spike/pc_alm have no ≥20-ok-row presence because one-axis coverage
+   entries pair them with the reference credit illegally. The legal-
+   pairing measurements (W3 probes, W5 searches) are the only store
+   evidence — F5's longer search (or paired entries as in F3) is the
+   measuring instrument, not the loop's explore stage.
+9. **Every settle-dynamics error row is `illegal`.** diffusion/
+   EPC/predictive/spike: 7 errors each, all legality refusals dying in
+   workers (pre-row-16 batches) or beta-sample refusals (search);
+   pc_alm: 9/9 illegal. Zero runtime/numerical settle defects in the
+   store. The defect class in this system is legality plumbing and
+   parameterization coupling (F1 dual-beta), not settle kernels.
+10. **The store is a backprop-family record.** instantaneous:
+    2,571 ok rows of 3,320 total dynamics rows (91%). All other
+    settle dynamics together: 17 ok rows (diffusion 4, EPC 3,
+    predictive 5, spike 4, pc_alm 1). Non-backprop verdicts rest on
+    probes + searches by construction; loop explore contributes
+    almost nothing there (see 8).
+11. **Interactions beat main effects.** Paired digits deltas
+    (same other axes): zeroth_order median −0.208 under instantaneous
+    pairings, yet its store best is 0.4611 under energy_minimization.
+    Reading one-axis-at-a-time effects for credits misleads; credit×
+    dynamics must be read jointly (F5's design already varies both;
+    F9 alignment likewise per pairing).
+12. **Geometry hypotheses from thin pairs.** Paired digits geometry
+    deltas vs feedforward: ntm +0.151, routing +0.140, tile +0.101
+    (n=2 pairs each) — hypothesis-grade only. The store-best digits
+    row (attention+gradient, 0.9444; search best 0.9278 at 1 epoch
+    with momentum 0.9) is the stronger geometry lead. → F10.
+13. **The update axis is not the lever at the top.** mnist bests by
+    update cluster 0.963–0.969 across euclidean/ortho_adam/
+    quantized_adam/adafactor/riemannian/muon, and 88 mnist rows sit
+    within 0.02 of the best. Cheapest near-best rows are ordinary
+    gradient cells (digits 0.925 in 0.2 s). Tuning budget belongs to
+    geometry/credit/dynamics, not update swaps. Note the F7 tension:
+    the best digits search config uses momentum 0.9, and the kernel
+    rung refuses momentum outright (measured kernel-with-momentum
+    divergence 0.0778 vs 0.9639 detached) — kernel coverage of
+    competitive configs needs momentum support in the kernel update
+    or those configs stay reference-rung.
+14. **Small-task seed swings are huge; medians are tight.** Same-
+    system spread: median std 0.0097 over 573 groups, but tiny val
+    sets swing ±0.2–0.3 (wine/xor/iris worst groups; groups mix
+    startup/short stages, so read as stage+seed spread). Confirm
+    sizing on small tasks must be driven by val-set size, and
+    single-seed small-task rows are weak evidence. Related: xor
+    plateau share is 100% for homeostatic/pc_alm/random_projections/
+    target_inversion rows (all inert), vs 20/119 for gradient.
+15. **G4a graph runtime defect class.** graph_classification and
+    proteins each carry 6 `runtime_error` rows unattributed by the
+    gate: batch-shape mismatches (570/944 nodes vs batch 32) under
+    forward_tangent/score_function/zeroth_order/lazy credits, and a
+    `torch.compile` Dynamo fake-tensor failure for energy_minimization
+    (compiled settle) on graph geometry. Other graph tasks (cora
+    34/36 measured, citeseer 28/36) are largely clean, so this is
+    pairing-specific, not task-wide. → F11. Also: tiny_shakespeare
+    priced at mean 240 s/cell (14/32 legal blocked by instrument
+    timeouts; best 0.3613 causal_transformer) — token-task startup
+    cells are minutes each; walltime budgets (insight 5) are not
+    optional there.
 
 ## Execution order
 
@@ -260,9 +453,9 @@ budget until the digital verdicts close.
 |---|---|---|---|
 | M0 | W1 push | operator go-ahead | done 2026-12-12 (`origin/main` == `77f43bb0` verified; later commits await push) |
 | M1 | W2 + W3 probes on digits/xor | verdicts locked | done 2026-12-12 (`56ae215b`) |
-| M2 | W4 pricing expansion | all tasks priced or named-blocked | in progress: census + G1/G2/G3a done (20/35 accounted); 15 tasks remain (G3b vision + G4 specials) |
-| M3 | W5 search verdicts (digits -> split_mnist -> mnist finalists) | tuned conclusions recorded | digits done (see W5); pc_alm credit needs one targeted `dynamics.beta`-only trial; no finalists for split_mnist/mnist |
-| M4 | W7 fix-and-improve (F1–F7) | each item fixed+locked, tuned, or named-deeper-cause | planned 2026-12-12 |
+| M2 | W4 pricing expansion | all tasks priced or named-blocked | done 2026-12-12 (35/35; gate fails only on 694 thin short-stage remainders) |
+| M3 | W5 search verdicts (digits -> split_mnist -> mnist finalists) | tuned conclusions recorded | digits done incl. 4-epoch run (F4) + forced settle pairings (F5); pc_alm credit search-tuned row pending sampler encounter; no finalists for split_mnist/mnist |
+| M4 | W7 fix-and-improve (F1–F11) | each item fixed+locked, tuned, or named-deeper-cause | in progress: F1/F2/F3 closed, F4/F5 verdicts recorded, F11 partial (compiled exclusion); F6–F10 + F11 broadcast fix queued |
 | M5 | W6 confirm packet | operator decision per comparison | pending, operator-gated |
 
 ## Traps (measured, do not repeat)
@@ -280,14 +473,19 @@ budget until the digital verdicts close.
 
 ## Definition of done
 
-- [ ] All commits pushed; tree clean.
+- [x] All commits pushed; tree clean. (2026-12-12, `b826342e`
+      pushed; later commits pushed same day under "Proceed".)
 - [x] Every refusal class in the store has a locked verdict (C1/C4 done
       in TODO135 row 16; C5 here, 2026-12-12).
 - [x] Every settle dynamics measured under a legal pairing (C6,
       2026-12-12, probe-verified on digits).
-- [ ] Every registered task priced or named-blocked (W4).
-- [ ] Every flat family has a tuned search verdict (C7).
-- [ ] Fix-and-improve opportunities F1–F7 attempted; each ends in a fix
+- [x] Every registered task priced or named-blocked (W4, 2026-12-12;
+      delayed_cue via paired core + classified refusals).
+- [ ] Every flat family has a tuned search verdict (C7). (Digits
+      verdicts recorded incl. 4-epoch runs; pc_alm credit search-tuned
+      row still pending — sampler never proposed it in 160 trials
+      despite the F1 fix; forced-pairing rows exist.)
+- [ ] Fix-and-improve opportunities F1–F11 attempted; each ends in a fix
       with a lock, a tuned verdict, or a named deeper cause (W7).
 - [ ] Confirm proposals presented; operator decisions recorded either way.
 
@@ -307,3 +505,12 @@ budget until the digital verdicts close.
 | 2026-12-12 | Digital-first priority recorded | Operator direction: `digital` substrate carries the verdicts; other substrates remain working/priced secondary coverage, no tuning budget until digital closes. Decision row added; W7 order annotated (F1–F6 are all digital-reference items). |
 | 2026-12-12 | F7 kernel utilization planned | Operator direction: eventually use the accelerated kernels. Verified still wired in — `evaluate_cell` parity-gated dispatch (promoted statuses only, momentum=0), `torch.compile` settle kernels, parity/equivalence locks present. F7 added to W7: audit promoted specs, fresh CPU-vs-GPU benchmark at campaign and larger cell sizes, enable kernel rung under parity locks (or re-confirm CPU with fresh numbers). Goal stated by operator: Computronium as an ML library used for its reference implementations of primitives — kernels are their parity-verified accelerated form, user-selectable; F7 done-when extended accordingly (public backend selection, digital primitives first). Operator direction: rungs dynamically selectable (native / native.compiled / kernel / triton) with the rung recorded per row, enabling systematic like-for-like performance comparison; dispatch already names rungs, `evaluate_cell` hard-codes `auto` — plumbing is the F7 step. |
 | 2026-12-12 | W4 G3a priced | usps mean 2.0 s/cell (47/51 measured); fashion_mnist 33.1 s, kmnist 29.4 s (priced, mostly thin). 20/35 tasks priced-or-named-blocked; 15 remain. Store: 30 batches / 2,621 results. |
+| 2026-12-12 | W1 push landed; G3b launched | Operator go-ahead ("Proceed"): pushed `77f43bb0..b826342e`; `origin/main` == local HEAD. G3b loop `--up-to explore` on cifar10,optical_mnist_sim,sequential_mnist,spiking_mnist (budget 350, CPU, 4 workers) running under `b826342e`. |
+| 2026-12-12 | W4 G3b priced; G4a launched | cifar10/optical_mnist_sim/sequential_mnist/spiking_mnist all priced (mean 24–37 s/cell). 24/35 accounted. G4a loop on graph tasks + copy_task + tiny_shakespeare (budget 550) running. |
+| 2026-12-12 | Insights collected | Store scan (3,496 rows) patterns written into "Insights and concerns": hollow regression "measured" (→F8), plateau/inert signatures vs ruler, reference dominance + pepita/attention/score_function exceptions, substrate hardness effect, price = schedule×dataset (name walltime budgets), saturated smoke-test tasks, sampler allocation ≠ evidence, structurally thin settle coverage. |
+| 2026-12-12 | Backprop-parity question assessed; F9 planned | Operator question: closer backprop parity — tuning only, or defects? Assessment: mixed by family (parity-capable: pepita, equilibrium/predictive-coding/pc_alm in the settle limit, iterated target inversion; learning-but-not-parity: score_function variance, surrogate bias, local_goodness locality; wrong-target on flat tasks: homeostatic, temporal_trace). Chance-plateau results at settings where gradient learns suggest defects or truncation gaps in some, not tuning alone. F9 gradient-alignment audit added to separate the classes empirically. |
+| 2026-12-12 | Deeper pattern search (insights 9–14) | Paired one-axis deltas, inert-plateau shares, seed/stage spread, cheapest-near-best, update-axis bests, settle error taxonomy: all settle errors `illegal` (no runtime defects); store is 91% instantaneous (17 ok rows for five settle dynamics combined); credit×dynamics interactions dominate (zeroth_order −0.208 paired instantaneous vs 0.4611 under energy_minimization); update axis saturated at mnist top (0.963–0.969 ×6 updates) and best digits config's momentum 0.9 conflicts with the kernel rung's momentum refusal (F7); small-task spreads ±0.2–0.3. F10 (paired two-axis ablation → confirm candidates) added. |
+| 2026-12-12 | W4 G4a priced | Graph tasks cheap (0.09–3.07 s mean), copy_task 2.54 s, tiny_shakespeare 240 s mean (14/32 blocked). 31/35 accounted. Runtime-error class on graph_classification/proteins → insight 15/F11. |
+| 2026-12-12 | F1/F2/F3 closed | F1: pc_alm beta-only trials train; search dual-beta fix + lock (`measure/search.py`). F2: quantum `max_batches=0` bug fixed at declaration + lock; task re-priced 49 ok / 19 refused. F3: delayed_cue recurrent×sequence-credit pairs train and are measured ok (3 rows). G4b (dvs_gestures + RL×3, budget 400) launched. |
+| 2026-12-12 | W4 complete (G4b priced); F11 partial; F4/F5 search launched | dvs/RL cheap (means 1.9–19.8 s); 35/35 tasks accounted. F11: compiled-settle graph exclusion + lock landed (`ede79906` with F1/F2); per-graph error broadcast remains open. Longer-training digits search (48 trials, epochs=4, seed=2) running under `ede79906`. |
+| 2026-12-12 | F4/F5 verdicts recorded | 4-epoch search: flat families still flat (homeostatic 0.097, temporal_trace 0.147, target_inversion 0.144); new digits best 0.9528 (attention+gradient). Forced settle pairings at 4 epochs measured ok: predictive_settling+local_goodness 0.3306 (only above-plateau settle pairing), pc_alm credit 0.2028 (first store rows), diffusion/EPC/spike at chance. F1/F2/F11 code fixes committed `ede79906`. |
