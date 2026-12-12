@@ -289,3 +289,48 @@ def test_a_malformed_also_node_is_refused_at_parse() -> None:
     with pytest.raises(SystemExit) as exc:
         main(["node", "call", "--also", "noport", "status"])
     assert exc.value.code == 2
+
+
+def test_a_status_poll_is_cached_and_survives_a_disconnecting_client(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression (2026-12-12 ovh wedge): a poll paid a full batch rescan plus
+    a fresh ``git status`` every time; under a running job on a slow node the
+    responses passed client timeouts and handler threads piled up until the
+    node looked dead (``BrokenPipeError`` on disconnect was the symptom)."""
+    import socket
+
+    from computronium.measure import cli
+
+    scans = 0
+    versions = 0
+    real_scan = cli.scan_batches
+    real_version = cli.current_code_version
+
+    def counting_scan(target: object) -> object:
+        nonlocal scans
+        scans += 1
+        return real_scan(target)  # type: ignore[arg-type]
+
+    def counting_version(*args: object, **kwargs: object) -> str:
+        nonlocal versions
+        versions += 1
+        return real_version(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(cli, "scan_batches", counting_scan)
+    monkeypatch.setattr(cli, "current_code_version", counting_version)
+    with _node(tmp_path) as base:
+        first, _ = _request(base, "GET", "/v1/status")
+        second, _ = _request(base, "GET", "/v1/status")
+        assert (first, second) == (200, 200)
+        assert scans <= 1
+        assert versions <= 1
+        port = int(base.rsplit(":", 1)[1])
+        with socket.create_connection(("127.0.0.1", port), timeout=30) as sock:
+            sock.sendall(
+                b"GET /v1/status HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+                b"Connection: close\r\n\r\n"
+            )
+        third, body = _request(base, "GET", "/v1/status")
+        assert third == 200
+        assert body["status"] == "ok"

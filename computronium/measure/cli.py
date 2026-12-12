@@ -445,7 +445,11 @@ def make_server(
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
-            self.wfile.write(body)
+            try:
+                self.wfile.write(body)
+                self.wfile.flush()
+            except BrokenPipeError, ConnectionResetError:
+                pass  # client gone; nothing left to deliver
 
         def log_message(self, format: str, *args: object) -> None:
             _ = (format, args)
@@ -473,6 +477,13 @@ class _JobActiveError(RuntimeError):
     """A node job was posted while another is still running."""
 
 
+#: Status-poll caches: a poll must stay cheap while a job runs. The uncached
+#: rescan plus a fresh ``git status`` per poll wedged the ovh node during the
+#: 2026-12-12 campaign (handler threads piled up past client timeouts).
+_SCAN_TTL_S = 2.0
+_VERSION_TTL_S = 10.0
+
+
 class _NodeJobs:
     """One job at a time: child process, persisted record, artifact list."""
 
@@ -484,6 +495,45 @@ class _NodeJobs:
         self._procs: dict[str, subprocess.Popen[bytes]] = {}
         self._active_id: str | None = None
         self._counter = 0
+        self._scan_sig: tuple[tuple[str, int, int], ...] | None = None
+        self._scan_counts: tuple[int, int] = (0, 0)
+        self._scan_at = 0.0
+        self._version = ""
+        self._version_at = 0.0
+
+    def _counts(self) -> tuple[int, int]:
+        """Batch/result counts, rescanned at most every ``_SCAN_TTL_S`` seconds."""
+        now = time.monotonic()
+        if now - self._scan_at < _SCAN_TTL_S:
+            return self._scan_counts
+        try:
+            sig = tuple(
+                sorted(
+                    (p.name, p.stat().st_mtime_ns, p.stat().st_size)
+                    for p in self.results_dir.glob("*.sqlite3")
+                )
+            )
+        except OSError:
+            sig = ()
+        if sig == self._scan_sig:
+            self._scan_at = now
+            return self._scan_counts
+        snapshots = scan_batches(self.results_dir)
+        self._scan_sig = sig
+        self._scan_counts = (
+            len(snapshots),
+            sum(len(s.results) for s in snapshots),
+        )
+        self._scan_at = now
+        return self._scan_counts
+
+    def _current_version(self) -> str:
+        """The code version, recomputed at most every ``_VERSION_TTL_S`` seconds."""
+        now = time.monotonic()
+        if not self._version or now - self._version_at >= _VERSION_TTL_S:
+            self._version = current_code_version()
+            self._version_at = now
+        return self._version
 
     def _snapshot(self) -> dict[str, float]:
         found: dict[str, float] = {}
@@ -639,15 +689,15 @@ class _NodeJobs:
 
     def status(self) -> dict[str, object]:
         """Health plus every job record, newest first."""
-        snapshots = scan_batches(self.results_dir)
+        batches, results = self._counts()
         with self._lock:
             jobs = [self._public(r) for r in reversed(self._records.values())]
             active = self._active_id
         return {
             "status": "ok",
-            "code_version": current_code_version(),
-            "batches": len(snapshots),
-            "results": sum(len(s.results) for s in snapshots),
+            "code_version": self._current_version(),
+            "batches": batches,
+            "results": results,
             "active_job": active,
             "jobs": jobs,
         }
@@ -832,7 +882,11 @@ class _NodeHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.wfile.write(body)
+            self.wfile.flush()
+        except BrokenPipeError, ConnectionResetError:
+            pass  # client gone (poll timeout); nothing left to deliver
 
     def _authorized(self) -> bool:
         return self.token is None or self.headers.get("X-Node-Token") == self.token
@@ -875,7 +929,11 @@ class _NodeHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/octet-stream")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.wfile.write(body)
+            self.wfile.flush()
+        except BrokenPipeError, ConnectionResetError:
+            pass  # client gone (poll timeout); nothing left to deliver
 
     def do_POST(self) -> None:
         if not self._guard():
