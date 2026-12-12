@@ -667,12 +667,21 @@ needs a third table or an eighth command has the wrong design.
    checked; committed. `docs/report/todo131/*` regeneration included (see
    the round-6 row); demo `run_records` churn reverted.
 4. [x] `git push origin main` - pushed `533ae432` 2026-12-11 (operator
-   go-ahead). Remaining [ ]: ovh: shut down by the operator 2026-12-11, so no `/v1/update`
-   push to it; relaunching it as a measure node (`uv run comp node serve`)
-   needs shell access there - ask the operator for the SSH username
-   (`me/ubuntu/debian/root` were denied). The lab `/v1/update` mechanism
-   cannot apply this tree to a lab node (its smoke imports the deleted
-   `computronium.lab.node`; restart re-enters the deleted lab serve).
+   go-ahead).
+5. [ ] ovh as measure node: relaunched by the operator 2026-12-12
+   (`comp node serve`, `--allow-from 71.182.163.12`, no token; status ok).
+   Proven end to end: `node call status`, a real `measure --task xor`
+   job (done, rc 0), batch artifact downloaded and read back. Remaining:
+   the node's env lacks the vision extra, so the cell row recorded
+   `error` (ImportError: torchvision.datasets ... `uv sync --extra
+   vision`) at 0 epochs - the crash-as-row design working, but no
+   measurement spent. Fix needs shell on ovh: sync the vision extra
+   (or test-full) in the node's checkout, restart the node, and one
+   ok xor row closes this. The lab `/v1/update` mechanism cannot apply
+   a lab-era tree to it (smoke imports the deleted
+   `computronium.lab.node`; restart re-enters the deleted lab serve) -
+   not needed: the node already runs measure code (its batch header
+   version matches its reported `code_version` fingerprint exactly).
 
 Nothing beyond that in the rounds table. Round 6 (below) finished the deletion,
 switched `comp` to `computronium.measure.cli:main`, updated
