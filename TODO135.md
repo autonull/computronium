@@ -792,6 +792,7 @@ jobs per node duplicate work (180/181 ovh keys already measured locally) —
 extra compute must receive disjoint tasks/entry slices to pay.
 
 
+| campaign | **search stage + gate PASS 2026-12-12 (15)** | Local loop `--up-to search` (after C8 dataloader fix, watchdog floor, CPU device): explore stages exhausted under prior batches, one search pass per task (8 rows each, 30 ok / 1 timeout / 1 genuine long settle trial). Store: 20 batches / 918 results (784 ok). Coverage gate PASS on xor/digits/split_mnist/mnist: 252 legal — 209 measured, 60 refused, 3 blocked, 0 thin. Best: xor 1.0, split_mnist 1.0, mnist 0.9687, digits 0.9444 (search improved digits from 0.9306; search mnist best 0.9650 feedforward/gradient/ortho_adam). Notable: thermodynamic_contrast produced an ok xor row under search (recurrent/predictive_settling, 0.5275) in a killed run's batch — its startup `illegal` errors are task/settings-scoped, feeding challenge C2. Loop stopped on stage exhaustion, not budget (spent 32/240). |
 ## Remaining
 
 **Resume checklist (round-6 close-out) - done 2026-12-11 except the ovh tail:**
