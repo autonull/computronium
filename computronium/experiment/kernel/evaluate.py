@@ -40,6 +40,7 @@ from computronium.experiment.kernel._trainer_utils import (
     _collect_trainer_metrics,
     _create_trainer_config,
     _resolve_device,
+    _run_continual_training,
     _run_training,
     _sample_inputs,
     _setup_checkpointing,
@@ -746,7 +747,7 @@ def _warm_composition(
         pass
 
 
-def _evaluate_cell(
+def _evaluate_cell(  # ruff: ignore[too-many-locals] - continual branch added one
     coordinate: Coordinate,
     schedule: Schedule,
     geometry: Mapping[str, Any] | None = None,
@@ -791,15 +792,28 @@ def _evaluate_cell(
         )
 
     start = time.monotonic()
-    trainer, history = _run_training(
-        cast("type[SystemTrainer]", trainer_class),
-        cell,
-        task,
-        config,
-        resume_checkpoint_path,
-        checkpoint_callback,
-        setup_lock=_RNG_LOCK,
-    )
+    cl_matrix: list[list[float]] | None = None
+    if schedule.continual_tasks > 0:
+        trainer, history, cl_matrix = _run_continual_training(
+            cast("type[SystemTrainer]", trainer_class),
+            cell,
+            task,
+            config,
+            schedule,
+            resume_checkpoint_path,
+            checkpoint_callback,
+            setup_lock=_RNG_LOCK,
+        )
+    else:
+        trainer, history = _run_training(
+            cast("type[SystemTrainer]", trainer_class),
+            cell,
+            task,
+            config,
+            resume_checkpoint_path,
+            checkpoint_callback,
+            setup_lock=_RNG_LOCK,
+        )
     walltime_s = time.monotonic() - start
 
     if temp_dir is not None:
@@ -810,6 +824,8 @@ def _evaluate_cell(
         metrics, cell, task, schedule, coordinate, walltime_s, params
     )
     metrics.update(derived_metrics(history, walltime_s, metrics))
+    if cl_matrix:
+        metrics.update(_continual_metrics(cl_matrix))
     nonfinite = _validate_metrics_finite(metrics, coordinate, schedule.task_id)
 
     return CellEvaluation(
@@ -888,6 +904,29 @@ def _needs_stability(params: Mapping[str, Any] | None) -> bool:
     return any(
         MEASURED_OBJECTIVES.get(str(name)) in STABILITY_METRICS for name in objectives
     )
+
+
+def _continual_metrics(matrix: list[list[float]]) -> dict[str, float]:
+    """Accuracy-matrix entries plus transfer/forgetting summaries."""
+    from computronium.core.continual.metrics import (
+        avg_forgetting,
+        backward_transfer,
+    )
+
+    last = len(matrix) - 1
+    finals = [row[last] for row in matrix]
+    return {
+        **{
+            f"cl_acc_{i}_{j}": acc
+            for i, row in enumerate(matrix)
+            for j, acc in enumerate(row)
+            if j >= i  # entries before a task trains are unmeasured, not zero
+        },
+        "backward_transfer": backward_transfer(matrix, last),
+        "avg_forgetting": avg_forgetting(matrix, last),
+        "mean_final_acc": sum(finals) / len(finals),
+        "last_task_acc": finals[-1],
+    }
 
 
 def _post_training_metrics(

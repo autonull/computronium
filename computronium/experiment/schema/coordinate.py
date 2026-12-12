@@ -103,6 +103,10 @@ class Coordinate:
                 "checkpoint_every_n": schedule.checkpoint_every_n,
             },
         }
+        # Only a continual cell names its segment count: an ordinary
+        # cell's key is unchanged from before the field existed.
+        if schedule.continual_tasks:
+            combined["schedule"]["continual_tasks"] = schedule.continual_tasks
         return hashlib.sha256(_canonical_json(combined).encode()).hexdigest()
 
     def to_dict(self) -> dict[str, Any]:
@@ -183,6 +187,7 @@ _SCHEDULE_NON_NEGATIVE: Final[tuple[str, ...]] = (
     "seed",
     "batch_limit",
     "steps_per_task",
+    "continual_tasks",
     "param_budget",
     "num_workers",
     "checkpoint_every_n",
@@ -223,6 +228,11 @@ class Schedule:
     # batch count says (TODO95 D2).
     batch_size: int = 32
     steps_per_task: int = 0  # 0 = derive from the task's own length
+    # Continual sequence: train the task's declared sub-tasks in order on
+    # one system (split_mnist splits 0..4), ``epochs`` per sub-task,
+    # measuring the accuracy matrix between segments. 0 = ordinary
+    # single-task cell. Sub-tasks must share input/output shape.
+    continual_tasks: int = 0
     task_id: str = ""  # L17: Task identity for cross-task uniqueness
     # A parameter ceiling changes what is trained, so it is part of the
     # measurement: two cells differing only by ceiling must not share a
@@ -260,6 +270,7 @@ class Schedule:
             "batch_limit": self.batch_limit,
             "batch_size": self.batch_size,
             "steps_per_task": self.steps_per_task,
+            "continual_tasks": self.continual_tasks,
             "budget_id": self.budget_id,
             "task_id": self.task_id,
             "param_budget": self.param_budget,
@@ -301,6 +312,7 @@ class Schedule:
             batch_limit=data["batch_limit"],
             batch_size=data.get("batch_size", 32),
             steps_per_task=data.get("steps_per_task", 0),
+            continual_tasks=data.get("continual_tasks", 0),
             budget_id=data["budget_id"],
             task_id=data.get("task_id", ""),
             param_budget=data.get("param_budget", 0),

@@ -90,6 +90,33 @@ class CLMetrics:
     total_time_s: float = 0.0
 
 
+def backward_transfer(accuracy_matrix: list[list[float]], current_task: int) -> float:
+    """Mean accuracy change on earlier tasks by ``current_task``.
+
+    ``accuracy_matrix[i][j]`` is the accuracy on task ``i`` after
+    training task ``j``. Pure: the one definition both the continual
+    runner and ``evaluate_cell``'s continual segments read.
+    """
+    if current_task <= 0:
+        return 0.0
+    total = 0.0
+    for i in range(current_task):
+        if i < len(accuracy_matrix) and current_task < len(accuracy_matrix[i]):
+            total += accuracy_matrix[i][current_task] - accuracy_matrix[i][i]
+    return total / current_task
+
+
+def avg_forgetting(accuracy_matrix: list[list[float]], current_task: int) -> float:
+    """Mean drop from each task's peak accuracy to ``current_task``."""
+    forgetting = []
+    for i in range(current_task + 1):
+        if i < len(accuracy_matrix):
+            row = accuracy_matrix[i]
+            if len(row) > current_task:
+                forgetting.append(max(row[: current_task + 1]) - row[current_task])
+    return sum(forgetting) / len(forgetting) if forgetting else 0.0
+
+
 def compute_cl_metrics(  # ruff: ignore[complex-structure, too-many-locals]
     model: ContinualJointSystem,
     task_loaders: list,
@@ -131,34 +158,25 @@ def compute_cl_metrics(  # ruff: ignore[complex-structure, too-many-locals]
 
     metrics.final_accuracies = final_accs
 
-    # Compute backward transfer (only if we have history)
-    if len(metrics.accuracy_matrix) > 0 and current_task > 0:
-        bwt_sum = 0.0
-        for i in range(current_task):
-            if i < len(metrics.accuracy_matrix) and current_task < len(
-                metrics.accuracy_matrix[i]
-            ):
-                acc_after_i = metrics.accuracy_matrix[i][i]
-                acc_after_all = metrics.accuracy_matrix[i][current_task]
-                bwt_sum += acc_after_all - acc_after_i
-        metrics.backward_transfer = bwt_sum / current_task if current_task > 0 else 0.0
-
-    # Compute forgetting
+    # Compute backward transfer and forgetting (only if we have history)
     if len(metrics.accuracy_matrix) > 0:
-        forgetting = []
-        for i in range(current_task + 1):
-            if i < len(metrics.accuracy_matrix):
-                row = metrics.accuracy_matrix[i]
-                if len(row) > current_task:
-                    max_acc = max(row[: current_task + 1])
-                    final_acc = row[current_task]
-                    forgetting.append(max_acc - final_acc)
-        metrics.forgetting = forgetting
-        metrics.avg_forgetting = (
-            sum(forgetting) / len(forgetting) if forgetting else 0.0
+        metrics.backward_transfer = backward_transfer(
+            metrics.accuracy_matrix, current_task
         )
+        metrics.forgetting = [
+            max(row[: current_task + 1]) - row[current_task]
+            for row in metrics.accuracy_matrix[: current_task + 1]
+            if len(row) > current_task
+        ]
+        metrics.avg_forgetting = avg_forgetting(metrics.accuracy_matrix, current_task)
 
     return metrics
 
 
-__all__ = ["CLConfig", "CLMetrics", "compute_cl_metrics"]
+__all__ = [
+    "CLConfig",
+    "CLMetrics",
+    "avg_forgetting",
+    "backward_transfer",
+    "compute_cl_metrics",
+]

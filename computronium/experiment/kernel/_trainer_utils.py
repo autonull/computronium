@@ -216,6 +216,98 @@ def _run_training(
     return trainer, history
 
 
+def _run_continual_training(
+    trainer_class: type[SystemTrainer],
+    cell: Any,
+    task: Any,
+    config: SystemTrainerConfig,
+    schedule: Schedule,
+    resume_checkpoint_path: str | None,
+    checkpoint_callback: Callable | None,
+    setup_lock: Any = None,
+) -> tuple[SystemTrainer, list[dict[str, float]], list[list[float]]]:
+    """Train one system through the task's sub-tasks in order.
+
+    The one training path, segmented: the same trainer and ``train_epoch``
+    loop, swapping the data provider at each sub-task boundary and
+    reading ``val_acc`` on every sub-task seen so far after each segment.
+    ``config.max_epochs`` advances by ``schedule.epochs`` per segment
+    because ``fit`` runs to that total. Returns the accuracy matrix
+    (``matrix[i][j]`` = accuracy on sub-task ``i`` after segment ``j``).
+    """
+    from computronium.core.system_trainer import GraphSystemTrainer, RLSystemTrainer
+    from computronium.experiment.kernel.evaluate import EvaluationError
+    from computronium.experiment.schema.record import FailureCause
+
+    setter = getattr(task, "set_task", None)
+    if not callable(setter) or trainer_class in {RLSystemTrainer, GraphSystemTrainer}:
+        raise EvaluationError(
+            FailureCause.ILLEGAL,
+            f"continual_tasks needs a standard-trainer task declaring "
+            f"sub-tasks via set_task, got {type(task).__name__}",
+        )
+    count = schedule.continual_tasks
+    limit = schedule.batch_limit or None
+    if setup_lock is None:
+        setter(0)
+        trainer = _create_trainer(
+            trainer_class,
+            cell,
+            task,
+            config,
+            resume_checkpoint_path,
+            checkpoint_callback,
+        )
+    else:
+        with setup_lock:
+            setter(0)
+            trainer = _create_trainer(
+                trainer_class,
+                cell,
+                task,
+                config,
+                resume_checkpoint_path,
+                checkpoint_callback,
+            )
+
+    val_providers: dict[int, Any] = {}
+
+    def _val_provider(sub: int) -> Any:
+        setter(sub)
+        if sub not in val_providers:
+            val_providers[sub] = _create_data_provider(
+                task, "val", config.batch_size, limit
+            )
+        return val_providers[sub]
+
+    matrix: list[list[float]] = [[0.0] * count for _ in range(count)]
+    try:
+        for sub in range(count):
+            setter(sub)
+            trainer.train_data = _create_data_provider(
+                task,
+                "train",
+                config.batch_size,
+                limit,
+                seed=config.seed + sub,
+            )
+            trainer.val_data = _val_provider(sub)
+            config.max_epochs = (sub + 1) * schedule.epochs
+            trainer.fit()
+            for earlier in range(sub + 1):
+                setter(earlier)
+                trainer.val_data = _val_provider(earlier)
+                matrix[earlier][sub] = float(trainer.validate()["val_acc"])
+    except EvaluationError:
+        raise
+    except Exception as exc:
+        msg = f"Continual training failed: {exc}"
+        raise EvaluationError("runtime_error", msg) from exc
+    setter(count - 1)
+    trainer.val_data = _val_provider(count - 1)
+    return trainer, trainer.history, matrix
+
+
 def _collect_trainer_metrics(trainer: SystemTrainer) -> dict[str, float]:
     """Extract resource metrics from trainer's last epoch."""
     metrics: dict[str, float] = {}

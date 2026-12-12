@@ -57,6 +57,10 @@ KNOWN_LONG: tuple[tuple[str, int], ...] = (
     ("tests/integration/test_benchmarks_gpu.py::TestStructuralRobustnessGPU", 300),
     ("tests/integration/test_benchmarks_gpu.py::TestSubstratePrecisionScalingGPU", 300),
     ("tests/integration/test_benchmarks_gpu.py::TestZ3FixedWeightsGPU", 120),
+    (
+        "tests/integration/test_continual_evaluate_cell.py::test_a_continual_cell_measures_its_accuracy_matrix",
+        300,
+    ),
     ("tests/integration/test_demo_compose_6axis.py::test_demo_compose_6axis", 300),
     (
         "tests/integration/test_demo_credit_channel_map.py::test_demo_credit_channel_map",
