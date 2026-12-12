@@ -7,25 +7,33 @@ systems, and exits 0 only when both pass. ``doctor`` spends nothing.
 ``node`` serves the same commands as jobs over HTTP, one at a time,
 each job a child process writing ExperimentBatch files into the node's
 results directory; its artifacts are those files plus loop reports.
+``node call update`` pushes the committed tree (``git archive HEAD`` of
+the code and dependency files); the node extracts it over its serve
+root and restarts into it.
 """
 
 from __future__ import annotations
 
 import argparse
 import contextlib
+import gzip
 import http.client
+import io
 import ipaddress
 import json
 import os
 import secrets
+import shutil
 import signal
 import socket
 import subprocess  # ruff: ignore[suspicious-subprocess-import] - fix runs the named test; node jobs are children
 import sys
+import tarfile
 import threading
 import time
 import urllib.error
 import urllib.request
+import zlib
 from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -55,7 +63,7 @@ from computronium.measure.report import (
 from computronium.measure.runner import Job, execute_jobs
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
 __all__ = ["COMMANDS", "COMMAND_HELP", "main", "make_node_server", "make_server"]
 
@@ -63,6 +71,11 @@ _FALLBACK_TIMEOUT_S = 600.0
 #: Commands a node job may run (``report``/``doctor`` spend nothing and
 #: need no job; ``node`` itself never nests).
 _NODE_COMMANDS = frozenset({"measure", "search", "loop", "fix"})
+
+#: Largest update archive a node accepts (the committed tree gzips to ~2 MB).
+_UPDATE_MAX_BYTES = 64 * 1024 * 1024
+#: The only non-package paths an update may land.
+_UPDATE_FILES = frozenset({"pyproject.toml", "uv.lock"})
 
 #: The one command table: parser help and the docs' CLI table read it.
 COMMAND_HELP: dict[str, str] = {
@@ -639,6 +652,11 @@ class _NodeJobs:
             "jobs": jobs,
         }
 
+    def active(self) -> str | None:
+        """The running job's id, or None — an update refuses while one runs."""
+        with self._lock:
+            return self._active_id
+
     def shutdown(self) -> None:
         """Kill the active job, if any (server going down)."""
         with self._lock:
@@ -750,11 +768,61 @@ class _NodeServer(ThreadingHTTPServer):
         super().process_request(request, client_address)
 
 
+def _exec_restart() -> None:
+    """Replace this process with a fresh node serve (post-update)."""
+    os.execv(  # ruff: ignore[start-process-with-no-shell] - exec replaces the serve process in-place
+        sys.executable,
+        [sys.executable, "-m", "computronium.measure", *sys.argv[1:]],
+    )
+
+
+def _member_refused(member: tarfile.TarInfo) -> bool:
+    """An update member is refused unless it is a plain in-tree file or dir."""
+    path = Path(member.name)
+    allowed = member.name in _UPDATE_FILES or path.parts[:1] == ("computronium",)
+    plain = member.isfile() or member.isdir()
+    traversal = path.is_absolute() or ".." in path.parts
+    return not (allowed and plain) or member.issym() or member.islnk() or traversal
+
+
+def _apply_code_archive(body: bytes, root: Path) -> int:
+    """Extract a client tree archive over ``root``; return files written.
+
+    Every member is validated before anything is written: only
+    ``computronium/`` and the dependency files may land, never a link,
+    never an absolute or parent-traversing name.
+    """
+    resolved = root.resolve()
+    with tarfile.open(fileobj=io.BytesIO(body), mode="r:gz") as archive:
+        members = archive.getmembers()
+        for member in members:
+            if _member_refused(member):
+                msg = f"refused update member {member.name!r}"
+                raise ValueError(msg)
+        written = 0
+        for member in members:
+            if not member.isfile():
+                continue
+            target = (resolved / member.name).resolve()
+            if not target.is_relative_to(resolved):
+                msg = f"refused update member {member.name!r}"
+                raise ValueError(msg)
+            source = archive.extractfile(member)
+            if source is None:
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(source.read())
+            written += 1
+        return written
+
+
 class _NodeHandler(BaseHTTPRequestHandler):
     """Node HTTP endpoints for one bound _NodeJobs instance."""
 
     jobs: ClassVar[_NodeJobs]
     root: Path
+    code_root: Path
+    restart: Callable[[], None]
     token: str | None
     allow_from: ClassVar[tuple[str, ...]] = ()
 
@@ -815,6 +883,8 @@ class _NodeHandler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path == "/v1/jobs":
             self._post_job()
+        elif path == "/v1/update":
+            self._update()
         elif path.startswith("/v1/jobs/") and path.endswith("/cancel"):
             job_id = path.removeprefix("/v1/jobs/").removesuffix("/cancel")
             record = self.jobs.cancel(job_id)
@@ -842,6 +912,35 @@ class _NodeHandler(BaseHTTPRequestHandler):
         else:
             self._send(202, record)
 
+    def _update(self) -> None:
+        active = self.jobs.active()
+        if active is not None:
+            self._send(409, {"error": f"job {active} is running; update refused"})
+            return
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = -1
+        if not 0 < length <= _UPDATE_MAX_BYTES:
+            self._send(413, {"error": "update archive empty or over the size cap"})
+            return
+        body = self.rfile.read(length)
+        try:
+            written = _apply_code_archive(body, self.code_root)
+        except (OSError, EOFError, tarfile.TarError, ValueError, zlib.error) as exc:
+            self._send(400, {"error": str(exc)})
+            return
+        self._send(
+            200,
+            {
+                "updated": True,
+                "files": written,
+                "code_version": current_code_version(self.code_root),
+                "restarting": True,
+            },
+        )
+        self.restart()
+
     def log_message(self, format: str, *args: object) -> None:
         _ = (format, args)
 
@@ -853,6 +952,8 @@ def make_node_server(
     *,
     token: str | None = None,
     allow_from: Sequence[str] = (),
+    code_root: Path | None = None,
+    restart: Callable[[], None] | None = None,
 ) -> ThreadingHTTPServer:
     """The node HTTP server: health/status, jobs, cancel, artifacts.
 
@@ -866,7 +967,14 @@ def make_node_server(
     handler = type(
         "BoundNodeHandler",
         (_NodeHandler,),
-        {"jobs": jobs, "root": root, "token": token, "allow_from": allowed},
+        {
+            "jobs": jobs,
+            "root": root,
+            "code_root": Path(code_root) if code_root is not None else Path.cwd(),
+            "restart": staticmethod(restart or _exec_restart),
+            "token": token,
+            "allow_from": allowed,
+        },
     )
     server_class = type(
         "BoundNodeServer", (_NodeServer,), {"allow_networks": _allow_networks(allowed)}
@@ -907,11 +1015,18 @@ def _node_request(
     method: str,
     path: str,
     payload: dict[str, object] | None = None,
+    raw: bytes | None = None,
 ) -> tuple[int, dict[str, object]]:
     """One HTTP call to a node; returns (status, JSON body)."""
-    data = json.dumps(payload).encode() if payload is not None else None
+    data = (
+        raw
+        if raw is not None
+        else (json.dumps(payload).encode() if payload is not None else None)
+    )
     request = urllib.request.Request(base.rstrip("/") + path, data=data, method=method)  # ruff: ignore[suspicious-url-open-usage] - base is the operator's node
-    request.add_header("Content-Type", "application/json")
+    request.add_header(
+        "Content-Type", "application/gzip" if raw is not None else "application/json"
+    )
     if token:
         request.add_header("X-Node-Token", token)
     try:
@@ -928,6 +1043,60 @@ def _node_request(
         return 0, {"error": f"node unreachable at {base}: {exc}"}
 
 
+def _committed_tree_archive() -> bytes:
+    """The committed tree an update carries: code plus dependency files."""
+    git = shutil.which("git")
+    if git is None:
+        msg = "git archive failed: git not on PATH"
+        raise RuntimeError(msg)
+    result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - fixed argv, operator's own tree
+        [
+            git,
+            "archive",
+            "HEAD",
+            "computronium",
+            "pyproject.toml",
+            "uv.lock",
+        ],
+        capture_output=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        detail = result.stderr.decode(errors="replace").strip()
+        msg = f"git archive failed: {detail}"
+        raise RuntimeError(msg)
+    return gzip.compress(result.stdout)
+
+
+def _run_node_update(base: str, token_value: str | None) -> int:
+    """Push the committed tree; wait for the restarted node to answer."""
+    _, before = _node_request(base, token_value, "GET", "/v1/status")
+    try:
+        body = _committed_tree_archive()
+    except RuntimeError as exc:
+        print(f"node call update: {exc}", file=sys.stderr)
+        return 2
+    code, payload = _node_request(base, token_value, "POST", "/v1/update", raw=body)
+    print(json.dumps(payload, indent=2, sort_keys=True))
+    if code != 200:
+        return 2
+    print(
+        f"node call update: code version "
+        f"{str(before.get('code_version', '?'))[:16]} -> "
+        f"{str(payload.get('code_version', '?'))[:16]}; waiting for restart",
+        file=sys.stderr,
+    )
+    deadline = time.monotonic() + 120.0
+    status: dict[str, object] = {}
+    while time.monotonic() < deadline:
+        code, status = _node_request(base, token_value, "GET", "/v1/status")
+        if code == 200:
+            break
+        time.sleep(1.0)
+    print(json.dumps(status, indent=2, sort_keys=True))
+    return 0 if code == 200 else 1
+
+
 def _run_node_call(args: argparse.Namespace) -> int:
     base = f"http://{args.host}:{args.port}"
     token_value = (
@@ -939,6 +1108,8 @@ def _run_node_call(args: argparse.Namespace) -> int:
         code, payload = _node_request(base, token_value, "GET", "/v1/status")
         print(json.dumps(payload, indent=2, sort_keys=True))
         return 0 if code == 200 else 1
+    if args.request == "update":
+        return _run_node_update(base, token_value)
     code, record = _node_request(
         base,
         token_value,
@@ -1101,7 +1272,7 @@ def _add_node_parser(sub: argparse._SubParsersAction) -> None:
     call.add_argument("--port", type=int, default=8000)
     call.add_argument("--token-file", default=None)
     call.add_argument("--wait-timeout", type=float, default=3600.0)
-    call.add_argument("request", choices=["status", "run"])
+    call.add_argument("request", choices=["status", "run", "update"])
     call.add_argument("job_command", nargs="?", default=None)
     call.add_argument("job_argv", nargs=argparse.REMAINDER)
 
