@@ -45,12 +45,14 @@ import argparse
 import json
 import logging
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 import torch
 
-from computronium.core.continual import CLConfig, run_continual_learning
+from computronium.experiment.kernel.evaluate import evaluate_cell
+from computronium.experiment.schema.coordinate import Coordinate, Schedule
+from computronium.measure.systems import coordinate_for
 
 logger = logging.getLogger(__name__)
 
@@ -82,6 +84,12 @@ LR_LADDER = (0.001, 0.01, 0.1)
 EWC_LAMBDA_LADDER = (1.0, 10.0, 100.0)
 PLASTICITY_ARMS = ("local", "backprop")
 CONSOLIDATION_ARMS = ("local_ewc", "backprop_ewc")
+_ARM_AXES = {
+    "local": ("pepita", "euclidean"),
+    "backprop": ("gradient", "euclidean"),
+    "local_ewc": ("pepita", "elastic_consolidation"),
+    "backprop_ewc": ("gradient", "elastic_consolidation"),
+}
 TASKS = 5
 HELD_OUT_PER_TASK = 2000
 RESOLUTION = (0.25 / HELD_OUT_PER_TASK) ** 0.5
@@ -125,6 +133,30 @@ class LadderReport:
     reason: str
 
 
+def _arm_coordinate(
+    arm: str, *, lr: float, ewc_lambda: float, device: str
+) -> Coordinate:
+    """One ladder arm as a composed cell: credit x update, ladder knobs in params."""
+    credit, update = _ARM_AXES[arm]
+    axes = {
+        "substrate": "digital",
+        "geometry": "feedforward",
+        "dynamics": "instantaneous",
+        "plasticity": "null",
+        "credit": credit,
+        "update": update,
+    }
+    coordinate = coordinate_for(axes, "split_mnist", device=device)
+    params = {
+        **coordinate.params,
+        "update.step_size": lr,
+        "geometry.hidden_dim": 256,
+    }
+    if update == "elastic_consolidation":
+        params["update.ewc_lambda"] = ewc_lambda
+    return replace(coordinate, params=params)
+
+
 def _run_cell(
     *,
     stage: str,
@@ -137,31 +169,39 @@ def _run_cell(
     progress: str | Path | None = None,
 ) -> LadderCell:
     """Run one continual-learning cell and read its metric and resource rulers."""
-    config = CLConfig(
-        batch_size=1,
-        epochs_per_task=1,
-        lr=lr,
-        ewc_lambda=ewc_lambda,
-        hidden_dim=256,
+    coordinate = _arm_coordinate(arm, lr=lr, ewc_lambda=ewc_lambda, device=device)
+    schedule = Schedule(
+        fidelity="L0",
         seed=seed,
+        n_seeds=1,
+        epochs=1,
+        batch_limit=0,
+        budget_id="plasticity_ladder",
+        task_id="split_mnist",
+        batch_size=1,
         device=device,
-        num_workers=0,
+        deterministic=True,
+        continual_tasks=TASKS,
     )
     start = time.perf_counter()
-    metrics = run_continual_learning(arm, config, "task_incremental")
+    metrics = evaluate_cell(coordinate, schedule).metrics
     elapsed = time.perf_counter() - start
+    matrix = tuple(
+        tuple(float(metrics.get(f"cl_acc_{i}_{j}", 0.0)) for j in range(TASKS))
+        for i in range(TASKS)
+    )
     cell = LadderCell(
         stage=stage,
         arm=arm,
         knob=knob,
         seed=seed,
-        mean_final_acc=sum(metrics.final_accuracies) / len(metrics.final_accuracies),
-        last_task_acc=metrics.final_accuracies[-1],
-        backward_transfer=metrics.backward_transfer,
-        avg_forgetting=metrics.avg_forgetting,
-        state_mb=metrics.plastic_state_bytes / 1024**2,
+        mean_final_acc=float(metrics["mean_final_acc"]),
+        last_task_acc=float(metrics["last_task_acc"]),
+        backward_transfer=float(metrics["backward_transfer"]),
+        avg_forgetting=float(metrics["avg_forgetting"]),
+        state_mb=float(metrics.get("auxiliary_mb", 0.0)),
         time_s=elapsed,
-        accuracy_matrix=tuple(tuple(row) for row in metrics.accuracy_matrix),
+        accuracy_matrix=matrix,
     )
     return _emit(cell, progress)
 

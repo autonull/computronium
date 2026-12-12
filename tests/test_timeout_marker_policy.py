@@ -101,6 +101,10 @@ KNOWN_LONG: tuple[tuple[str, int], ...] = (
     ("tests/integration/test_pc_alm_validation.py::test_pcalm_depth_scaling", 300),
     ("tests/integration/test_quickstart.py::test_backprop_vs_eqprop_mnist", 600),
     (
+        "tests/integration/test_routing_evaluate_cell.py::test_a_routing_cell_trains_through_evaluate_cell",
+        300,
+    ),
+    (
         "tests/integration/test_step_probe.py::test_a_readonly_step_probe_changes_no_metric",
         300,
     ),

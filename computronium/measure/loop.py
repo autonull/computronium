@@ -522,11 +522,10 @@ def _write_confirm_pass(  # ruff: ignore[too-many-arguments] - one confirm pass'
     workers: int,
     device: str,
     timeout_for: Callable[[Job], float] | None,
-    sizing: Mapping[str, object] | None = None,
 ) -> PassOutcome:
     """Write one confirm batch (frozen header first) and run its jobs."""
     confirm = freeze_confirm(
-        task, [treatment, reference], seed_lists, tuning_results=tuning, sizing=sizing
+        task, [treatment, reference], seed_lists, tuning_results=tuning
     )
     jobs = [
         Job(
@@ -577,8 +576,8 @@ def _confirm_pass(
     device: str,
     timeout_for: Callable[[Job], float] | None,
 ) -> tuple[PassOutcome | None, str]:
-    """One confirm pass: sized fresh lists, frozen header, full short length."""
-    from computronium.measure.claims import sized_seed_lists
+    """One confirm pass: fresh fixed-size lists, frozen header, full short length."""
+    from computronium.measure.claims import fresh_seed_lists
 
     for entry in entries:
         task = str(entry.get("task"))
@@ -590,9 +589,7 @@ def _confirm_pass(
         if _already_confirmed(snapshots, task, pair):
             continue
         hashes = [treatment.cell_key(), reference.cell_key()]
-        # Sizing reads earlier paired effects before the freeze; the
-        # frozen lists stay fixed-count (see claims.sized_seed_lists).
-        seed_lists, sizing = sized_seed_lists(snapshots, hashes, task)
+        seed_lists = fresh_seed_lists(snapshots, hashes, task)
         needed = sum(len(one) for one in seed_lists) * 2
         if remaining < needed:
             return (
@@ -622,7 +619,6 @@ def _confirm_pass(
             workers=workers,
             device=device,
             timeout_for=timeout_for,
-            sizing=sizing,
         ), ""
     return None, "no entries left at the explore, search or confirm stages"
 

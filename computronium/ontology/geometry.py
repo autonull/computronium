@@ -1457,6 +1457,10 @@ class RoutingGeometry(nn.Module):
         h = self._trunk(h)
         return self._readout(self._mix(h, surrogate=surrogate))
 
+    def router_parameters(self) -> list[Tensor]:
+        """The gate's parameters — the surface a routing probe perturbs."""
+        return [self._gate.weight, self._gate.bias]
+
     def route(self, activations: Tensor) -> Tensor:
         """Single-step routing through the trunk, gate, mixture, and readout."""
         return self.forward(activations)

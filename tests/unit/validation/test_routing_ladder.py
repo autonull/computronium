@@ -18,6 +18,7 @@ import pytest
 import torch
 
 from computronium.validation.routing_ladder import (
+    FD_EPS,
     FLOOR,
     GROWTH_DELTA,
     REFERENCE_TOL,
@@ -61,7 +62,7 @@ def _cell(
 
 
 def _ladder(
-    gaps: tuple[float, float, float, float], *, temperature: float = 0.25
+    gaps: tuple[float, ...], *, temperature: float = 0.25
 ) -> tuple[RoutingCell, ...]:
     return tuple(
         _cell(depth=depth, gap=gap, temperature=temperature)
@@ -237,3 +238,55 @@ def test_gap_is_a_relative_norm(gap: float) -> None:
     """A cell's gap is its own number, not rescaled by the ladder."""
     cell = _cell(gap=gap)
     assert cell.ste_gap == pytest.approx(gap)
+
+
+def _composed_router():
+    """The composed routing geometry at the bespoke ladder's declared box."""
+    from computronium.ontology.geometry import GeometryConfig, RoutingGeometry
+
+    return RoutingGeometry(
+        GeometryConfig.routing(
+            input_dim=8,
+            output_dim=4,
+            hidden_dims=(32,),
+            num_experts=8,
+            top_k=2,
+            routing_temperature=1.0,
+        )
+    )
+
+
+def test_the_composed_router_exposes_its_gate_parameters() -> None:
+    geometry = _composed_router()
+    named = dict(geometry.named_parameters())
+    params = geometry.router_parameters()
+    assert any(param is named["_gate.weight"] for param in params)
+    assert params[0].shape == (8, 32)
+
+
+def test_the_composed_routers_soft_reference_validates_by_finite_difference() -> None:
+    from torch.nn import functional
+
+    torch.manual_seed(51)
+    geometry = _composed_router()
+    x = torch.randn(512, 8)
+    y = torch.randint(0, 4, (512,))
+
+    def objective(surrogate: str) -> torch.Tensor:
+        return functional.cross_entropy(geometry(x, surrogate=surrogate), y)  # type: ignore[arg-type]
+
+    weight = geometry.router_parameters()[0]
+    (ste,) = torch.autograd.grad(objective("ste"), weight)
+    (soft,) = torch.autograd.grad(objective("soft"), weight)
+    reference_norm = soft.norm().clamp_min(1e-12).item()
+    assert (ste - soft).norm().item() / reference_norm >= 0.0
+    unit = soft / soft.norm().clamp_min(1e-12)
+    with torch.no_grad():
+        weight.add_(unit, alpha=FD_EPS)
+        plus = objective("soft").item()
+        weight.add_(unit, alpha=-2 * FD_EPS)
+        minus = objective("soft").item()
+        weight.add_(unit, alpha=FD_EPS)
+    directional = (plus - minus) / (2 * FD_EPS)
+    mismatch = abs(directional - reference_norm) / max(directional, reference_norm)
+    assert mismatch < REFERENCE_TOL

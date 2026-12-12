@@ -17,6 +17,7 @@ from dataclasses import asdict
 from computronium.validation.plasticity_ladder import (
     FLOOR,
     LadderCell,
+    _arm_coordinate,
     _retention_verdict,
     _verdict,
     replay_consolidation,
@@ -205,3 +206,19 @@ def test_resume_does_not_re_run_measured_cells(tmp_path, monkeypatch) -> None:
     report = run_consolidation_ladder(lr=0.001, progress=log)
     assert report.verdict == "promote"
     assert len(report.cells) == 6
+
+
+def test_all_four_arms_compose_on_the_one_training_path() -> None:
+    expected = {
+        "local": ("pepita", "euclidean"),
+        "backprop": ("gradient", "euclidean"),
+        "local_ewc": ("pepita", "elastic_consolidation"),
+        "backprop_ewc": ("gradient", "elastic_consolidation"),
+    }
+    for arm, (credit, update) in expected.items():
+        coordinate = _arm_coordinate(arm, lr=0.01, ewc_lambda=10.0, device="cpu")
+        assert (coordinate.credit, coordinate.update) == (credit, update)
+        assert coordinate.params["update.step_size"] == 0.01
+        assert coordinate.params["geometry.hidden_dim"] == 256
+        if update == "elastic_consolidation":
+            assert coordinate.params["update.ewc_lambda"] == 10.0
