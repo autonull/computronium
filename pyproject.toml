@@ -52,7 +52,6 @@ dependencies = [
     "stability",
     "local-feedback",
     "optuna>=4.9.0",
-    "duckdb>=1.5.6",
     "pebble>=5.2.3",
 ]
 
@@ -70,8 +69,8 @@ computronium = { workspace = true }
 # --- Install profiles ---
 # `core` is the base install (training + experiment kernel); the extras below
 # add one capability each. `full` is the union for development.
-core = []  # training + experiment kernel: torch, numpy, duckdb, optuna, ...
-search = ["optuna>=4.9.0", "duckdb>=1.5.6", "tabulate>=0.9"]
+core = []  # training + experiment kernel: torch, numpy, optuna, ...
+search = ["optuna>=4.9.0", "tabulate>=0.9"]
 gpu = ["nvidia-ml-py>=13.615.71"]
 dashboard = [
     "fastapi",
@@ -143,7 +142,6 @@ dev = [
     "aiohttp>=3.9",
     "build",
     "cryptography==50.0.0",
-    "duckdb>=1.5.6",
     "fastapi>=0.141.1",
     # The acceptance campaign fixture is shared across xdist workers, so exactly
     # one process may build the store (TODO48b R8). It was already installed

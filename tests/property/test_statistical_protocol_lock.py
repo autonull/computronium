@@ -6,19 +6,12 @@ I(C,U) data splits are enforced, and leakage audit runs.
 
 from __future__ import annotations
 
-import tempfile
-from pathlib import Path
-
 import pytest
 
 from computronium.experiment.evidence import (
-    ArtifactInput,
-    ArtifactRole,
     ComparisonGuard,
     CostBudget,
     CostBudgetKind,
-    RecordStore,
-    StoreConfig,
     alert_on_divergence,
     alert_on_resource_exhaustion,
     beats_baseline,
@@ -673,109 +666,6 @@ class TestComparisonGuards:
         assert not matches
         assert label is not None
         assert "BUDGET_MISMATCH" in label
-
-
-class TestStoreIntegration:
-    """Integration tests with RecordStore."""
-
-    def test_store_supports_artifact_table(self) -> None:
-        """Store has artifacts table (not record_artifacts)."""
-        with tempfile.TemporaryDirectory() as tmpdir:
-            store_path = Path(tmpdir) / "test.duckdb"
-            config = StoreConfig(path=store_path)
-
-            with RecordStore(config) as store:
-                # Check artifacts table exists
-                conn = store._conn
-                assert conn is not None
-                result = conn.execute("SELECT COUNT(*) FROM artifacts").fetchone()
-                assert result is not None
-
-    def test_store_supports_vector_index(self) -> None:
-        """Store has vector_index table."""
-        with tempfile.TemporaryDirectory() as tmpdir:
-            store_path = Path(tmpdir) / "test.duckdb"
-            config = StoreConfig(path=store_path)
-
-            with RecordStore(config) as store:
-                conn = store._conn
-                assert conn is not None
-                result = conn.execute("SELECT COUNT(*) FROM vector_index").fetchone()
-                assert result is not None
-
-    def test_append_with_artifacts_atomic(self) -> None:
-        """append_with_artifacts is atomic (record + artifacts)."""
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            store_path = Path(tmpdir) / "test.duckdb"
-            config = StoreConfig(path=store_path)
-
-            with RecordStore(config) as store:
-                run_id = store.create_run()
-
-                coord = Coordinate(
-                    substrate="Digital",
-                    geometry="Feedforward",
-                    dynamics="Instantaneous",
-                    plasticity="NullPlasticity",
-                    credit="Backprop",
-                    update="Euclidean",
-                    params={},
-                )
-                sched = Schedule(
-                    fidelity="L1",
-                    seed=42,
-                    n_seeds=1,
-                    epochs=1,
-                    batch_limit=10,
-                    budget_id="test",
-                )
-                prov = Provenance(
-                    env={},
-                    dataset="test",
-                    dataset_version="1.0",
-                    code_sha="sha",
-                    policy="policy",
-                    links={},
-                )
-                status = Status(
-                    gate_verdict=GateVerdict.PASS_,
-                    defect="",
-                    cause=FailureCause.UNKNOWN,
-                    severity=Severity.LOW,
-                    quarantine=False,
-                    maturity=Maturity.L1,
-                    uncertainty={},
-                    reproducibility=ReproducibilityClass.REPLAYABLE,
-                    assessment_procedure_version="1.0",
-                    ceec_link=None,
-                )
-                record = Record.create(
-                    run_id=run_id,
-                    coordinate=coord,
-                    schedule=sched,
-                    provenance=prov,
-                    status=status,
-                    payload={"accuracy": 0.9},
-                )
-
-                artifacts = [
-                    ArtifactInput(bytes=b"config data", role=ArtifactRole.CONFIG),
-                    ArtifactInput(bytes=b"figure data", role=ArtifactRole.FIGURE),
-                ]
-
-                appended = store.append_with_artifacts(record, artifacts)
-
-                # Verify record stored
-                retrieved = store.get_record(appended.record_id)
-                assert retrieved is not None
-
-                # Verify artifacts stored
-                artifact_list = store.artifacts.get_for_record(appended.record_id)
-                assert len(artifact_list) == 2
-                roles = {a.role for a in artifact_list}
-                assert ArtifactRole.CONFIG in roles
-                assert ArtifactRole.FIGURE in roles
 
 
 __all__ = []

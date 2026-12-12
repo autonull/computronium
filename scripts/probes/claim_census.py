@@ -23,11 +23,11 @@ from pathlib import Path
 from typing import Any, Final
 
 from computronium.experiment.evidence.corpus import default_store_paths
+from computronium.experiment.evidence.store import RecordStore, StoreConfig
 from computronium.experiment.execution.claim_box import AXIS_NAMES, box_from_record
 from computronium.experiment.sec_loop import _is_legal
 from computronium.experiment.sec_pilot import task_families
 
-from computronium.experiment.evidence.store import RecordStore, StoreConfig
 from computronium.experiment.registry.task_registry import (
     TaskRegistry,
     primary_pass_bar,

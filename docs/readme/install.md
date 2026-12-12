@@ -12,7 +12,7 @@ install pulls only what it uses.
 
 | Profile | Install | Adds |
 |---------|---------|------|
-| `core` | `uv sync` | Training, ontology, experiment kernel (torch, duckdb, optuna, pydantic) |
+| `core` | `uv sync` | Training, ontology, experiment kernel (torch, optuna, pydantic) |
 | `search` | `uv sync --extra search` | Campaign search and tabular reporting |
 | `vision` | `uv sync --extra vision` | torchvision datasets and transforms |
 | `gpu` | `uv sync --extra gpu` | NVIDIA telemetry (`nvidia-ml-py`) |

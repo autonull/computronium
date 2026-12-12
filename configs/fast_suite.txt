@@ -121,7 +121,6 @@ tests/property/test_settling_layer_lock.py
 tests/property/test_native_device_placement.py
 tests/unit/core/test_learned_feedback.py
 tests/property/test_substrate_reaches_compute_lock.py
-tests/property/test_serialization_roundtrip_lock.py
 tests/property/joint/test_lifecycle_locks.py
 tests/property/test_claim_list.py
 tests/unit/experiment/test_dashboard_account.py

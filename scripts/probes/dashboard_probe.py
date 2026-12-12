@@ -77,6 +77,7 @@ def build_store(path: Path) -> str:
         The run's id.
     """
     from computronium.experiment.evidence.store import RecordStore, StoreConfig
+
     from computronium.experiment.schema.coordinate import (
         Coordinate,
         Provenance,

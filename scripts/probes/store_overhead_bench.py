@@ -21,6 +21,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 from computronium.experiment.evidence.store import RecordStore, StoreConfig
+
 from computronium.experiment.schema.coordinate import (
     Coordinate,
     DataOrigin,

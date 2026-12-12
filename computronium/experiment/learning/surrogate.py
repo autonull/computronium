@@ -25,8 +25,9 @@ from computronium.experiment.learning.benchmark import (
 from computronium.experiment.schema.coordinate import Coordinate, DataOrigin
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from computronium.experiment.evidence.protocol import CostBudget, EffectSizeResult
-    from computronium.experiment.evidence.store import RecordStore
     from computronium.experiment.schema.record import Record
 
 
@@ -203,12 +204,14 @@ class SurrogatePolicy[T]:
         base_policy: ProposalPolicy,
         surrogate: SurrogateModel,
         config: SurrogateConfig,
-        store: RecordStore | None = None,
+        training_records: Iterable[Record] | None = None,
     ) -> None:
         self._base_policy = base_policy
         self._surrogate = surrogate
         self._config = config
-        self._store = store
+        self._source_records = (
+            None if training_records is None else list(training_records)
+        )
         self._training_data: SurrogateTrainingData | None = None
         self._iteration = 0
         self._fitted = False
@@ -231,8 +234,8 @@ class SurrogatePolicy[T]:
 
         Falls back to base policy for initial random exploration.
         """
-        # Get training data from store if available
-        if self._store and self._training_data is None:
+        # Get training data from the source records if available
+        if self._source_records is not None and self._training_data is None:
             self._load_training_data()
 
         # Use base policy for initial exploration
@@ -265,18 +268,19 @@ class SurrogatePolicy[T]:
         return [c for c, _ in scored[:n]]
 
     def _load_training_data(self) -> None:
-        """Load training data from store, tagged with data origins.
+        """Load training data from the source records, tagged with data origins.
 
-        Pulls exploration ∪ policy_selected through the public query API (L7);
-        calibration/test records are excluded here and consumed only by the
-        WP5.5 calibration audit.
+        Pulls exploration ∪ policy_selected (L7); calibration/test records
+        are excluded here and consumed only by the WP5.5 calibration audit.
         """
-        if not self._store:
+        if self._source_records is None:
             return
 
         records: list[Record] = [
-            *self._store.query_records(data_origin=DataOrigin.EXPLORATION.value),
-            *self._store.query_records(data_origin=DataOrigin.POLICY_SELECTED.value),
+            record
+            for record in self._source_records
+            if record.provenance.data_origin
+            in {DataOrigin.EXPLORATION, DataOrigin.POLICY_SELECTED}
         ]
 
         coords: list[Coordinate] = []
@@ -460,7 +464,7 @@ class SurrogatePolicy[T]:
                 self._base_policy,
                 surrogate_cls(self._config),  # type: ignore[call-arg]
                 self._config,
-                self._store,
+                self._source_records,
             )
 
         def baseline_factory() -> ProposalPolicy:
@@ -471,7 +475,6 @@ class SurrogatePolicy[T]:
             baseline_factory,
             tasks,
             config,
-            store=self._store,
         )
         return result.effect_size
 
@@ -605,19 +608,19 @@ class GaussianProcessSurrogate:
 def create_surrogate_policy(
     base_policy: ProposalPolicy,
     config: SurrogateConfig | None = None,
-    store: RecordStore | None = None,
+    training_records: Iterable[Record] | None = None,
 ) -> SurrogatePolicy:
     """Create a SurrogatePolicy with default GP surrogate."""
     if config is None:
         config = SurrogateConfig()
 
     surrogate = GaussianProcessSurrogate(config)
-    return SurrogatePolicy(base_policy, surrogate, config, store)
+    return SurrogatePolicy(base_policy, surrogate, config, training_records)
 
 
 def create_tpe_policy(
     base_policy: ProposalPolicy,
-    store: RecordStore | None = None,
+    training_records: Iterable[Record] | None = None,
 ) -> SurrogatePolicy:
     """Create a TPE-based surrogate policy (Optuna-style)."""
     config = SurrogateConfig(
@@ -628,7 +631,7 @@ def create_tpe_policy(
     # TPE would use a different surrogate implementation
     # For now, fall back to GP
     surrogate = GaussianProcessSurrogate(config)
-    return SurrogatePolicy(base_policy, surrogate, config, store)
+    return SurrogatePolicy(base_policy, surrogate, config, training_records)
 
 
 __all__ = [

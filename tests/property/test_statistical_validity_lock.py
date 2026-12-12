@@ -218,87 +218,66 @@ class TestStatisticalValidityLock:
             # All records in the group should get the same CI
             assert record.payload["val_acc_n_seeds"] == 3
 
-    def test_compute_and_store_uncertainty_integration(self) -> None:
-        """compute_and_store_uncertainty persists CI bounds to store."""
-        import tempfile
-        from pathlib import Path
+    def test_compute_cell_uncertainty_binds_ci_to_records(self) -> None:
+        """compute_cell_uncertainty attaches CI bounds to the records' payloads."""
+        from computronium.experiment.evidence.claims import compute_cell_uncertainty
 
-        from computronium.experiment.evidence.claims import (
-            compute_and_store_uncertainty,
-        )
-        from computronium.experiment.evidence.store import RecordStore, StoreConfig
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            store_path = Path(tmpdir) / "test.duckdb"
-            config = StoreConfig(path=store_path)
-
-            with RecordStore(config) as store:
-                run_id = store.create_run()
-
-                # Create 3 records with same cell_key but different seeds
-                for seed, acc in [(0, 0.90), (1, 0.95), (2, 0.92)]:
-                    record = _make_record(fidelity="L2", n_seeds=1, val_acc=acc)
-                    # Recreate with correct seed - use coordinate fields from record
-                    coord = Coordinate(
-                        substrate=record.substrate,
-                        geometry=record.geometry,
-                        dynamics=record.dynamics,
-                        plasticity=record.plasticity,
-                        credit=record.credit,
-                        update=record.update,
-                        params=record.params,
-                    )
-                    # Preserve provenance env
-                    prov = Provenance(
-                        env=record.provenance.env,
-                        dataset=record.provenance.dataset,
-                        dataset_version=record.provenance.dataset_version,
-                        code_sha=record.provenance.code_sha,
-                        policy=record.provenance.policy,
-                        links=record.provenance.links,
-                        data_origin=record.provenance.data_origin,
-                    )
-                    record = Record.create(
-                        run_id=run_id,
-                        coordinate=coord,
-                        schedule=Schedule(
-                            fidelity="L2",
-                            seed=seed,
-                            n_seeds=1,
-                            epochs=10,
-                            batch_limit=100,
-                            budget_id="test",
-                            task_id="digits",
-                        ),
-                        provenance=prov,
-                        status=record.status,
-                        payload=record.payload,
-                    )
-                    store.append(record)
-
-                # Compute and store uncertainty
-                all_uncertainty = compute_and_store_uncertainty(
-                    store, run_id, min_seeds=3
+        run_id = "uncertainty_test"
+        records = []
+        for seed, acc in [(0, 0.90), (1, 0.95), (2, 0.92)]:
+            record = _make_record(fidelity="L2", n_seeds=1, val_acc=acc)
+            coord = Coordinate(
+                substrate=record.substrate,
+                geometry=record.geometry,
+                dynamics=record.dynamics,
+                plasticity=record.plasticity,
+                credit=record.credit,
+                update=record.update,
+                params=record.params,
+            )
+            prov = Provenance(
+                env=record.provenance.env,
+                dataset=record.provenance.dataset,
+                dataset_version=record.provenance.dataset_version,
+                code_sha=record.provenance.code_sha,
+                policy=record.provenance.policy,
+                links=record.provenance.links,
+                data_origin=record.provenance.data_origin,
+            )
+            records.append(
+                Record.create(
+                    run_id=run_id,
+                    coordinate=coord,
+                    schedule=Schedule(
+                        fidelity="L2",
+                        seed=seed,
+                        n_seeds=1,
+                        epochs=10,
+                        batch_limit=100,
+                        budget_id="test",
+                        task_id="digits",
+                    ),
+                    provenance=prov,
+                    status=record.status,
+                    payload=record.payload,
                 )
+            )
 
-                # Should have uncertainty for the replication key
-                assert len(all_uncertainty) == 1
-                for key, uncertainty in all_uncertainty.items():
-                    assert "val_acc" in uncertainty
-                    entry = uncertainty["val_acc"]
-                    assert "mean" in entry
-                    assert "ci_lower" in entry
-                    assert "ci_upper" in entry
-                    assert entry["n"] == 3
+        all_uncertainty = compute_cell_uncertainty(records, min_seeds=3)
 
-                # Verify records have CI in status.uncertainty
-                records = store.query_records(run_id=run_id)
-                for record in records:
-                    assert "val_acc" in record.status.uncertainty
-                    entry = record.status.uncertainty["val_acc"]
-                    assert "ci_lower" in entry
-                    assert "ci_upper" in entry
-                    assert entry["n"] == 3
+        assert len(all_uncertainty) == 1
+        for key, uncertainty in all_uncertainty.items():
+            assert "val_acc" in uncertainty
+            entry = uncertainty["val_acc"]
+            assert "mean" in entry
+            assert "ci_lower" in entry
+            assert "ci_upper" in entry
+            assert entry["n"] == 3
+
+        for record in records:
+            assert record.payload["val_acc_ci_lower"] is not None
+            assert record.payload["val_acc_ci_upper"] is not None
+            assert record.payload["val_acc_n_seeds"] == 3
 
     def test_report_shows_ci_bounds(self) -> None:
         """Report generation includes CI bounds for claim-eligible records."""

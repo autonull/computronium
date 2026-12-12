@@ -67,11 +67,9 @@ The framework defines **7 evaluation domains**, unified through a common task in
 
 **Quick Commands (all domains)**
 ```bash
-# Quick verification run (dry-run)
-comp run quick-verify --dry-run
-
-# Run with store
-comp run quick-verify --store experiment.duckdb
+# Quick verification run: one short measurement into a batch file
+uv run comp measure --task xor --seeds 1 --epochs 1
+uv run comp report
 ```
 
 ### 🖼️ Vision Domain

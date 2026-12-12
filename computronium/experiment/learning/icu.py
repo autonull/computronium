@@ -6,7 +6,6 @@ Leakage guard: I(C,U) training data tagged with data_origin; periodic calibratio
 
 from __future__ import annotations
 
-import contextlib
 import hashlib
 import json
 from dataclasses import dataclass, field
@@ -17,7 +16,6 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from computronium.core.logging import get_logger
-from computronium.experiment.evidence.store import DuplicateMeasurementError
 from computronium.experiment.learning.surrogate import (
     AcquisitionFunction,
     GaussianProcessSurrogate,
@@ -46,10 +44,10 @@ from computronium.experiment.schema.registries import ASSESSMENT_PROCEDURE_VERSI
 logger = get_logger(__name__)
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
     from pathlib import Path
 
     from computronium.experiment.evidence.protocol import CostBudget
-    from computronium.experiment.evidence.store import RecordStore
 
 
 class ICUComponent(StrEnum):
@@ -310,13 +308,13 @@ class ICUModel:
 
     def ingest_measurements(
         self,
-        store: RecordStore,
-        run_id: str,
+        records: Iterable[Record],
+        run_id: str | None = None,
         metric_key: str = "val_acc",
     ) -> int:
         """Train on a campaign's own measurements.
 
-        ``load_from_store`` reads records this model wrote; the records a
+        ``load_records`` reads records this model wrote; the records a
         campaign actually measured are the ones it must learn from, and until
         this existed there was no path between them — so I(C,U) could only ever
         be trained on its own output.
@@ -327,15 +325,17 @@ class ICUModel:
         on its own held-out set by picking a different moment.
 
         Args:
-            store: The store holding the campaign's records.
-            run_id: The campaign to learn from.
+            records: The campaign's measured records.
+            run_id: Optional campaign filter; records from other runs are skipped.
             metric_key: Payload key to learn. Defaults to validation accuracy.
 
         Returns:
             Number of records ingested; those without the metric are skipped.
         """
         ingested = 0
-        for record in store.query_records(run_id=run_id):
+        for record in records:
+            if run_id is not None and record.run_id != run_id:
+                continue
             value = record.payload.get(metric_key)
             if value is None:
                 continue
@@ -366,9 +366,8 @@ class ICUModel:
             )
             ingested += 1
         logger.info(
-            "I(C,U) ingested %d measurement(s) from run %s over %s",
+            "I(C,U) ingested %d measurement(s) over %s",
             ingested,
-            run_id,
             metric_key,
         )
         return ingested
@@ -402,30 +401,35 @@ class ICUModel:
             "mean_absolute_error": sum(errors) / len(errors),
         }
 
-    def load_from_store(
+    def load_records(
         self,
-        store: RecordStore,
+        records: Iterable[Record],
         run_id: str | None = None,
         data_origin: str | None = None,
     ) -> int:
-        """Load I(C,U) records from the experiment store.
+        """Load I(C,U) records from previously written-out records.
 
-        Queries records with payload kind "icu" and reconstructs ICURecords.
+        Reads records with payload kind "icu" and reconstructs ICURecords.
 
         Args:
-            store: The RecordStore to query.
+            records: Records to read (e.g. ``to_records`` output, reloaded).
             run_id: Optional run ID to filter by.
             data_origin: Optional data origin filter (exploration/policy_selected/calibration/test).
 
         Returns:
             Number of records loaded.
         """
-        records = store.query_records_by_payload_kind(
-            payload_kind="icu", run_id=run_id, data_origin=data_origin
-        )
-
         loaded = 0
         for record in records:
+            if run_id is not None and record.run_id != run_id:
+                continue
+            if (
+                data_origin is not None
+                and record.provenance.data_origin.value != data_origin
+            ):
+                continue
+            if record.payload.get("kind") != "icu":
+                continue
             icu_data = record.payload.get("icu")
             if icu_data:
                 icu_record = ICURecord.from_dict(icu_data)
@@ -434,24 +438,28 @@ class ICUModel:
 
         return loaded
 
-    def persist_to_store(
+    def to_records(
         self,
-        store: RecordStore,
         run_id: str,
         record_id: str,
         data_origin: DataOrigin,
-    ) -> None:
-        """Persist this I(C,U) model's records to the store.
+    ) -> list[Record]:
+        """Write this model's records out as experiment Records.
 
-        Creates a new record with payload.kind = "icu" containing the ICURecord data.
+        One record per ICURecord, payload.kind = "icu" carrying the
+        ICURecord data. Persistence is the caller's; deduplication on
+        ``measurement_key`` is the caller's too.
 
         Args:
-            store: The RecordStore to write to.
-            run_id: The run ID for the new record.
-            record_id: The record ID for the new record.
-            data_origin: The data origin tag for the record.
+            run_id: The run ID for the new records.
+            record_id: Prefix for the new record IDs.
+            data_origin: The data origin tag for the records.
+
+        Returns:
+            The records, in ICURecord order.
         """
-        # For each ICURecord, create a store record with the ICU data in payload
+        written: list[Record] = []
+        # For each ICURecord, create a record with the ICU data in payload
         for icu_record in self._records:
             # Create a minimal coordinate for the ICU record
             coord = Coordinate(
@@ -514,7 +522,7 @@ class ICUModel:
 
             record = Record(
                 record_id=f"{record_id}_{icu_record.feature_vector.interaction_key}",
-                seq=0,  # Will be assigned by store
+                seq=0,  # Unassigned: records are values, not stored rows
                 run_id=run_id,
                 schema_version=2,
                 cell_key=hashlib.sha256(
@@ -538,8 +546,9 @@ class ICUModel:
                 unknown=None,
             )
 
-            with contextlib.suppress(DuplicateMeasurementError):
-                store.append(record)
+            written.append(record)
+
+        return written
 
     def fit(self) -> None:
         """Fit the I(C,U) surrogate on training data only.

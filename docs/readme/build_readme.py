@@ -45,7 +45,6 @@ order lives in :data:`_SECTIONS`, the one place it is decided.
 * ``<!-- gen:algorithm_count -->`` — number of composed algorithms.
 * ``<!-- gen:algorithm_list -->`` — comma-separated algorithm names.
 * ``<!-- gen:trainer_config_fields -->`` — number of SystemTrainerConfig fields.
-* ``<!-- gen:store_method_count -->`` — number of RecordStore methods.
 * ``<!-- gen:schema_version -->`` — current schema version.
 * ``<!-- gen:record_field_count -->`` — number of Record fields.
 * ``<!-- gen:package_count -->`` — number of workspace packages.
@@ -365,30 +364,6 @@ def _trainer_config_fields() -> str:
     return str(len(dataclasses.fields(SystemTrainerConfig)))
 
 
-def _store_method_count() -> str:
-    from computronium.experiment.evidence.store import RecordStore
-
-    methods = [
-        m
-        for m in (
-            "create_run",
-            "finish_run",
-            "append",
-            "append_with_artifacts",
-            "get_record",
-            "get_record_by_measurement_key",
-            "query_records",
-            "query_runs",
-            "vector_search",
-            "count_records",
-            "count_achieved_seeds",
-            "latest_run_id",
-        )
-        if hasattr(RecordStore, m)
-    ]
-    return str(len(methods))
-
-
 def _schema_version() -> str:
     from computronium.experiment.schema.versioning import current_schema_version
 
@@ -500,7 +475,6 @@ _GENERATORS = {
     "algorithm_count": _algorithm_count,
     "algorithm_list": _algorithm_list,
     "trainer_config_fields": _trainer_config_fields,
-    "store_method_count": _store_method_count,
     "schema_version": _schema_version,
     "record_field_count": _record_field_count,
     "package_count": _package_count,

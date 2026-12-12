@@ -34,8 +34,9 @@ import time
 from dataclasses import replace
 from pathlib import Path
 
-from computronium.core.utils.git import git_sha
 from computronium.experiment.evidence.store import RecordStore, StoreConfig
+
+from computronium.core.utils.git import git_sha
 from computronium.experiment.kernel.evaluate import cell_record
 from computronium.experiment.schema.coordinate import (
     Coordinate,

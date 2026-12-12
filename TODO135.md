@@ -536,26 +536,37 @@ results/lab/                               UNTOUCHED (untracked, frozen data)
 
 Named leftovers, with the event that triggers removing each:
 
-- **Remove DuckDB.** Measured 2026-12-11: `duckdb` is imported only
-  under `experiment/evidence/` (`store/`, `artifacts.py`, `mirror.py`);
-  measure never reads it and the evaluate path imports only pure
-  evidence logic (`procedures`/`status`/`claims`) lazily — the kernel
-  `__init__` already forbids paying for the store. The schema
-  flexibility DuckDB was bought for never materialized: `_schema.py`
-  is rigid DDL (5 CREATE TABLEs), the same burden as measure's SQLite
-  schema, so this is a second persistence system for no flexibility.
-  What still depends on the store: `experiment/learning/`
-  (`surrogate`/`icu`/`reasoning`/`benchmark` take a `RecordStore`),
-  the kernel `__init__` re-export map, and ~10 store locks. Removal
-  scope: migrate or retire the learning package's store persistence,
-  delete `evidence/store/` and the DuckDB parts of `artifacts`/`mirror`,
-  drop `duckdb` from the core/search/dev dependencies, retire or
-  repoint the store locks, and keep the pure evidence logic
-  (`claims`/`status`/`procedures`/`protocol`) the kernel uses. Trigger:
-  a session picks up the learning-persistence migration. (The
-  experiment dashboard code retired with the surface CLI in 564c1864 —
-  before this plan — so there is no dashboard left to cover; gallery
-  demos remain and are guarded by the figure lock.)
+- **Remove DuckDB.** Done 2026-12-12 (operator chose retire over a
+  SQLite port). Deleted: `evidence/store/` (9 modules), `evidence/mirror.py`,
+  the DuckDB `ArtifactStore` in `evidence/artifacts.py` (pure artifact
+  types + filesystem external adapter kept), and the dead lab-era scripts
+  that only existed to drive the store (`showcase.py`, `showcase_v2.py`,
+  `launch_demo_campaign.py`, `dashboard_capture.py`, `scripts/demos/_support.py`
+  + its five dependent demo scripts - all already unimportable). Learning
+  persistence retired in place: `claims.compute_and_store_uncertainty`
+  became `compute_cell_uncertainty(records)` (CI attached to payloads,
+  no store write) and `claim_eligible_by_achieved_seeds(record, store)`
+  became `(record, achieved_seeds)`; icu `ingest_measurements`/`load_records`/
+  `to_records`, reasoning `hypothesis_record`/`literature_record`/`load_records`,
+  surrogate takes `training_records` iterable, benchmark store params
+  dropped (already unused). Kernel/evidence `__init__` store re-exports
+  removed; `duckdb` dropped from core/search/dev dependencies (`uv.lock`
+  regenerated, duckdb v2.0.0 removed). Store-only locks deleted
+  (schema-init, dashboard-mirror + its `dashboard_store` helper,
+  dedup, atomic-append, schema-forward-tolerance, serialization
+  round-trip, single-writer, `test_experiment_invariants` - the last
+  also removes `run_gates.py`'s special-cased second property suite);
+  the single-writer intent survives inverted as `test_no_duckdb_imports`
+  beside `test_no_lab_imports`. Fixture-user locks repointed to record
+  lists (icu ingestion, schedule-device, wp10, statistical validity/
+  protocol, scientific validity); `TestStoreIntegration` in the
+  statistical-protocol lock deleted with its subject. README generators
+  (`gen:store_method_count`) and snippets repointed; README rebuilt.
+  Deleting the dependency changed ruff's first-party classification
+  for 27 historical probe scripts - import blocks re-sorted, lint
+  ratchet back to 0. Gates: static+base PASS, full PASS (property
+  2161, primitives 128, acceleration 357, unit 768, serial smoke),
+  measure PASS; pyright 0/0 on changed modules.
 - Private training copies in `validation/*_ladder.py` — trigger: they
   switch to `evaluate_cell` (round 1 converts only the parity check).
 - Old probe scripts under `scripts/probes/` that import the lab —

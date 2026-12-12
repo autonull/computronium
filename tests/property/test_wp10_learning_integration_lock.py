@@ -1,9 +1,8 @@
 """WP10 learning-integration locks: identity, achieved seeds, prior source.
 
 L17 (cross-task identity): task_id joins the schedule struct, so the same
-coordinate+seed on two tasks yields distinct measurement_keys and both
-records persist (no false duplicate).
-L20 (claim integrity): claim_eligible_by_achieved_seeds counts achieved
+coordinate+seed on two tasks yields distinct measurement_keys (no false duplicate).
+L20 (claim integrity): claim_eligible_by_achieved_seeds reads the achieved-seed count
 seeds per replication key; a run dying mid-replication is not eligible.
 L11 (priors single-source): every ruler-LR task and every override in the
 legacy tables resolves through the PRIORS registry via prior_value().
@@ -21,15 +20,11 @@ import numpy.typing as npt
 import pytest
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
-    from pathlib import Path
-
     from computronium.experiment.learning.surrogate import SurrogateTrainingData
 
 from computronium.experiment.environment import environment_variables
 from computronium.experiment.evidence.claims import claim_eligible_by_achieved_seeds
 from computronium.experiment.evidence.protocol import CostBudget, EffectSizeResult
-from computronium.experiment.evidence.store import RecordStore, StoreConfig
 from computronium.experiment.learning.benchmark import (
     coordinate_to_vector,
     create_synthetic_benchmark_tasks,
@@ -52,7 +47,6 @@ from computronium.experiment.schema.record import (
     Status,
 )
 from computronium.experiment.schema.registries import prior_value
-from computronium.experiment.schema.run_spec import RunSpec
 from computronium.experiment.schema.seed_registries import seed_all_registries
 
 
@@ -61,14 +55,12 @@ def _seed() -> None:
     seed_all_registries()
 
 
+_RUN = "wp10-lock"
+
+
 @pytest.fixture
-def _store(tmp_path: Path) -> Iterator[RecordStore]:
-    store = RecordStore(StoreConfig(path=tmp_path / "wp10.duckdb"))
-    store.__enter__()
-    try:
-        yield store
-    finally:
-        store.__exit__(None, None, None)
+def _records() -> list[Record]:
+    return []
 
 
 def _coord() -> Coordinate:
@@ -153,31 +145,35 @@ class TestCrossTaskIdentity:
             _sched(seed=7, task_id="task-a")
         ) == coord.measurement_key(_sched(seed=7, task_id="task-a"))
 
-    def test_both_tasks_persist(self, _store: RecordStore) -> None:
+    def test_both_tasks_coexist(self, _records: list[Record]) -> None:
         """L17: cross-task records coexist; no false duplicate rejection."""
-        run_id = _store.create_run(spec=RunSpec(task="digits", profile="lock"))
-        _store.append(_record(run_id, seed=7, task_id="task-a", record_idx=0))
-        _store.append(_record(run_id, seed=7, task_id="task-b", record_idx=1))
-        assert len(_store.query_records(run_id=run_id)) == 2
+        _records.append(_record(_RUN, seed=7, task_id="task-a", record_idx=0))
+        _records.append(_record(_RUN, seed=7, task_id="task-b", record_idx=1))
+        assert len(_records) == 2
+        assert _records[0].measurement_key != _records[1].measurement_key
 
 
 class TestAchievedSeedClaims:
-    def test_mid_replication_run_not_eligible(self, _store: RecordStore) -> None:
+    def test_mid_replication_run_not_eligible(self, _records: list[Record]) -> None:
         """L20: 2 achieved seeds of planned 5 → not claim-eligible."""
-        run_id = _store.create_run(spec=RunSpec(task="digits", profile="lock"))
-        first = _record(run_id, seed=1)
-        _store.append(first)
-        _store.append(_record(run_id, seed=2))
-        assert not claim_eligible_by_achieved_seeds(first, _store, min_seeds=5)
+        first = _record(_RUN, seed=1)
+        _records.append(first)
+        _records.append(_record(_RUN, seed=2))
+        achieved = sum(
+            1 for r in _records if r.status.gate_verdict == GateVerdict.PASS_
+        )
+        assert not claim_eligible_by_achieved_seeds(first, achieved, min_seeds=5)
 
-    def test_full_replication_eligible(self, _store: RecordStore) -> None:
+    def test_full_replication_eligible(self, _records: list[Record]) -> None:
         """L20: 5 achieved seeds → eligible."""
-        run_id = _store.create_run(spec=RunSpec(task="digits", profile="lock"))
-        first = _record(run_id, seed=1)
-        _store.append(first)
+        first = _record(_RUN, seed=1)
+        _records.append(first)
         for seed in (2, 3, 4, 5):
-            _store.append(_record(run_id, seed=seed))
-        assert claim_eligible_by_achieved_seeds(first, _store, min_seeds=5)
+            _records.append(_record(_RUN, seed=seed))
+        achieved = sum(
+            1 for r in _records if r.status.gate_verdict == GateVerdict.PASS_
+        )
+        assert claim_eligible_by_achieved_seeds(first, achieved, min_seeds=5)
 
 
 class TestPriorSingleSource:
@@ -225,26 +221,25 @@ class _StubPolicy:
         return "stub"
 
 
-def _surrogate(store: RecordStore | None = None):  # type: ignore[no-untyped-def]
+def _surrogate(records: list[Record] | None = None):  # type: ignore[no-untyped-def]
     from computronium.experiment.learning.surrogate import (
         SurrogateConfig,
         SurrogatePolicy,
     )
 
-    return SurrogatePolicy(_StubPolicy(), _StubModel(), SurrogateConfig(), store)
+    return SurrogatePolicy(_StubPolicy(), _StubModel(), SurrogateConfig(), records)
 
 
-class TestSurrogateStoreWiring:
+class TestSurrogateRecordWiring:
     def test_training_split_excludes_calibration_test(
-        self, _store: RecordStore
+        self, _records: list[Record]
     ) -> None:
         """L7: surrogate trains on exploration ∪ policy_selected only."""
-        run_id = _store.create_run(spec=RunSpec(task="digits", profile="lock"))
-        _store.append(_record(run_id, 1, origin=DataOrigin.EXPLORATION))
-        _store.append(_record(run_id, 2, origin=DataOrigin.POLICY_SELECTED))
-        _store.append(_record(run_id, 3, origin=DataOrigin.CALIBRATION))
-        _store.append(_record(run_id, 4, origin=DataOrigin.TEST))
-        pol = _surrogate(_store)
+        _records.append(_record(_RUN, 1, origin=DataOrigin.EXPLORATION))
+        _records.append(_record(_RUN, 2, origin=DataOrigin.POLICY_SELECTED))
+        _records.append(_record(_RUN, 3, origin=DataOrigin.CALIBRATION))
+        _records.append(_record(_RUN, 4, origin=DataOrigin.TEST))
+        pol = _surrogate(_records)
         pol._load_training_data()
         assert pol._training_data is not None
         assert sorted(o.value for o in pol._training_data.data_origins) == [

@@ -35,6 +35,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
+from computronium.experiment.evidence.store import RecordStore, StoreConfig
 from computronium.experiment.execution.claim_box import (
     coordinate_for_box,
     schedule_for_box,
@@ -42,7 +43,6 @@ from computronium.experiment.execution.claim_box import (
 from computronium.experiment.execution.streams import progress_writer, record_sink
 from computronium.experiment.sec_loop import _box_summary, _measure
 
-from computronium.experiment.evidence.store import RecordStore, StoreConfig
 from computronium.validation.preregistration import (
     EffectSizeRegistration,
     paired_comparison,

@@ -32,7 +32,7 @@ from computronium.experiment.schema.record import (
 from computronium.experiment.schema.registries import ASSESSMENT_PROCEDURE_VERSION
 
 if TYPE_CHECKING:
-    from computronium.experiment.evidence.store import RecordStore
+    from collections.abc import Iterable
 
 
 class HypothesisStatus(StrEnum):
@@ -418,7 +418,7 @@ class ReasoningStore:
     """Store for hypotheses and literature records with provenance.
 
     L10/K10: No module-level singleton. Instances are created per-run and
-    injected via SystemContext. Persistence to RecordStore uses payload kinds
+    injected via SystemContext. Written-out records use payload kinds
     "hypothesis" and "literature" with ProvenanceLink cross-links.
     """
 
@@ -529,19 +529,19 @@ class ReasoningStore:
         }
 
     # =========================================================================
-    # Persistence to RecordStore (R57)
+    # Written-out records (R57)
     # =========================================================================
 
-    def persist_hypothesis(
+    def hypothesis_record(
         self,
-        store: RecordStore,
         hypothesis: Hypothesis,
         run_id: str,
     ) -> Record:
-        """Persist a hypothesis as a record with payload.kind = "hypothesis".
+        """Write a hypothesis out as a record with payload.kind = "hypothesis".
 
         Creates a record linking the hypothesis to supporting/contradicting records
         via ProvenanceLink. The hypothesis_id becomes the record_id for traceability.
+        Persistence is the caller's.
         """
         # Build payload with hypothesis data
         payload = {
@@ -632,15 +632,17 @@ class ReasoningStore:
             unknown=None,
         )
 
-        return store.append(record)
+        return record
 
-    def persist_literature(
+    def literature_record(
         self,
-        store: RecordStore,
         literature: LiteratureRecord,
         run_id: str,
     ) -> Record:
-        """Persist a literature record as a record with payload.kind = "literature"."""
+        """Write a literature record out as a record with payload.kind = "literature".
+
+        Persistence is the caller's.
+        """
         # Build payload with literature data
         payload = {
             "kind": "literature",
@@ -725,16 +727,16 @@ class ReasoningStore:
             unknown=None,
         )
 
-        return store.append(record)
+        return record
 
-    def load_from_store(
+    def load_records(
         self,
-        store: RecordStore,
+        records: Iterable[Record],
         run_id: str | None = None,
     ) -> tuple[int, int]:
-        """Load hypotheses and literature from the record store.
+        """Load hypotheses and literature from written-out records.
 
-        Queries records with payload.kind in {"hypothesis", "literature"}.
+        Reads records with payload.kind in {"hypothesis", "literature"}.
 
         Returns:
             Tuple of (hypotheses_loaded, literature_loaded).
@@ -742,27 +744,20 @@ class ReasoningStore:
         hyp_loaded = 0
         lit_loaded = 0
 
-        # Load hypotheses
-        hyp_records = store.query_records_by_payload_kind(
-            payload_kind="hypothesis", run_id=run_id
-        )
-        for record in hyp_records:
-            hyp_data = record.payload.get("hypothesis")
-            if hyp_data:
-                hypothesis = Hypothesis.from_dict(hyp_data)
-                self.add_hypothesis(hypothesis)
-                hyp_loaded += 1
-
-        # Load literature
-        lit_records = store.query_records_by_payload_kind(
-            payload_kind="literature", run_id=run_id
-        )
-        for record in lit_records:
-            lit_data = record.payload.get("literature")
-            if lit_data:
-                literature = LiteratureRecord.from_dict(lit_data)
-                self.add_literature(literature)
-                lit_loaded += 1
+        for record in records:
+            if run_id is not None and record.run_id != run_id:
+                continue
+            kind = record.payload.get("kind")
+            if kind == "hypothesis":
+                hyp_data = record.payload.get("hypothesis")
+                if hyp_data:
+                    self.add_hypothesis(Hypothesis.from_dict(hyp_data))
+                    hyp_loaded += 1
+            elif kind == "literature":
+                lit_data = record.payload.get("literature")
+                if lit_data:
+                    self.add_literature(LiteratureRecord.from_dict(lit_data))
+                    lit_loaded += 1
 
         return hyp_loaded, lit_loaded
 

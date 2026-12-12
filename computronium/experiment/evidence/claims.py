@@ -18,13 +18,12 @@ from typing import TYPE_CHECKING, Any
 
 from computronium.experiment.schema.axis import StructuralAxis
 from computronium.experiment.schema.coordinate import DataOrigin
-from computronium.experiment.schema.record import GateVerdict, Maturity, Record
+from computronium.experiment.schema.record import Maturity, Record
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
     from computronium.experiment.evidence.protocol import ComparisonGuard, CostBudget
-    from computronium.experiment.evidence.store import RecordStore
 
 #: One cell's stored uncertainty: payload metric -> its mean/std/n/variance,
 #: with a non-numeric entry (e.g. ``{"reason": "single_seed"}``) for a cell
@@ -109,31 +108,26 @@ def _compute_replication_uncertainty(
     return uncertainty
 
 
-def compute_and_store_uncertainty(
-    store: RecordStore,
-    run_id: str,
+def compute_cell_uncertainty(
+    records: Sequence[Record],
     *,
     min_seeds: int = 1,
 ) -> dict[str, Uncertainty]:
-    """Compute and store uncertainty for all replication keys in a run.
+    """Compute uncertainty for all replication keys in ``records``.
 
     This is the E1 implementation: uncertainty is a measurement, not {}.
     For cells measured over n_seeds, carries the across-seed std of each metric.
-    Single-seed cells record "single_seed" as the reason.
+    Single-seed cells record "single_seed" as the reason. CI bounds are
+    attached to the records' payloads in place; persistence is the
+    caller's (records are values, there is no store).
 
     Args:
-        store: The record store to read from and write to.
-        run_id: The run to process.
+        records: The records to process (one run's, by the caller's choice).
         min_seeds: Only compute for replication keys with at least this many PASS seeds.
 
     Returns:
         Dict mapping replication_key -> metric -> uncertainty dict.
     """
-    from computronium.experiment.evidence.claims import replication_key
-
-    # Get all records for the run
-    records = store.query_records(run_id=run_id)
-
     # Group by replication key
     groups: dict[str, list[Record]] = {}
     for record in records:
@@ -147,16 +141,11 @@ def compute_and_store_uncertainty(
         key: group for key, group in groups.items() if len(group) >= min_seeds
     }
 
-    # Compute uncertainty for each qualified group and persist
     all_uncertainty: dict[str, Uncertainty] = {}
     for key, group in qualified_groups.items():
         uncertainty = _compute_replication_uncertainty(group)
         if uncertainty:
             all_uncertainty[key] = uncertainty
-            # Persist uncertainty to all records in this cell
-            cell_key = group[0].cell_key
-            store.set_cell_uncertainty(run_id, cell_key, uncertainty)
-            # Also write CI bounds to record payload for primary metrics
             _attach_ci_to_payload(group, uncertainty)
 
     return all_uncertainty
@@ -215,8 +204,8 @@ def claim_eligible(record: Record, min_seeds: int = DEFAULT_MIN_SEEDS) -> bool:
     AND schedule.fidelity = 'L2'
     AND schedule.n_seeds >= min_seeds
 
-    This is the pure Python predicate; the SQL prefilter lives in
-    RecordStore.claim_eligible_prefilter().
+    This is the pure Python predicate; a caller filtering a record
+    collection applies the same conditions before calling it.
     """
     return _claim_base_check(record) and record.schedule.n_seeds >= min_seeds
 
@@ -236,22 +225,21 @@ def replication_key(record: Record) -> str:
 
 def claim_eligible_by_achieved_seeds(
     record: Record,
-    store: RecordStore,  # ruff: ignore[quoted-annotation] - forward reference for type-checking import
+    achieved_seeds: int,
     min_seeds: int = DEFAULT_MIN_SEEDS,
-    run_id: str | None = None,
 ) -> bool:
     """Check if a record is eligible for claim based on *achieved* seeds.
 
     Unlike claim_eligible(), which reads the *planned* ``schedule.n_seeds``,
-    this queries the store for the seeds that actually completed with a PASS
-    gate verdict for this replication key, so a run that died mid-replication
-    is not claim-eligible (L20 remediation).
+    this reads how many seeds actually completed with a PASS gate verdict
+    for this replication key, so a run that died mid-replication is not
+    claim-eligible (L20 remediation). Counting the achieved seeds is the
+    caller's query over its records; this predicate only compares.
 
     Args:
         record: The record to check.
-        store: The RecordStore to query for achieved seeds.
+        achieved_seeds: PASS seeds achieved for the record's replication key.
         min_seeds: Minimum required achieved seeds (``DEFAULT_MIN_SEEDS``).
-        run_id: Optional run ID to scope the query.
 
     Returns:
         True if achieved seeds >= min_seeds and other criteria met.
@@ -259,13 +247,7 @@ def claim_eligible_by_achieved_seeds(
     if not _claim_base_check(record):
         return False
 
-    achieved = store.count_achieved_seeds(
-        replication_key=replication_key(record),
-        run_id=run_id or record.run_id,
-        gate_verdict=GateVerdict.PASS_,
-    )
-
-    return achieved >= min_seeds
+    return achieved_seeds >= min_seeds
 
 
 # =============================================================================
@@ -541,9 +523,9 @@ def derive_claims(
     Args:
         records: The run's records (or any slice of them).
         metrics: Payload keys to claim about, in the study's declared order.
-        achieved: Achieved PASS seeds per replication key, as
-            ``RecordStore.count_achieved_seeds`` reports them. Without it, a
-            record's own gate verdict is the only filter.
+        achieved: Achieved PASS seeds per replication key, counted by
+            the caller over its records. Without it, a record's own
+            gate verdict is the only filter.
         min_seeds: Seeds a cell must have reached to contribute.
 
     Returns:

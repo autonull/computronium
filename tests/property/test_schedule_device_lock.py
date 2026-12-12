@@ -11,7 +11,6 @@ import pytest
 import torch
 
 from computronium.experiment.environment import environment_variables
-from computronium.experiment.evidence import RecordStore, StoreConfig
 from computronium.experiment.kernel import cell_record
 from computronium.experiment.schema import (
     Coordinate,
@@ -105,10 +104,9 @@ def test_runspec_device_field_validation() -> None:
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA not available")
-def test_device_cuda_recorded_in_store(tmp_path) -> None:
+def test_device_cuda_recorded_in_schedule() -> None:
     """A cell evaluated with device='cuda' records the device in its schedule."""
     seed_all_registries()
-    store_path = tmp_path / "device_test.duckdb"
 
     record = cell_record(
         Coordinate(
@@ -149,14 +147,6 @@ def test_device_cuda_recorded_in_store(tmp_path) -> None:
 
     # Verify the record's schedule has the device
     assert record.schedule.device == "cuda"
-
-    # Write to store and read back
-    with RecordStore(StoreConfig(path=store_path)) as store:
-        store.create_run("device_test_run")
-        store.append(record)
-        records = store.query_records(run_id="device_test_run")
-        assert len(records) == 1
-        assert records[0].schedule.device == "cuda"
 
 
 def test_device_auto_defaults_to_cpu_when_no_cuda(tmp_path, monkeypatch) -> None:

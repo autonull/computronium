@@ -3,7 +3,7 @@
 **FAQ**
 
 - *`ModuleNotFoundError` after a sync* — run `uv sync --dev --group test-full` (bare `uv sync` strips the dev and test-full groups) and the dev-env smoke command.
-- *DuckDB store is locked* — the evidence store is **single-writer**: all writes flow through `RecordStore.append()` under a threading lock, enforced by `tests/property/test_single_writer_enforcement.py`. Do not open a second writer process against the same file; readers are fine, cross-process writers are not supported.
+- *A batch file refuses a new code version* — an ExperimentBatch is written only under the code version in its header; after a code change, measuring starts a new batch (`comp measure` refuses rather than mixing versions). One writer owns a batch file (the worker pool); readers scan freely.
 - *`UnsupportedSchemaVersionError`* — a record was written by a newer kernel than the reader. Upgrade the reader; unknown-field tolerance is fail-closed by design.
 - *GPU* — optional. `uv run comp benchmark` runs on CPU.
 

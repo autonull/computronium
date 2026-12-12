@@ -48,6 +48,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from computronium.experiment.evidence.store import RecordStore, StoreConfig
 from computronium.experiment.sec_deep_dive import LADDER_FACTORS
 from computronium.experiment.sec_ladder import ladder_knob, replay_hash, spec_axis
 from computronium.experiment.sec_loop import (
@@ -57,7 +58,6 @@ from computronium.experiment.sec_loop import (
 )
 from computronium.experiment.sec_pilot import BASE_BOXES, base_family, base_schedule
 
-from computronium.experiment.evidence.store import RecordStore, StoreConfig
 from computronium.experiment.kernel.evaluate import (
     EvaluationError,
     clears_task_bar,

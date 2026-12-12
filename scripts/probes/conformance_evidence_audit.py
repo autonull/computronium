@@ -26,12 +26,12 @@ import logging
 import time
 from pathlib import Path
 
+from computronium.experiment.evidence.store import RecordStore, StoreConfig
 from computronium.experiment.surface.conformance import (
     ConformanceStatus,
     check_conformance,
 )
 
-from computronium.experiment.evidence.store import RecordStore, StoreConfig
 from computronium.experiment.schema.seed_registries import seed_all_registries
 
 logger = logging.getLogger(__name__)

@@ -14,13 +14,13 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+from computronium.experiment.evidence.store import RecordStore, StoreConfig
 from computronium.experiment.execution.promotion import (
     _claimed_metrics,
     _coordinate,
     replay_survives,
 )
 
-from computronium.experiment.evidence.store import RecordStore, StoreConfig
 from computronium.experiment.kernel.evaluate import cell_record
 from computronium.experiment.schema import seed_all_registries
 from computronium.experiment.schema.registries import REPLAY_METRIC_TOLERANCE

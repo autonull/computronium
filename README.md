@@ -117,7 +117,7 @@ install pulls only what it uses.
 
 | Profile | Install | Adds |
 |---------|---------|------|
-| `core` | `uv sync` | Training, ontology, experiment kernel (torch, duckdb, optuna, pydantic) |
+| `core` | `uv sync` | Training, ontology, experiment kernel (torch, optuna, pydantic) |
 | `search` | `uv sync --extra search` | Campaign search and tabular reporting |
 | `vision` | `uv sync --extra vision` | torchvision datasets and transforms |
 | `gpu` | `uv sync --extra gpu` | NVIDIA telemetry (`nvidia-ml-py`) |
@@ -213,13 +213,13 @@ Entry Points → Tasks & Data → Experiment Kernel → 6-Axis Ontology → Syst
 
 | Panel | Key Contents |
 |-------|--------------|
-| **🚪 Entry Points** | 7 subcommands, 142 Python API symbols, 6 demos + 21 gallery figures |
+| **🚪 Entry Points** | 7 subcommands, 142 Python API symbols, 1 demos + 21 gallery figures |
 | **🎯 Tasks & Data** | 11 domains, 35 tasks |
 | **🧪 Measure** | `measure`, `search` and `loop` over the six-axis space into ExperimentBatch files; 6 declared knobs, 63 objectives (54 measured); one result row per attempt, a time limit per worker, claims computed by scanning the files |
 | **🧬 6-Axis Ontology** | 10 substrates, 12 geometries, 8 dynamics, 6 plasticities, 19 credits, 18 updates = 73 primitives |
 | **🏗️ System & Composition** | 6-axis config × SystemTrainerConfig (34 fields), `compose_joint_system` factory |
 | **⚡ Training Loop** | Epoch history: train_acc, train_energy, train_loss, val_acc, val_loss + evaluator adds param_count, walltime_s |
-| **💾 Evidence Store** | DuckDB, single-writer, 12 RecordStore methods, schema v3 with 19 fields, 3-tier claim status |
+| **💾 ExperimentBatches** | SQLite files written by `measure`, code-version guarded, one result row per attempt; Record schema v3 with 19 fields; claims scan every file |
 | **📊 Surface & Governance** | 5 verification levels (L1–L5), 4 workspace packages, `comp measure/search/loop/report` |
 
 ### Artifacts
@@ -769,11 +769,6 @@ Programmatic demos built on the same kernel APIs as the acceptance suite live in
 | Demo | Shows |
 |---|---|
 | `demo_contrast_design.py` | WP18 ContrastDesign — OFAT DOE + DataOrigin, known effect recovered. |
-| `demo_cross_policy_reuse.py` | U5 cross-policy evidence reuse — one store, no migration. |
-| `demo_multi_objective.py` | multi-objective Pareto discovery via the OBJECTIVES registry. |
-| `demo_pause_resume.py` | U3 multi-round pause/resume by run_id. |
-| `demo_policy_swap.py` | U4 policy interchangeability — 4 policies, same RunSpec/Space/Store. |
-| `demo_unified_pipeline.py` | U1 end-to-end (question → RunSpec → Synthesis → pipeline → store → report). |
 
 ## The dashboard
 
@@ -1049,11 +1044,9 @@ The framework defines **7 evaluation domains**, unified through a common task in
 
 **Quick Commands (all domains)**
 ```bash
-# Quick verification run (dry-run)
-comp run quick-verify --dry-run
-
-# Run with store
-comp run quick-verify --store experiment.duckdb
+# Quick verification run: one short measurement into a batch file
+uv run comp measure --task xor --seeds 1 --epochs 1
+uv run comp report
 ```
 
 ### 🖼️ Vision Domain
@@ -1554,7 +1547,7 @@ invitation that follows from them is [`docs/CONSORTIUM.md`](docs/CONSORTIUM.md).
 **FAQ**
 
 - *`ModuleNotFoundError` after a sync* — run `uv sync --dev --group test-full` (bare `uv sync` strips the dev and test-full groups) and the dev-env smoke command.
-- *DuckDB store is locked* — the evidence store is **single-writer**: all writes flow through `RecordStore.append()` under a threading lock, enforced by `tests/property/test_single_writer_enforcement.py`. Do not open a second writer process against the same file; readers are fine, cross-process writers are not supported.
+- *A batch file refuses a new code version* — an ExperimentBatch is written only under the code version in its header; after a code change, measuring starts a new batch (`comp measure` refuses rather than mixing versions). One writer owns a batch file (the worker pool); readers scan freely.
 - *`UnsupportedSchemaVersionError`* — a record was written by a newer kernel than the reader. Upgrade the reader; unknown-field tolerance is fail-closed by design.
 - *GPU* — optional. `uv run comp benchmark` runs on CPU.
 

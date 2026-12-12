@@ -22,7 +22,7 @@ Entry Points → Tasks & Data → Experiment Kernel → 6-Axis Ontology → Syst
 | **🧬 6-Axis Ontology** | <!-- gen:substrate_count --> substrates, <!-- gen:geometry_count --> geometries, <!-- gen:dynamics_count --> dynamics, <!-- gen:plasticity_count --> plasticities, <!-- gen:credit_count --> credits, <!-- gen:update_count --> updates = <!-- gen:primitive_total --> primitives |
 | **🏗️ System & Composition** | 6-axis config × SystemTrainerConfig (<!-- gen:trainer_config_fields --> fields), `compose_joint_system` factory |
 | **⚡ Training Loop** | Epoch history: train_acc, train_energy, train_loss, val_acc, val_loss + evaluator adds param_count, walltime_s |
-| **💾 Evidence Store** | DuckDB, single-writer, <!-- gen:store_method_count --> RecordStore methods, schema v<!-- gen:schema_version --> with <!-- gen:record_field_count --> fields, 3-tier claim status |
+| **💾 ExperimentBatches** | SQLite files written by `measure`, code-version guarded, one result row per attempt; Record schema v<!-- gen:schema_version --> with <!-- gen:record_field_count --> fields; claims scan every file |
 | **📊 Surface & Governance** | 5 verification levels (L1–L5), <!-- gen:package_count --> workspace packages, `comp measure/search/loop/report` |
 
 ### Artifacts

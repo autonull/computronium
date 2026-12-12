@@ -25,6 +25,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Final
 
+from computronium.experiment.evidence.store import RecordStore, StoreConfig
 from computronium.experiment.execution.claim_box import (
     coordinate_for_box,
     schedule_for_box,
@@ -36,8 +37,6 @@ from computronium.experiment.execution.hyperband import (
 )
 from computronium.experiment.execution.streams import progress_writer, record_sink
 from computronium.experiment.sec_loop import _measure
-
-from computronium.experiment.evidence.store import RecordStore, StoreConfig
 
 __all__ = ["main"]
 

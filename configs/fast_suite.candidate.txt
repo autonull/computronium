@@ -19,7 +19,6 @@ tests/property/test_seed_separation.py
 tests/property/joint/test_frozen_theta_audit.py
 tests/unit/core/test_caching.py
 tests/unit/core/test_energy_model.py
-tests/property/test_serialization_roundtrip_lock.py
 tests/unit/core/test_checkpoint.py
 tests/property/test_graph_eval_protocol_lock.py
 tests/property/test_harvest_schema_gate2_lock.py
@@ -127,7 +126,6 @@ tests/unit/experiment/test_task_aware_objectives.py
 tests/unit/core/test_evaluation.py
 tests/property/test_legality_compile_lock.py
 tests/unit/test_hypothesis_evaluation.py
-tests/property/test_experiment_invariants.py
 tests/unit/core/test_ntm_geometry.py
 tests/property/test_deployments_contracts.py
 tests/property/test_surface_cli_campaign_lock.py
@@ -143,7 +141,6 @@ tests/acceleration/test_backend_reach.py
 tests/property/generated/test_algorithm_spiking_snn_invariants.py
 tests/property/generated/test_primitive_credit_assignment_hybrid_invariants.py
 tests/property/test_substrate_reaches_compute_lock.py
-tests/property/test_atomic_append_kill_proof.py
 tests/property/test_axis_liveness_lock.py
 tests/property/generated/test_algorithm_fast_weight_invariants.py
 tests/property/test_claim_list.py
@@ -263,7 +260,6 @@ tests/property/test_surrogate_credit_lock.py
 tests/unit/experiment/test_dashboard_narration.py
 tests/primitives/geometry/test_geometry_contract.py
 tests/unit/experiment/test_control_plane.py
-tests/property/test_schema_forward_tolerance.py
 tests/property/test_settle_stability_lock.py
 tests/property/test_input_dim_contract_lock.py
 tests/unit/core/test_cl_runner_smoke.py

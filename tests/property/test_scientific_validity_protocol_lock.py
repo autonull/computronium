@@ -6,9 +6,6 @@ comparisons are guarded, and the synthetic fixture recovers known effects.
 
 from __future__ import annotations
 
-import tempfile
-from pathlib import Path
-
 import pytest
 
 from computronium.experiment.environment import environment_variables
@@ -18,8 +15,6 @@ from computronium.experiment.evidence import (
     CostBudget,
     CostBudgetKind,
     EffectSizeResult,
-    RecordStore,
-    StoreConfig,
     SyntheticGroundTruth,
     cohens_d_paired,
     compute_effect_size,
@@ -375,166 +370,147 @@ class TestScientificValidityProtocolIntegration:
         assert result.n_tasks == 10
         assert result.n_seeds == 5
 
-    def test_store_persists_protocol_fields(self) -> None:
-        """RecordStore should persist all protocol fields including data_origin, reproducibility_class."""
-        with tempfile.TemporaryDirectory() as tmpdir:
-            store_path = Path(tmpdir) / "test.duckdb"
-            config = StoreConfig(path=store_path)
+    def test_record_carries_protocol_fields(self) -> None:
+        """A record carries its protocol fields: data_origin, reproducibility_class."""
+        run_id = "protocol_fields_run"
+        coord = Coordinate(
+            substrate="Digital",
+            geometry="Feedforward",
+            dynamics="Instantaneous",
+            plasticity="NullPlasticity",
+            credit="Backprop",
+            update="Euclidean",
+            params={"lr": 0.01},
+        )
+        sched = Schedule(
+            fidelity="L1",
+            seed=42,
+            n_seeds=1,
+            epochs=10,
+            batch_limit=100,
+            budget_id="test_budget",
+        )
+        prov = Provenance(
+            env={"python": "3.14"},
+            dataset="synthetic",
+            dataset_version="1.0",
+            code_sha="sha123",
+            policy="test_policy",
+            links={"run_id": run_id},
+            data_origin=DataOrigin.EXPLORATION,
+        )
+        status = Status(
+            gate_verdict=GateVerdict.PASS_,
+            defect="",
+            cause=FailureCause.UNKNOWN,
+            severity=Severity.LOW,
+            quarantine=False,
+            maturity=Maturity.L1,
+            uncertainty={"std": 0.01},
+            reproducibility=ReproducibilityClass.COMPUTATIONALLY_REPRODUCIBLE,
+            assessment_procedure_version="1.0",
+            ceec_link=None,
+        )
+        record = Record.create(
+            run_id=run_id,
+            coordinate=coord,
+            schedule=sched,
+            provenance=prov,
+            status=status,
+            payload={"accuracy": 0.95},
+        )
 
-            with RecordStore(config) as store:
-                # Create run
-                run_id = store.create_run()
+        assert record.provenance.data_origin == DataOrigin.EXPLORATION
+        assert (
+            record.status.reproducibility
+            == ReproducibilityClass.COMPUTATIONALLY_REPRODUCIBLE
+        )
+        assert record.status.assessment_procedure_version == "1.0"
 
-                # Create coordinate
-                coord = Coordinate(
-                    substrate="Digital",
-                    geometry="Feedforward",
-                    dynamics="Instantaneous",
-                    plasticity="NullPlasticity",
-                    credit="Backprop",
-                    update="Euclidean",
-                    params={"lr": 0.01},
-                )
+    def test_claim_eligible_uses_protocol_fields(self) -> None:
+        """The claim predicate reads fidelity, planned seeds and verdict."""
+        from computronium.experiment.evidence.claims import claim_eligible
 
-                # Create schedule
-                sched = Schedule(
-                    fidelity="L1",
-                    seed=42,
-                    n_seeds=1,
-                    epochs=10,
-                    batch_limit=100,
-                    budget_id="test_budget",
-                )
-
-                # Create provenance with protocol fields
-                prov = Provenance(
-                    env={"python": "3.14"},
-                    dataset="synthetic",
-                    dataset_version="1.0",
-                    code_sha="sha123",
-                    policy="test_policy",
-                    links={"run_id": run_id},
-                    data_origin=DataOrigin.EXPLORATION,
-                )
-
-                # Create status with protocol fields
-                status = Status(
-                    gate_verdict=GateVerdict.PASS_,
-                    defect="",
-                    cause=FailureCause.UNKNOWN,
-                    severity=Severity.LOW,
-                    quarantine=False,
-                    maturity=Maturity.L1,
-                    uncertainty={"std": 0.01},
-                    reproducibility=ReproducibilityClass.COMPUTATIONALLY_REPRODUCIBLE,
-                    assessment_procedure_version="1.0",
-                    ceec_link=None,
-                )
-
-                # Create and append record
-                record = Record.create(
+        run_id = "prefilter_run"
+        coord = Coordinate(
+            substrate="Digital",
+            geometry="Feedforward",
+            dynamics="Instantaneous",
+            plasticity="NullPlasticity",
+            credit="Backprop",
+            update="Euclidean",
+            params={},
+        )
+        records = []
+        # Add records with different fidelities and n_seeds
+        for i, (fidelity, n_seeds, verdict) in enumerate([
+            ("L0", 1, GateVerdict.PASS_),
+            ("L1", 3, GateVerdict.PASS_),
+            ("L2", 5, GateVerdict.PASS_),
+            ("L2", 10, GateVerdict.PASS_),
+            ("L2", 5, GateVerdict.FAIL),  # Should be excluded
+            # One seed of a five-seed cell, as the executor writes it:
+            # L2 and PASS, but its own schedule plans a single seed.
+            ("L2", 1, GateVerdict.PASS_),
+        ]):
+            sched = Schedule(
+                fidelity=fidelity,
+                seed=42
+                + i,  # Different seed per iteration to ensure unique measurement_key
+                n_seeds=n_seeds,
+                epochs=10,
+                batch_limit=100,
+                budget_id="test",
+            )
+            prov = Provenance(
+                env=environment_variables(),
+                dataset="test",
+                dataset_version="1.0",
+                code_sha="sha",
+                policy="policy",
+                links={"run_id": run_id},
+            )
+            status = Status(
+                gate_verdict=verdict,
+                defect="",
+                cause=FailureCause.UNKNOWN,
+                severity=Severity.LOW,
+                quarantine=False,
+                maturity=Maturity.L1,
+                uncertainty={},
+                reproducibility=ReproducibilityClass.REPLAYABLE,
+                assessment_procedure_version="1.0",
+                ceec_link=None,
+            )
+            records.append(
+                Record.create(
                     run_id=run_id,
                     coordinate=coord,
                     schedule=sched,
                     provenance=prov,
                     status=status,
-                    payload={"accuracy": 0.95},
+                    payload={},
                 )
+            )
 
-                appended = store.append(record)
-
-                # Retrieve and verify
-                retrieved = store.get_record(appended.record_id)
-                assert retrieved is not None
-                assert retrieved.provenance.data_origin == DataOrigin.EXPLORATION
-                assert (
-                    retrieved.status.reproducibility
-                    == ReproducibilityClass.COMPUTATIONALLY_REPRODUCIBLE
-                )
-                assert retrieved.status.assessment_procedure_version == "1.0"
-
-    def test_claim_eligible_prefilter_uses_protocol_fields(self) -> None:
-        """The SQL prefilter should work with protocol fields."""
-        with tempfile.TemporaryDirectory() as tmpdir:
-            store_path = Path(tmpdir) / "test.duckdb"
-            config = StoreConfig(path=store_path)
-
-            with RecordStore(config) as store:
-                run_id = store.create_run()
-
-                coord = Coordinate(
-                    substrate="Digital",
-                    geometry="Feedforward",
-                    dynamics="Instantaneous",
-                    plasticity="NullPlasticity",
-                    credit="Backprop",
-                    update="Euclidean",
-                    params={},
-                )
-
-                # Add records with different fidelities and n_seeds
-                for i, (fidelity, n_seeds, verdict) in enumerate([
-                    ("L0", 1, GateVerdict.PASS_),
-                    ("L1", 3, GateVerdict.PASS_),
-                    ("L2", 5, GateVerdict.PASS_),
-                    ("L2", 10, GateVerdict.PASS_),
-                    ("L2", 5, GateVerdict.FAIL),  # Should be excluded
-                    # One seed of a five-seed cell, as the executor writes it:
-                    # L2 and PASS, but its own schedule plans a single seed.
-                    ("L2", 1, GateVerdict.PASS_),
-                ]):
-                    sched = Schedule(
-                        fidelity=fidelity,
-                        seed=42
-                        + i,  # Different seed per iteration to ensure unique measurement_key
-                        n_seeds=n_seeds,
-                        epochs=10,
-                        batch_limit=100,
-                        budget_id="test",
-                    )
-                    prov = Provenance(
-                        env=environment_variables(),
-                        dataset="test",
-                        dataset_version="1.0",
-                        code_sha="sha",
-                        policy="policy",
-                        links={"run_id": run_id},
-                    )
-                    status = Status(
-                        gate_verdict=verdict,
-                        defect="",
-                        cause=FailureCause.UNKNOWN,
-                        severity=Severity.LOW,
-                        quarantine=False,
-                        maturity=Maturity.L1,
-                        uncertainty={},
-                        reproducibility=ReproducibilityClass.REPLAYABLE,
-                        assessment_procedure_version="1.0",
-                        ceec_link=None,
-                    )
-                    record = Record.create(
-                        run_id=run_id,
-                        coordinate=coord,
-                        schedule=sched,
-                        provenance=prov,
-                        status=status,
-                        payload={},
-                    )
-                    store.append(record)
-
-                # Prefilter: L2, n_seeds >= 5, PASS, not quarantined. The
-                # per-seed record above is the case the seed filter exists for:
-                # before the filter was implemented, the fidelity and verdict
-                # conditions alone happened to exclude it, and the lock below
-                # passed for the wrong reason.
-                eligible = store.claim_eligible_prefilter(fidelity="L2", min_n_seeds=5)
-                # Should get 2 records: (L2, 5) and (L2, 10)
-                assert len(eligible) == 2
-                for rec in eligible:
-                    assert rec.schedule.fidelity == "L2"
-                    assert rec.schedule.n_seeds >= 5
-                    assert rec.status.gate_verdict == GateVerdict.PASS_
-                    assert not rec.status.quarantine
+        # L2, n_seeds >= 5, PASS, not quarantined. The per-seed record above
+        # is the case the seed condition exists for: before it was
+        # implemented, the fidelity and verdict conditions alone happened
+        # to exclude it, and the lock below passed for the wrong reason.
+        eligible = [
+            record
+            for record in records
+            if record.schedule.fidelity == "L2"
+            and record.schedule.n_seeds >= 5
+            and claim_eligible(record, min_seeds=5)
+        ]
+        # Should get 2 records: (L2, 5) and (L2, 10)
+        assert len(eligible) == 2
+        for rec in eligible:
+            assert rec.schedule.fidelity == "L2"
+            assert rec.schedule.n_seeds >= 5
+            assert rec.status.gate_verdict == GateVerdict.PASS_
+            assert not rec.status.quarantine
 
 
 __all__ = []

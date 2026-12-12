@@ -27,7 +27,6 @@ from computronium.experiment.evidence.protocol import (
 )
 
 if TYPE_CHECKING:
-    from computronium.experiment.evidence.store import RecordStore
     from computronium.experiment.schema.axis import HyperparameterSpec
     from computronium.experiment.schema.coordinate import Coordinate
 
@@ -174,7 +173,6 @@ def _evaluate_policy_on_task(
     seed: int,
     budget: CostBudget,
     primary_metric: str,
-    store: RecordStore | None = None,
 ) -> float:
     """Evaluate a policy on a single task with a single seed.
 
@@ -183,7 +181,7 @@ def _evaluate_policy_on_task(
     Returns the best score seen (lower is better). Noise indices are
     eval-order based, so paired policies share the noise sequence prefix.
     """
-    del primary_metric, store
+    del primary_metric
     if task.synthetic_fixture is None:
         task_seed = int.from_bytes(
             hashlib.sha256(task.name.encode()).digest()[:8], "big"
@@ -233,7 +231,6 @@ def run_acquisition_benchmark(  # ruff: ignore[too-many-locals]
     control_factory: PolicyFactory,
     tasks: list[BenchmarkTask],
     config: BenchmarkConfig | None = None,
-    store: RecordStore | None = None,
 ) -> BenchmarkResult:
     """Run an acquisition benchmark comparing two policies.
 
@@ -249,7 +246,6 @@ def run_acquisition_benchmark(  # ruff: ignore[too-many-locals]
         control_factory: Factory producing fresh control policy per task/seed.
         tasks: List of benchmark tasks (must be >= 10).
         config: Benchmark configuration.
-        store: Optional record store for persistence.
 
     Returns:
         BenchmarkResult with effect size and detailed results.
@@ -295,7 +291,6 @@ def run_acquisition_benchmark(  # ruff: ignore[too-many-locals]
                 seed,
                 config.budget,
                 config.primary_metric,
-                store,
             )
             treatment_scores[task_id].append(treatment_score)
             task_results[task_id]["treatment"].append(treatment_score)
@@ -308,7 +303,6 @@ def run_acquisition_benchmark(  # ruff: ignore[too-many-locals]
                 control_seed,
                 config.budget,
                 config.primary_metric,
-                store,
             )
             control_scores[task_id].append(control_score)
             task_results[task_id]["control"].append(control_score)

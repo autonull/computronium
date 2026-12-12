@@ -89,6 +89,7 @@ LADDERS: dict[str, Ladder] = {
 
 def _anchor():
     from computronium.experiment.evidence.store import RecordStore, StoreConfig
+
     from computronium.experiment.schema.coordinate import Coordinate
 
     store_name, anchor = ANCHOR

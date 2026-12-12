@@ -2,11 +2,11 @@
 
 This package contains the core infrastructure shared by all experiment
 runners: composition, evaluation, search space, resource tracking, and
-database persistence.
+record handling.
 
 Imports are lazy (TODO128 R8): a lab cell worker needs composition and
-evaluation only, and must not pay for the evidence store (duckdb) or the
-campaign cost model merely for importing ``kernel.evaluate``.
+evaluation only, and must not pay for the campaign cost model merely
+for importing ``kernel.evaluate``.
 """
 
 from __future__ import annotations
@@ -14,13 +14,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from computronium.experiment.evidence.store import (
-        DuplicateMeasurementError,
-        RecordStore,
-        RunInfo,
-        StoreConfig,
-        StoreError,
-    )
     from computronium.experiment.kernel.compose import (
         ProposalComposeError,
         compose_cell_system,
@@ -63,16 +56,11 @@ __all__ = [
     "CellEvaluation",
     "CostModel",
     "CostTracker",
-    "DuplicateMeasurementError",
     "EvaluationError",
     "ProposalComposeError",
-    "RecordStore",
     "ResourceUsage",
-    "RunInfo",
     "SearchSpace",
     "SimpleCostModel",
-    "StoreConfig",
-    "StoreError",
     "TaskShape",
     "VoidCache",
     "cell_record",
@@ -87,11 +75,6 @@ __all__ = [
 ]
 
 _SYMBOL_TO_MODULE: dict[str, str] = {
-    "DuplicateMeasurementError": "computronium.experiment.evidence.store",
-    "RecordStore": "computronium.experiment.evidence.store",
-    "RunInfo": "computronium.experiment.evidence.store",
-    "StoreConfig": "computronium.experiment.evidence.store",
-    "StoreError": "computronium.experiment.evidence.store",
     "ProposalComposeError": "computronium.experiment.kernel.compose",
     "compose_cell_system": "computronium.experiment.kernel.compose",
     "compose_configs": "computronium.experiment.kernel.compose",

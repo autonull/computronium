@@ -141,13 +141,7 @@ def _property() -> list[Command]:
         _suite(
             "tests/property",
             "tests/integration/test_gallery_lock.py::test_figure_lock",
-            extra=("--ignore=tests/property/test_experiment_invariants.py",),
         ),
-        # The experiment-invariants suite needs a readiness store built by
-        # the retired experiment surface CLI (`comp run --spec ...`); with no
-        # surviving builder it skips cleanly without --experiment-db instead
-        # of failing the release on a dead command (TODO135 round 6).
-        _suite("tests/property/test_experiment_invariants.py"),
     ]
 
 

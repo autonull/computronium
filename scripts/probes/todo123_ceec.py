@@ -17,7 +17,6 @@ from pathlib import Path
 from typing import Final
 
 from computronium.experiment.evidence.ceec_export import export_claims_to_ceec
-
 from computronium.experiment.evidence.store import RecordStore, StoreConfig
 
 __all__ = ["main"]
