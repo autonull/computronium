@@ -294,11 +294,15 @@ def _is_geometry_task_compatible(
     if domain == "graph" or geometry == "graph":
         return domain == "graph" and geometry == "graph"
 
-    # conv unfolds a 2-D/3-D grid, nca updates a cell grid, and a spatial
-    # lattice is a (depth, height, width) field: a flat feature vector has
-    # no grid. Measured 2026-12-10: cora's 2708x1433 input died in unfold;
-    # a flat char_ngram/cartpole input died in the first flatten.
-    if geometry in {"conv", "nca", "spatial_lattice"}:
+    # conv unfolds a 2-D/3-D grid: a flat feature vector has no grid to
+    # unfold. Measured 2026-12-10: cora's 2708x1433 input died in unfold;
+    # a flat char_ngram/cartpole input died in the first flatten. NCA and
+    # spatial_lattice are not in this branch: both builders consume a flat
+    # vector by construction (nca reshapes it onto its grid, a spatial
+    # lattice projects any input width onto its sites), measured
+    # 2026-12-12 (TODO136 C5: both train bypassed on xor/char_ngram while
+    # conv dies in training on the same tasks).
+    if geometry == "conv":
         return rank >= 3
 
     # The token lane is a property of both sides: the task declares token ids

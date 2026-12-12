@@ -33,9 +33,11 @@ from computronium.experiment.schema.coordinate import Coordinate
 REFUSED = (
     ("char_ngram", "conv", GEOMETRY_TASK_RULE),
     ("char_ngram", "causal_transformer", TOKEN_LANE_RULE),
-    ("char_ngram", "spatial_lattice", GEOMETRY_TASK_RULE),
     ("cartpole", "conv", GEOMETRY_TASK_RULE),
     ("cartpole", "causal_transformer", TOKEN_LANE_RULE),
+    ("xor", "conv", GEOMETRY_TASK_RULE),
+    ("xor", "graph", GEOMETRY_TASK_RULE),
+    ("digits", "graph", GEOMETRY_TASK_RULE),
 )
 
 
@@ -162,6 +164,55 @@ def test_a_void_cross_axis_pairing_is_refused_by_name() -> None:
         "xor",
     )
     assert diffusion is not None and "diffusion" in diffusion
+
+
+def test_nca_and_spatial_lattice_consume_flat_tasks() -> None:
+    """TODO136 C5: the rank>=3 rule was wrong for nca/spatial_lattice.
+
+    Measured 2026-12-12 (``scripts/probes/todo136_refusal_settle_probes.py``):
+    bypassed, both train on xor/char_ngram — nca reshapes the flat vector
+    onto its grid, a spatial lattice projects any input width onto its
+    sites — while conv dies in training on the same tasks, so the rule
+    now applies to conv only.
+    """
+    for task in ("xor", "char_ngram"):
+        for geometry in ("nca", "spatial_lattice"):
+            refusal = task_refusal(
+                _coordinate(task, geometry), task_shape(task, "cpu"), task
+            )
+            assert refusal is None, (task, geometry, refusal)
+
+
+SETTLE_LEGAL = (
+    ("diffusion", "recurrent", "temporal_trace"),
+    ("error_predictive_coding", "feedforward", "local_goodness"),
+    ("predictive_settling", "feedforward", "local_goodness"),
+    ("spike_integration", "feedforward", "temporal_trace"),
+    ("pc_alm", "feedforward", "pc_alm"),
+)
+
+
+@pytest.mark.parametrize(("dynamics", "geometry", "credit"), SETTLE_LEGAL)
+def test_settle_dynamics_have_a_legal_pairing(
+    dynamics: str, geometry: str, credit: str
+) -> None:
+    """TODO136 C6: one legal pairing per settle dynamics on digits.
+
+    The pairing trains (probe-verified on digits at a 4-batch budget);
+    the startup pairing (reference credit/geometry) is refused by name.
+    """
+    legal = task_refusal(
+        _coordinate("digits", geometry, credit=credit, dynamics=dynamics),
+        task_shape("digits", "cpu"),
+        "digits",
+    )
+    assert legal is None, (dynamics, geometry, credit, legal)
+    startup = task_refusal(
+        _coordinate("digits", "feedforward", credit="gradient", dynamics=dynamics),
+        task_shape("digits", "cpu"),
+        "digits",
+    )
+    assert startup is not None, dynamics
 
 
 def test_the_correct_pairings_stay_legal() -> None:

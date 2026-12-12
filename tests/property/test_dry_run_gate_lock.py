@@ -147,7 +147,15 @@ def test_gradient_accepts_feedforward_digits() -> None:
 
 
 def test_compose_dry_run_catches_failure() -> None:
-    """Direct compose + dry-run must catch the failure."""
+    """Compose catches the failure by its declared rule name.
+
+    Measured 2026-12-12 (TODO136): this coordinate's void is corroborated
+    in the registry, so ``SystemConfig`` validation refuses it at compose
+    (``random_projections_layered_geometry``) before any dry-run; the
+    dry-run probe remains the backstop for failures no declaration names.
+    """
+    from computronium.core.exceptions import StructuralVoidError
+
     coord = Coordinate(
         substrate="digital",
         geometry="conv",
@@ -158,24 +166,14 @@ def test_compose_dry_run_catches_failure() -> None:
         params={},
     )
     shape = task_shape("digits")
-    # compose_cell_system should succeed (it doesn't run dry-run)
-    cell = compose_cell_system(
-        coordinate=coord,
-        geometry={},
-        input_shape=shape.input_shape,
-        output_dim=shape.output_dim,
-        param_budget=50000,
-    )
-    assert cell is not None
-
-    # But the dry-run function should catch it
-    from computronium.experiment.kernel.compose import _dry_run_trainable
-
-    ok, reason = _dry_run_trainable(
-        coord, {}, shape.input_shape, shape.output_dim, 50000
-    )
-    assert ok is False
-    assert "all-zero pseudo-gradient" in reason or "layered FA contract" in reason
+    with pytest.raises(StructuralVoidError, match="all-zero pseudo-gradient"):
+        compose_cell_system(
+            coordinate=coord,
+            geometry={},
+            input_shape=shape.input_shape,
+            output_dim=shape.output_dim,
+            param_budget=50000,
+        )
 
 
 def test_known_bad_coordinate_rejected() -> None:
