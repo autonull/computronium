@@ -258,6 +258,10 @@ KNOWN_LONG: tuple[tuple[str, int], ...] = (
         300,
     ),
     (
+        "tests/unit/measure/test_a_node_job_produces_an_experiment_batch.py::test_a_run_fans_out_over_two_nodes",
+        300,
+    ),
+    (
         "tests/unit/measure/test_a_node_job_produces_an_experiment_batch.py::test_a_second_job_is_refused_and_cancel_stops_it",
         300,
     ),

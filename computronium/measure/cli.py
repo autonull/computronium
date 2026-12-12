@@ -1097,38 +1097,97 @@ def _run_node_update(base: str, token_value: str | None) -> int:
     return 0 if code == 200 else 1
 
 
+def _run_node_jobs(
+    bases: list[str],
+    token_value: str | None,
+    command: str | None,
+    argv: list[str],
+    wait_timeout: float,
+) -> tuple[int, list[dict[str, object]]]:
+    """Post one job per node and poll them all to a finish.
+
+    Returns (exit code, one record per node, annotated with its node):
+    2 when a node refuses the submission, 0 when every job is done
+    with returncode 0, else 1.
+    """
+    # Keyed by node, not job id: two nodes mint job ids from a stamp
+    # plus a counter, so ids collide across nodes within one second.
+    pending: dict[str, str] = {}
+    records: dict[str, dict[str, object]] = {}
+    refused = False
+    for base in bases:
+        code, record = _node_request(
+            base, token_value, "POST", "/v1/jobs", {"command": command, "argv": argv}
+        )
+        if code != 202:
+            refused = True
+            records[base] = {
+                "node": base,
+                "status": "refused",
+                "error": record.get("error", code),
+            }
+            continue
+        pending[base] = str(record["id"])
+    deadline = time.monotonic() + wait_timeout
+    while pending and time.monotonic() < deadline:
+        for base, job_id in list(pending.items()):
+            code, record = _node_request(base, token_value, "GET", f"/v1/jobs/{job_id}")
+            if code == 200 and record.get("status") != "running":
+                records[base] = {"node": base, **record}
+                del pending[base]
+        if pending:
+            time.sleep(0.5)
+    for base, job_id in pending.items():
+        records[base] = {"node": base, "id": job_id, "status": "running"}
+    ordered = [records[base] for base in bases]
+    if refused:
+        return 2, ordered
+    done = all(
+        record.get("status") == "done" and record.get("returncode") == 0
+        for record in ordered
+    )
+    return (0 if done else 1), ordered
+
+
 def _run_node_call(args: argparse.Namespace) -> int:
-    base = f"http://{args.host}:{args.port}"
+    bases = [f"http://{args.host}:{args.port}"] + [
+        f"http://{host}:{port}" for host, port in args.also or []
+    ]
     token_value = (
         Path(args.token_file).read_text(encoding="utf-8").strip()
         if args.token_file and Path(args.token_file).exists()
         else None
     )
     if args.request == "status":
-        code, payload = _node_request(base, token_value, "GET", "/v1/status")
-        print(json.dumps(payload, indent=2, sort_keys=True))
-        return 0 if code == 200 else 1
+        results = []
+        all_ok = True
+        for base in bases:
+            code, payload = _node_request(base, token_value, "GET", "/v1/status")
+            all_ok = all_ok and code == 200
+            results.append({"node": base, **payload} if len(bases) > 1 else payload)
+        print(
+            json.dumps(
+                results[0] if len(bases) == 1 else results, indent=2, sort_keys=True
+            )
+        )
+        return 0 if all_ok else 1
     if args.request == "update":
-        return _run_node_update(base, token_value)
-    code, record = _node_request(
-        base,
+        codes = [_run_node_update(base, token_value) for base in bases]
+        return 0 if all(code == 0 for code in codes) else 2 if 2 in codes else 1
+    code, records = _run_node_jobs(
+        bases,
         token_value,
-        "POST",
-        "/v1/jobs",
-        {"command": args.job_command, "argv": list(args.job_argv)},
+        args.job_command,
+        list(args.job_argv),
+        float(args.wait_timeout),
     )
-    if code != 202:
-        print(f"node call: {record.get('error', code)}", file=sys.stderr)
+    if len(bases) == 1 and code == 2:
+        print(f"node call: {records[0].get('error', code)}", file=sys.stderr)
         return 2
-    job_id = str(record["id"])
-    deadline = time.monotonic() + float(args.wait_timeout)
-    while time.monotonic() < deadline:
-        code, record = _node_request(base, token_value, "GET", f"/v1/jobs/{job_id}")
-        if code == 200 and record.get("status") != "running":
-            break
-        time.sleep(0.5)
-    print(json.dumps(record, indent=2, sort_keys=True))
-    return 0 if record.get("status") == "done" and record.get("returncode") == 0 else 1
+    print(
+        json.dumps(records[0] if len(bases) == 1 else records, indent=2, sort_keys=True)
+    )
+    return code
 
 
 def _run_node(args: argparse.Namespace) -> int:
@@ -1248,6 +1307,14 @@ def _run_doctor(args: argparse.Namespace) -> int:
     return 0
 
 
+def _host_port(spec: str) -> tuple[str, int]:
+    host, sep, port = spec.rpartition(":")
+    if not sep or not host or not port.isdigit():
+        msg = f"expected HOST:PORT, got {spec!r}"
+        raise argparse.ArgumentTypeError(msg)
+    return host, int(port)
+
+
 def _add_node_parser(sub: argparse._SubParsersAction) -> None:
     node = sub.add_parser("node", help=COMMAND_HELP["node"])
     actions = node.add_subparsers(dest="node_action", required=True)
@@ -1270,6 +1337,15 @@ def _add_node_parser(sub: argparse._SubParsersAction) -> None:
     call = actions.add_parser("call", help="direct a node")
     call.add_argument("--host", default="127.0.0.1")
     call.add_argument("--port", type=int, default=8000)
+    call.add_argument(
+        "--also",
+        action="append",
+        type=_host_port,
+        default=None,
+        metavar="HOST:PORT",
+        help="also direct this request at the node on HOST:PORT "
+        "(repeatable); a run posts one job per node and polls them all",
+    )
     call.add_argument("--token-file", default=None)
     call.add_argument("--wait-timeout", type=float, default=3600.0)
     call.add_argument("request", choices=["status", "run", "update"])

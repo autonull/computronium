@@ -217,7 +217,7 @@ Entry Points → Tasks & Data → Experiment Kernel → 6-Axis Ontology → Syst
 | **🎯 Tasks & Data** | 11 domains, 35 tasks |
 | **🧪 Measure** | `measure`, `search` and `loop` over the six-axis space into ExperimentBatch files; 6 declared knobs, 63 objectives (54 measured); one result row per attempt, a time limit per worker, claims computed by scanning the files |
 | **🧬 6-Axis Ontology** | 10 substrates, 12 geometries, 8 dynamics, 6 plasticities, 19 credits, 18 updates = 73 primitives |
-| **🏗️ System & Composition** | 6-axis config × SystemTrainerConfig (34 fields), `compose_joint_system` factory |
+| **🏗️ System & Composition** | 6-axis config × SystemTrainerConfig (36 fields), `compose_joint_system` factory |
 | **⚡ Training Loop** | Epoch history: train_acc, train_energy, train_loss, val_acc, val_loss + evaluator adds param_count, walltime_s |
 | **💾 ExperimentBatches** | SQLite files written by `measure`, code-version guarded, one result row per attempt; Record schema v3 with 19 fields; claims scan every file |
 | **📊 Surface & Governance** | 5 verification levels (L1–L5), 4 workspace packages, `comp measure/search/loop/report` |

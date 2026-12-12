@@ -238,3 +238,54 @@ def test_the_node_call_runs_a_job_end_to_end(tmp_path: Path) -> None:
         snapshots = scan_batches(results_dir)
         assert snapshots
         assert all(row.status == "ok" for snap in snapshots for row in snap.results)
+
+
+@pytest.mark.timeout(300)
+def test_a_run_fans_out_over_two_nodes(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    token_file = tmp_path / "node.token"
+    token_file.write_text(_TOKEN + "\n", encoding="utf-8")
+    dir_a = tmp_path / "exp-a"
+    dir_b = tmp_path / "exp-b"
+    with _node(dir_a) as base_a, _node(dir_b) as base_b:
+        argv = [
+            "node",
+            "call",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            base_a.rsplit(":", 1)[-1],
+            "--also",
+            f"127.0.0.1:{base_b.rsplit(':', 1)[-1]}",
+            "--token-file",
+            str(token_file),
+            "run",
+            "measure",
+            "--task",
+            "xor",
+            "--seeds",
+            "1",
+            "--epochs",
+            "1",
+            "--device",
+            "cpu",
+        ]
+        assert main(argv) == 0
+        records = json.loads(capsys.readouterr().out)
+        assert isinstance(records, list) and len(records) == 2
+        assert {record["node"] for record in records} == {base_a, base_b}
+        assert all(
+            record["status"] == "done" and record["returncode"] == 0
+            for record in records
+        )
+    for results_dir in (dir_a, dir_b):
+        snapshots = scan_batches(results_dir)
+        assert len(snapshots) == 1
+        assert all(row.status == "ok" for snap in snapshots for row in snap.results)
+
+
+def test_a_malformed_also_node_is_refused_at_parse() -> None:
+    with pytest.raises(SystemExit) as exc:
+        main(["node", "call", "--also", "noport", "status"])
+    assert exc.value.code == 2
