@@ -53,13 +53,20 @@ def _named_rule(message: str) -> str:
     return name
 
 
-def _coordinate(task: str, geometry: str) -> Coordinate:
+def _coordinate(
+    task: str,
+    geometry: str,
+    *,
+    credit: str = "gradient",
+    dynamics: str = "instantaneous",
+    plasticity: str = "null",
+) -> Coordinate:
     return Coordinate(
         substrate="digital",
         geometry=geometry,
-        dynamics="instantaneous",
-        plasticity="null",
-        credit="gradient",
+        dynamics=dynamics,
+        plasticity=plasticity,
+        credit=credit,
         update="euclidean",
         params={},
     )
@@ -115,6 +122,67 @@ def test_a_legal_system_keeps_its_rule_free() -> None:
             _coordinate("char_ngram", "feedforward"),
             task_shape("char_ngram", "cpu"),
             "char_ngram",
+        )
+        is None
+    )
+
+
+def test_a_void_cross_axis_pairing_is_refused_by_name() -> None:
+    """Cross-axis void constraints refuse at the planner, not in a worker.
+
+    Measured 2026-12-12 (TODO135 C2/C3): surrogate-off-routing,
+    thermodynamic-on-instantaneous and readout-replacing-plasticity x
+    gradient cells died in workers as ``illegal`` errors; the correct
+    pairings train (probe-verified on xor).
+    """
+    surrogate = task_refusal(
+        _coordinate("xor", "feedforward", credit="surrogate"),
+        task_shape("xor", "cpu"),
+        "xor",
+    )
+    assert surrogate is not None and "surrogate" in surrogate
+
+    thermo = task_refusal(
+        _coordinate("xor", "feedforward", credit="thermodynamic_contrast"),
+        task_shape("xor", "cpu"),
+        "xor",
+    )
+    assert thermo is not None and "thermodynamic" in thermo
+
+    readout = task_refusal(
+        _coordinate("xor", "feedforward", plasticity="conflict_adaptive"),
+        task_shape("xor", "cpu"),
+        "xor",
+    )
+    assert readout is not None and "readout" in readout
+
+    diffusion = task_refusal(
+        _coordinate("xor", "feedforward", dynamics="diffusion"),
+        task_shape("xor", "cpu"),
+        "xor",
+    )
+    assert diffusion is not None and "diffusion" in diffusion
+
+
+def test_the_correct_pairings_stay_legal() -> None:
+    assert (
+        task_refusal(
+            _coordinate("xor", "routing", credit="surrogate"),
+            task_shape("xor", "cpu"),
+            "xor",
+        )
+        is None
+    )
+    assert (
+        task_refusal(
+            _coordinate(
+                "xor",
+                "feedforward",
+                credit="thermodynamic_contrast",
+                dynamics="energy_minimization",
+            ),
+            task_shape("xor", "cpu"),
+            "xor",
         )
         is None
     )

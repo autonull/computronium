@@ -11,6 +11,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from functools import lru_cache
 from itertools import chain, islice
 from typing import TYPE_CHECKING, Any, Final
 
@@ -207,6 +208,15 @@ def compiled_void_rules() -> tuple[
     Compile once per scan and pass the result to :func:`void_refusal`;
     recompiling per cell is quadratic in the number of constraints.
     """
+    return _compiled_void_constraints()
+
+
+@lru_cache(maxsize=1)
+def _compiled_void_rules_cached() -> tuple[
+    list[tuple[str, Callable[[tuple[str, ...]], Any]]],
+    list[tuple[str, Callable[[tuple[str, ...]], Any]]],
+]:
+    """The compiled void rules, built once for per-cell refusal checks."""
     return _compiled_void_constraints()
 
 
@@ -519,11 +529,15 @@ def task_refusal(
 ) -> str | None:
     """The declared task-shape rule a box breaks, else ``None``.
 
-    One home for the four rules the planner applies to a coordinate, so the
-    composer refuses the same box the planner never proposes: a box that
-    trains into a shape raise is not a measurement failure, it is a box the
-    declared space already refuses (measured 2026-12-10: four conv and
-    causal-transformer cells on flat tasks died inside the first batch).
+    One home for the shape rules the planner applies to a coordinate, plus
+    the declared void constraints (cross-axis compatibility, e.g. a
+    surrogate credit off the routing geometry), so the composer refuses the
+    same box the planner never proposes: a box that trains into a shape
+    raise is not a measurement failure, it is a box the declared space
+    already refuses (measured 2026-12-10: four conv and causal-transformer
+    cells on flat tasks died inside the first batch; measured 2026-12-12:
+    void-rule cells died in workers as ``illegal`` errors instead of
+    refusing, TODO135 C2/C3).
     """
     token = _token_lane_rule(coordinate, task_shape)
     if token is not None:
@@ -533,7 +547,12 @@ def task_refusal(
     lane = _target_lane_rule(coordinate, task_shape.target_kind)
     if lane is not None:
         return lane
-    return _batch_layout_rule(coordinate, task_shape.batch_layout)
+    layout = _batch_layout_rule(coordinate, task_shape.batch_layout)
+    if layout is not None:
+        return layout
+    if task_id is None:
+        return None
+    return void_refusal(_compiled_void_rules_cached(), coordinate, task_id)
 
 
 class VoidCache:
