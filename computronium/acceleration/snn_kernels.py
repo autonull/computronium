@@ -15,16 +15,17 @@ from computronium.acceleration.kernel_backend import (
     HardwareTarget,
     KernelConfig,
     LinearView,
+    _LinearBoundBackend,
     clip_global_norm,
     heavy_ball,
-    linear_views,
+    plain_stack_ok,
 )
 
 if TYPE_CHECKING:
     from computronium.ontology import System
 
 
-class SNNKernelBackend:
+class SNNKernelBackend(_LinearBoundBackend):
     """Spiking STDP kernel backend.
 
     Implements:
@@ -70,13 +71,6 @@ class SNNKernelBackend:
         self._lr = float(extra.get("learning_rate", 0.01) or 0.01)  # type: ignore[arg-type]
         self._reference_aligned = False
 
-    def bind_system(self, system: System) -> None:
-        """Bind the kernel to a System's geometry (its only layer source)."""
-        layers = linear_views(system.geometry)
-        if layers:
-            self._layers = layers
-            self._bind_reference(system)
-
     def _bind_reference(self, system: System) -> None:
         """Adopt the bound spike-integration + temporal-trace semantics.
 
@@ -97,7 +91,7 @@ class SNNKernelBackend:
             return
         if getattr(credit_cfg, "homeostatic_scaling", False):
             return
-        if not self._plain_stack_ok(system):
+        if not plain_stack_ok(system, len(self._layers)):
             return
         self._settle_steps = int(getattr(dynamics_cfg, "max_steps", self._settle_steps))
         self._settle_step_size = float(getattr(dynamics_cfg, "step_size", 0.1))
@@ -108,21 +102,6 @@ class SNNKernelBackend:
         self._tau_post = float(getattr(credit_cfg, "tau_post", 0.9))
         self._credit_clip = float(getattr(credit_cfg, "grad_clip", 0.0) or 0.0)
         self._reference_aligned = True
-
-    def _plain_stack_ok(self, system: System) -> bool:
-        """Whether the bound geometry is a plain feedforward digital stack."""
-        topology = str(
-            getattr(getattr(system.geometry, "config", None), "topology_type", "") or ""
-        )
-        if topology not in {"feedforward", ""}:
-            return False
-        if getattr(getattr(system.geometry, "config", None), "recurrent_weight", None):
-            return False
-        substrate = getattr(system, "substrate", None)
-        if substrate is not None and type(substrate).__name__ != "DigitalSubstrate":
-            return False
-        params = getattr(system.geometry, "params", None)
-        return params is not None and len(params) == 2 * len(self._layers)
 
     def _settle_spikes(self, x: Tensor) -> tuple[list[Tensor], list[list[Tensor]]]:
         """Layerwise LIF settle mirroring the reference dynamics:

@@ -20,11 +20,11 @@ from computronium.acceleration.kernel_backend import (
     HardwareTarget,
     KernelConfig,
     LinearView,
+    _LinearBoundBackend,
     cfg_float,
     cfg_str,
     clip_global_norm,
     heavy_ball,
-    linear_views,
 )
 from computronium.core.utils.activations import get_activation
 
@@ -32,7 +32,7 @@ if TYPE_CHECKING:
     from computronium.ontology import System
 
 
-class FFKernelBackend:
+class FFKernelBackend(_LinearBoundBackend):
     """Forward-Forward kernel backend.
 
     Implements the Forward-Forward algorithm with positive/negative passes
@@ -67,13 +67,6 @@ class FFKernelBackend:
         self._activation = get_activation(cfg_str(config, "activation", "relu"))
         self._momentum = cfg_float(config, "momentum", 0.0)
         self._velocity = {}
-
-    def bind_system(self, system: System) -> None:
-        """Bind the kernel to a System's geometry (its only layer source)."""
-        layers = linear_views(system.geometry)
-        if layers:
-            self._layers = layers
-            self._bind_reference(system)
 
     def _bind_reference(self, system: System) -> None:
         """Adopt the bound credit's goodness-objective semantics.
@@ -174,7 +167,7 @@ class FFKernelBackend:
         return self._forward_layers(x)
 
 
-class PEPITAKernelBackend:
+class PEPITAKernelBackend(_LinearBoundBackend):
     """PEPITA kernel backend.
 
     Error-modulated forward-forward with fixed feedback matrix.
@@ -210,13 +203,6 @@ class PEPITAKernelBackend:
         self._grad_clip = cfg_float(config, "grad_clip", 0.0)
         self._reference_aligned = False
         self._reference_feedback = None
-
-    def bind_system(self, system: System) -> None:
-        """Bind the kernel to a System's geometry (its only layer source)."""
-        layers = linear_views(system.geometry)
-        if layers:
-            self._layers = layers
-            self._bind_reference(system)
 
     def _bind_reference(self, system: System) -> None:
         """Clone the bound credit's fixed feedback matrix and scale.

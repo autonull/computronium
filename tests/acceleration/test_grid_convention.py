@@ -91,7 +91,7 @@ TILED_KERNELS = [
 
 def test_the_census_is_not_empty() -> None:
     """A census that finds nothing would pass every assertion below."""
-    assert len(TILED_KERNELS) == 3, [n.name for _, n in TILED_KERNELS]
+    assert len(TILED_KERNELS) == 2, [n.name for _, n in TILED_KERNELS]
 
 
 def test_grid_2d_is_row_major_over_the_output() -> None:
@@ -102,7 +102,7 @@ def test_grid_2d_is_row_major_over_the_output() -> None:
 def test_a_tiled_kernel_takes_its_tile_from_the_helper(kernel: str) -> None:
     """The pid binding is in `grid.py` and nowhere else."""
     node = next(n for _, n in TILED_KERNELS if n.name == kernel)
-    assert "grid.tile_2d" in _calls(node), f"{kernel} builds its own tile"
+    assert {"grid.tile_2d", "tile_2d"} & _calls(node), f"{kernel} builds its own tile"
     assert not [call for call in _calls(node) if call.endswith("program_id")], (
         f"{kernel} reads tl.program_id itself"
     )
@@ -112,7 +112,9 @@ def test_a_tiled_kernel_takes_its_tile_from_the_helper(kernel: str) -> None:
 def test_a_tiled_kernel_stores_through_the_helper(kernel: str) -> None:
     """A 2-D store address is computed once, in `grid.store_2d`."""
     node = next(n for _, n in TILED_KERNELS if n.name == kernel)
-    assert "grid.store_2d" in _calls(node), f"{kernel} builds its own store address"
+    assert {"grid.store_2d", "store_2d"} & _calls(node), (
+        f"{kernel} builds its own store address"
+    )
     for call in ast.walk(node):
         if (
             isinstance(call, ast.Call)

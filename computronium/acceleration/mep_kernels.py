@@ -15,10 +15,10 @@ from computronium.acceleration.kernel_backend import (
     HardwareTarget,
     KernelConfig,
     LinearView,
+    _LinearBoundBackend,
     cfg_float,
     clip_global_norm,
     heavy_ball,
-    linear_views,
 )
 from computronium.core.losses import compute_loss
 from computronium.core.utils.activations import get_activation
@@ -29,11 +29,12 @@ if TYPE_CHECKING:
     from computronium.ontology import System
 
 
-class MEPKernelBackend:
+class MEPKernelBackend(_LinearBoundBackend):
     """MEP kernel backend: bound gradient/routing mirror (Muon NS5 via newton_schulz5)."""
 
     name = AlgorithmFamily.MEP
     supports_momentum = True
+    _layers_attr = "_transition_modules"
 
     def __init__(self) -> None:
         self._transition_modules: list[LinearView] = []
@@ -64,19 +65,6 @@ class MEPKernelBackend:
         self._velocity = {}
         self._grad_clip = cfg_float(config, "grad_clip", 0.0)
         self._reference_aligned = False
-
-    def bind_system(self, system: System) -> None:
-        """Bind the kernel to a System's geometry.
-
-        ``geometry.transition_modules`` exists but is a *method*, and a
-        ``hasattr`` check cannot tell a method from a value: the rung used to
-        store the bound method and fail on the first ``for module in ...``. The
-        geometry's parameters are the layer stack, so the views are the answer.
-        """
-        layers = linear_views(system.geometry)
-        if layers:
-            self._transition_modules = layers
-            self._bind_reference(system)
 
     def _bind_reference(self, system: System) -> None:
         """Adopt the bound instantaneous + gradient semantics.
@@ -248,17 +236,6 @@ class MEPKernelBackend:
                 "call bind_system(system) first"
             )
         return self._train_step_reference(x, y)
-
-    def _apply_gradient(self, idx: int, attr: str, grad: Tensor, lr: float) -> None:
-        """Apply gradient to module weight or bias."""
-        module = self._transition_modules[idx]
-        if hasattr(module, attr):
-            tensor = getattr(module, attr)  # type: ignore[attr-defined]
-            if tensor is not None:
-                name = f"transition.{idx}.{attr}"
-                tensor.add_(
-                    lr * heavy_ball(self._velocity, name, tensor, grad, self._momentum)
-                )
 
 
 # Register backends for all HardwareTargets

@@ -309,6 +309,53 @@ def linear_views(geometry: object) -> list[LinearView]:
     return views
 
 
+def plain_stack_ok(system: System, num_layers: int) -> bool:
+    """Whether the bound geometry is a plain feedforward digital stack."""
+    topology = str(
+        getattr(getattr(system.geometry, "config", None), "topology_type", "") or ""
+    )
+    if topology not in {"feedforward", ""}:
+        return False
+    if getattr(getattr(system.geometry, "config", None), "recurrent_weight", None):
+        return False
+    substrate = getattr(system, "substrate", None)
+    if substrate is not None and type(substrate).__name__ != "DigitalSubstrate":
+        return False
+    params = getattr(system.geometry, "params", None)
+    return params is not None and len(params) == 2 * num_layers
+
+
+class _LinearBoundBackend:
+    """Shared ``bind_system`` for backends over a bound dense stack.
+
+    The geometry's parameters are the layer stack: ``linear_views`` builds
+    views over ``geometry.params``. ``geometry.transition_modules`` exists
+    but is a *method*, and a ``hasattr`` check cannot tell a method from a
+    value — the rung used to store the bound method and fail on the first
+    ``for module in ...``. The views are the answer.
+
+    On a non-empty stack the views land in ``_layers_attr`` (backends name
+    the attribute after their own vocabulary), ``_on_bind`` runs, then
+    ``_bind_reference`` adopts — or refuses — the bound semantics.
+    """
+
+    _layers_attr: ClassVar[str] = "_layers"
+
+    def bind_system(self, system: System) -> None:
+        """Bind the kernel to a System's geometry (its only layer source)."""
+        layers = linear_views(system.geometry)
+        if layers:
+            setattr(self, self._layers_attr, layers)
+            self._on_bind(layers)
+            self._bind_reference(system)
+
+    def _on_bind(self, layers: list[LinearView]) -> None:
+        """After the layers land, before reference adoption."""
+
+    def _bind_reference(self, system: System) -> None:
+        raise NotImplementedError
+
+
 __all__ = [
     "AlgorithmFamily",
     "HardwareTarget",
@@ -324,4 +371,5 @@ __all__ = [
     "extra_str",
     "heavy_ball",
     "linear_views",
+    "plain_stack_ok",
 ]

@@ -29,7 +29,7 @@ from __future__ import annotations
 import triton
 import triton.language as tl
 
-__all__ = ["cdiv", "grid_2d", "store_2d", "tile_2d"]
+__all__ = ["batched_outer_kernel", "cdiv", "grid_2d", "store_2d", "tile_2d"]
 
 
 def cdiv(n: int, block: int) -> int:
@@ -88,3 +88,40 @@ def store_2d(
         value,
         mask=mask_row[:, None] & mask_col[None, :],
     )
+
+
+@triton.jit
+def batched_outer_kernel(
+    pre_ptr,
+    post_ptr,
+    grad_ptr,
+    B,
+    D_in,
+    D_out,
+    BLOCK_IN: tl.constexpr,
+    BLOCK_OUT: tl.constexpr,
+):
+    """Fused batched outer product for weight gradients.
+
+    grad = sum_b outer(post_b, pre_b) / B, written row-major over the
+    output ``[D_out, D_in]`` through the shared tile/store convention.
+    """
+    offs_out, offs_in, mask_out, mask_in = tile_2d(D_out, D_in, BLOCK_OUT, BLOCK_IN)
+
+    acc = tl.zeros((BLOCK_OUT, BLOCK_IN), dtype=tl.float32)
+
+    for b in range(B):
+        pre = tl.load(
+            pre_ptr + b * D_in + offs_in[None, :],
+            mask=mask_in[None, :],
+            other=0.0,
+        )
+        post = tl.load(
+            post_ptr + b * D_out + offs_out[:, None],
+            mask=mask_out[:, None],
+            other=0.0,
+        )
+        acc += post * pre
+
+    acc /= B
+    store_2d(grad_ptr, acc, D_in, offs_out, offs_in, mask_out, mask_in)

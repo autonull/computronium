@@ -16,9 +16,9 @@ from computronium.acceleration.kernel_backend import (
     HardwareTarget,
     KernelConfig,
     LinearView,
+    _LinearBoundBackend,
     clip_global_norm,
     heavy_ball,
-    linear_views,
 )
 from computronium.core.utils.activations import get_activation
 
@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from computronium.ontology import System
 
 
-class HebbianKernelBackend:
+class HebbianKernelBackend(_LinearBoundBackend):
     """Bound Hebbian backend mirroring the temporal-trace credit."""
 
     name = AlgorithmFamily.HEBBIAN
@@ -61,13 +61,6 @@ class HebbianKernelBackend:
         self._velocity = {}
         self._grad_clip = float(extra.get("grad_clip", 0.0) or 0.0)  # type: ignore[arg-type]
         self._reference_aligned = False
-
-    def bind_system(self, system: System) -> None:
-        """Bind the kernel to a System's geometry (its only layer source)."""
-        layers = linear_views(system.geometry)
-        if layers:
-            self._layers = layers
-            self._bind_reference(system)
 
     def _bind_reference(self, system: System) -> None:
         """Adopt the bound instantaneous + temporal-trace semantics.

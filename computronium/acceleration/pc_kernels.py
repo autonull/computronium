@@ -15,18 +15,18 @@ from computronium.acceleration.kernel_backend import (
     HardwareTarget,
     KernelConfig,
     LinearView,
+    _LinearBoundBackend,
     clip_global_norm,
     extra_float,
     extra_str,
     heavy_ball,
-    linear_views,
 )
 
 if TYPE_CHECKING:
     from computronium.ontology import System
 
 
-class PCKernelBackend:
+class PCKernelBackend(_LinearBoundBackend):
     """Predictive Coding kernel backend.
 
     Implements Predictive Coding Network (PCN) with:
@@ -70,13 +70,6 @@ class PCKernelBackend:
         self._lr = extra_float(extra, "learning_rate", 0.01)
         self._grad_clip = extra_float(extra, "grad_clip", 0.0)
         self._reference_aligned = False
-
-    def bind_system(self, system: System) -> None:
-        """Bind the kernel to a System's geometry (its only layer source)."""
-        layers = linear_views(system.geometry)
-        if layers:
-            self._layers = layers
-            self._bind_reference(system)
 
     def _bind_reference(self, system: System) -> None:
         """Adopt the bound predictive-settling + goodness semantics.

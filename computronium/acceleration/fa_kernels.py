@@ -19,11 +19,11 @@ from computronium.acceleration.kernel_backend import (
     HardwareTarget,
     KernelConfig,
     LinearView,
+    _LinearBoundBackend,
     cfg_float,
     cfg_str,
     clip_global_norm,
     heavy_ball,
-    linear_views,
 )
 from computronium.core.losses import compute_loss, one_hot_like
 from computronium.core.utils.activations import get_activation
@@ -34,7 +34,7 @@ if TYPE_CHECKING:
     from computronium.ontology import System
 
 
-class FAKernelBackend:
+class FAKernelBackend(_LinearBoundBackend):
     """Feedback Alignment kernel backend.
 
     Implements fused FA backward loop with optional contrastive phases.
@@ -72,13 +72,6 @@ class FAKernelBackend:
         self._grad_clip = cfg_float(config, "grad_clip", 0.0)
         self._reference_aligned = False
         self._feedback_weights = []
-
-    def bind_system(self, system: System) -> None:
-        """Bind the kernel to a System's geometry (its only layer source)."""
-        layers = linear_views(system.geometry)
-        if layers:
-            self._layers = layers
-            self._bind_reference(system)
 
     def _bind_reference(self, system: System) -> None:
         """Capture the bound credit's feedback matrices and task loss.
@@ -295,39 +288,8 @@ try:  # ruff: ignore[too-many-statements, too-many-statements-in-try-clause]
             mask=mask_b[:, None] & mask_d[None, :],
         )
 
-    @triton.jit
-    def _fa_batched_outer_kernel(
-        pre_ptr,
-        post_ptr,
-        grad_ptr,
-        B,
-        D_in,
-        D_out,
-        BLOCK_IN: tl.constexpr,
-        BLOCK_OUT: tl.constexpr,
-    ):
-        """Fused batched outer product for weight gradients."""
-        offs_out, offs_in, mask_out, mask_in = grid.tile_2d(
-            D_out, D_in, BLOCK_OUT, BLOCK_IN
-        )
-
-        acc = tl.zeros((BLOCK_OUT, BLOCK_IN), dtype=tl.float32)
-
-        for b in range(B):
-            pre = tl.load(
-                pre_ptr + b * D_in + offs_in[None, :],
-                mask=mask_in[None, :],
-                other=0.0,
-            )
-            post = tl.load(
-                post_ptr + b * D_out + offs_out[:, None],
-                mask=mask_out[:, None],
-                other=0.0,
-            )
-            acc += post * pre
-
-        acc /= B
-        grid.store_2d(grad_ptr, acc, D_in, offs_out, offs_in, mask_out, mask_in)
+    # Single definition in grid.py; census/fixtures key on this path.
+    _fa_batched_outer_kernel = grid.batched_outer_kernel
 
     TRITON_IMPORTED_FA = True
 except ImportError:

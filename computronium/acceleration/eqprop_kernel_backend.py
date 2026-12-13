@@ -16,10 +16,11 @@ from computronium.acceleration.kernel_backend import (
     HardwareTarget,
     KernelConfig,
     LinearView,
+    _LinearBoundBackend,
     clip_global_norm,
     extra_float,
     heavy_ball,
-    linear_views,
+    plain_stack_ok,
 )
 from computronium.acceleration.triton_kernels import TritonEqPropOps
 from computronium.core.utils.activations import get_activation
@@ -28,7 +29,7 @@ if TYPE_CHECKING:
     from computronium.ontology import System
 
 
-class EqPropKernelBackend:
+class EqPropKernelBackend(_LinearBoundBackend):
     """Bound EqProp mirror: substrate-kernel settle + contrast step."""
 
     name = AlgorithmFamily.EQPROP
@@ -70,14 +71,9 @@ class EqPropKernelBackend:
         self._grad_clip = extra_float(extra, "grad_clip", 0.0)
         self._reference_aligned = False
 
-    def bind_system(self, system: System) -> None:
-        """Bind the kernel to a System's geometry (its only layer source)."""
-        layers = linear_views(system.geometry)
-        if layers:
-            self._layers = layers
-            self._device = layers[0].weight.device
-            self._dtype = layers[0].weight.dtype
-            self._bind_reference(system)
+    def _on_bind(self, layers: list[LinearView]) -> None:
+        self._device = layers[0].weight.device
+        self._dtype = layers[0].weight.dtype
 
     def _bind_reference(self, system: System) -> None:
         """Adopt the bound energy-minimization + thermodynamic-contrast semantics.
@@ -102,7 +98,7 @@ class EqPropKernelBackend:
             return
         if float(getattr(dynamics_cfg, "momentum", 0.0) or 0.0) != 0.0:
             return
-        if not self._plain_stack_ok(system):
+        if not plain_stack_ok(system, len(self._layers)):
             return
         for module in getattr(system.geometry, "_layers", []) or []:
             name = type(module).__name__.lower()
@@ -126,21 +122,6 @@ class EqPropKernelBackend:
         )
         self._max_energy = float(getattr(dynamics_cfg, "max_energy", 0.0) or 0.0)
         self._reference_aligned = True
-
-    def _plain_stack_ok(self, system: System) -> bool:
-        """Whether the bound geometry is a plain feedforward digital stack."""
-        topology = str(
-            getattr(getattr(system.geometry, "config", None), "topology_type", "") or ""
-        )
-        if topology not in {"feedforward", ""}:
-            return False
-        if getattr(getattr(system.geometry, "config", None), "recurrent_weight", None):
-            return False
-        substrate = getattr(system, "substrate", None)
-        if substrate is not None and type(substrate).__name__ != "DigitalSubstrate":
-            return False
-        params = getattr(system.geometry, "params", None)
-        return params is not None and len(params) == 2 * len(self._layers)
 
     def _init_acts(self, x: Tensor) -> list[Tensor]:
         """Feedforward init activations over the bound stack."""

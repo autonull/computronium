@@ -1186,6 +1186,40 @@ Two findings (diag: `scripts/probes/todo137_phase35_purge_diag.py`):
   `c9285429` without these changes.) Ruff/pyright clean.
   Diag after: `_extract_layers` copies 0; trio `forward` present.
 
+## Phase 36 (2026-12-13) — dead MEP seam deleted; bind/plain-stack/batched-outer dedup
+
+Four findings (diag: `scripts/probes/todo137_phase36_purge_diag.py`):
+
+- `MEPKernelBackend._apply_gradient` had zero callers tree-wide; the live
+  `_apply_weight_grads`/`_apply_bias_grads` pair superseded it (and it
+  applied `add_` where the pair subtracts). Deleted.
+- `_plain_stack_ok` was byte-identical in the EqProp and SNN backends.
+  Moved to `kernel_backend.plain_stack_ok(system, num_layers)`; both copies
+  deleted, call sites pass `len(self._layers)`.
+- `bind_system` was the same five lines in six backends and the same shape
+  in TP/MEP under different layer-attribute names; EqProp additionally
+  captures device/dtype. `_LinearBoundBackend` in `kernel_backend` now owns
+  it (`_layers_attr` ClassVar names the attribute, `_on_bind` is the
+  pre-adoption hook); nine classes inherit, eight copies deleted. Backprop
+  keeps its own (no reference adoption). MEP's transition_modules rationale
+  moved into the base docstring.
+- `_fa_batched_outer_kernel` / `_tp_batched_outer_kernel` were
+  byte-identical Triton kernels. One definition (`batched_outer_kernel`)
+  now lives in `grid.py`; both modules alias it, so census/fixture paths
+  are unchanged. The grid-convention census pin drops 3→2 AST-defined
+  tiled kernels and accepts bare helper calls from `grid.py`'s own kernel.
+
+Kept look-alike: `LinearView.source` reads zero via attribute syntax but is
+read via `getattr(layer, "source", None)` in FA's `_bind_reference`.
+
+- Locks: momentum+truth+reach+rung/attach parity+undefined+triton
+  availability/defect audit+FA dispatch+all nine parity locks 145 passed
+  (1 census-pin failure fixed as above); full `tests/acceleration/` 264
+  passed/75 skipped. Ruff/pyright clean. Diag after: `_apply_gradient` 0
+  refs; `_plain_stack_ok` 0 refs; `bind_system` defined only in
+  protocol+base (+backprop/bound variants); one `batched_outer_kernel`
+  definition.
+
 ## Progress
 
 | date | marker | evidence |
@@ -1226,3 +1260,4 @@ Two findings (diag: `scripts/probes/todo137_phase35_purge_diag.py`):
 | 2026-12-13 | Phase 33: salvage register P21-32 | Operator audit: no restore candidates in P21-32 deletions — every surface covered by live twin (inline heavy_ball, SettleTelemetry, tl.load, extra beta, spectral_normalize) or vestigial-by-construction. Archived P19-style: branch `archive/todo137-phases21-32-deleted` @ `96d69d6f` + 24 snapshots + register. Diag verifies absence/twins/snapshots; undefined-name 10 passed. |
 | 2026-12-13 | Phase 34: duplicated helpers consolidated | Byte-identical `_cfg_int`/`_cfg_float`/`_cfg_str` copies (≤4 files) + nested `_num`/`_text` closures (EqProp/PC) moved to shared `kernel_backend.cfg_*`/`extra_*` beside `heavy_ball`; 24 call sites repointed, copies deleted. Suites 63 passed; ruff/pyright clean; diag single-definition. |
 | 2026-12-13 | Phase 35: _extract_layers dedup + bound forward | 9 identical `_extract_layers` one-liners deleted (call sites use shared `linear_views`); `_BoundSystemBackend.forward` delegates to bound system — probe: gate passes forward+step parity on tile/pcalm/fast_weight factory systems (was detach-on-sight in evaluate path, cf P8 SNN). Suites 99 passed; 4 tile-keyword failures pre-existing at base. |
+| 2026-12-13 | Phase 36: dead seam + bind/plain-stack/batched-outer dedup | Deleted dead `MEPKernelBackend._apply_gradient` (0 refs, wrong-sign `add_` vs live pair's `sub_`); `_plain_stack_ok` → shared `kernel_backend.plain_stack_ok`; `bind_system` ×8 copies → `_LinearBoundBackend` base (`_layers_attr`/`_on_bind` hooks, nine classes inherit); identical FA/TP batched-outer Triton kernels → one `grid.batched_outer_kernel`, both modules alias (census paths unchanged; grid-convention pin 3→2). Locks 145 passed + full acceleration 264 passed/75 skipped; ruff/pyright clean. |
