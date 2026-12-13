@@ -115,11 +115,19 @@ def render_counts(data: dict[str, object]) -> str:
 
 
 def _classify(rows: Sequence[Result]) -> tuple[str, str | None, int, str | None]:
-    """One entry's classification from its rows: class, cause, ok seeds, error."""
-    ok_rows = [row for row in rows if row.status == "ok"]
+    """One entry's classification from its rows: class, cause, ok seeds, error.
+
+    Only ok rows carrying their primary metric count: a row whose
+    ``score()`` is ``None`` ran but produced no quality signal, so it
+    cannot make the entry read measured/thin (TODO136 F8 — regression
+    rows once read measured on a hollow ``val_acc = 0.0`` sentinel).
+    """
+    ok_rows = [row for row in rows if row.status == "ok" and row.score() is not None]
     if ok_rows:
         seeds = len({row.seed for row in ok_rows})
         return ("measured" if seeds >= 2 else "thin"), None, seeds, None
+    if any(row.status == "ok" for row in rows):
+        return "unattributed", None, 0, None
     refused = [row for row in rows if row.status == "refused"]
     if refused:
         return "refused", refused[0].cause, 0, refused[0].error

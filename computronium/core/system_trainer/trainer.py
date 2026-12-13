@@ -155,7 +155,12 @@ class SystemTrainer:
             self.global_step % self.config.harvest_every_n == 0
             and self.val_data is not None
         ):
-            score = self.validate()["val_acc"]
+            validation = self.validate()
+            score = validation.get("val_acc")
+            if score is None:
+                # Regression targets carry no val_acc; harvest on the loss
+                # (negated into the same maximize convention).
+                score = -validation.get("val_loss", float("inf"))
             if score >= self._best_score:
                 self._best_score = score
                 self._best_theta = {
@@ -496,7 +501,7 @@ class SystemTrainer:
         loss_fn = getattr(self.system, "loss_fn", None)
         sequence = is_sequence_geometry(self.system.geometry)
         val_loss_sum = 0.0
-        val_correct = 0
+        val_correct: float | None = None
         num_samples = 0
 
         with torch.no_grad(), self._autocast:
@@ -538,16 +543,24 @@ class SystemTrainer:
                 y = _align_target_rows(logits, y)
                 batch_loss = compute_loss(loss_fn, logits, y)
                 val_loss_sum += batch_loss.item() * logits.shape[0]
-                val_correct += accuracy_tensor(logits, y).item() * logits.shape[0]
+                # A float target has no classes: accuracy is undefined, so
+                # no val_acc key at all — a recorded 0.0 would read as a
+                # measured quality signal on every regression row (F8).
+                if not y.is_floating_point():
+                    val_correct = (val_correct or 0.0) + accuracy_tensor(
+                        logits, y
+                    ).item() * logits.shape[0]
                 num_samples += y.numel()
 
         denom = max(num_samples, 1)
         val_loss = val_loss_sum / denom
-        return {
+        result = {
             "val_loss": val_loss,
-            "val_acc": val_correct / denom,
             "val_ppl": perplexity(val_loss),
         }
+        if val_correct is not None:
+            result["val_acc"] = val_correct / denom
+        return result
 
     def save_checkpoint(self, path: str | Path | None = None) -> Path:
         """Save a training checkpoint to disk.

@@ -111,10 +111,15 @@ def _compute_task_loss(
     return loss_fn(logits, targets)
 
 
-def _accuracy(logits: torch.Tensor, y: torch.Tensor) -> float:
-    """Classification accuracy; 0.0 for non-index targets (regression)."""
+def _accuracy(logits: torch.Tensor, y: torch.Tensor) -> float | None:
+    """Classification accuracy; ``None`` for non-index targets (regression).
+
+    A float target has no classes, so accuracy is undefined — the caller
+    omits the key rather than recording a hollow ``0.0`` every regression
+    row would carry as a fake quality signal (TODO136 F8).
+    """
     if y.dtype not in (torch.long, torch.int, torch.int32, torch.int64):  # ruff: ignore[literal-membership]
-        return 0.0
+        return None
     preds = logits[:, -1, :] if logits.dim() == 3 else logits
     return (preds.argmax(-1) == y).float().mean().item()
 
@@ -333,9 +338,12 @@ class _TaskTrainer:
                 logits = self.model(x)
                 loss = _compute_task_loss(self.task, logits, y)
                 total_loss += loss.item()
-                metrics.setdefault("val_acc", 0.0)
-                metrics["val_acc"] += _accuracy(logits, y)
+                accuracy = _accuracy(logits, y)
+                if accuracy is not None:
+                    metrics.setdefault("val_acc", 0.0)
+                    metrics["val_acc"] += accuracy
 
         metrics["val_loss"] = total_loss / eval_batches
-        metrics["val_acc"] /= eval_batches
+        if "val_acc" in metrics:
+            metrics["val_acc"] /= eval_batches
         return metrics
