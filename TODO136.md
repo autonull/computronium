@@ -510,8 +510,8 @@ tests; they never count as claims.
 | test | plain question | early evidence (sizing only) | est. cost | packet recommendation |
 |---|---|---|---|---|
 | (a) attention vs standard network, digits (handwritten numbers) | Does the attention layout beat the standard feedforward layout? | Attention reached 95.3%/94.7% accuracy vs 80.3% for the standard network in the same batch — a wide lead, but from search-tuned settings and one seed family | ~25 s total | RUN 2026-12-12 (operator biggest-contribution direction) — claim, see status below |
-| (b) pepita learning vs standard backprop learning, cifar10 (photos) | Does the pepita credit rule beat gradient credit on this task? | One single run: 43.2% vs 40.8% for the standard — a lead of 0.024 on n=1, at mismatched training lengths; on digits pepita exactly ties gradient | ~6 min total | Optional. A coin flip near the margin; run only if a cifar10 credit claim is actually wanted |
-| (c) settle learning (predictive_settling + local_goodness) vs standard, digits | Does this brain-inspired settle combo beat the standard network? | 33.1% vs 80.3% in the same batch — real learning (chance is ~10%) but nowhere near the standard | ~2 min total | Skip as a claim test. It would almost certainly only produce a formal "does not beat standard" verdict; run only if that negative proof is wanted on the record |
+| (b) pepita learning vs standard backprop learning, cifar10 (photos) | Does the pepita credit rule beat gradient credit on this task? | One single run: 43.2% vs 40.8% for the standard — a lead of 0.024 on n=1, at mismatched training lengths; on digits pepita exactly ties gradient | ~6 min total | RUN 2026-12-12 on operator go — descriptive, effect below margin (see status below) |
+| (c) settle learning (predictive_settling + local_goodness) vs standard, digits | Does this brain-inspired settle combo beat the standard network? | 33.1% vs 80.3% in the same batch — real learning (chance is ~10%) but nowhere near the standard | ~2 min total | DECLINED 2026-12-12 on operator go — direction preflight fails (see status below) |
 
 Freeze terms if accepted (all three): treatments are the one-axis
 variants of the task reference system (c: the two-axis forced pairing
@@ -549,8 +549,24 @@ forced:
   construction) remains descriptive under this gate by design —
   claimable confirm treatments are untuned axes or equal-tuning
   declarations, not search-selected params vs the starting ruler.
-- (b) and (c) remain pending operator accept/decline; the DoD box
-  below stays open until each has a decision on the record.
+- **(b) RUN on operator go — descriptive, no claim.** Batch
+  `cifar10-confirm-20261213T013137` (20/20 ok): pepita 0.4296 vs
+  gradient 0.4226 at 2 epochs L1; paired effect +0.0070,
+  CI [0.0038, 0.0105], p=0.0039, n=10 fresh seeds ([2–6] +0.0072,
+  [7–11] +0.0068); all eight checks pass, but the CI lower bound
+  sits below the 0.01 margin and the upper bound (0.0105) misses a
+  powered null by the same hair — verdict `descriptive`. Pepita is
+  really ahead on cifar10 at these settings, by less than the
+  smallest effect worth claiming.
+- **(c) DECLINED on operator go, not run.** Preflight (same scan as
+  (a)/(b) direction): `_direction_check` fails for the exact
+  forced-pairing hash — every earlier paired seed favors the
+  reference (sizing 0.3306 vs 0.8028 same batch), so a confirm batch
+  could only ever read `descriptive`. Declined per packet
+  recommendation; the settle lead remains partial-learning evidence,
+  not a claim candidate.
+- M5 packet complete: (a) claim, (b) descriptive, (c) declined —
+  decisions and verdicts on the record either way.
 
 ### W7 — fix-and-improve opportunities
 
@@ -696,7 +712,7 @@ Patterns in the accumulated evidence, each with its plan consequence:
 | M2 | W4 pricing expansion | all tasks priced or named-blocked | done 2026-12-12 (35/35; gate fails only on 694 thin short-stage remainders) |
 | M3 | W5 search verdicts (digits -> split_mnist -> mnist finalists) | tuned conclusions recorded | done 2026-12-12: digits incl. 4-epoch run (F4), forced settle pairings (F5), pc_alm credit targeted beta sweep (best 0.2722 @ beta 0.1); no finalists for split_mnist/mnist |
 | M4 | W7 fix-and-improve (F1–F11) | each item fixed+locked, tuned, or named-deeper-cause | done 2026-12-12: F1/F2/F3/F8/F11 fixes+locks (F11 incl. closed_form_ridge addendum), F4/F5/F9 verdicts, F6 profiled+fix, F7 rung plumbing+benchmark, F10 analysis+candidates. Residual named gaps: kernel momentum support, spike default-threshold inertness, EM ~0.3 alignment ceiling |
-| M5 | W6 confirm packet | operator decision per comparison | (a) executed 2026-12-12: first store claim (+0.2169 digits attention, batch `digits-confirm-20261213T012304`) after tuning-gate repair `b627314e`; (b)/(c) pending operator decisions |
+| M5 | W6 confirm packet | operator decision per comparison | done 2026-12-12: (a) claim (+0.2169 digits attention), (b) descriptive (+0.0070 cifar10 pepita, below 0.01 margin), (c) declined (direction preflight fails) — all decisions on the record |
 
 ## Remaining work (2026-12-12, after F8/F10/F11)
 
@@ -724,17 +740,16 @@ Ordered by the digital-first decision; each item names its first step.
    (loop explore does not revisit unattributed). Both graph tasks:
    30 measured + 6 thin, zero unattributed; memristor: 44 measured +
    7 blocked (G2 instrument kills).
-6. **M5/W6 confirm packet** (operator-gated, last) — **(a) done
-   2026-12-12**: run under the operator's biggest-contribution
-   direction; first store claim (+0.2169, CI [0.1919, 0.2450],
-   batch `digits-confirm-20261213T012304`), after the tuning-gate
-   repair `b627314e` (see W6 status). Still open: (b) pepita vs
-   gradient on cifar10 (optional, ~6 min, evidence n=1) and (c) settle
-   combo vs standard on digits (skip recommended; expected loss) —
-   each needs an operator accept/decline on the record; nothing runs
-   before that. Lists freeze fixed-count via `fresh_seed_lists`.
-7. **Push debt** (operator-gated): 9 commits sit ahead of
-   `origin/main` at this writing (plus this docs commit itself).
+6. **M5/W6 confirm packet** (operator-gated, last) — **done
+   2026-12-12**: (a) run, first store claim (+0.2169, batch
+   `digits-confirm-20261213T012304`) after tuning-gate repair
+   `b627314e`; (b) run on operator go, verdict `descriptive`
+   (+0.0070, CI [0.0038, 0.0105], batch
+   `cifar10-confirm-20261213T013137`); (c) declined on operator go
+   (direction preflight fails). Decisions on the record either way;
+   see W6 status.
+7. **Push debt** (operator-gated): push executed 2026-12-12 on
+   operator go; remote verification recorded in Progress below.
    First step: operator go-ahead, then `git push origin main` and
    re-verify `origin/main` == HEAD (W1 done-when, re-run per push).
 8. **Named residuals, not TODO136 blockers:** kernel momentum support
@@ -774,14 +789,13 @@ Ordered by the digital-first decision; each item names its first step.
       with a lock, a tuned verdict, or a named deeper cause (W7).
       (2026-12-12: all eleven closed — fixes+locks F1/F2/F3/F6/F7/F8/F11,
       verdicts F4/F5/F9, analysis F10.)
-- [ ] Confirm proposals presented; operator decisions recorded either way.
-      (Packet drafted and presented 2026-12-12 in plain language under
-      W6. Test (a) then executed under the operator's
-      biggest-contribution direction: first store claim, +0.2169 on
-      digits, batch `digits-confirm-20261213T012304`, after the
-      tuning-gate repair `b627314e`. Tests (b)/(c) still await
-      operator decisions — this box closes only when each has a
-      decision on the record.)
+- [x] Confirm proposals presented; operator decisions recorded either way.
+      (2026-12-12: (a) run — first store claim, +0.2169 on digits,
+      batch `digits-confirm-20261213T012304`, after tuning-gate repair
+      `b627314e`; (b) run on operator go — descriptive, +0.0070 on
+      cifar10 below the 0.01 margin, batch
+      `cifar10-confirm-20261213T013137`; (c) declined on operator go —
+      direction preflight fails for the forced settle pairing.)
 
 ## Progress
 
@@ -818,3 +832,4 @@ Ordered by the digital-first decision; each item names its first step.
 | 2026-12-12 | F7 closed: rung plumbing + benchmark | `Schedule.backend` (validated, round-trips, splits measurement_key when non-default); attach returns actual rung (reference never attaches; kernel/triton skip promoted gate, never momentum/parity; unavailable falls back recorded in row conditions via cell params); `comp measure --backend`. Benchmark: backprop kernel attaches at momentum=0, ep8 0.79s vs reference 1.61s (2.0x), val_acc 0.4194 vs 0.3972; momentum0.9 cells record rung=reference. Compiled settle parity exact, no speedup at 8-batch size after warmup control. M3/M4 + DoD updated; only M5 (operator packet) remains. |
 | 2026-12-12 | M5 packet drafted; remaining work clarified | Plain-language packet under W6: (a) attention/digits ~25s recommended, (b) pepita/cifar10 ~6min optional (n=1 evidence), (c) settle/digits ~2min skip-recommended (expected loss vs reference). Freeze terms fixed (one-axis reference variants, L1, margins 0.01, 2x5 fresh lists via `fresh_seed_lists`, verdicts via `evaluate_claims`). Presented same day; operator requested clarification before deciding — no accept/decline recorded, DoD box stays open. Remaining-work items 7-8 added: push debt (7 commits ahead of `origin/main` at drafting) and named non-blocker residuals (kernel momentum gap, 694 thin entries). |
 | 2026-12-12 | M5(a) executed: first claim in store history | Operator direction: envision/achieve the largest correct-functioning + experiment-process contribution. Audit found 46 store batches, 0 confirm — the claim path never ran on real cells, and `_tuning_check` required both tuning amounts > 0, making every untuned comparison unclaimable (synthetic [10,10] test masked it; loop reference count is 0 by construction). Fix `b627314e`: equal declared amounts matched incl. 0 vs 0, one-sided still defeats; 2 locks added, 7/7 tests pass. Confirm (a) run as drafted (one-axis attention vs reference, L1 ep4, batch `digits-confirm-20261213T012304`, 20/20 ok): effect +0.2169 CI [0.1919, 0.2450] p=0.0020 n=10, all 8 checks pass, verdict claim — first claim ever produced by `evaluate_claims` on real rows. (b)/(c) remain pending operator decisions. |
+| 2026-12-12 | M5(b) run descriptive; (c) declined; M5 complete | Operator go: (b) run as drafted (one-axis pepita vs reference, L1 ep2, batch `cifar10-confirm-20261213T013137`, 20/20 ok): pepita 0.4296 vs gradient 0.4226, effect +0.0070 CI [0.0038, 0.0105] p=0.0039, all 8 checks pass but CI straddles the 0.01 margin (lower below, upper above) — verdict descriptive, no claim and no powered null. (c) declined without running: preflight `_direction_check` fails for the exact forced-pairing hash (all earlier paired seeds favor reference), so no claim verdict was reachable. M5 packet closed; DoD confirm box checked. |
