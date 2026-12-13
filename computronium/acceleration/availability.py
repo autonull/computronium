@@ -173,15 +173,12 @@ def _fixture(
 
 
 def _fixtures() -> tuple[KernelFixture, ...]:
-    """Every kernel with a hand-written compile fixture.
+    """Every wired standalone launcher with a hand-written compile fixture.
 
-    Two tiers, both listed here so the census is one read:
-
-    * the **unwired** rungs of TODO36 §2 — no test in the tree reaches them, so a
-      fixture is the only compile evidence they have;
-    * the **wired** rungs of the two families whose launchers production
-      code calls (``fa`` and ``pcalm``) — a fixture is what makes
-      :func:`triton_rung_available` an answer rather than an assumption.
+    Since TODO137 P12 every module-level ``@triton.jit`` in the census
+    modules is launched by a production bound step (the unwired rungs
+    were wired or deleted); a fixture here is compile evidence for a
+    launcher dispatch actually reaches.
 
     Kernels a GPU test already compiles are not listed; a fixture for them would
     be a second, weaker copy of that test. :func:`unfixtured_kernels` closes the

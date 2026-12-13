@@ -231,8 +231,8 @@ def pepita_error_modulation(
     The batch is summed per output unit *before* the product, so this is the only
     reading of the expression for which the declared shapes ``[B, D_out]`` and
     ``[D_in, D_out]`` and the declared output ``[D_out, D_in]`` are all consistent
-    at once (TODO36 §4.5 — the triton rung is
-    ``_pepita_error_modulation_kernel``).
+    at once (TODO36 §4.5 — the triton rung that once implemented it was
+    deleted in TODO137 P12, having no bound-step counterpart).
 
     Args:
         error: Error signal [B, D_out]

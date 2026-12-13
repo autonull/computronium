@@ -116,7 +116,7 @@ def test_the_transposed_grid_class_is_closed_in_one_place() -> None:
     from test_grid_convention import TILED_KERNELS, test_the_census_is_not_empty
 
     test_the_census_is_not_empty()
-    assert len(TILED_KERNELS) == 5
+    assert len(TILED_KERNELS) == 3
 
 
 # ── class 2: a rank-1 product written as a contraction ──────────────────────
@@ -370,6 +370,7 @@ UNCALLED = {
     "phase_encode": "a contrastive twin nothing calls",
     "predictive_coding_inference_step": "torch twin of the pc kernels; its PC settle caller was deleted (TODO137 P11)",
     "target_propagation_target": "a contrastive twin nothing calls",
+    "pepita_error_modulation": "torch twin of the deleted pepita modulation kernel; its PEPITA spec caller was deleted (TODO137 P12)",
 }
 
 
