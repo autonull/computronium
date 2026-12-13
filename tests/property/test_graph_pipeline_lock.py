@@ -439,3 +439,71 @@ def test_graph_kwargs_are_geometry_conditional() -> None:
         batch=batch,
     )
     assert torch.isfinite(torch.tensor(metrics["free_loss"]))
+
+
+def _batched_graph_step(
+    credit_config: CreditAssignmentConfig,
+    dynamics_config: StateDynamicsConfig | None = None,
+) -> Tensor:
+    """One batched-graph ``train_step``; returns the parameter delta vector."""
+    edge_index = torch.tensor([
+        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+        [1, 2, 3, 4, 5, 0, 7, 8, 9, 10, 11, 6],
+    ])
+    batch = torch.tensor([0] * 6 + [1] * 6)
+    generator = torch.Generator().manual_seed(3)
+    x = torch.randn(12, INPUT_DIM, generator=generator)
+    y = torch.tensor([0, 2])
+    torch.manual_seed(0)
+    system = compose_system_from_configs(
+        SubstrateConfig.digital(),
+        GeometryConfig.graph(
+            input_dim=INPUT_DIM,
+            output_dim=OUTPUT_DIM,
+            edge_index=edge_index.tolist(),
+            hidden_dims=HIDDEN_DIMS,
+        ),
+        dynamics_config or StateDynamicsConfig.instantaneous(),
+        credit_config,
+        ParameterUpdateConfig.euclidean(step_size=0.05),
+    )
+    before = {k: v.detach().clone() for k, v in system.geometry.params.items()}
+    metrics = system.train_step(
+        x, y, edge_index=edge_index.clone(), batch=batch.clone()
+    )
+    assert torch.isfinite(torch.tensor(metrics["free_loss"]))
+    return torch.cat([
+        (system.geometry.params[k].detach() - before[k]).flatten() for k in before
+    ])
+
+
+@pytest.mark.timeout(120)
+def test_batched_graph_estimator_credits_and_settles_train() -> None:
+    """TODO136 F11: pooled-readout broadcast for estimators and settles.
+
+    Measured 2026-12-12 on graph_classification: forward_tangent /
+    score_function / zeroth_order died re-running the geometry without
+    the batch's graph kwargs (570 node rows vs 32 graph targets), and
+    energy_minimization / lazy died in their settle loops where the
+    node-rowed hidden acts meet the graph-rowed logits. The lock: one
+    batched-graph step trains under every estimator credit (nonzero,
+    positively-aligned update vs the gradient reference) and under both
+    settle dynamics.
+    """
+    reference = _batched_graph_step(CreditAssignmentConfig.gradient())
+    assert reference.norm() > 0
+    for credit in (
+        CreditAssignmentConfig.forward_tangent(),
+        CreditAssignmentConfig.score_function(),
+        CreditAssignmentConfig.zeroth_order(),
+    ):
+        delta = _batched_graph_step(credit)
+        assert delta.norm() > 0
+        cosine = torch.nn.functional.cosine_similarity(reference, delta, dim=0).item()
+        assert cosine > 0.05, f"{credit.credit_type}: cos {cosine}"
+    for dynamics in (
+        StateDynamicsConfig.energy_minimization(max_steps=3),
+        StateDynamicsConfig.lazy(max_steps=3),
+    ):
+        delta = _batched_graph_step(CreditAssignmentConfig.gradient(), dynamics)
+        assert delta.norm() > 0

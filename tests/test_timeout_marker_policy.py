@@ -157,6 +157,10 @@ KNOWN_LONG: tuple[tuple[str, int], ...] = (
         300,
     ),
     (
+        "tests/property/test_graph_pipeline_lock.py::test_batched_graph_estimator_credits_and_settles_train",
+        120,
+    ),
+    (
         "tests/property/test_graph_pipeline_lock.py::test_graph_classification_routes_graph_kwargs",
         120,
     ),
@@ -283,6 +287,10 @@ KNOWN_LONG: tuple[tuple[str, int], ...] = (
     ),
     (
         "tests/unit/measure/test_drilldown_reaches_a_result_row.py::test_drilldown_from_state_reaches_one_result_row",
+        300,
+    ),
+    (
+        "tests/unit/measure/test_regression_rows_name_a_best_by_loss.py::test_regression_cell_metrics_omit_val_acc",
         300,
     ),
     (

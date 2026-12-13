@@ -26,6 +26,7 @@ from computronium.ontology._settle_kernel import (
     extract_layered_params,
     nudged_output,
 )
+from computronium.ontology._utils import PoolContext, pool_context_of
 from computronium.ontology.dynamics._registry import dynamics_backend
 from computronium.ontology.dynamics._relaxation import prediction_relaxation
 from computronium.ontology.dynamics._settle_driver import (
@@ -965,7 +966,13 @@ def _compute_hopfield_energy(
                 params_for_interaction[w_name] = effective_weights[i]
 
     total_energy = total_energy - _compute_interaction_energy(
-        acts, weight_names, params_for_interaction, num_hidden, num_ff_weights, all_acts
+        acts,
+        weight_names,
+        params_for_interaction,
+        num_hidden,
+        num_ff_weights,
+        all_acts,
+        pool_context_of(geometry),
     )
 
     # Bias energy: -sum h^T * b (biases not quantized by substrate)
@@ -1068,6 +1075,7 @@ def _compute_interaction_energy(
     num_hidden: int,
     num_ff_weights: int,
     all_acts: list[Tensor],
+    pool: PoolContext | None = None,
 ) -> Tensor:
     """Compute interaction energy terms: -sum h^T * W * h_prev."""
     device = acts[0].device
@@ -1081,6 +1089,14 @@ def _compute_interaction_energy(
         else:
             weight_idx = num_ff_weights - 1
             h_prev = all_acts[0] if num_hidden == 0 else acts[i - 1]
+        if (
+            pool is not None
+            and h_prev.shape[0] == pool.index.numel()
+            and h.shape[0] == pool.counts.numel()
+        ):
+            # Pooled readout: the head term contracts the pooled node stack
+            # the forward actually fed the head (TODO136 F11).
+            h_prev = pool.pool(h_prev)
 
         if weight_idx < num_ff_weights:
             W = params[weight_names[weight_idx]]
@@ -1282,6 +1298,7 @@ class EnergyMinimizationDynamics(_SettleTelemetry):
             step_size=self.config.step_size,
             momentum=self.config.momentum,
             residual=params.residual,
+            pool=pool_context_of(geometry),
         )
 
         # Initialize velocity for momentum
@@ -3445,7 +3462,11 @@ class LazyStateDynamics(_SettleTelemetry):
         x = state.x
         if x is None:
             return state
-        acts = list(geometry.forward_with_intermediates(x, substrate))
+        # Forward the pipeline's graph kwargs (edge_index, batch) exactly as
+        # the kernel settle does; a batched graph input has no node-mode
+        # reading (TODO136 F11).
+        acts = list(geometry.forward_with_intermediates(x, substrate, **kwargs))
+        pool = pool_context_of(geometry)
         beta = self.config.beta if target is not None else 0.0
 
         self._note_settle_start()
@@ -3453,7 +3474,7 @@ class LazyStateDynamics(_SettleTelemetry):
 
         def _sweep(sweep: int) -> None:
             delta_box.value = self._run_sweep(
-                acts, weights, biases, activations, params, op, beta, target
+                acts, weights, biases, activations, params, op, beta, target, pool
             )
 
         def _observe(sweep: int) -> bool:
@@ -3487,6 +3508,7 @@ class LazyStateDynamics(_SettleTelemetry):
         op: ForwardOp,
         beta: float,
         target: Tensor | None,
+        pool: PoolContext | None = None,
     ) -> float:
         """Run one Gauss-Seidel sweep and return max delta."""
         max_delta = 0.0
@@ -3494,7 +3516,7 @@ class LazyStateDynamics(_SettleTelemetry):
         # Update hidden layers
         for i in range(len(acts) - 2):
             h_new = self._update_hidden_layer(
-                i, acts, weights, biases, activations, params, op
+                i, acts, weights, biases, activations, params, op, pool
             )
             max_delta = max(
                 max_delta, torch.dist(h_new, acts[i + 1], p=float("inf")).item()
@@ -3502,7 +3524,7 @@ class LazyStateDynamics(_SettleTelemetry):
             acts[i + 1] = h_new
 
         # Update output layer
-        out = self._update_output_layer(acts, weights, biases, beta, target, op)
+        out = self._update_output_layer(acts, weights, biases, beta, target, op, pool)
         max_delta = max(max_delta, torch.dist(out, acts[-1], p=float("inf")).item())
         acts[-1] = out
 
@@ -3517,13 +3539,21 @@ class LazyStateDynamics(_SettleTelemetry):
         activations: tuple[nn.Module, ...],
         params: LayeredParams,
         op: ForwardOp,
+        pool: PoolContext | None = None,
     ) -> Tensor:
         """Update a single hidden layer (Gauss-Seidel)."""
         pre = op(acts[i], weights[i])
         b = biases[i]
         if b is not None:
             pre = pre + b
-        total = pre + acts[i + 2] @ weights[i + 1]
+        top_down = acts[i + 2] @ weights[i + 1]
+        if (
+            pool is not None
+            and acts[i + 2].shape[0] != acts[i + 1].shape[0]
+            and acts[i + 2].shape[0] == pool.counts.numel()
+        ):
+            top_down = pool.share(top_down)
+        total = pre + top_down
         if params.residual and i > 0 and acts[i].shape == acts[i + 1].shape:
             total = total + acts[i]
         target_h = activations[i](total) if i < len(activations) else total
@@ -3537,9 +3567,13 @@ class LazyStateDynamics(_SettleTelemetry):
         beta: float,
         target: Tensor | None,
         op: ForwardOp,
+        pool: PoolContext | None = None,
     ) -> Tensor:
         """Update the output layer with optional nudge."""
-        out = op(acts[-2], weights[-1])
+        pre_head = acts[-2]
+        if pool is not None and pre_head.shape[0] == pool.index.numel():
+            pre_head = pool.pool(pre_head)
+        out = op(pre_head, weights[-1])
         b = biases[-1]
         if b is not None:
             out = out + b

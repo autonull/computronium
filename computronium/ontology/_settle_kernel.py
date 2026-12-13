@@ -22,6 +22,8 @@ from computronium.core.losses import class_one_hot
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from computronium.ontology._utils import PoolContext
+
 
 def compile_settle[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
     """Compile a settle kernel with shape-dynamic tracing.
@@ -195,6 +197,7 @@ class SubstrateSettleKernel:
         step_size: float,
         momentum: float = 0.0,
         residual: bool = False,
+        pool: PoolContext | None = None,
     ) -> None:
         self.substrate = substrate
         self._op = substrate.get_forward_operator()
@@ -203,6 +206,11 @@ class SubstrateSettleKernel:
         self.step_size = step_size
         self.momentum = momentum
         self.residual = residual
+        # Pooled readout (graph classification): hidden acts are node-rowed,
+        # the logits graph-rowed. The top-down pass shares the graph error
+        # back to nodes (pool transpose) and the head consumes the pooled
+        # node stack, exactly the reduction the forward applied (TODO136 F11).
+        self.pool = pool
 
     def _bottom_up(self, x: Tensor, idx: int) -> Tensor:
         """Bottom-up pass: x @ W.T + b (substrate forward operator + bias)."""
@@ -240,6 +248,12 @@ class SubstrateSettleKernel:
                 pre += self._recurrent(all_acts[i + 1], p.recurrent_weight)
 
             top_down = self._top_down(all_acts[i + 2], p.weights[i + 1])
+            if (
+                self.pool is not None
+                and all_acts[i + 2].shape[0] != all_acts[i + 1].shape[0]
+                and all_acts[i + 2].shape[0] == self.pool.counts.numel()
+            ):
+                top_down = self.pool.share(top_down)
 
             total = pre + top_down
             if self.residual and i > 0 and all_acts[i].shape == all_acts[i + 1].shape:
@@ -254,7 +268,10 @@ class SubstrateSettleKernel:
 
             new_acts.append(h_new)
 
-        out = self._bottom_up(new_acts[-1], len(p.weights) - 1)
+        pre_head = new_acts[-1]
+        if self.pool is not None and pre_head.shape[0] == self.pool.index.numel():
+            pre_head = self.pool.pool(pre_head)
+        out = self._bottom_up(pre_head, len(p.weights) - 1)
 
         if beta > 0 and target is not None:
             out += beta * (_one_hot(target, out) - out)
@@ -284,10 +301,20 @@ class SubstrateSettleKernel:
             if layer_idx < len(self.params.weights):
                 free_pre = free_acts[layer_idx]
                 free_post = free_acts[layer_idx + 1]
-                free_corr = free_pre.T @ free_post
-
                 nudged_pre = nudged_acts[layer_idx]
                 nudged_post = nudged_acts[layer_idx + 1]
+                if (
+                    self.pool is not None
+                    and free_pre.shape[0] == self.pool.index.numel()
+                    and free_post.shape[0] == self.pool.counts.numel()
+                ):
+                    # Pooled readout: the head consumes the pooled node
+                    # stack, so its correlation pools the pre acts first;
+                    # the divisor is the graph count, not the node count.
+                    free_pre = self.pool.pool(free_pre)
+                    nudged_pre = self.pool.pool(nudged_pre)
+                    batch = free_post.shape[0]
+                free_corr = free_pre.T @ free_post
                 nudged_corr = nudged_pre.T @ nudged_post
 
                 contrast = (free_corr - nudged_corr) / beta / batch

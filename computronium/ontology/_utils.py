@@ -160,6 +160,22 @@ class PoolContext:
         return graph_rows[self.index]
 
 
+def pool_context_of(geometry: Geometry) -> PoolContext | None:
+    """The geometry's pooled-readout map, or ``None`` when it does not pool.
+
+    A graph readout reduces its node stack before the head, so the logits are
+    graph-sized while the hidden acts are node-sized. The geometry that pools
+    advertises the map through ``pool_context()``; every other geometry
+    returns ``None`` here (TODO136 F11: settle kernel and credits share this
+    one lookup).
+    """
+    context = getattr(geometry, "pool_context", None)
+    if not callable(context):
+        return None
+    result = context()
+    return result if isinstance(result, PoolContext) else None
+
+
 def _weight_acts(
     weight_names: list[str], acts: list[Tensor], geometry: Geometry
 ) -> list[tuple[Tensor, Tensor] | None]:
@@ -434,4 +450,5 @@ __all__ = [
     "_rms_normalize",
     "_spectral_normalize",
     "_weight_acts",
+    "pool_context_of",
 ]

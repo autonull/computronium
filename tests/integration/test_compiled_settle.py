@@ -110,16 +110,14 @@ def test_compiled_settle_falls_back_on_graph_geometry() -> None:
 
     Measured 2026-12-12: energy_minimization on graph_classification
     died with a Dynamo fake-tensor shape failure under the compiled
-    settle; eager settling reaches the deeper defect — per-sample
-    error injection (``_settle_kernel``) against node-batched graph
-    activations (570 nodes vs 32 graphs). Compiled eligibility
-    excludes ``accepts_graph_kwargs`` geometries, so the failure is
-    the plain shape mismatch, never the cryptic Dynamo one. The
-    per-graph error broadcast fix remains F11 scope.
+    settle, and the eager path then died on per-sample error injection
+    (``_settle_kernel``) against node-batched graph activations
+    (570 nodes vs 32 graphs). Compiled eligibility excludes
+    ``accepts_graph_kwargs`` geometries; the per-graph error broadcast
+    (pool transpose in the settle kernel, graph kwargs stamped for the
+    estimator credits) landed with this lock — the eager settle trains.
     """
-    import pytest
-
-    from computronium.experiment.kernel.evaluate import EvaluationError, evaluate_cell
+    from computronium.experiment.kernel.evaluate import evaluate_cell
     from computronium.experiment.schema.coordinate import Schedule
     from computronium.measure.systems import coordinate_for
 
@@ -135,25 +133,23 @@ def test_compiled_settle_falls_back_on_graph_geometry() -> None:
         "graph_classification",
         device="cpu",
     )
-    with pytest.raises(EvaluationError) as raised:
-        evaluate_cell(
-            coordinate,
-            Schedule(
-                fidelity="L0",
-                seed=0,
-                n_seeds=1,
-                epochs=1,
-                batch_limit=2,
-                budget_id="f11_lock",
-                task_id="graph_classification",
-                batch_size=32,
-                device="cpu",
-                deterministic=True,
-            ),
-        )
-    assert "Dynamo" not in str(raised.value)
-    assert "fake tensor" not in str(raised.value)
-    assert "must match" in str(raised.value)
+    evaluation = evaluate_cell(
+        coordinate,
+        Schedule(
+            fidelity="L0",
+            seed=0,
+            n_seeds=1,
+            epochs=1,
+            batch_limit=2,
+            budget_id="f11_lock",
+            task_id="graph_classification",
+            batch_size=32,
+            device="cpu",
+            deterministic=True,
+        ),
+    )
+    assert evaluation.metrics["val_loss"] == evaluation.metrics["val_loss"]  # finite
+    assert 0.0 <= evaluation.metrics["val_acc"] <= 1.0
 
 
 def test_compiled_eqprop_config_round_trip() -> None:

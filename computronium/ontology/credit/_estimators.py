@@ -116,17 +116,37 @@ class _EstimatorCredit:
             )
         return x, y
 
+    def _forward_kwargs(
+        self, geometry: Geometry, state: SettableState
+    ) -> dict[str, Tensor]:
+        """Batched-graph inputs for a re-run forward, when the geometry takes them.
+
+        The estimator credits re-evaluate the geometry functionally at the
+        settled state's ``x``; a graph geometry in batched mode needs the
+        same ``edge_index``/``batch`` the pipeline settle consumed, stamped
+        on the state (TODO136 F11). Every other geometry runs bare.
+        """
+        if not getattr(geometry, "accepts_graph_kwargs", False):
+            return {}
+        raw = getattr(state, "graph_kwargs", None)
+        return dict(raw) if isinstance(raw, dict) else {}
+
     def _closure(
-        self, geometry: Geometry, x: Tensor, y: Tensor
+        self,
+        geometry: Geometry,
+        x: Tensor,
+        y: Tensor,
+        forward_kwargs: dict[str, Tensor] | None = None,
     ) -> tuple[Callable[[Sequence[Tensor]], Tensor], list[Tensor], list[str]]:
         """``(loss(params), parameter values, parameter names)`` at ``x, y``."""
         names, functional = _functional_names(geometry)
         params = list(geometry.params.values())
         module = cast("nn.Module", geometry)
+        kwargs = forward_kwargs or {}
 
         def loss(values: Sequence[Tensor]) -> Tensor:
             env = dict(zip(functional, values, strict=True))
-            logits = functional_call(module, env, (x,))
+            logits = functional_call(module, env, (x,), kwargs)
             return _task_loss(logits, y)
 
         return loss, params, names
@@ -186,7 +206,9 @@ class ForwardTangentCredit(_EstimatorCredit):
     ) -> list[Tensor]:
         state = self._free(states)
         x, y = self._x_y(state)
-        loss_fn, params, names = self._closure(geometry, x, y)
+        loss_fn, params, names = self._closure(
+            geometry, x, y, self._forward_kwargs(geometry, state)
+        )
         samples = max(1, int(self.config.estimator_samples))
         grads = [torch.zeros_like(p) for p in params]
         # The fused oneDNN LSTM kernel has no forward-AD rule; a recurrent
@@ -254,7 +276,8 @@ class ScoreFunctionCredit(_EstimatorCredit):
     ) -> list[Tensor]:
         state = self._free(states)
         x, y = self._x_y(state)
-        _loss_fn, params, names = self._closure(geometry, x, y)
+        forward_kwargs = self._forward_kwargs(geometry, state)
+        _loss_fn, params, names = self._closure(geometry, x, y, forward_kwargs)
         samples = max(1, int(self.config.estimator_samples))
 
         with torch.no_grad():
@@ -262,6 +285,7 @@ class ScoreFunctionCredit(_EstimatorCredit):
                 cast("nn.Module", geometry),
                 dict(zip(_functional_names(geometry)[1], params, strict=True)),
                 (x,),
+                forward_kwargs,
             )
             actions = torch.multinomial(
                 torch.softmax(logits, dim=-1),
@@ -274,7 +298,9 @@ class ScoreFunctionCredit(_EstimatorCredit):
 
         def weighted_log_prob(values: Sequence[Tensor]) -> Tensor:
             env = dict(zip(_functional_names(geometry)[1], values, strict=True))
-            logits = functional_call(cast("nn.Module", geometry), env, (x,))
+            logits = functional_call(
+                cast("nn.Module", geometry), env, (x,), forward_kwargs
+            )
             log_probs = torch.log_softmax(logits, dim=-1)
             return (log_probs.gather(1, actions) * advantage).sum()
 
@@ -339,7 +365,9 @@ class ZerothOrderCredit(_EstimatorCredit):
     ) -> list[Tensor]:
         state = self._free(states)
         x, y = self._x_y(state)
-        loss_fn, params, names = self._closure(geometry, x, y)
+        loss_fn, params, names = self._closure(
+            geometry, x, y, self._forward_kwargs(geometry, state)
+        )
         pairs = max(1, int(self.config.estimator_samples))
         step = float(self.config.fd_step)
         grads: list[Tensor] = [torch.zeros_like(p) for p in params]

@@ -143,6 +143,9 @@ class SystemState:
             (for timing-asymmetric STDP credit assignment)
         dual_vars: Dual variables (Lagrange multipliers) per layer for PC-ALM
             dynamics. List of tensors [B, D_l] matching layer structure.
+        graph_kwargs: Batched-graph forward inputs (``edge_index``, ``batch``)
+            the pipeline stamped on settled states, for credits that re-run
+            the geometry forward (estimator credits, TODO136 F11).
     """
 
     x: Tensor | None = None
@@ -157,6 +160,7 @@ class SystemState:
     spike_counts: list[Tensor] | None = None
     spike_rasters: list[list[Tensor]] | None = None
     dual_vars: list[Tensor] | None = None
+    graph_kwargs: dict[str, Tensor] | None = None
 
     def __post_init__(self):
         if self.metrics is None:

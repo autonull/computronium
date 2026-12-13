@@ -27,6 +27,7 @@ from computronium.ontology._utils import (
     _weight_acts,
     apply_norm,
     output_target,
+    pool_context_of,
 )
 from computronium.ontology.credit._base import (
     FeedbackMatrixMixin,
@@ -96,13 +97,10 @@ def _pool_context(geometry: Geometry) -> PoolContext | None:
     """``(node → graph, nodes per graph, mean)`` when the readout pools nodes.
 
     A graph readout that pools its node stack before the head breaks the
-    layered FA contract (node-sized acts, batch-sized error). The geometry
-    that does this advertises the pooling map; everything else returns None.
+    layered FA contract (node-sized acts, batch-sized error). One source:
+    ``_utils.pool_context_of``, shared with the settle kernel (TODO136 F11).
     """
-    context = getattr(geometry, "pool_context", None)
-    if not callable(context):
-        return None
-    return cast("PoolContext | None", context())
+    return pool_context_of(geometry)
 
 
 def _cell_readout_shape(geometry: Geometry) -> tuple[int, int] | None:

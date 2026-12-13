@@ -367,7 +367,7 @@ def _run_phases(ctx: _PhaseContext) -> dict[Phase, SettableState]:
                 settle_kwargs = {
                     k: v
                     for k, v in (ctx.graph_kwargs or {}).items()
-                    if k in {"edge_index", "batch"}
+                    if k in _GRAPH_KWARGS
                 }
                 settled = ctx.dynamics.settle(
                     state,
@@ -376,6 +376,15 @@ def _run_phases(ctx: _PhaseContext) -> dict[Phase, SettableState]:
                     target=target,
                     on_step=None,  # explicit to avoid pyright thinking **settle_kwargs binds on_step
                     **settle_kwargs,
+                )
+            # Stamp the batched-graph inputs on the settled state: estimator
+            # credits re-run the geometry forward and need the same
+            # edge_index/batch the settle consumed (TODO136 F11).
+            if ctx.graph_kwargs:
+                set_state_field(
+                    settled,
+                    "graph_kwargs",
+                    {k: v for k, v in ctx.graph_kwargs.items() if k in _GRAPH_KWARGS},
                 )
 
             # P-axis: ψ steps ONCE per episode. Default phase is the credit's
