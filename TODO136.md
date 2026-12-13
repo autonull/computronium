@@ -218,16 +218,83 @@ not accuracy — homeostatic holds the best row on all three RL tasks
 one-axis entries) of 1,562 legal pairs — thin entries are the short
 stage budget remainder, priced but single-seed.
 
-**F11 partial 2026-12-12 (compiled exclusion + lock; broadcast fix
-open).** Reproduced both classes on graph_classification: credits
-(forward_tangent et al.) and energy_minimization settle die on
-per-sample-vs-node-batched shapes (570 nodes vs 32 graphs; cora
-single-graph trains fine). Root cause: per-sample error injection in
-`_settle_kernel.py` and credit folds assume rows == samples. Landed:
-compiled-settle eligibility excludes `accepts_graph_kwargs`
-geometries (kills the cryptic Dynamo failure; lock in
-`test_compiled_settle`). Remaining: per-graph error broadcast for the
-settle kernel and the folding credits on batched-graph tasks.
+**F11 closed 2026-12-12 (per-graph broadcast landed + locks).**
+Root cause, localized per class on graph_classification (570 nodes vs
+32 graphs): (1) estimator credits re-ran the geometry functionally
+with `(x,)` only — no `edge_index`/`batch` — so the graph geometry
+fell back to node mode and produced 570 rows against 32 targets;
+(2) the settle kernel assumed uniform rows while
+`GraphGeometry.settle_blocks` returns node-rowed hidden acts under
+graph-rowed logits; (3) `LazyStateDynamics.settle` dropped `**kwargs`
+entirely, then hit the same pooled mismatch. Fix at the declarations:
+the pipeline stamps filtered graph kwargs on settled states
+(`SystemState.graph_kwargs`, `_run_phases`) and estimator credits
+forward them on every functional call
+(`_estimators._forward_kwargs`, gated on `accepts_graph_kwargs`);
+`SubstrateSettleKernel` takes the geometry's `PoolContext` (one new
+single-source lookup, `_utils.pool_context_of`, now also used by the
+credit FA path): top-down errors are shared to nodes via the pool
+transpose, the head consumes the pooled node stack, pseudo-gradient
+correlations pool the head's pre-acts, and Hopfield interaction energy
+contracts the pooled pre-act; lazy's sweep applies the same
+share/pool and forwards kwargs to `forward_with_intermediates`.
+Compiled-settle graph exclusion stays. Verified: graph×{forward_tangent,
+score_function, zeroth_order} and graph×{energy_minimization, lazy}×
+gradient all train on graph_classification (tiny budgets); estimator
+update directions vs gradient on a synthetic batched graph:
+score_function cos 0.97, forward_tangent / zeroth_order cos ≈0.20
+(positive, noisy-unbiased as designed — not inert). Remaining matrix
+failures are named void constraints (pepita/local_goodness geometry,
+equilibrium/pc_alm/thermodynamic pairings, eligibility/RTRL
+batch-layout) — declared refusals, not runtime defects. Locks:
+`test_compiled_settle_falls_back_on_graph_geometry` (now trains eager)
+and `test_batched_graph_estimator_credits_and_settles_train`.
+Store consequence: graph_classification/proteins entries under these
+credits/dynamics reclassify refused/unattributed → ok only after a
+re-measure loop under the new fingerprint (cheap: graph tasks
+0.09–3.07 s/cell — queued under Remaining work).
+
+**F8 closed 2026-12-12 (no hollow accuracy + scored coverage).**
+Diagnosis refined: the primary-metric plumbing was already correct
+(regression rulers read `val_loss`/minimize; `_best_per_task` already
+named min-loss systems). The hollow part was the `val_acc = 0.0`
+sentinel emitted by both validate paths on every regression row
+(112/112 diabetes rows), plus coverage counting any ok row as
+measured regardless of a primary score. Fix at the declarations:
+`SystemTrainer.validate` and `DomainTrainer._validate` omit `val_acc`
+for floating targets (the tabular `evaluate()` already omitted its
+`accuracy` the same way); the harvest best-snapshot consumer falls
+back to `-val_loss` when `val_acc` is absent; `report._classify`
+counts seeds only from ok rows with `score() is not None` (unscored
+ok rows classify `unattributed`, never measured/thin). Verified:
+diabetes reference cell metrics now carry `val_loss` with no
+`val_acc` key; digits unchanged. Lock:
+`test_regression_rows_name_a_best_by_loss`. Residual cosmetic item:
+`train_acc` still emits on regression rows (epoch record) — no
+consumer reads it as a quality signal; left as-is. Old store rows
+keep their written `val_acc = 0.0` until re-measured; reports no
+longer surface it as best/measured evidence.
+
+**F10 analysis 2026-12-12 (paired table regenerated; candidates named).**
+Probe `scripts/probes/todo136_paired_ablation.py` (same task/seed/
+epochs/fidelity/batch pairing; numeric settings inside `params` still
+vary, so deltas read as axis-at-its-settings — the update-axis
++0.44…+0.48 medians on digits are a settings effect, euclidean
+starting step vs adaptive defaults, not a pure axis effect). Digits
+paired medians (n≥2): geometry vs feedforward — attention +0.4667/5,
+nca +0.2778/4, spatial_lattice +0.1694/6, ntm +0.1417/4; credit vs
+gradient — random_projections −0.0083/5, pepita −0.0125/6 (parity),
+score_function next below the top slice; dynamics vs instantaneous —
+energy_minimization −0.0028/21, lazy +0.0069/12 (parity at paired
+settings). Xor is saturated (all medians 0 except tile/ntm geometry
+−0.49…−0.51) — confirms xor as smoke test only. Confirm candidates
+for the M5 packet (sizing evidence only, all need fixed-settings
+paired confirm batches): (a) attention vs feedforward on digits
+(store best 0.9528; paired geometry lead); (b) pepita vs gradient on
+cifar10 (store best 0.4321; digits parity makes it a substrate/task
+interaction question); (c) predictive_settling+local_goodness vs
+reference on digits (0.3306 forced pairing — the only above-plateau
+settle lead). No confirm batch runs until the operator packet (W6).
 
 ### W5 — C7: search verdicts for flat families
 
@@ -349,7 +416,9 @@ Patterns in the accumulated evidence, each with its plan consequence:
 1. **Regression tasks are hollowly "measured".** diabetes,
    lorenz_state, pendulum_state, synthetic_forecast: all ok rows have
    `val_acc = 0.0` (continuous targets). Coverage counts them measured;
-   no quality ranking exists. → F8.
+   no quality ranking exists. → F8. (Closed 2026-12-12: primary
+   plumbing was already `val_loss`; the sentinel emission and the
+   unscored-row coverage counting were the defects — both fixed+locked.)
 2. **Identical scores mark inert predictions.** xor 0.5125 across 10
    credits (42 rows), iris 0.3333 across 13 credits (62 rows) — the
    majority-class plateau. This explains identical pc_alm/
@@ -441,7 +510,10 @@ Patterns in the accumulated evidence, each with its plan consequence:
     `torch.compile` Dynamo fake-tensor failure for energy_minimization
     (compiled settle) on graph geometry. Other graph tasks (cora
     34/36 measured, citeseer 28/36) are largely clean, so this is
-    pairing-specific, not task-wide. → F11. Also: tiny_shakespeare
+    pairing-specific, not task-wide. → F11. (Closed 2026-12-12: pooled
+   readout broadcast landed for estimators, settle kernel, lazy, and
+   Hopfield energy; locks in `test_graph_pipeline_lock` /
+   `test_compiled_settle`; store re-measure queued.) Also: tiny_shakespeare
     priced at mean 240 s/cell (14/32 legal blocked by instrument
     timeouts; best 0.3613 causal_transformer) — token-task startup
     cells are minutes each; walltime budgets (insight 5) are not
@@ -455,8 +527,46 @@ Patterns in the accumulated evidence, each with its plan consequence:
 | M1 | W2 + W3 probes on digits/xor | verdicts locked | done 2026-12-12 (`56ae215b`) |
 | M2 | W4 pricing expansion | all tasks priced or named-blocked | done 2026-12-12 (35/35; gate fails only on 694 thin short-stage remainders) |
 | M3 | W5 search verdicts (digits -> split_mnist -> mnist finalists) | tuned conclusions recorded | digits done incl. 4-epoch run (F4) + forced settle pairings (F5); pc_alm credit search-tuned row pending sampler encounter; no finalists for split_mnist/mnist |
-| M4 | W7 fix-and-improve (F1–F11) | each item fixed+locked, tuned, or named-deeper-cause | in progress: F1/F2/F3 closed, F4/F5 verdicts recorded, F11 partial (compiled exclusion); F6–F10 + F11 broadcast fix queued |
+| M4 | W7 fix-and-improve (F1–F11) | each item fixed+locked, tuned, or named-deeper-cause | in progress: F1/F2/F3/F8/F11 closed, F4/F5 verdicts recorded, F10 analysis done (confirm candidates named); F6 (memristor profile), F7 (kernel rung plumbing + benchmark), F9 (gradient-alignment audit) queued — see Remaining work |
 | M5 | W6 confirm packet | operator decision per comparison | pending, operator-gated |
+
+## Remaining work (2026-12-12, after F8/F10/F11)
+
+Ordered by the digital-first decision; each item names its first step.
+
+1. **F9 gradient-alignment audit** (digits, feedforward, one fixed
+   batch): measure each credit's pseudo-gradient vs the composed
+   backprop gradient (cosine + norm ratio) per credit×dynamics
+   pairing, sweeping settle steps/beta/step size; classify
+   aligned-but-mistuned vs misaligned-defect vs not-backprop.
+   Estimator probes already show the shape of the table
+   (score_function cos 0.97, forward_tangent/zeroth_order ≈0.20 on a
+   batched graph). Defect-classified families get mechanism locks.
+2. **F6 memristor cost**: profile one reference cell the C8 way;
+   fix the loader/schema tier if present (cf. `f7ff64db`); record
+   before/after walltimes and re-derive the price.
+3. **F7 kernel rung plumbing**: `evaluate_cell` hard-codes rung
+   `"auto"` (`experiment/kernel/evaluate.py` kernel attach); plumb
+   rung selection (native / native.compiled / kernel / triton)
+   through evaluate/measure, record the rung per row, split
+   `system_hash` by rung, then run the fixed coordinate×seed × rung
+   matrix (digits first: parity + walltime at campaign and larger
+   cell sizes). Momentum configs stay reference-rung until the
+   kernel update supports momentum (insight 13).
+4. **W5 pc_alm credit tuned row**: the sampler never proposed pc_alm
+   credit in 160 trials (no `--fix` axis option exists in
+   `comp search`); close with a targeted forced beta sweep
+   (dynamics.beta 0.05/0.1/0.18 × epochs 4, ff and recurrent) measured
+   into the store — the F1 fix already makes such trials train.
+5. **Graph re-measure** (F11 store consequence): loop `--up-to
+   explore` on graph_classification + proteins under the new
+   fingerprint so estimator/settle entries reclassify by measurement;
+   budget by measured prices (graph tasks 0.09–3.07 s/cell).
+6. **M5/W6 confirm packet** (operator-gated, last): candidates
+   (a) attention vs feedforward on digits, (b) pepita vs gradient on
+   cifar10, (c) predictive_settling+local_goodness vs reference on
+   digits — paired effects above are sizing evidence only; lists
+   frozen fixed-count via `fresh_seed_lists` at packet time.
 
 ## Traps (measured, do not repeat)
 
@@ -487,6 +597,8 @@ Patterns in the accumulated evidence, each with its plan consequence:
       despite the F1 fix; forced-pairing rows exist.)
 - [ ] Fix-and-improve opportunities F1–F11 attempted; each ends in a fix
       with a lock, a tuned verdict, or a named deeper cause (W7).
+      (2026-12-12: F1/F2/F3/F8/F11 closed with locks; F4/F5 verdicts;
+      F10 analysis + candidates; F6/F7/F9 remain — see Remaining work.)
 - [ ] Confirm proposals presented; operator decisions recorded either way.
 
 ## Progress
@@ -514,3 +626,6 @@ Patterns in the accumulated evidence, each with its plan consequence:
 | 2026-12-12 | F1/F2/F3 closed | F1: pc_alm beta-only trials train; search dual-beta fix + lock (`measure/search.py`). F2: quantum `max_batches=0` bug fixed at declaration + lock; task re-priced 49 ok / 19 refused. F3: delayed_cue recurrent×sequence-credit pairs train and are measured ok (3 rows). G4b (dvs_gestures + RL×3, budget 400) launched. |
 | 2026-12-12 | W4 complete (G4b priced); F11 partial; F4/F5 search launched | dvs/RL cheap (means 1.9–19.8 s); 35/35 tasks accounted. F11: compiled-settle graph exclusion + lock landed (`ede79906` with F1/F2); per-graph error broadcast remains open. Longer-training digits search (48 trials, epochs=4, seed=2) running under `ede79906`. |
 | 2026-12-12 | F4/F5 verdicts recorded | 4-epoch search: flat families still flat (homeostatic 0.097, temporal_trace 0.147, target_inversion 0.144); new digits best 0.9528 (attention+gradient). Forced settle pairings at 4 epochs measured ok: predictive_settling+local_goodness 0.3306 (only above-plateau settle pairing), pc_alm credit 0.2028 (first store rows), diffusion/EPC/spike at chance. F1/F2/F11 code fixes committed `ede79906`. |
+| 2026-12-12 | F11 closed (broadcast fix + locks) | Reproduced per class on graph_classification: estimators re-ran the geometry without graph kwargs, settle kernel/lazy assumed uniform rows against the pooled readout. Fix: pipeline stamps graph kwargs on settled states; estimators forward them; kernel + lazy + Hopfield energy pool/share via `_utils.pool_context_of` (single source, credit FA path migrated). All dead pairings train; estimator directions vs gradient: score_function cos 0.97, forward_tangent/zeroth_order ≈0.20. Remaining matrix failures are named void constraints. Locks: `test_graph_pipeline_lock`, `test_compiled_settle`. |
+| 2026-12-12 | F8 closed (no hollow val_acc + scored coverage) | Both validate paths omit `val_acc` for float targets (harvest falls back to `-val_loss`); coverage counts only scored ok rows. Best-per-task already named min-loss systems — locked. Diabetes cell verified: `val_loss` present, no `val_acc` key. |
+| 2026-12-12 | F10 paired ablation + remaining-work list | Probe `scripts/probes/todo136_paired_ablation.py`: digits geometry attention +0.4667/5 paired (settings-confounded, caveat recorded), pepita credit parity (−0.0125/6), settle dynamics parity vs instantaneous; xor saturated. Confirm candidates named for M5: attention-vs-ff digits, pepita-vs-gradient cifar10, predictive_settling+local_goodness digits. Remaining work section added: F9 → F6 → F7 → pc_alm targeted sweep → graph re-measure → operator packet. |
