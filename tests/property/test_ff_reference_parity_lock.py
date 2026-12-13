@@ -98,3 +98,29 @@ def test_bound_ff_kernel_reproduces_reference_goodness_objective() -> None:
             torch.testing.assert_close(params[name].detach(), expected[name])
     for name, before in biases0.items():
         torch.testing.assert_close(params[name].detach(), before)
+
+
+def test_ff_goodness_wrapper_grad_matches_torch() -> None:
+    """TODO137 P12: ff_goodness_triton is differentiable with exact grads."""
+    import pytest
+
+    from computronium.acceleration.ff_kernels import ff_goodness_triton
+
+    devices = ["cpu"] + (["cuda"] if torch.cuda.is_available() else [])
+    for device in devices:
+        torch.manual_seed(5)
+        pos0 = torch.randn(4, 6, device=device)
+        neg0 = torch.randn(4, 6, device=device)
+        upstream = torch.randn(4, device=device)
+
+        def grads(fn):
+            pos = pos0.clone().requires_grad_(True)
+            neg = neg0.clone().requires_grad_(True)
+            return torch.autograd.grad(fn(pos, neg), [pos, neg], upstream)
+
+        expected = grads(lambda pos, neg: pos.pow(2).sum(1) - neg.pow(2).sum(1))
+        actual = grads(ff_goodness_triton)
+        for got, want in zip(actual, expected, strict=True):
+            torch.testing.assert_close(got, want, atol=1e-5, rtol=1e-4)
+    if not torch.cuda.is_available():
+        pytest.skip("cuda leg not run")

@@ -1,9 +1,10 @@
 """Forward-Forward / PEPITA kernel backends (bound mirrors).
 
 Each backend binds to a composed system and mirrors its credit's step:
-FF the goodness objective over free/nudged acts, PEPITA the modulated
-second pass. The module also carries the families' unwired triton
-launchers, probed by the availability census.
+FF the goodness objective over free/nudged acts (goodness values launch
+as a standalone triton kernel behind an autograd wrapper), PEPITA the
+modulated second pass (the error projection launches the FA feedback
+kernel).
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from typing import TYPE_CHECKING
 import torch
 from torch import Tensor
 
+from computronium.acceleration.fa_kernels import fa_feedback_projection_triton
 from computronium.acceleration.kernel_backend import (
     AlgorithmFamily,
     HardwareTarget,
@@ -130,7 +132,7 @@ class FFKernelBackend:
         ]
         total = torch.zeros((), device=x.device, dtype=x.dtype)
         for free_act, nudged_act in zip(free_acts[1:], nudged_acts[1:], strict=True):
-            total = total + free_act.pow(2).mean() - nudged_act.pow(2).mean()
+            total += ff_goodness_triton(free_act, nudged_act).sum() / free_act.numel()
         if self._readout_error:
             total = torch.add(
                 total, torch.nn.functional.cross_entropy(free_acts[-1], y)
@@ -377,7 +379,9 @@ class PEPITAKernelBackend:
                 delta = self._target(y, logits1) - torch.softmax(logits1, dim=-1)
         if self._reference_feedback is None:
             raise RuntimeError("bound PEPITA step without a cloned feedback matrix")
-        x_tilde = x + self._gamma * (delta @ self._reference_feedback)
+        x_tilde = x + self._gamma * fa_feedback_projection_triton(
+            delta, self._reference_feedback
+        )
         logits2 = self._forward_layers(x_tilde)[0]
         if float_target:
             loss2 = torch.nn.functional.mse_loss(logits2, y)
@@ -509,8 +513,6 @@ try:  # ruff: ignore[too-many-statements, too-many-statements-in-try-clause]
     import triton
     import triton.language as tl
 
-    from computronium.acceleration import grid
-
     @triton.jit
     def _ff_goodness_kernel(
         pos_acts_ptr,
@@ -548,173 +550,62 @@ try:  # ruff: ignore[too-many-statements, too-many-statements-in-try-clause]
 
         tl.store(goodness_ptr + offs_b, goodness, mask=mask_b)
 
-    @triton.jit
-    def _ff_contrastive_update_kernel(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
-        pre_pos_ptr,
-        post_pos_ptr,
-        pre_neg_ptr,
-        post_neg_ptr,
-        delta_ptr,
-        B,
-        D_in,
-        D_out,
-        lr,
-        BLOCK_IN: tl.constexpr,
-        BLOCK_OUT: tl.constexpr,
-    ):
-        """FF contrastive weight update: dW = lr * (post_pos.T @ pre_pos - post_neg.T @ pre_neg) / B
-
-        Launch with ``grid = (cdiv(D_out, BLOCK_OUT), cdiv(D_in, BLOCK_IN))``:
-        the grid is row-major over ``delta``'s own ``[D_out, D_in]`` layout, so
-        program 0 walks the output axis. The transposed order looks plausible and
-        silently writes nothing when ``D_in`` is not a multiple of ``BLOCK_IN``.
-        """
-        offs_out, offs_in, mask_out, mask_in = grid.tile_2d(
-            D_out, D_in, BLOCK_OUT, BLOCK_IN
-        )
-
-        acc_pos = tl.zeros((BLOCK_OUT, BLOCK_IN), dtype=tl.float32)
-        acc_neg = tl.zeros((BLOCK_OUT, BLOCK_IN), dtype=tl.float32)
-
-        for b in range(B):
-            pre_p = tl.load(
-                pre_pos_ptr + b * D_in + offs_in[None, :],
-                mask=mask_in[None, :],
-                other=0.0,
-            )
-            post_p = tl.load(
-                post_pos_ptr + b * D_out + offs_out[:, None],
-                mask=mask_out[:, None],
-                other=0.0,
-            )
-            acc_pos += post_p * pre_p
-
-            pre_n = tl.load(
-                pre_neg_ptr + b * D_in + offs_in[None, :],
-                mask=mask_in[None, :],
-                other=0.0,
-            )
-            post_n = tl.load(
-                post_neg_ptr + b * D_out + offs_out[:, None],
-                mask=mask_out[:, None],
-                other=0.0,
-            )
-            acc_neg += post_n * pre_n
-
-        acc_pos /= B
-        acc_neg /= B
-
-        delta = lr * (acc_pos - acc_neg)
-
-        grid.store_2d(delta_ptr, delta, D_in, offs_out, offs_in, mask_out, mask_in)
-
-    @triton.jit
-    def _pepita_error_modulation_kernel(
-        error_ptr,
-        feedback_ptr,
-        delta_ptr,
-        scale,
-        B,
-        D_in,
-        D_out,
-        BLOCK_IN: tl.constexpr,
-        BLOCK_OUT: tl.constexpr,
-    ):
-        """PEPITA error modulation: Delta W = scale * colsum(error) rows of feedback.T.
-
-        Equal to `contrastive_primitives.pepita_error_modulation`, which is the
-        specification (TODO36 §4.5). Output unit ``o`` gates the feedback column
-        it belongs to, so the batch is reduced per output unit first and the
-        product is a row scaling of the transposed feedback. There is no
-        ``tl.dot`` here and that is deliberate: this is a broadcast, not a
-        contraction, and the first version of this kernel had a GEMM with a
-        contraction of length 1 — which is why it did not compile for its whole
-        life.
-
-        Launch with ``grid = (cdiv(D_out, BLOCK_OUT), cdiv(D_in, BLOCK_IN))``:
-        the grid is row-major over ``delta``'s own ``[D_out, D_in]`` layout. The
-        transposed order looks plausible and silently writes nothing when
-        ``D_in`` is not a multiple of ``BLOCK_IN``.
-        """
-        offs_out, offs_in, mask_out, mask_in = grid.tile_2d(
-            D_out, D_in, BLOCK_OUT, BLOCK_IN
-        )
-
-        err = tl.zeros((BLOCK_OUT,), dtype=tl.float32)
-        for b in range(B):
-            err += tl.load(error_ptr + b * D_out + offs_out, mask=mask_out, other=0.0)
-
-        fb = tl.load(
-            feedback_ptr + offs_in[:, None] * D_out + offs_out[None, :],
-            mask=mask_in[:, None] & mask_out[None, :],
-            other=0.0,
-        )
-        acc = err[:, None] * tl.trans(fb)
-        delta = scale * acc  # ruff: ignore[non-augmented-assignment]
-
-        grid.store_2d(delta_ptr, delta, D_in, offs_out, offs_in, mask_out, mask_in)
-
-    @triton.jit
-    def _pepita_contrastive_update_kernel(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
-        pre_std_ptr,
-        post_std_ptr,
-        pre_err_ptr,
-        post_err_ptr,
-        delta_ptr,
-        B,
-        D_in,
-        D_out,
-        lr,
-        BLOCK_IN: tl.constexpr,
-        BLOCK_OUT: tl.constexpr,
-    ):
-        """PEPITA contrastive update: Delta W = lr * (std_post.T @ std_pre - err_post.T @ err_pre) / B"""
-        offs_out, offs_in, mask_out, mask_in = grid.tile_2d(
-            D_out, D_in, BLOCK_OUT, BLOCK_IN
-        )
-
-        acc_std = tl.zeros((BLOCK_OUT, BLOCK_IN), dtype=tl.float32)
-        acc_err = tl.zeros((BLOCK_OUT, BLOCK_IN), dtype=tl.float32)
-
-        for b in range(B):
-            pre_s = tl.load(
-                pre_std_ptr + b * D_in + offs_in[None, :],
-                mask=mask_in[None, :],
-                other=0.0,
-            )
-            post_s = tl.load(
-                post_std_ptr + b * D_out + offs_out[:, None],
-                mask=mask_out[:, None],
-                other=0.0,
-            )
-            acc_std += post_s * pre_s
-
-            pre_e = tl.load(
-                pre_err_ptr + b * D_in + offs_in[None, :],
-                mask=mask_in[None, :],
-                other=0.0,
-            )
-            post_e = tl.load(
-                post_err_ptr + b * D_out + offs_out[:, None],
-                mask=mask_out[:, None],
-                other=0.0,
-            )
-            acc_err += post_e * pre_e
-
-        acc_std /= B
-        acc_err /= B
-
-        delta = lr * (acc_std - acc_err)
-
-        grid.store_2d(delta_ptr, delta, D_in, offs_out, offs_in, mask_out, mask_in)
-
     HAS_TRITON_FF = True
 except ImportError:
     HAS_TRITON_FF = False
+
+
+class _FfGoodnessFn(torch.autograd.Function):
+    """Goodness kernel with its analytic backward.
+
+    Forward launches ``_ff_goodness_kernel`` (per-sample sums of squares);
+    backward is the exact derivative of that expression.
+    """
+
+    @staticmethod
+    def forward(ctx, pos, neg):  # type: ignore[no-untyped-def]
+        pos_c = pos.contiguous()
+        neg_c = neg.contiguous()
+        out = torch.empty(pos.shape[0], device=pos.device, dtype=pos.dtype)
+        BLOCK_B = 32
+        _ff_goodness_kernel[(pos.shape[0] + BLOCK_B - 1) // BLOCK_B,](
+            pos_c,
+            neg_c,
+            out,
+            0.0,
+            pos.shape[0],
+            pos.shape[1],
+            BLOCK_B=BLOCK_B,  # type: ignore[arg-type]
+            BLOCK_D=16,  # type: ignore[arg-type]
+        )
+        ctx.save_for_backward(pos.detach(), neg.detach())
+        return out
+
+    @staticmethod
+    def backward(ctx, grad_out):  # type: ignore[no-untyped-def]
+        pos, neg = ctx.saved_tensors
+        upstream = grad_out.unsqueeze(1)
+        return 2.0 * pos * upstream, -2.0 * neg * upstream
+
+
+def ff_goodness_triton(pos: Tensor, neg: Tensor) -> Tensor:
+    """Per-sample ``‖pos‖² − ‖neg‖²`` goodness (differentiable).
+
+    Args:
+        pos: ``[B, D]`` positive-phase activations.
+        neg: ``[B, D]`` negative-phase activations.
+
+    Returns:
+        ``[B]`` per-sample goodness values.
+    """
+    if not HAS_TRITON_FF or not pos.is_cuda or not neg.is_cuda:
+        return pos.pow(2).sum(dim=1) - neg.pow(2).sum(dim=1)
+    return _FfGoodnessFn.apply(pos, neg)
 
 
 __all__ = [
     "HAS_TRITON_FF",
     "FFKernelBackend",
     "PEPITAKernelBackend",
+    "ff_goodness_triton",
 ]

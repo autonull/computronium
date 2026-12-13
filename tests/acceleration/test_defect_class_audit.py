@@ -116,7 +116,7 @@ def test_the_transposed_grid_class_is_closed_in_one_place() -> None:
     from test_grid_convention import TILED_KERNELS, test_the_census_is_not_empty
 
     test_the_census_is_not_empty()
-    assert len(TILED_KERNELS) == 10
+    assert len(TILED_KERNELS) == 7
 
 
 # ── class 2: a rank-1 product written as a contraction ──────────────────────
@@ -147,25 +147,16 @@ def _batched_two_sample_runs() -> list[tuple[str, Callable[..., torch.Tensor]]]:
     rungs are launched from inside their backend class and are named in
     `NOT_REACHABLE` below rather than quietly omitted.
     """
-    from test_contrastive_update_spec import RUNGS, Rung
-    from test_contrastive_update_spec import _run as run_contrastive
-    from test_pepita_spec import D_IN, D_OUT
-
-    def contrastive(rung: Rung, pre: torch.Tensor, post: torch.Tensor):
-        return run_contrastive(rung, pre, post, pre + 1.0, post + 1.0)
-
-    from test_hebbian_spec import _run_hebbian
-    from test_pepita_spec import _run as run_pepita
     from test_snn_stdp_spec import _run_contrastive_stdp, _run_stdp
 
     from computronium.acceleration.fa_kernels import fa_batched_outer_triton
+    from computronium.acceleration.hebbian_kernels import hebbian_update_triton
 
     return [
         (
             "hebbian",
-            lambda pre, post: _run_hebbian(pre, post, 0.1),
+            lambda pre, post: hebbian_update_triton(pre, post, 0.1),
         ),
-        ("pepita_error_modulation", lambda err, fb: run_pepita(err, fb, 0.1)),
         ("stdp", lambda pre, post: _run_stdp(pre, post, 0.01, 0.02)),
         (
             "contrastive_stdp",
@@ -174,13 +165,6 @@ def _batched_two_sample_runs() -> list[tuple[str, Callable[..., torch.Tensor]]]:
             ),
         ),
         ("fa_batched_outer", fa_batched_outer_triton),
-        *[
-            (
-                f"contrastive:{rung.spec_id}",
-                lambda pre, post, _r=rung: contrastive(_r, pre, post),
-            )
-            for rung in RUNGS
-        ],
     ]
 
 
@@ -203,17 +187,17 @@ def test_a_batched_rung_answers_for_every_sample_in_the_batch(
     """
     pytest.importorskip("triton")
     torch.manual_seed(0)
-    from test_pepita_spec import D_IN, D_OUT
+    d_in, d_out = 48, 32
 
-    pre = torch.randn(3, D_IN, device="cuda")
-    post = torch.randn(3, D_OUT, device="cuda")
-    other_post = torch.randn(3, D_OUT, device="cuda")
+    pre = torch.randn(3, d_in, device="cuda")
+    post = torch.randn(3, d_out, device="cuda")
+    other_post = torch.randn(3, d_out, device="cuda")
 
     first = run(pre, post)
     second = run(pre, other_post)
 
     assert not torch.equal(first, second), f"{name} ignores all but one sample"
-    assert not torch.equal(first[0], first[1]) or name == "pepita_error_modulation"
+    assert not torch.equal(first[0], first[1])
 
 
 # ── class 3b: the batch axis is never addressed (torch reference steps) ──────

@@ -70,7 +70,7 @@ def test_every_family_reports_available_when_every_kernel_compiles() -> None:
         r.family for r in compile_report() if r.state is not CompileState.COMPILES
     }
     assert unfixtured == set()
-    for family in ("snn", "fa", "pcalm", "pc", "hebbian", "pepita", "ff"):
+    for family in ("snn", "fa", "pcalm", "pc", "hebbian", "ff"):
         assert triton_rung_available(family) is True
 
 

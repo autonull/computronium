@@ -141,3 +141,32 @@ def test_bound_pepita_kernel_reproduces_reference_second_pass() -> None:
         backend.train_step(x, y)
         for name in ("0.weight", "0.bias", "2.weight", "2.bias"):
             torch.testing.assert_close(params[name].detach(), expected[name])
+
+
+def test_bound_pepita_step_calls_feedback_projection(monkeypatch) -> None:
+    """TODO137 P12: the bound step routes ``delta @ B`` through the FA
+    feedback-projection launcher (one call per step)."""
+    import computronium.acceleration.ff_kernels as ff_module
+
+    _params, _feedback, system, x, y = _cell()
+    calls = 0
+    real = ff_module.fa_feedback_projection_triton
+
+    def counting(error, feedback):
+        nonlocal calls
+        calls += 1
+        return real(error, feedback)
+
+    monkeypatch.setattr(ff_module, "fa_feedback_projection_triton", counting)
+    backend = PEPITAKernelBackend()
+    backend.initialize(
+        KernelConfig(
+            algorithm=PEPITAKernelBackend.name,
+            hardware=HardwareTarget.CPU,
+            dtype=torch.float32,
+            extra={"learning_rate": LR, "momentum": MOMENTUM, "grad_clip": 0.0},
+        )
+    )
+    backend.bind_system(system)  # type: ignore[arg-type]
+    backend.train_step(x, y)
+    assert calls == 1

@@ -52,10 +52,6 @@ requires_pc = pytest.mark.skipif(
     _state("pc_kernels._pc_prediction_kernel") is not CompileState.COMPILES,
     reason="the pc triton rung does not compile here",
 )
-requires_pepita = pytest.mark.skipif(
-    _state("ff_kernels._pepita_error_modulation_kernel") is not CompileState.COMPILES,
-    reason="the pepita triton rung does not compile here",
-)
 requires_snn = pytest.mark.skipif(
     _state("snn_kernels._lif_step_kernel") is not CompileState.COMPILES,
     reason="the snn triton rung does not compile here",
@@ -173,49 +169,6 @@ def test_ff_goodness_matches_the_torch_expression_it_replaces(device: str) -> No
 
 
 @requires_cuda
-@requires_ff
-def test_ff_contrastive_update_matches_the_outer_product_it_replaces(
-    device: str,
-) -> None:
-    from computronium.acceleration.ff_kernels import _ff_contrastive_update_kernel
-
-    B, D_in, D_out = 8, 16, 32
-    lr = 0.01
-    pre_pos = torch.randn(B, D_in, device="cuda")
-    post_pos = torch.randn(B, D_out, device="cuda")
-    pre_neg = torch.randn(B, D_in, device="cuda")
-    post_neg = torch.randn(B, D_out, device="cuda")
-
-    delta_ref = lr * ((post_pos.T @ pre_pos) - (post_neg.T @ pre_neg)) / B
-
-    # Triton kernel launch
-    BLOCK_IN, BLOCK_OUT = 16, 16
-    delta_triton = torch.empty(D_out, D_in, device="cuda")
-    # Launch manually since the kernel uses grid helpers
-    _ff_contrastive_update_kernel[
-        (D_out + BLOCK_OUT - 1) // BLOCK_OUT, (D_in + BLOCK_IN - 1) // BLOCK_IN
-    ](
-        pre_pos,
-        post_pos,
-        pre_neg,
-        post_neg,
-        delta_triton,
-        B,
-        D_in,
-        D_out,
-        lr,
-        BLOCK_IN,
-        BLOCK_OUT,
-    )
-
-    assert_parity(
-        delta_triton,
-        delta_ref,
-        _spec_parity("algorithm.ff"),
-    )
-
-
-@requires_cuda
 @requires_hebbian
 def test_hebbian_update_matches_the_torch_expression_it_replaces(device: str) -> None:
     from computronium.acceleration.hebbian_kernels import _hebbian_update_kernel
@@ -267,81 +220,6 @@ def test_pc_prediction_matches_the_torch_expression_it_replaces(device: str) -> 
         pred_triton,
         pred_ref,
         _spec_parity("algorithm.pc"),
-    )
-
-
-@requires_cuda
-@requires_pepita
-def test_pepita_error_modulation_matches_the_torch_expression_it_replaces(
-    device: str,
-) -> None:
-    from computronium.acceleration.ff_kernels import _pepita_error_modulation_kernel
-
-    B, D_in, D_out = 8, 16, 32
-    scale = 0.5
-    error = torch.randn(B, D_out, device="cuda")
-    feedback = torch.randn(D_in, D_out, device="cuda")
-
-    # Reference: PEPITA error modulation
-    err_sum = error.sum(dim=0)  # [D_out]
-    delta_ref = scale * err_sum[:, None] * feedback.T  # [D_out, D_in]
-
-    # Triton kernel launch
-    BLOCK_IN, BLOCK_OUT = 16, 16
-    delta_triton = torch.empty(D_out, D_in, device="cuda")
-    _pepita_error_modulation_kernel[
-        (D_out + BLOCK_OUT - 1) // BLOCK_OUT, (D_in + BLOCK_IN - 1) // BLOCK_IN
-    ](error, feedback, delta_triton, scale, B, D_in, D_out, BLOCK_IN, BLOCK_OUT)
-
-    assert_parity(
-        delta_triton,
-        delta_ref,
-        _spec_parity("algorithm.pepita"),
-    )
-
-
-@requires_cuda
-@requires_pepita
-def test_pepita_contrastive_update_matches_the_torch_expression_it_replaces(
-    device: str,
-) -> None:
-    from computronium.acceleration.ff_kernels import _pepita_contrastive_update_kernel
-
-    B, D_in, D_out = 8, 16, 32
-    lr = 0.01
-    pre_std = torch.randn(B, D_in, device="cuda")
-    post_std = torch.randn(B, D_out, device="cuda")
-    pre_err = torch.randn(B, D_in, device="cuda")
-    post_err = torch.randn(B, D_out, device="cuda")
-
-    # Reference: PEPITA contrastive update
-    std = (post_std.T @ pre_std) / B
-    err = (post_err.T @ pre_err) / B
-    delta_ref = lr * (std - err)
-
-    # Triton kernel launch
-    BLOCK_IN, BLOCK_OUT = 16, 16
-    delta_triton = torch.empty(D_out, D_in, device="cuda")
-    _pepita_contrastive_update_kernel[
-        (D_out + BLOCK_OUT - 1) // BLOCK_OUT, (D_in + BLOCK_IN - 1) // BLOCK_IN
-    ](
-        pre_std,
-        post_std,
-        pre_err,
-        post_err,
-        delta_triton,
-        B,
-        D_in,
-        D_out,
-        lr,
-        BLOCK_IN,
-        BLOCK_OUT,
-    )
-
-    assert_parity(
-        delta_triton,
-        delta_ref,
-        _spec_parity("algorithm.pepita"),
     )
 
 
