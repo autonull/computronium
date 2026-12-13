@@ -2836,7 +2836,6 @@ class PCALMDynamics(_SettleTelemetry):
             dual_vars[i] + step_size * (constraints[i] + alpha * dual_vars[i])
             for i in range(num_layers)
         ]
-        new_dual_vars: list[Tensor] = []
         new_acts: list[Tensor] = [acts[0]]
         for i in range(num_layers):
             if dual_vars[i].shape != constraints[i].shape:
@@ -2857,10 +2856,12 @@ class PCALMDynamics(_SettleTelemetry):
                 current_rho,
                 alpha,
             )
-            new_dual_vars.append(lam_i)
+            # In-place like _dual_update: settle() finalizes (persists for
+            # warm-start) the list it handed in, not the returned one.
+            dual_vars[i] = lam_i
             new_acts.append(h_i)
         new_acts = self._apply_nudge(new_acts, target)
-        return new_acts, new_dual_vars, constraints
+        return new_acts, dual_vars, constraints
 
     def _apply_nudge(self, acts: list[Tensor], target: Tensor | None) -> list[Tensor]:
         """Apply target nudge to output layer in nudged phase."""

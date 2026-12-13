@@ -553,11 +553,19 @@ class TestPCALMDynamics:
 
         monkeypatch.setattr(pcalm_module, "fused_dual_primal_update", counting)
         x = torch.randn(2, 16, device=device)
-        state = dynamics.settle(SystemState(x=x), geometry, substrate, target=None)
+        y = torch.randint(0, 4, (2,), device=device)
+        state = dynamics.settle(SystemState(x=x, y=y), geometry, substrate, target=y)
         assert state.activations is not None
         assert all(torch.isfinite(a).all() for a in state.activations)
-        # 2 layers x 3 steps, free phase only.
+        # 2 layers x 3 steps, one nudged settle.
         assert calls == 6
+        # Warm-start persistence: settle() finalizes the dual list it handed
+        # in, so the fused step must mutate it in place like _dual_update.
+        # (A free settle from feedforward init has identically zero duals;
+        # the nudge is what grows them.)
+        persisted = dynamics._dual_vars  # ruff: ignore[private-member-access]
+        assert persisted is not None
+        assert any(lam.abs().max() > 0 for lam in persisted)
 
 
 if __name__ == "__main__":
