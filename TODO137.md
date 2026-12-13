@@ -795,6 +795,52 @@ empty); bench re-run confirms baseline val_acc restored
 callers that want TF32 enable it explicitly and own the numerics
 change in their own measurements.
 
+## Phase 21 (2026-12-13) — isolated dead functions in acceleration deleted
+
+AST consumer audit over every module-level function/class in
+`computronium/acceleration/` (diag:
+`scripts/probes/todo137_phase21_purge_diag.py`): eight definitions
+had no production or test caller and no internal caller (for
+`contrastive_delta`, its only caller was itself dead) — definition
+plus `__all__` were their whole reference set. Deleted:
+
+- `contrastive_primitives`: `contrastive_delta`,
+  `contrastive_hebbian_update`, `stdp_update` (the unit's remaining
+  `batched_outer_product` / `spectral_norm_power_iteration` are
+  production-live; the contrast/STDP maths lives in the bound
+  EqProp/SNN steps). The now-unused `torch` import went with them
+  (`Tensor` is annotation-only, `TYPE_CHECKING`).
+- `grid.load_2d` — the store half of the convention is live; the
+  load half was never called (kernels load inline) and sits outside
+  the availability census's module list, so no census count moves.
+- `kernel_backend.infer_algorithm_family` — name-substring family
+  inference with zero callers; family is spec-declared (AGENTS.md:
+  declared, never inferred), so the helper contradicted the rule it
+  sat beside.
+- `registry.list_by_axis` — zero callers (CLI/docs filtering is
+  served by `all_specs`); `defaultdict` import went with it. The
+  readme Registry API sketch dropped it; README regenerated.
+- `triton_launch.triton_kernel_regime` — a static regime table with
+  zero callers; regimes live in the kernels' own docstrings.
+- `status._compile_states` — private helper no caller reached
+  (`_coordinate_compiles` computes the same answer per coordinate).
+
+Kept, verified live by the same audit: the P12-wired `*_triton`
+launchers (called by their bound backends in-module),
+`activation_name` (called by `activation_derivative`),
+`pcalm_settle_loop` (compiled, used by the PCALM dynamics), and the
+availability/status/matrix CLI chains (live via `main`).
+Re-audit after: zero module-level definitions with no
+production/internal/test consumer remain in the package.
+- Locks: equivalence+truth+reach+momentum+readme-build+
+  undefined-name+ratchet+availability+grid+ladder+rung-parity+
+  hebbian-spec+fa-dispatch 128 passed; defect-audit+
+  all-implementations+seven parity locks+attach 209 passed/75
+  skipped; readme-snippet 1 passed. Ruff/pyright clean on changed
+  source. Diag after: zero refs to every deleted name in
+  `computronium/` + `tests/`. Net ≈ −200 lines. All eight are
+  git-recoverable at this commit's parent.
+
 ## Progress
 
 | date | marker | evidence |
@@ -820,3 +866,4 @@ change in their own measurements.
 | 2026-12-13 | Phase 18: dead dispatcher/compile/registry machinery deleted | `backends.py` → flags-only (HAS_CUPY/TRITON_IMPORTED probes verbatim; AutoDispatcher/KernelProfiler/benchmark/dispatch cluster had zero consumers); `compile.py` deleted whole (zero importers); KernelRegistry → registration table (get/get_best/get_best_for_shape + autotune/benchmark caches deleted, kept register/has/list_for/list_all); autotune test deleted with API; readme row + API registry sketch corrected, README regenerated. Suites 67 passed (equivalence/truth/reach/momentum/readme/undefined/ratchet); ruff/pyright clean. Diag zero refs to deleted names. spec.py audited live, kept. |
 | 2026-12-13 | Phase 19: salvage register + P18 archive | Operator audit of P18 deletions: one restore candidate (`enable_tf32`, not covered elsewhere — tracked in plan with first step, needs a call-site decision before restoring dead-code-free), all else archive-only with covered-elsewhere evidence (EqProp autograd shape untested/protocol-mismatched, maths in bound backend; profiler/autotune superseded by declared dispatch + census). Preserved P12-style: branch `archive/todo137-phase18-deleted-machinery` @ `746aac7b` + snapshots/resurrection register in `docs/archive/todo137_phase18_deleted/`. Docs-only; no code change. |
 | 2026-12-13 | Phase 20: enable_tf32 restored opt-in | Salvaged `enable_tf32` → `core/utils/device.py` (+ `core.utils` export, hermetic test). Unconditional `evaluate_cell` wiring tried and rejected on bench evidence (pepita val_acc drifted both rungs: ref 0.3129→0.3011, kernel 0.3228→0.2840; digits unchanged) — reverted, baseline numerics re-confirmed. Util is opt-in; callers own the precision change. Archive register updated. |
+| 2026-12-13 | Phase 21: isolated dead functions deleted | AST audit over `computronium/acceleration/`: 8 definitions with zero prod/test/internal callers (`contrastive_delta`/`contrastive_hebbian_update`/`stdp_update`, `grid.load_2d`, `infer_algorithm_family`, `registry.list_by_axis`, `triton_kernel_regime`, `status._compile_states`) deleted with their `__all__`/import residue; readme Registry sketch corrected + README regenerated. Re-audit: zero isolated definitions remain (P12 launchers, `activation_name`, `pcalm_settle_loop`, CLI chains verified live). Suites 128 + 209 passed/75 skipped + snippet 1; ruff/pyright clean; diag zero refs. |

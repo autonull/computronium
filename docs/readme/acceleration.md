@@ -73,12 +73,10 @@ from computronium.acceleration.registry import (
     algorithms,
     primitives,
     get,
-    list_by_axis,
 )
 
 all_specs()  # → tuple[ImplementationSpec, ...] (all <!-- gen:implementation_count -->)
 algorithms()  # → 21 algorithm specs
 primitives()  # → <!-- gen:primitive_total --> primitive specs
 get("primitive.credit_assignment.random_projections")
-list_by_axis()  # → {axis: [spec_ids]} dict for CLI/docs filtering
 ```

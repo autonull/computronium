@@ -222,10 +222,6 @@ def gpu_rungs() -> dict[tuple[str, str], float]:
     return best
 
 
-def _compile_states() -> dict[str, str]:
-    return {report.family: report.state.value for report in compile_report()}
-
-
 def _coordinate_compiles(coord: str) -> str:
     """Check if any kernel for this coordinate compiles."""
     # Map coordinate to compile report family

@@ -29,7 +29,7 @@ from __future__ import annotations
 import triton
 import triton.language as tl
 
-__all__ = ["cdiv", "grid_2d", "load_2d", "store_2d", "tile_2d"]
+__all__ = ["cdiv", "grid_2d", "store_2d", "tile_2d"]
 
 
 def cdiv(n: int, block: int) -> int:
@@ -65,23 +65,6 @@ def tile_2d(
     offs_row = pid_row * BLOCK_ROWS + tl.arange(0, BLOCK_ROWS)
     offs_col = pid_col * BLOCK_COLS + tl.arange(0, BLOCK_COLS)
     return offs_row, offs_col, offs_row < n_rows, offs_col < n_cols
-
-
-@triton.jit
-def load_2d(
-    in_ptr,
-    n_cols,
-    offs_row,
-    offs_col,
-    mask_row,
-    mask_col,
-):
-    """Load a row-major ``[n_rows, n_cols]`` tile, zero outside the mask."""
-    return tl.load(
-        in_ptr + offs_row[:, None] * n_cols + offs_col[None, :],
-        mask=mask_row[:, None] & mask_col[None, :],
-        other=0.0,
-    )
 
 
 @triton.jit

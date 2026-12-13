@@ -332,31 +332,6 @@ def linear_views(geometry: object) -> list[LinearView]:
     return views
 
 
-def infer_algorithm_family(model_name: str) -> AlgorithmFamily | None:
-    """Infer algorithm family from model registry name."""
-    name = model_name.lower()
-
-    # Ordered by specificity: more specific prefixes first
-    family_map = [
-        (("eqprop", "looped"), AlgorithmFamily.EQPROP),
-        (("tile",), AlgorithmFamily.TILE),
-        (("predictive", "pc"), AlgorithmFamily.PC),
-        (("spiking", "snn", "stdp"), AlgorithmFamily.SNN),
-        (("hebbian",), AlgorithmFamily.HEBBIAN),
-        (("fa", "feedback", "dfa"), AlgorithmFamily.FA),
-        (("forward_only", "forward_forward", "ff"), AlgorithmFamily.FF),
-        (("pepita",), AlgorithmFamily.PEPITA),
-        (("target", "tp"), AlgorithmFamily.TP),
-        (("mep", "o1memory", "muon", "dion", "fisher"), AlgorithmFamily.MEP),
-        (("backprop",), AlgorithmFamily.BACKPROP),
-    ]
-
-    for patterns, family in family_map:
-        if any(p in name for p in patterns):
-            return family
-    return None
-
-
 __all__ = [
     "AlgorithmFamily",
     "HardwareTarget",
@@ -365,6 +340,5 @@ __all__ = [
     "KernelRegistry",
     "LinearView",
     "LocalityLevel",
-    "infer_algorithm_family",
     "linear_views",
 ]
