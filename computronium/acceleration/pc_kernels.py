@@ -175,12 +175,15 @@ class PCKernelBackend:
         autograd flows through the init pass and every iteration).
         """
         acts = self._init_acts(x)
+        # Transposed-contiguous weights once per settle (the settle loop
+        # otherwise re-copies W.T on every iteration).
+        weights_t = [layer.weight.T.contiguous() for layer in self._layers]
         for _ in range(self._settle_steps):
             new_acts: list[Tensor] = [acts[0]]
             for i, layer in enumerate(self._layers):
                 h_upper = acts[i + 1]
                 error = acts[i] - pc_prediction_triton(
-                    h_upper, layer.weight.T, None, "none"
+                    h_upper, weights_t[i], None, "none"
                 )
                 new_acts.append(
                     h_upper
@@ -377,12 +380,31 @@ def _torch_prediction(
     return _apply_activation(out, activation)
 
 
+def _activation_derivative(z: Tensor, activation: str) -> Tensor:
+    """Derivative of the kernel's activations at pre-activation ``z``."""
+    match activation:
+        case "relu":
+            return (z > 0).to(z.dtype)
+        case "silu":
+            sig = torch.sigmoid(z)
+            return sig * (1.0 + z * (1.0 - sig))
+        case "tanh":
+            return 1.0 - torch.tanh(z).pow(2)
+        case "gelu":
+            cdf = 0.5 * (1.0 + torch.erf(z * 0.7071067811865475))
+            pdf = torch.exp(-z * z * 0.5) * 0.3989422804014327
+            return cdf + z * pdf
+        case _:
+            return torch.ones_like(z)
+
+
 class _PcPredictionFn(torch.autograd.Function):
-    """Prediction kernel with a torch-recompute backward.
+    """Prediction kernel with an analytic backward.
 
     Forward launches ``_pc_prediction_kernel``; backward recomputes the
-    linear+activation with torch on detached leaves, so autograd.grad over
-    the bound settle sees exact gradients wrt input, weight, and bias.
+    pre-activation with one torch linear and applies the activation
+    derivative table, so autograd.grad over the bound settle sees exact
+    gradients wrt input, weight, and bias.
     """
 
     @staticmethod
@@ -422,18 +444,16 @@ class _PcPredictionFn(torch.autograd.Function):
     def backward(ctx, grad_out):  # type: ignore[no-untyped-def]
         saved = list(ctx.saved_tensors)
         has_bias = ctx.has_bias
-        mu = saved[0].detach().requires_grad_(True)
-        weight = saved[1].detach().requires_grad_(True)
-        bias = saved[2].detach().requires_grad_(True) if has_bias else None
+        mu, weight = saved[0], saved[1]
+        bias = saved[2] if has_bias else None
         activation = next(
             name for name, code in _ACT_TYPE.items() if code == ctx.act_type
         )
-        with torch.enable_grad():
-            rebuilt = _torch_prediction(mu, weight, bias, activation)
-            inputs = [mu, weight] + ([bias] if has_bias else [])
-            grads = torch.autograd.grad(rebuilt, inputs, grad_out)
-        grad_mu, grad_weight = grads[0], grads[1]
-        grad_bias = grads[2] if has_bias else None
+        z = torch.nn.functional.linear(mu, weight, bias)
+        gz = grad_out * _activation_derivative(z, activation)
+        grad_mu = gz @ weight
+        grad_weight = gz.T @ mu
+        grad_bias = gz.sum(dim=0) if has_bias else None
         return grad_mu, grad_weight, grad_bias, None
 
 
