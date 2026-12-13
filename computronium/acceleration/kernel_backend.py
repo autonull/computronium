@@ -66,22 +66,16 @@ class KernelConfig:
         algorithm: Algorithm family this kernel implements.
         hardware: Target hardware backend.
         dtype: Computation dtype (default float32).
-        use_autograd: Whether to use autograd (False = O(1) contrastive path).
         settle_steps: Number of settling steps for algorithms with settling dynamics.
         beta: Nudge strength (EqProp, MEP, Contrastive).
-        gamma: Decay/leak factor.
-        spectral_norm: Whether to apply spectral normalization.
         **kwargs: Algorithm-specific extra parameters.
     """
 
     algorithm: AlgorithmFamily
     hardware: HardwareTarget
     dtype: torch.dtype = torch.float32
-    use_autograd: bool = False
     settle_steps: int = 0
     beta: float = 0.0
-    gamma: float = 1.0
-    spectral_norm: bool = False
     # Algorithm-specific extras (validated at backend construction)
     # FA: dropout_prob, feedback_mode
     # Hebbian: use_oja, learning_rate
@@ -156,8 +150,8 @@ class KernelRegistry:
 class LinearView:
     """One dense layer of a geometry, presented the way a kernel backend reads it.
 
-    A backend wants a callable layer plus writable ``weight``/``bias`` and the
-    two widths. The ontology's geometries keep those tensors in
+    A backend wants a callable layer plus writable ``weight``/``bias``.
+    The ontology's geometries keep those tensors in
     ``geometry.params`` under layer-indexed keys (``0.weight``, ``0.bias``,
     ``2.weight``, …) and expose no submodules, so nine backends each looked for
     a module the geometry does not have, found nothing, and went on to train a
@@ -173,19 +167,17 @@ class LinearView:
     Attributes:
         weight: the geometry's weight tensor, shared.
         bias: the geometry's bias tensor, shared; ``None`` for a bias-free layer.
-        source: the geometry parameter keys this view stands for.
-        in_features: the weight's second dimension.
-        out_features: the weight's first dimension.
+        source: the geometry parameter keys this view stands for (FA's
+            bind looks its feedback tensors up by ``source[0]``).
     """
 
-    __slots__ = ("bias", "in_features", "out_features", "source", "weight")
+    __slots__ = ("bias", "source", "weight")
 
     def __init__(
         self, weight: Tensor, bias: Tensor | None, source: tuple[str, str]
     ) -> None:
         self.weight = weight
         self.bias = bias
-        self.out_features, self.in_features = weight.shape
         self.source = source
 
     def __call__(self, x: Tensor) -> Tensor:

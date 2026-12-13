@@ -60,7 +60,6 @@ class FAKernelBackend:
     supports_momentum = True
 
     def __init__(self) -> None:
-        self._config: KernelConfig | None = None
         self._layers: list[LinearView] = []
         self._feedback_weights: list[Tensor] = []
         self._activation: torch.nn.Module = torch.nn.ReLU()
@@ -77,7 +76,6 @@ class FAKernelBackend:
 
     def initialize(self, config: KernelConfig) -> None:
         """Initialize backend with configuration."""
-        self._config = config
         is_cuda = config.hardware in {HardwareTarget.CUDA, HardwareTarget.TRITON}
         self._device = torch.device("cuda" if is_cuda else "cpu")
         self._dtype = config.dtype

@@ -65,9 +65,9 @@ __all__ = [
 class _BoundSystemBackend:
     """A backend that runs the bound system's own composed training step.
 
-    Subclasses declare the algorithm family, the locality of its credit, whether
-    its law settles, and whether the composition is the 6-D (plastic) pipeline.
-    The step itself is not duplicated: the axes carry the maths.
+    Subclasses declare the algorithm family and whether the composition is
+    the 6-D (plastic) pipeline. The step itself is not duplicated: the axes
+    carry the maths.
     """
 
     name: AlgorithmFamily
@@ -77,11 +77,10 @@ class _BoundSystemBackend:
     _plastic = False
 
     def __init__(self) -> None:
-        self._config: KernelConfig | None = None
         self._system: _JointAxes | None = None
 
     def initialize(self, config: KernelConfig) -> None:
-        self._config = config
+        """No-op: bound backends read every knob from the bound system."""
 
     def bind_system(self, system: _JointAxes) -> None:
         self._system = system

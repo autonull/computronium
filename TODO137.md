@@ -948,6 +948,40 @@ remains. (One scripted-deletion near-miss caught in diff review:
   after: all six probed fields 0 refs, `LocalityLevel` 0 refs in
   `computronium/`+`tests/`, `supports_momentum` untouched (21).
 
+## Phase 26 (2026-12-13) — dead KernelConfig fields and dead instance stores
+
+Field/store audit (diag: `scripts/probes/todo137_phase26_purge_diag.py`):
+
+- `KernelConfig.gamma` / `spectral_norm` / `use_autograd`: no
+  construction site (production or test) passes them,
+  `kernel_config_of` never sets them, and no backend reads
+  `config.<field>` (the package's one `.spectral_norm` hit is an
+  import line). Deleted fields + docstring lines.
+- `self._config` stores in nine backend files (bound, eqprop, fa,
+  ff ×2, hebbian, mep, pc, snn, tp): assigned in `__init__` and
+  `initialize`, never loaded (per-file AST Load scan; no
+  `getattr(self, "_config")` anywhere). Deleted both assignments
+  per class; backprop's store stays (it reads
+  `self._config.extra`). `_BoundSystemBackend.initialize` became
+  an explicit no-op (its only statement was the dead store).
+- SNN `self._num_steps` (assigned twice, read never) and
+  `LinearView.in_features`/`out_features` (slots with no reader in
+  any form) deleted.
+- Near-miss caught by the FA parity lock, restored before commit:
+  `LinearView.source` is read via `getattr(layer, "source", None)`
+  in FA's bind (feedback-tensor lookup by parameter key) — a
+  qualified-read scan cannot see it. `source` stays; the other
+  deletions were re-verified against getattr/string access tree-wide.
+
+- Docs: `KernelConfig` sketch in `docs/api/acceleration.md`
+  corrected to the live field set.
+- Locks: truth+equivalence+reach+momentum+undefined+snn/pc/
+  eqprop/fa/ff/hebbian/tp/backprop/attach parity+ratchet+
+  rung-parity+ladder 114 passed (first run: 4 FA parity failures
+  from the `source` near-miss, green after restore). Ruff/pyright
+  clean. Diag after: probed fields/stores 0 refs; backprop
+  `self._config` loads=2 (kept).
+
 ## Progress
 
 | date | marker | evidence |
@@ -978,3 +1012,4 @@ remains. (One scripted-deletion near-miss caught in diff review:
 | 2026-12-13 | Phase 23: dead protocol methods deleted | Qualified-call audit: `KernelBackend.get_memory_stats`/`get_settle_telemetry` had 0 production callers (1 test call / 0). Deleted both from protocol + all 11 implementations, EqProp/PC/SNN `_last_settle_telemetry` dead stores, and the 2 truth-lock stats tests (declarations `memory_complexity`/`complexity_verified` stay). API + both guide copies corrected. Suites 87 + 41 passed; ruff/pyright clean; diag zero refs in acceleration. Remainder recorded: `HardwareTarget` declared-but-unselected members (operator decision). |
 | 2026-12-13 | Phase 24: HardwareTarget trimmed | Audit: only CPU/CUDA/TRITON ever constructed/probed (FPGA/NEUROMORPHIC/OPTICAL/CROSSBAR/QUANTUM 0 refs, no value parsing); deleted 5 members, registry now 3 targets × 10 families; stale API sketch (CUPY/METAL/ANALOG) corrected. Suites 91 passed; ruff/pyright clean. Resolves Phase 23's recorded operator-decision remainder. |
 | 2026-12-13 | Phase 25: zero-reader protocol fields deleted | Attribute audit: `supported_dtypes`/`supports_autograd`/`requires_settle`/`memory_complexity`/`complexity_verified`/`available`/`unavailable_reason`/`locality_level` had 0 prod readers (qualified + string/getattr scans; backend `available` truth-lock-only, spec `available` untouched); deleted from protocol + all backends, `LocalityLevel` enum with them, truth-lock capabilities test deleted. Protocol now `name` + `supports_momentum`. Docs/BENCHMARKS corrected. Suites 94 passed; ruff/pyright clean. |
+| 2026-12-13 | Phase 26: dead config fields/stores deleted | `KernelConfig.gamma`/`spectral_norm`/`use_autograd` (never constructed/read), dead `self._config` stores in 9 backends (backprop's live store kept), SNN `_num_steps`, `LinearView.in_features`/`out_features` deleted. Near-miss restored pre-commit: `LinearView.source` is live via FA bind `getattr` (parity lock caught it). Suites 114 passed; ruff/pyright clean. |

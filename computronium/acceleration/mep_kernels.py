@@ -41,7 +41,6 @@ class MEPKernelBackend:
     supports_momentum = True
 
     def __init__(self) -> None:
-        self._config: KernelConfig | None = None
         self._transition_modules: list[LinearView] = []
         self._lr: float = 0.01
         self._momentum: float = 0.0
@@ -58,7 +57,6 @@ class MEPKernelBackend:
         self._context: object | None = None
 
     def initialize(self, config: KernelConfig) -> None:
-        self._config = config
         self._device = torch.device(
             "cuda"
             if config.hardware in {HardwareTarget.CUDA, HardwareTarget.TRITON}

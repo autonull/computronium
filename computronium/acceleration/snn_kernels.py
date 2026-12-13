@@ -37,9 +37,7 @@ class SNNKernelBackend:
     supports_momentum = True
 
     def __init__(self) -> None:
-        self._config: KernelConfig | None = None
         self._layers: list[LinearView] = []
-        self._num_steps: int = 100
         self._threshold: float = 1.0
         self._device: torch.device = torch.device("cpu")
         self._dtype: torch.dtype = torch.float32
@@ -57,7 +55,6 @@ class SNNKernelBackend:
         self._credit_clip: float = 0.0
 
     def initialize(self, config: KernelConfig) -> None:
-        self._config = config
         self._device = torch.device(
             "cuda"
             if config.hardware in (HardwareTarget.CUDA, HardwareTarget.TRITON)  # ruff: ignore[literal-membership]
@@ -66,7 +63,6 @@ class SNNKernelBackend:
         self._dtype = config.dtype
 
         extra = config.extra
-        self._num_steps = int(extra.get("num_steps", 100))  # type: ignore[arg-type]
         self._threshold = float(extra.get("spike_threshold", 1.0))  # type: ignore[arg-type]
         self._momentum = float(extra.get("momentum", 0.0) or 0.0)  # type: ignore[arg-type]
         self._velocity = {}

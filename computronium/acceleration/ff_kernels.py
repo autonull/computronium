@@ -53,7 +53,6 @@ class FFKernelBackend:
     supports_momentum = True
 
     def __init__(self) -> None:
-        self._config: KernelConfig | None = None
         self._layers: list[LinearView] = []
         self._device: torch.device = torch.device("cpu")
         self._dtype: torch.dtype = torch.float32
@@ -68,7 +67,6 @@ class FFKernelBackend:
 
     def initialize(self, config: KernelConfig) -> None:
         """Initialize backend with configuration."""
-        self._config = config
         is_cuda = config.hardware in {HardwareTarget.CUDA, HardwareTarget.TRITON}
         self._device = torch.device("cuda" if is_cuda else "cpu")
         self._dtype = config.dtype
@@ -221,7 +219,6 @@ class PEPITAKernelBackend:
     supports_momentum = True
 
     def __init__(self) -> None:
-        self._config: KernelConfig | None = None
         self._layers: list[LinearView] = []
         self._device: torch.device = torch.device("cpu")
         self._dtype: torch.dtype = torch.float32
@@ -237,7 +234,6 @@ class PEPITAKernelBackend:
 
     def initialize(self, config: KernelConfig) -> None:
         """Initialize backend with configuration."""
-        self._config = config
         is_cuda = config.hardware in {HardwareTarget.CUDA, HardwareTarget.TRITON}
         self._device = torch.device("cuda" if is_cuda else "cpu")
         self._dtype = config.dtype

@@ -63,11 +63,8 @@ class KernelConfig:
     algorithm: AlgorithmFamily
     hardware: HardwareTarget
     dtype: torch.dtype = torch.float32
-    use_autograd: bool = False
     settle_steps: int = 0
     beta: float = 0.0
-    gamma: float = 1.0
-    spectral_norm: bool = False
     # Algorithm-specific extras via **kwargs
 ```
 
