@@ -38,7 +38,6 @@ class KernelBackend(Protocol):
     def initialize(self, config: KernelConfig) -> None: ...
     def bind_system(self, system) -> None: ...
     def forward(self, *args, **kwargs) -> tuple[Tensor, ...]: ...
-    def update_weights(self, *args, **kwargs) -> None: ...
 ```
 
 **Required attributes:**
@@ -49,7 +48,6 @@ class KernelBackend(Protocol):
 - `initialize(config)`: Initialize backend with kernel config
 - `bind_system(system)`: Bind the composed system (the only layer source; backends are bound-only)
 - `forward(...)`: Forward pass returning output tensors
-- `update_weights(...)`: Apply weight updates
 
 ---
 
@@ -361,9 +359,6 @@ class MyCustomKernel:
 
     def forward(self, x: Tensor, weight: Tensor) -> tuple[Tensor, ...]:
         return (x @ weight.T,)
-
-    def update_weights(self, **kwargs) -> None:
-        pass
 
 
 KernelRegistry.register(AlgorithmFamily.EQPROP, HardwareTarget.CUDA, MyCustomKernel)

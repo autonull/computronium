@@ -1073,6 +1073,31 @@ implement it (gate detaches them, logged — behavior unchanged).
 - Locks: truth+backprop-parity+reach+undefined 42 passed;
   defect-audit 33 passed. Ruff/pyright clean.
 
+## Phase 31 (2026-12-13) — overclaimed protocol update_weights deleted
+
+Same coverage audit, next method (diag:
+`scripts/probes/todo137_phase31_purge_diag.py`): `update_weights`
+is implemented by 9 of 12 backend classes (TP declares at
+`_apply_updates`; the bound trio trains through the pipeline) and
+polymorphic production calls are zero — FA and Backprop call it via
+`self` in their own `train_step`, and the momentum lock drives
+seven families' concrete seams directly. Deleted the protocol
+declaration; every concrete implementation stays.
+
+Retained deliberately, named: the seven seam-only implementations
+(PC/SNN/Hebbian/FF/PEPITA/MEP/EqProp) have no production caller —
+their train_steps apply updates inline — but they are the momentum
+lock's tested surface (manual heavy-ball arithmetic per family).
+Deleting them means migrating that lock to train_step-level
+arithmetic (the nine parity locks already cover the behaviour
+end-to-end); recorded as the remainder decision for a later phase
+rather than taken inside a protocol-honesty change.
+
+- Docs: protocol sketches/bullets/example in
+  `docs/api/acceleration.md` and both guide copies corrected.
+- Locks: momentum+truth+reach+equivalence+undefined+attach 62
+  passed. Ruff/pyright clean.
+
 ## Progress
 
 | date | marker | evidence |
@@ -1108,3 +1133,4 @@ implement it (gate detaches them, logged — behavior unchanged).
 | 2026-12-13 | Phase 28: dead dual-threaded fields deleted | `KernelConfig.beta` (0 accel readers; beta lives in `extra`/bound configs) and `SelectedRung.entrypoint` (pure spec mirror, 0 prod readers) deleted with builder/test residue; beta threading lock now asserts extra. `ImplementationSpec`/`ParityTolerance` fields all live; unused-param scan = protocol signatures only. Suites 82 passed; ruff/pyright clean. |
 | 2026-12-13 | Phase 29: export surface aligned | TP dead loop var renamed; `fixtures`/`heavy_ball`/`clip_global_norm` added to their modules' `__all__`; internal-only `NULL_PLASTICITY`/`BENCH_DIR` privatized. Unreachable/unimported/baseline-drift scans clean. Suites 75 + 26 passed; ruff/pyright clean. |
 | 2026-12-13 | Phase 30: protocol backward deleted | Coverage audit: `backward` implemented only by Backprop (sole prod caller = its own `train_step` self-call; 0 polymorphic calls); deleted protocol declaration, concrete impl kept. `forward` stays (gate calls it polymorphically). Docs sketches corrected. Suites 42 + defect-audit 33 passed; ruff/pyright clean. |
+| 2026-12-13 | Phase 31: protocol update_weights deleted | Coverage audit: 9/12 impls (TP/bound trio lack it), 0 polymorphic prod calls (FA/Backprop self-call; momentum lock drives concrete seams). Protocol declaration deleted; impls retained as the lock's tested seam — migration recorded as remainder. Suites 62 passed; ruff/pyright clean. |
