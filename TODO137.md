@@ -1340,6 +1340,33 @@ application differs: module call vs Triton launcher).
   pyright error verified at base). Diag after: `extra_params` 0 refs;
   one `launch_batched_outer`.
 
+## Phase 41 (2026-12-13) — feedforward loop deduped into forward_acts
+
+One finding (diag: `scripts/probes/todo137_phase41_purge_diag.py`):
+
+- The feedforward activation loop (layer call, activation between layers,
+  collect acts) was copied into six methods: FA `forward`, FF
+  `_forward_layers`, PEPITA `_forward_layers`, EqProp `_init_acts`, MEP
+  `forward`, Hebbian `forward` (the last behind a vestigial
+  `hasattr(self, "_activation")` guard — `__init__` always defines it).
+  Shared `forward_acts(x, layers, activation)` in `kernel_backend` takes
+  the stack and activation explicitly.
+
+Kept variants: Backprop `forward` (collects pre/post separately), PC
+`_init_acts` (Triton launcher per layer), SNN/TP settle loops.
+Considered and kept: the shared `_momentum`/`_velocity`/`_grad_clip`
+window in several `initialize` methods (four trivial assignments
+interleaved with per-backend fields and `_lr`/`_learning_rate` divergence
+— a base helper would not reduce net lines honestly); FF/PC
+`_train_step_reference` shared windows (frontier fragments of different
+maths). `ParityTolerance` fields verified alive (read in `parity.py`
+gates); the package has no dead locals.
+
+- Locks: momentum+truth+reach+rung/attach parity+undefined+triton
+  availability/defect audit+FA dispatch+grid convention+all nine parity
+  locks 153 passed. Ruff/pyright clean. Diag after: `hasattr` guard 0
+  sites; loop survives only in genuinely different algorithms.
+
 ## Progress
 
 | date | marker | evidence |
@@ -1385,3 +1412,4 @@ application differs: module call vs Triton launcher).
 | 2026-12-13 | Phase 38: extra-access migration + flatten dedup + dead field | 12 raw `extra.get` sites (backprop/hebbian/snn, 12 type-ignores) → `cfg_str`/`extra_float`/`extra_bool` shared helpers; flatten idiom ×14 sites → `flatten_batch`; dead `ImplementationSpec.evidence_ids` field deleted (sole occurrence was its declaration). Locks 153 passed; ruff/pyright clean. |
 | 2026-12-13 | Phase 39: fragment helpers consolidated | `geometry_activation_name` (×5 scan copies), `credit_type_is` (×6 guards), `class_target` (×4), `accuracy_of` (×10) → shared `kernel_backend` helpers; device+flatten pair considered and kept. Locks 153 passed; ruff/pyright clean. |
 | 2026-12-13 | Phase 40: twin launchers + dead plumbing | FA/TP batched-outer launchers → shared `grid.launch_batched_outer` (wrappers/guards/monkeypatch surfaces kept); TP convergence config plumbing deleted end-to-end (params were documented unused); `make_factory(extra_params)` dead parameter + 20 call-site lines deleted. Locks 153 passed; ruff/pyright clean (1 pre-existing algorithms error at base). |
+| 2026-12-13 | Phase 41: feedforward loop dedup | Six copied activation loops (FA/FF/PEPITA/EqProp/MEP/Hebbian, incl. vestigial hasattr guard) → shared `forward_acts`; backprop pre/post variant kept. Locks 153 passed; ruff/pyright clean. |

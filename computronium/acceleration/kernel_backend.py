@@ -22,7 +22,7 @@ import torch
 from torch import Tensor
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator, Sequence
 
     from computronium.ontology import System
 
@@ -380,6 +380,26 @@ def accuracy_of(logits: Tensor, target: Tensor) -> float:
     return (logits.argmax(-1) == target).float().mean().item()
 
 
+def forward_acts(
+    x: Tensor,
+    layers: Sequence[LinearView],
+    activation: Callable[[Tensor], Tensor] | None,
+) -> list[Tensor]:
+    """Feedforward activations over ``layers``, activation between layers.
+
+    Returns ``[x, h1, ..., output]``; ``activation=None`` runs the bare
+    chain (the last layer never activates, matching every bound stack).
+    """
+    acts: list[Tensor] = [x]
+    h = x
+    for i, layer in enumerate(layers):
+        h = layer(h)
+        if activation is not None and i < len(layers) - 1:
+            h = activation(h)
+        acts.append(h)
+    return acts
+
+
 class _LinearBoundBackend:
     """Shared ``bind_system`` for backends over a bound dense stack.
 
@@ -432,6 +452,7 @@ __all__ = [
     "extra_float",
     "extra_str",
     "flatten_batch",
+    "forward_acts",
     "geometry_activation_name",
     "heavy_ball",
     "linear_views",

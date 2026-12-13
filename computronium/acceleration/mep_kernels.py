@@ -24,6 +24,7 @@ from computronium.acceleration.kernel_backend import (
     device_dtype_of,
     dynamics_config,
     flatten_batch,
+    forward_acts,
     geometry_activation_name,
     heavy_ball,
 )
@@ -121,13 +122,7 @@ class MEPKernelBackend(_LinearBoundBackend):
             )
         x = x.to(device=self._device, dtype=self._dtype)
         x = flatten_batch(x)
-        acts: list[Tensor] = [x]
-        h = x
-        for i, module in enumerate(self._transition_modules):
-            h = module(h)
-            if i < len(self._transition_modules) - 1:
-                h = self._activation(h)
-            acts.append(h)
+        acts = forward_acts(x, self._transition_modules, self._activation)
         return acts[-1], acts
 
     def _apply_weight_grads(self, clipped: dict[str, Tensor]) -> None:

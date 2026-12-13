@@ -29,6 +29,7 @@ from computronium.acceleration.kernel_backend import (
     device_dtype_of,
     dynamics_config,
     flatten_batch,
+    forward_acts,
     heavy_ball,
 )
 from computronium.core.utils.activations import get_activation
@@ -146,15 +147,7 @@ class FFKernelBackend(_LinearBoundBackend):
 
     def _forward_layers(self, x: Tensor) -> tuple[Tensor, list[Tensor]]:
         """Forward through all layers."""
-        activations: list[Tensor] = [x]
-        h = x
-
-        for i, layer in enumerate(self._layers):
-            h = layer(h)
-            if i < len(self._layers) - 1:
-                h = self._activation(h)
-            activations.append(h)
-
+        activations = forward_acts(x, self._layers, self._activation)
         return activations[-1], activations
 
     def forward(self, x: Tensor) -> tuple[Tensor, list[Tensor]]:
@@ -369,15 +362,7 @@ class PEPITAKernelBackend(_LinearBoundBackend):
         return self._forward_layers(self._flatten(x))
 
     def _forward_layers(self, x: Tensor) -> tuple[Tensor, list[Tensor]]:
-        activations: list[Tensor] = [x]
-        h = x
-
-        for i, layer in enumerate(self._layers):
-            h = layer(h)
-            if i < len(self._layers) - 1:
-                h = self._activation(h)
-            activations.append(h)
-
+        activations = forward_acts(x, self._layers, self._activation)
         return activations[-1], activations
 
 

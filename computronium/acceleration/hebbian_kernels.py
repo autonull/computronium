@@ -24,6 +24,7 @@ from computronium.acceleration.kernel_backend import (
     dynamics_config,
     extra_float,
     flatten_batch,
+    forward_acts,
     geometry_activation_name,
     heavy_ball,
 )
@@ -158,15 +159,7 @@ class HebbianKernelBackend(_LinearBoundBackend):
         x = x.to(device=self._device, dtype=self._dtype)
         x = flatten_batch(x)
 
-        activations: list[Tensor] = [x]
-        h = x
-
-        for i, layer in enumerate(self._layers):
-            h = layer(h)
-            if hasattr(self, "_activation") and i < len(self._layers) - 1:
-                h = self._activation(h)
-            activations.append(h)
-
+        activations = forward_acts(x, self._layers, self._activation)
         return activations[-1], activations
 
 

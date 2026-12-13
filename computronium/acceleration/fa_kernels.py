@@ -26,6 +26,7 @@ from computronium.acceleration.kernel_backend import (
     clip_global_norm,
     device_dtype_of,
     flatten_batch,
+    forward_acts,
     heavy_ball,
 )
 from computronium.core.losses import compute_loss, one_hot_like
@@ -192,15 +193,7 @@ class FAKernelBackend(_LinearBoundBackend):
                 "FAKernelBackend is not bound to a system; "
                 "call bind_system(system) first"
             )
-        activations: list[Tensor] = [x]
-        h = x
-
-        for i, layer in enumerate(self._layers):
-            h = layer(h)
-            if i < len(self._layers) - 1:
-                h = self._activation(h)
-            activations.append(h)
-
+        activations = forward_acts(x, self._layers, self._activation)
         return activations[-1], activations
 
     def update_weights(self, gradients: dict[str, Tensor], lr: float) -> None:

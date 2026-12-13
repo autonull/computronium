@@ -24,6 +24,7 @@ from computronium.acceleration.kernel_backend import (
     dynamics_config,
     extra_float,
     flatten_batch,
+    forward_acts,
     geometry_activation_name,
     heavy_ball,
     plain_stack_ok,
@@ -128,14 +129,7 @@ class EqPropKernelBackend(_LinearBoundBackend):
         """Feedforward init activations over the bound stack."""
         x = x.to(device=self._device, dtype=self._dtype)
         x = flatten_batch(x)
-        acts: list[Tensor] = [x]
-        h = x
-        for i, layer in enumerate(self._layers):
-            h = layer(h)
-            if i < len(self._layers) - 1:
-                h = self._activation(h)
-            acts.append(h)
-        return acts
+        return forward_acts(x, self._layers, self._activation)
 
     def _settle_step(self, acts: list[Tensor], target: Tensor | None) -> list[Tensor]:
         """One substrate-kernel relaxation step (digital operator)."""
