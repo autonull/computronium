@@ -143,9 +143,7 @@ def test_every_triton_kernel_compiles_so_the_rank1_class_cannot_hide() -> None:
 def _batched_two_sample_runs() -> list[tuple[str, Callable[..., torch.Tensor]]]:
     """(name, run) pairs for every rung whose launcher a test can reach.
 
-    A rung is reachable when some test module launches it. The two `tile`
-    rungs are launched from inside their backend class and are named in
-    `NOT_REACHABLE` below rather than quietly omitted.
+    A rung is reachable when some test module launches it.
     """
     from computronium.acceleration.fa_kernels import fa_batched_outer_triton
     from computronium.acceleration.hebbian_kernels import hebbian_update_triton
@@ -157,9 +155,6 @@ def _batched_two_sample_runs() -> list[tuple[str, Callable[..., torch.Tensor]]]:
         ),
         ("fa_batched_outer", fa_batched_outer_triton),
     ]
-
-
-NOT_REACHABLE = ("tile:contrastive", "tile:hebbian")
 
 
 @CUDA
@@ -375,12 +370,6 @@ UNCALLED = {
     "phase_encode": "a contrastive twin nothing calls",
     "predictive_coding_inference_step": "torch twin of the pc kernels; its PC settle caller was deleted (TODO137 P11)",
     "target_propagation_target": "a contrastive twin nothing calls",
-    # §4.6: Tile tensor launchers exported from tile_kernels.py — the tile
-    # family's compile surface (GPU_TESTED in test_triton_availability);
-    # composed tile cells train through the bound TileMesh backend.
-    "tile_activity_update": "tile launcher; tile family compile surface",
-    "tile_contrastive_update": "tile launcher; tile family compile surface",
-    "tile_prediction": "tile launcher; tile family compile surface",
 }
 
 

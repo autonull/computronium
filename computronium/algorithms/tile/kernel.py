@@ -1,8 +1,9 @@
 """Accelerated kernel for TileNet algorithm.
 
 The kernel rung is the tile_mesh arm's bound TileMesh backend attached
-to the reference-built system; the tile family's triton kernels in
-``acceleration.tile_kernels`` remain its compile surface.
+to the reference-built system. (The standalone tile triton launchers
+were deleted in TODO137 P12 — the bound step is autograd backprop and
+has no counterpart for them.)
 """
 
 from typing import Any

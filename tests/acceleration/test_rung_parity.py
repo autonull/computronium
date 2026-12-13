@@ -56,10 +56,6 @@ requires_snn = pytest.mark.skipif(
     _state("snn_kernels._lif_step_kernel") is not CompileState.COMPILES,
     reason="the snn triton rung does not compile here",
 )
-requires_complex_substrate = pytest.mark.skipif(
-    _state("complex_substrate._complex_tanh_kernel") is not CompileState.COMPILES,
-    reason="the complex_substrate triton rung does not compile here",
-)
 requires_cuda = pytest.mark.skipif(
     not torch.cuda.is_available(), reason="no CUDA device to run a triton rung on"
 )
@@ -296,53 +292,10 @@ def test_snn_lif_step_matches_the_torch_expression_it_replaces(device: str) -> N
     )
 
 
-@requires_cuda
-@requires_complex_substrate
-def test_complex_tanh_matches_the_torch_expression_it_replaces(device: str) -> None:
-    from computronium.core.substrates.complex_substrate import _complex_tanh_kernel
-
-    n_elements = 256
-    real = torch.randn(n_elements, device="cuda")
-    imag = torch.randn(n_elements, device="cuda")
-
-    # Reference: Complex tanh
-    # tanh(z) = sin(2*real)/(cos(2*real)+cosh(2*imag)) + i*sinh(2*imag)/(cos(2*real)+cosh(2*imag))
-    two_r = 2 * real
-    two_i = 2 * imag
-    denom = torch.cos(two_r) + torch.cosh(two_i)
-    out_r_ref = torch.sin(two_r) / denom
-    out_i_ref = torch.sinh(two_i) / denom
-
-    # Triton kernel launch
-    BLOCK_SIZE = 1024
-    out_r_triton = torch.empty(n_elements, device="cuda")
-    out_i_triton = torch.empty(n_elements, device="cuda")
-    grid = ((n_elements + BLOCK_SIZE - 1) // BLOCK_SIZE,)
-    _complex_tanh_kernel[grid](
-        real, imag, out_r_triton, out_i_triton, n_elements, BLOCK_SIZE
-    )
-
-    assert_parity(
-        out_r_triton,
-        out_r_ref,
-        _spec_parity("primitive.substrate.complex"),
-    )
-    assert_parity(
-        out_i_triton,
-        out_i_ref,
-        _spec_parity("primitive.substrate.complex"),
-    )
-
-
-#: Compiling kernels whose family no spec reaches. These recovered from
-#: uncompilable to compiling in §4.5 (the outer-product fix and three triton API
-#: renames) and *still* have nothing dispatching or verifying them, because no
-#: `kernel.py` imports their module. Recorded rather than failed, because the fix
-#: is §4.6 (wire the rung), never to delete a kernel (§3).
-#: "complex_substrate" kernels live in
-#: core/substrates/complex_substrate.py with no algorithm spec. Known
-#: derivation limitation.
-UNWIRED_BUT_COMPILING: frozenset[str] = frozenset({"complex_substrate"})
+#: Compiling kernels whose family no spec reaches. Empty since TODO137 P12:
+#: every fixture family maps to a spec coordinate below (the complex
+#: substrate kernels were deleted with no bound-step counterpart).
+UNWIRED_BUT_COMPILING: frozenset[str] = frozenset()
 
 
 def test_a_compiling_kernel_has_either_a_spec_or_a_recorded_reason() -> None:
@@ -368,7 +321,6 @@ def test_a_compiling_kernel_has_either_a_spec_or_a_recorded_reason() -> None:
         "tile": "tile_mesh/instantaneous/gradient/euclidean/null",
         "backprop": "feedforward/instantaneous/gradient/euclidean/null",
         "pcalm": "recurrent/pc_alm/pc_alm/unknown/null",  # pcalm algorithm spec
-        "complex_substrate": "complex_substrate",
     }
     # Get coordinates that have specs for each compiling family
     coord_families = set()

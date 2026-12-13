@@ -1,5 +1,4 @@
 {
-  "complex_substrate._complex_tanh_kernel": "compiles",
   "fa_kernels._fa_batched_outer_kernel": "compiles",
   "fa_kernels._fa_feedback_projection_kernel": "compiles",
   "ff_kernels._ff_goodness_kernel": "compiles",

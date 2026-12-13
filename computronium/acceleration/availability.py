@@ -71,8 +71,7 @@ BASELINE_PATH = Path(__file__).with_name("triton_compile_baseline.json")
 #: question. Chosen because it is in the baseline as ``compiles``.
 _CANARY = "fa_kernels._fa_batched_outer_kernel"
 
-#: Modules searched for module-level ``@triton.jit`` functions. The complex
-#: substrate keeps its kernels outside ``acceleration/``, so it is named here.
+#: Modules searched for module-level ``@triton.jit`` functions.
 _KERNEL_MODULES: tuple[str, ...] = (
     "computronium.acceleration.fa_kernels",
     "computronium.acceleration.ff_kernels",
@@ -83,7 +82,6 @@ _KERNEL_MODULES: tuple[str, ...] = (
     "computronium.acceleration.tile_kernels",
     "computronium.acceleration.tp_kernels",
     "computronium.acceleration.triton_kernels",
-    "computronium.core.substrates.complex_substrate",
 )
 
 # Argument shapes for the fixtures. Small, aligned, and satisfying each kernel's
@@ -195,7 +193,6 @@ def _fixtures() -> tuple[KernelFixture, ...]:
     ff = "computronium.acceleration.ff_kernels"
     heb = "computronium.acceleration.hebbian_kernels"
     pcalm = "computronium.acceleration.pcalm_kernels"
-    cplx = "computronium.core.substrates.complex_substrate"
     return (
         _fixture(
             "fa",
@@ -302,12 +299,6 @@ def _fixtures() -> tuple[KernelFixture, ...]:
                 16,
                 16,
             ),
-        ),
-        _fixture(
-            "complex_substrate",
-            cplx,
-            "_complex_tanh_kernel",
-            (_t(256), _t(256), _o(256), _o(256), 256, 64),
         ),
     )
 

@@ -61,65 +61,6 @@ class TestTritonEqPropEquivalence:
         max_diff = (triton_out - ref_out).abs().max().item()
         assert max_diff < 1e-5, f"Max absolute diff: {max_diff}"
 
-    @pytest.mark.skipif(not TRITON_IMPORTED, reason="Triton not available")
-    @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA not available")
-    def test_layered_step_equivalence(self):  # ruff: ignore[too-many-locals]
-        """Test the fused Triton layered MLP step matches PyTorch.
-
-        Launches the kernel on torch buffers: the CuPy<->Torch round-trip is
-        mocked by the suite's conftest, so the kernel is measured directly.
-        """
-        torch.manual_seed(42)
-
-        batch, K, H = 8, 128, 512
-        h = torch.randn(batch, K, device="cuda", dtype=torch.float32)
-        x_emb = torch.randn(batch, K, device="cuda", dtype=torch.float32)
-        w1 = torch.randn(H, K, device="cuda", dtype=torch.float32)
-        b1 = torch.randn(H, device="cuda", dtype=torch.float32)
-        w2 = torch.randn(K, H, device="cuda", dtype=torch.float32)
-        b2 = torch.randn(K, device="cuda", dtype=torch.float32)
-        gamma = 0.5
-
-        TritonEqPropOps._init_layered()
-        kernel = TritonEqPropOps._layered_kernel
-        if kernel is None or kernel is False:
-            pytest.skip("Triton layered kernel not available")
-
-        out = torch.empty_like(h)
-        hnorm = torch.empty_like(h)
-        ffnhid = torch.empty((batch, H), device="cuda", dtype=torch.float32)
-        BLOCK_M, BLOCK_H = 16, 32
-        grid = ((batch + BLOCK_M - 1) // BLOCK_M,)
-        kernel[grid](
-            h,
-            x_emb,
-            w1,
-            b1,
-            w2,
-            b2,
-            out,
-            hnorm,
-            ffnhid,
-            gamma,
-            batch,
-            K=K,
-            H=H,
-            BLOCK_M=BLOCK_M,
-            BLOCK_H=BLOCK_H,
-        )
-
-        mean = h.mean(-1, keepdim=True)
-        std = h.std(-1, keepdim=True, correction=0) + 1e-5
-        h_norm = (h - mean) / std
-        ffn_hidden = torch.tanh(h_norm @ w1.t() + b1)
-        ffn_out = ffn_hidden @ w2.t() + b2
-        ref_h_next = (1.0 - gamma) * h + gamma * (ffn_out + x_emb)
-
-        max_diff = (out - ref_h_next).abs().max().item()
-        rel_diff = max_diff / (ref_h_next.abs().max().item() + 1e-8)
-        assert max_diff < 1e-4, f"Layered step max diff: {max_diff}"
-        assert rel_diff < 1e-3, f"Layered step rel diff: {rel_diff}"
-
 
 class TestMEPKernelsEquivalence:
     """Test MEP Triton kernels match PyTorch reference."""
@@ -153,64 +94,6 @@ class TestMEPKernelsEquivalence:
 
         assert max_diff < 1e-4, f"Muon max diff: {max_diff}"
         assert rel_diff < 1e-3, f"Muon rel diff: {rel_diff}"
-
-    @pytest.mark.skipif(not TRITON_IMPORTED, reason="Triton not available")
-    @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA not available")
-    def test_fisher_whiten_equivalence(self):
-        """Test Triton Fisher whitening matches PyTorch."""
-        torch.manual_seed(42)
-
-        n = 1024
-        grad = torch.randn(n, device="cuda", dtype=torch.float32)
-        fisher_diag = torch.rand(n, device="cuda", dtype=torch.float32).abs() + 0.1
-        damping = 1e-3
-
-        triton_out = MEP_TritonOps.fisher_whiten(grad, fisher_diag, damping)
-        ref_out = grad / torch.sqrt(fisher_diag + damping)
-
-        max_diff = (triton_out - ref_out).abs().max().item()
-        assert max_diff < 1e-5, f"Fisher max diff: {max_diff}"
-
-    @pytest.mark.skipif(not TRITON_IMPORTED, reason="Triton not available")
-    @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA not available")
-    def test_ep_settle_equivalence(self):  # ruff: ignore[too-many-locals]
-        """Test Triton fused EP settle step matches the PyTorch step.
-
-        One step is the kernel's unit of work; the loop is the same shape in
-        both paths. A 30-step comparison is not a kernel contract: the settle
-        amplifies float noise (measured max_diff 6.96e-5 at 1 step, 3.47e1 at
-        30 on random weights), so the multi-step divergence is the settle's
-        own sensitivity, not a kernel defect.
-        """
-        torch.manual_seed(42)
-
-        M, K, H = 8, 128, 512
-        h = torch.randn(M, K, device="cuda", dtype=torch.float32)
-        x_emb = torch.randn(M, K, device="cuda", dtype=torch.float32)
-        W1 = torch.randn(H, K, device="cuda", dtype=torch.float32)
-        b1 = torch.randn(H, device="cuda", dtype=torch.float32)
-        W2 = torch.randn(K, H, device="cuda", dtype=torch.float32)
-        b2 = torch.randn(K, device="cuda", dtype=torch.float32)
-        gamma = 0.5
-        steps = 1
-
-        triton_out = MEP_TritonOps.ep_settle(h, x_emb, W1, b1, W2, b2, gamma, steps)
-
-        # PyTorch reference
-        ref_h = h.clone()
-        for _ in range(steps):
-            mean = ref_h.mean(dim=-1, keepdim=True)
-            std = ref_h.std(dim=-1, keepdim=True, correction=0) + 1e-5
-            h_norm = (ref_h - mean) / std
-            ffn_hidden = torch.tanh(h_norm @ W1.T + b1)
-            ffn_out = ffn_hidden @ W2.T + b2
-            ref_h = (1.0 - gamma) * ref_h + gamma * (ffn_out + x_emb)
-
-        max_diff = (triton_out - ref_h).abs().max().item()
-        rel_diff = max_diff / (ref_h.abs().max().item() + 1e-8)
-
-        assert max_diff < 1e-4, f"EP settle max diff: {max_diff}"
-        assert rel_diff < 1e-3, f"EP settle rel diff: {rel_diff}"
 
 
 class TestCuPyEquivalence:

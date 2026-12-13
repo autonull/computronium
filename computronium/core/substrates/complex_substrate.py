@@ -1,7 +1,9 @@
 """Complex Substrate for Holomorphic/Complex-Valued Neural Networks.
 
-Provides efficient complex64 arithmetic on GPU via real/imag channel emulation
-(with Triton kernels for hot paths) and CPU fallback for complex ops.
+Provides efficient complex64 arithmetic via real/imag channel emulation
+on GPU and CPU. (Standalone triton kernels for these ops were deleted
+in TODO137 P12 — never launched in production and slower than the
+four cuBLAS products the torch methods issue.)
 """
 
 from __future__ import annotations
@@ -23,7 +25,6 @@ class ComplexSubstrate(DigitalSubstrate):
     Implements complex arithmetic by storing real/imag as adjacent channels
     [real, imag, real, imag, ...] in the last dimension. This enables:
     - Full GPU utilization via standard float32/float16 operations
-    - Triton-accelerated complex ops (matmul, tanh, conjugate transpose)
     - Zero-copy conversion to/from native complex64 for interop
 
     Memory layout: For a complex tensor of shape (..., N), the underlying
@@ -42,17 +43,7 @@ class ComplexSubstrate(DigitalSubstrate):
                 device=config.device if config else "cpu",
             )
         )
-        self._use_triton = self._check_triton_available()
         self._complex_emulated = True  # Flag to identify complex-emulated substrate
-
-    def _check_triton_available(self) -> bool:
-        try:
-            import triton  # ruff: ignore[unused-import]
-            import triton.language as tl  # ruff: ignore[unused-import]
-
-            return torch.cuda.is_available()
-        except ImportError:
-            return False
 
     # =========================================================================
     # Conversion utilities
@@ -177,82 +168,3 @@ class ComplexSubstrate(DigitalSubstrate):
         state = self.to_real(state)
         noise = torch.randn_like(state) * self.config.noise_level
         return self._to_precision(state + noise)
-
-
-# =========================================================================
-# Triton kernels for hot paths (if available)
-# =========================================================================
-
-try:  # ruff: ignore[too-many-statements-in-try-clause]
-    import triton
-    import triton.language as tl
-    from triton.language.extra import libdevice
-
-    @triton.jit
-    def _complex_tanh_kernel(
-        real_ptr,
-        imag_ptr,
-        out_real_ptr,
-        out_imag_ptr,
-        n_elements,
-        BLOCK_SIZE: tl.constexpr,
-    ):
-        """Triton kernel for complex tanh."""
-        pid = tl.program_id(0)
-        offs = pid * BLOCK_SIZE + tl.arange(0, BLOCK_SIZE)
-        mask = offs < n_elements
-
-        real = tl.load(real_ptr + offs, mask=mask)
-        imag = tl.load(imag_ptr + offs, mask=mask)
-
-        two_r = 2.0 * real
-        two_i = 2.0 * imag
-        denom = tl.cos(two_r) + libdevice.cosh(two_i)
-
-        out_r = libdevice.sin(two_r) / denom
-        out_i = libdevice.sinh(two_i) / denom
-
-        tl.store(out_real_ptr + offs, out_r, mask=mask)
-        tl.store(out_imag_ptr + offs, out_i, mask=mask)
-
-    @triton.jit
-    def _complex_matmul_kernel(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
-        a_real_ptr,
-        a_imag_ptr,
-        b_real_ptr,
-        b_imag_ptr,
-        out_real_ptr,
-        out_imag_ptr,
-        M,
-        N,
-        K,
-        BLOCK_M: tl.constexpr,
-        BLOCK_N: tl.constexpr,
-        BLOCK_K: tl.constexpr,
-    ):
-        """Triton kernel for complex batched matrix multiplication."""
-        # Simplified: each block computes one output element
-        pid_m = tl.program_id(0)
-        pid_n = tl.program_id(1)
-        pid_b = tl.program_id(2)
-
-        if pid_m >= M or pid_n >= N or pid_b >= BLOCK_K:
-            return
-
-        # Accumulate over K
-        acc_r = 0.0
-        acc_i = 0.0
-        for k in range(K):
-            a_r = tl.load(a_real_ptr + pid_b * M * K + pid_m * K + k)
-            a_i = tl.load(a_imag_ptr + pid_b * M * K + pid_m * K + k)
-            b_r = tl.load(b_real_ptr + pid_b * N * K + pid_n * K + k)
-            b_i = tl.load(b_imag_ptr + pid_b * N * K + pid_n * K + k)
-
-            acc_r += a_r * b_r - a_i * b_i
-            acc_i += a_r * b_i + a_i * b_r
-
-        tl.store(out_real_ptr + pid_b * M * N + pid_m * N + pid_n, acc_r)
-        tl.store(out_imag_ptr + pid_b * M * N + pid_m * N + pid_n, acc_i)
-
-except ImportError:
-    pass

@@ -40,14 +40,6 @@ requires_cuda = pytest.mark.skipif(
 #: by running it. Adding a module-level ``@triton.jit`` means adding a row here or
 #: a fixture above — the census cannot be widened by accident.
 GPU_TESTED = frozenset({
-    "complex_substrate._complex_matmul_kernel",
-    "tile_kernels._tile_activity_update_kernel",
-    "tile_kernels._tile_contrastive_update_kernel",
-    "tile_kernels._tile_hebbian_update_kernel",
-    "tile_kernels._tile_learned_routing_kernel",
-    "tile_kernels._tile_prediction_kernel",
-    "tile_kernels._tile_random_routing_kernel",
-    "tile_kernels._tile_topk_routing_kernel",
     "tp_kernels._tp_transpose_feedback_kernel",
     "tp_kernels._tp_batched_outer_kernel",
 })

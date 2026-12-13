@@ -148,31 +148,7 @@ def triton_kernel_regime(kernel_name: str) -> dict[str, str]:
         Dict with regime description
     """
     regimes = {
-        "tile_activity_update": {
-            "works": "CUDA device, Triton 2.1+, shapes divisible by BLOCK_B/BLOCK_N",
-            "falls_back": "CPU, no Triton, shape not divisible by block size, OOM",
-        },
-        "tile_prediction": {
-            "works": "CUDA device, Triton 2.1+, valid input shapes",
-            "falls_back": "CPU, no Triton, OOM",
-        },
-        "tile_contrastive_update": {
-            "works": "CUDA device, Triton 2.1+, valid input shapes",
-            "falls_back": "CPU, no Triton, OOM",
-        },
-        "tile_hebbian_update": {
-            "works": "CUDA device, Triton 2.1+, valid input shapes",
-            "falls_back": "CPU, no Triton, OOM",
-        },
         "hebbian_update": {
-            "works": "CUDA device, Triton 2.1+, 2D tileable shapes",
-            "falls_back": "CPU, no Triton, non-tileable shapes, OOM",
-        },
-        "three_factor_hebbian": {
-            "works": "CUDA device, Triton 2.1+, 2D tileable shapes",
-            "falls_back": "CPU, no Triton, non-tileable shapes, OOM",
-        },
-        "contrastive_hebbian": {
             "works": "CUDA device, Triton 2.1+, 2D tileable shapes",
             "falls_back": "CPU, no Triton, non-tileable shapes, OOM",
         },
@@ -180,24 +156,12 @@ def triton_kernel_regime(kernel_name: str) -> dict[str, str]:
             "works": "CUDA device, Triton 2.1+, 1D contiguous tensors",
             "falls_back": "CPU, no Triton, non-contiguous, OOM",
         },
-        "ep_settle": {
-            "works": "CUDA device, Triton 2.1+, layered MLP shapes",
-            "falls_back": "CPU, no Triton, CuPy, OOM",
-        },
         "muon_orthogonalize": {
             "works": "CUDA device, Triton 2.1+, square-ish matrices",
             "falls_back": "CPU, no Triton, non-square, CuPy, OOM",
         },
         "lif_step": {
             "works": "CUDA device, Triton 2.1+, valid neuron counts",
-            "falls_back": "CPU, no Triton, OOM",
-        },
-        "stdp_update": {
-            "works": "CUDA device, Triton 2.1+, valid spike train shapes",
-            "falls_back": "CPU, no Triton, OOM",
-        },
-        "contrastive_stdp": {
-            "works": "CUDA device, Triton 2.1+, valid spike train shapes",
             "falls_back": "CPU, no Triton, OOM",
         },
         "ns5_gram": {
