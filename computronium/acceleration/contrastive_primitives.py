@@ -1,12 +1,10 @@
 """Shared Contrastive Primitives for Kernel Backends.
 
-Common Triton/CuPy operations used across all bio-plausible algorithm kernels:
+Common operations used across bio-plausible algorithm kernels:
 - Batched outer products
 - Contrastive Hebbian deltas
 - Spectral normalization
-- LIF dynamics
-- Phase encoding
-- Conductance matmul
+- STDP update
 """
 
 from __future__ import annotations
@@ -57,112 +55,6 @@ def spectral_norm_power_iteration(
     return W_normalized, u, sigma.item()
 
 
-def lif_step(
-    v: Tensor,
-    i_syn: Tensor,
-    tau_mem: float,
-    tau_syn: float,
-    threshold: float,
-    dt: float = 1.0,
-    refractory: float = 0.0,
-    spike_history: Tensor | None = None,
-) -> tuple[Tensor, Tensor, Tensor]:
-    """LIF neuron dynamics step.
-
-    dv/dt = -v/tau_mem + I_syn
-    dI/dt = -I/tau_syn + spikes
-    Spike when v > threshold
-
-    Args:
-        v: Membrane potential [B, N]
-        i_syn: Synaptic current [B, N]
-        tau_mem: Membrane time constant
-        tau_syn: Synaptic time constant
-        threshold: Spike threshold
-        dt: Time step
-        refractory: Refractory period (not implemented in this simple version)
-        spike_history: Optional spike history for refractory
-
-    Returns:
-        (v_new, i_syn_new, spikes)
-    """
-    # Membrane potential update
-    v_new = v + dt * (-v / tau_mem + i_syn)
-
-    # Synaptic current update (decay)
-    i_syn_new = i_syn * (1 - dt / tau_syn)
-
-    # Spike generation
-    spikes = (v_new > threshold).float()
-
-    # Reset membrane potential after spike
-    v_new = torch.where(spikes.bool(), torch.zeros_like(v_new), v_new)
-
-    # Add spikes to synaptic current
-    i_syn_new += spikes
-
-    return v_new, i_syn_new, spikes
-
-
-def phase_encode(
-    x: Tensor,
-    wavelength: float = 1550e-9,
-    phase_range: float = 2 * 3.14159,
-) -> Tensor:
-    """Optical phase encoding.
-
-    Maps input to phase domain for interferometric computation.
-
-    Args:
-        x: Input tensor [B, D] in range [0, 1] or [-1, 1]
-        wavelength: Optical wavelength in meters
-        phase_range: Phase modulation range in radians
-
-    Returns:
-        Phase-encoded tensor [B, D] in radians
-    """
-    # Normalize to [0, 1] then scale to phase range
-    x_norm = (x + 1) / 2 if x.min() < 0 else x
-    return x_norm * phase_range
-
-
-def conductance_matmul(
-    G: Tensor,
-    V: Tensor,
-    adc_bits: int = 8,
-    dac_bits: int = 6,
-    ir_drop_factor: float = 0.1,
-) -> Tensor:
-    """Analog crossbar matmul via Ohm's law: I = G @ V.
-
-    Args:
-        G: Conductance matrix [out, in] (Siemens)
-        V: Input voltages [B, in]
-        adc_bits: ADC resolution
-        dac_bits: DAC resolution
-        ir_drop_factor: IR drop factor (0-1)
-
-    Returns:
-        Output currents [B, out]
-    """
-    # Quantize conductances to ADC resolution
-    G_max = G.max()
-    G_quantized = torch.round(G / G_max * (2**adc_bits - 1)) / (2**adc_bits - 1) * G_max
-
-    # Quantize voltages to DAC resolution
-    V_max = V.abs().max()
-    V_quantized = torch.round(V / V_max * (2**dac_bits - 1)) / (2**dac_bits - 1) * V_max
-
-    # Matmul
-    current = V_quantized @ G_quantized.T
-
-    # IR drop simulation
-    if ir_drop_factor > 0:
-        current *= 1 - ir_drop_factor
-
-    return current
-
-
 def contrastive_hebbian_update(
     src_free: Tensor,
     dst_free: Tensor,
@@ -189,136 +81,6 @@ def contrastive_hebbian_update(
     free_update = batched_outer_product(src_free, dst_free)
     nudged_update = batched_outer_product(src_nudged, dst_nudged)
     return lr * contrastive_delta(free_update, nudged_update, beta)
-
-
-def forward_forward_goodness(
-    pos_acts: Tensor,
-    neg_acts: Tensor,
-    threshold: float = 1.0,
-) -> Tensor:
-    """Forward-Forward goodness contrast.
-
-    Goodness = ||pos||^2 - ||neg||^2 - threshold
-
-    Args:
-        pos_acts: Positive pass activations [B, D]
-        neg_acts: Negative pass activations [B, D]
-        threshold: Goodness threshold
-
-    Returns:
-        Goodness scalar per sample [B]
-    """
-    pos_norm = pos_acts.pow(2).sum(dim=1)
-    neg_norm = neg_acts.pow(2).sum(dim=1)
-    return pos_norm - neg_norm - threshold
-
-
-def pepita_error_modulation(
-    error: Tensor,
-    feedback_matrix: Tensor,
-    scale: float = 1.0,
-) -> Tensor:
-    """PEPITA error-modulated update.
-
-    Output unit ``o`` gates the feedback column it belongs to, so the error is
-    summed over the batch per output unit and the transposed feedback has each of
-    its rows scaled, in the weight's own ``[D_out, D_in]`` orientation:
-
-        dW[o, i] = scale * (sum_b error[b, o]) * feedback_matrix[i, o]
-
-    Summed, not averaged: the error is already a per-sample difference of two
-    phases, and a mean would make the update's scale depend on the batch size.
-    The batch is summed per output unit *before* the product, so this is the only
-    reading of the expression for which the declared shapes ``[B, D_out]`` and
-    ``[D_in, D_out]`` and the declared output ``[D_out, D_in]`` are all consistent
-    at once (TODO36 §4.5 — the triton rung that once implemented it was
-    deleted in TODO137 P12, having no bound-step counterpart).
-
-    Args:
-        error: Error signal [B, D_out]
-        feedback_matrix: Fixed feedback weights [D_in, D_out]
-        scale: Modulation scale
-
-    Returns:
-        Weight delta [D_out, D_in]
-    """
-    return scale * error.sum(dim=0)[:, None] * feedback_matrix.T
-
-
-def target_propagation_target(
-    target: Tensor,
-    inverse_weight: Tensor,
-    target_lr: float = 0.1,
-) -> Tensor:
-    """Target propagation: compute layer target from output target.
-
-    h_target = target - target_lr * inverse_weight @ (output - target)
-
-    Args:
-        target: Output target [B, D_out]
-        inverse_weight: Inverse network weight [D_out, D_in]
-        target_lr: Target learning rate
-
-    Returns:
-        Layer target [B, D_in]
-    """
-    return target - target_lr * (target @ inverse_weight.T)
-
-
-def predictive_coding_inference_step(
-    mu: list[Tensor],
-    x: Tensor,
-    W: list[Tensor],
-    b: list[Tensor | None],
-    eta_infer: float,
-    activation: str = "tanh",
-) -> list[Tensor]:
-    """Predictive Coding inference step (PCN).
-
-    Each state chases its prediction from the layer below: the input state is
-    clamped to ``x`` and never updated; every other state is pulled toward its
-    parent's prediction, ``mu_l = mu_l - eta * (mu_l - f(mu_{l-1} W_{l-1} + b))``.
-
-    Args:
-        mu: List of state estimates per layer (``mu[0]`` is the clamped input).
-        x: Input (must match ``mu[0]``).
-        W: List of forward weight matrices ``[D_l, D_{l-1}]``.
-        b: List of biases per layer.
-        eta_infer: Inference learning rate.
-        activation: Activation function.
-
-    Returns:
-        Updated ``mu`` list (``mu[0]`` unchanged).
-    """
-    L = len(mu)
-
-    def act(z: Tensor) -> Tensor:
-        if activation == "relu":
-            return torch.relu(z)
-        if activation == "tanh":
-            return torch.tanh(z)
-        return z
-
-    def act_deriv(z: Tensor) -> Tensor:
-        if activation == "relu":
-            return (z > 0).float()
-        if activation == "tanh":
-            return 1 - torch.tanh(z) ** 2
-        return torch.ones_like(z)
-
-    mu_new = [m.clone() for m in mu]
-    mu_new[0] = x.clone()
-
-    for layer_idx in range(1, L):
-        pre = mu[layer_idx - 1] @ W[layer_idx - 1].T
-        bias = b[layer_idx - 1]
-        if bias is not None:
-            pre += bias
-        pred = act(pre)
-        error = mu[layer_idx] - pred
-        mu_new[layer_idx] = mu[layer_idx] - eta_infer * error * act_deriv(mu[layer_idx])
-
-    return mu_new
 
 
 def stdp_update(
@@ -353,15 +115,8 @@ def stdp_update(
 
 __all__ = [
     "batched_outer_product",
-    "conductance_matmul",
     "contrastive_delta",
     "contrastive_hebbian_update",
-    "forward_forward_goodness",
-    "lif_step",
-    "pepita_error_modulation",
-    "phase_encode",
-    "predictive_coding_inference_step",
     "spectral_norm_power_iteration",
     "stdp_update",
-    "target_propagation_target",
 ]

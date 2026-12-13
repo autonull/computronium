@@ -562,6 +562,38 @@ and a `_TritonOps` protocol for `step_layered_cupy_torch` /
   (0.3228 vs 0.3129), digits families at Phase 12 class.
 - Remaining: none. TODO137 closed, now without a named remainder.
 
+## Phase 14 (2026-12-13) — uncalled contrastive twins deleted; census empty
+
+Phase 13 left the defect-audit twin census at 7 rows: torch twins in
+`acceleration/contrastive_primitives.py` whose callers Phases 11/12
+deleted. Diag before (`scripts/probes/todo137_phase14_purge_diag.py`):
+each twin's only refs are its definition, `acceleration/__init__`
+re-export (5 of 7), and its audit row — zero production/test callers,
+no string-based dispatch (`lif_step` in `triton_launch.py` is the
+`_lif_step_kernel` compile-fixture key, unrelated). Their maths lives
+in the bound steps (Phase 12 counting locks): SNN settle, PC settle,
+FF goodness, PEPITA second pass, TP target step.
+
+- Deleted all seven: `lif_step`, `phase_encode`, `conductance_matmul`,
+  `forward_forward_goodness`, `pepita_error_modulation`,
+  `target_propagation_target`, `predictive_coding_inference_step`
+  (~190 lines) + `acceleration/__init__` imports/`__all__` entries.
+  `contrastive_primitives` keeps its five called primitives
+  (`batched_outer_product` ← backprop bound step, `contrastive_delta`
+  ← `contrastive_hebbian_update`, `spectral_norm_power_iteration`,
+  `contrastive_hebbian_update`, `stdp_update`).
+- Defect-audit census: `UNCALLED` empty, table row updated to 0 —
+  the census lock now forbids a caller-free twin landing unnoticed.
+- Locks: twin census 1 passed (full AST walk); nine family parity
+  locks + backprop + momentum + ratchet + undefined-name 51 passed.
+  Ruff/pyright clean on changed source.
+- Measured: diag after — zero refs outside definition/audit for
+  every deleted name; families bench all nine rung=kernel at
+  momentum 0.9, val_acc identical to Phase 13 (pepita/cifar10
+  11.75s vs 58.31s, 0.3228 vs 0.3129; eqprop 1.47 vs 2.53s).
+- Remaining: none. The acceleration kernel surface now has no
+  uncalled twin, no unwired launcher, and no standalone trainer.
+
 ## Progress
 
 | date | marker | evidence |
@@ -580,3 +612,4 @@ and a `_TritonOps` protocol for `step_layered_cupy_torch` /
 | 2026-12-13 | Phase 11: purge — unbound modes + launcher-gated availability | Deleted `set_model_ref` + every legacy standalone branch on all eleven dual-use backends (layers only via `bind_system`; unbound/unaligned `train_step` raises RuntimeError), ThreeFactorKernelBackend (unregistered), FF/PEPITA lockstep rung + bespoke kernel_train_step surfaces (trainer branch deleted), EqProp numpy-Adam cluster, TP bespoke DTP cluster, MEP legacy EP cluster; `finish_with_backend` detaches unaligned mirrors at attach (pc/eqprop factories compose recurrent geometries — recorded in backend-reach); deleted `resolve_available_rung` compile probe, all 21 harness `is_available()` probes, `kernel_availability`, `kernel_available`/Checker compat (availability remains reporting census). Diag before/after clean; families bench all nine rung=kernel at momentum 0.9 (pepita/cifar10 9.01s vs 40.25s, val_acc 0.3094 vs 0.3129; digits families at/above Phase 8 class). Suites: parity locks 13, momentum/truth/backprop/trainer 40, acceleration 291 passed/75 skipped, backend-reach/rung/all-impl 199 passed; ruff/pyright clean. Net ≈ −3,600 lines. Remaining: unwired triton launchers as census compile surface (TODO36). |
 | 2026-12-13 | Phase 12: launchers wired in or deleted | Operator choice wire (#2): FA/TP/Hebbian-plain/PC-prediction (autograd wrapper)/FF-goodness (autograd wrapper)/PEPITA-delta@B (FA launcher)/SNN-LIF (constant-current variant)/PCALM-fused (eager branch, in-place dual persistence)/EqProp-tanh-step/Muon-NS5 (via newton_schulz5) launched by production bound steps, counting locks per family; deleted PC error+contrastive, FF contrastive, PEPITA modulation+contrastive, Hebbian 3-factor+contrastive+Oja branch, SNN STDP pair, tile 7+3 launchers (module shell kept), complex 2 kernels, layered/fisher/ep-settle/dion ops — no bound-step counterpart. Census 17→7 fixtures, tiled census 13→3, spec files deleted with kernels. Diag 32 kernels/1,698 lines → 533, zero→all production-launched. Suites: locks 71, acceleration 233/75 skipped, audit+all-impl+trainer+equiv 194/79 skipped, PCALM dynamics green (3 pre-existing config failures verified at base). Bench all nine rung=kernel (pepita/cifar10 11.85 vs 42.01s); focused pc 4.79 vs 5.57 (analytic backward). TODO137 closed: no remaining named surface. |
 | 2026-12-13 | Phase 13: standalone EqProp trainer cluster deleted | Deleted `acceleration/kernels.py` whole (1,021 lines: EqPropKernel numpy/CuPy Adam trainer, EqPropKernelBPTT, compare_memory_autograd_vs_kernel, duplicated activations wrappers, CUDA-path import side effect) + TritonEqPropOps step_layered_cupy_torch/step_linear_cupy/step_linear/clear_cache/_torch_cache (only caller was EqPropKernel); `tanh_deriv` → `core/utils/activations.py` canonical home; test_memory_o1/TestCuPyEquivalence/linear-cupy tests deleted with surfaces, verify_backend repointed to backends, audit census 9→7 uncalled. Pre-existing ratchet failure fixed in untouched fa probe (SLF001 spellings, baseline 0 unchanged). Suites: kernels/eqprop-parity/momentum 22, triton/equivalence/audit 41+2 skipped, backend-reach/attach/ratchet 28, undefined-name 10; ruff/pyright clean. Bench all nine rung=kernel at momentum 0.9 (eqprop 1.40 vs 2.36s; pepita/cifar10 11.71 vs 43.27s). TODO137 closed, no named remainder. |
+| 2026-12-13 | Phase 14: uncalled contrastive twins deleted | Deleted the 7 audit-census torch twins in `contrastive_primitives.py` (lif_step, phase_encode, conductance_matmul, forward_forward_goodness, pepita_error_modulation, target_propagation_target, predictive_coding_inference_step, ~190 lines) + acceleration/__init__ re-exports; maths lives in bound steps (P12 counting locks). Audit UNCALLED now empty (census lock forbids caller-free twins). Suites: twin census 1 passed, nine parity locks+backprop+momentum+ratchet+undefined-name 51 passed; ruff/pyright clean. Bench all nine rung=kernel momentum 0.9, val_acc identical to P13. No remaining surface anywhere in TODO137 scope. |
