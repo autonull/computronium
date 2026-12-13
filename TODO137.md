@@ -1117,6 +1117,30 @@ production self-calls in their own `train_step`s.
   reach+equivalence+undefined 62 passed. Ruff/pyright clean.
   Diag after: 2 `.update_weights(` call sites (FA/Backprop self).
 
+## Phase 33 (2026-12-13) — salvage register for Phases 21-32 deletions
+
+Operator audit, mirroring Phase 19: is anything deleted in
+Phases 21–32 significant enough not to lose? Re-examined against
+the live tree (full register:
+`docs/archive/todo137_phases21_32_deleted/README.md`; snapshots of
+all 24 touched files + branch
+`archive/todo137-phases21-32-deleted` @ `96d69d6f` preserve the
+code itself). Verdict: **no restore candidates.**
+
+- Covered elsewhere (live twins verified by diag
+  `todo137_phase33_salvage_diag.py`): seam maths → inline
+  `heavy_ball` in train_steps + parity locks; settle telemetry →
+  ontology `SettleTelemetry`; `tl.load` inline in kernels;
+  beta → `extra`/bound configs; spectral norm →
+  `core/utils/activations.spectral_normalize`; spec-level
+  `available` retained; substrates untouched (different namespace).
+- Vestigial by construction: declarations with zero readers
+  (P25 fields), never-constructed config fields/keys (P26/P27),
+  pure mirrors (P28), overclaimed protocol methods (P30/P31),
+  unselected enum members (P24), name-inference helper (P21).
+- Earlier phases unchanged: P12/P18 archives stand; P20's
+  `enable_tf32` restore stands.
+
 ## Progress
 
 | date | marker | evidence |
@@ -1154,3 +1178,4 @@ production self-calls in their own `train_step`s.
 | 2026-12-13 | Phase 30: protocol backward deleted | Coverage audit: `backward` implemented only by Backprop (sole prod caller = its own `train_step` self-call; 0 polymorphic calls); deleted protocol declaration, concrete impl kept. `forward` stays (gate calls it polymorphically). Docs sketches corrected. Suites 42 + defect-audit 33 passed; ruff/pyright clean. |
 | 2026-12-13 | Phase 31: protocol update_weights deleted | Coverage audit: 9/12 impls (TP/bound trio lack it), 0 polymorphic prod calls (FA/Backprop self-call; momentum lock drives concrete seams). Protocol declaration deleted; impls retained as the lock's tested seam — migration recorded as remainder. Suites 62 passed; ruff/pyright clean. |
 | 2026-12-13 | Phase 32: seam-only update_weights impls deleted | 7 impls (EqProp/PC/SNN/Hebbian/FF/PEPITA/MEP) had 0 prod callers — train_steps apply inline; momentum parity locks pin 0.9 trajectories end-to-end. Deleted impls + seam test/helpers (TP `_apply_updates` case kept). Resolves P31 remainder. Suites 62 passed; ruff/pyright clean. |
+| 2026-12-13 | Phase 33: salvage register P21-32 | Operator audit: no restore candidates in P21-32 deletions — every surface covered by live twin (inline heavy_ball, SettleTelemetry, tl.load, extra beta, spectral_normalize) or vestigial-by-construction. Archived P19-style: branch `archive/todo137-phases21-32-deleted` @ `96d69d6f` + 24 snapshots + register. Diag verifies absence/twins/snapshots; undefined-name 10 passed. |
