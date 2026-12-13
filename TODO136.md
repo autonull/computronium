@@ -748,14 +748,13 @@ Ordered by the digital-first decision; each item names its first step.
    `cifar10-confirm-20261213T013137`); (c) declined on operator go
    (direction preflight fails). Decisions on the record either way;
    see W6 status.
-7. **Push debt** (operator-gated) — the only open TODO136 item.
+7. **Push debt** (operator-gated) — **discharged 2026-12-13.**
    TODO136's own pushes executed and verified 2026-12-12 on operator
-   go (Progress). Since then TODO137 landed 4 commits (`2f35bab6`,
-   `7a7ab9f3`, `b69f13ce`, `aaeb0680`); `main` reads `[ahead 4]`
-   vs `origin/main` (audited 2026-12-13; this audit commit adds one
-   more). First step: operator go-ahead, then
-   `git push origin main` and re-verify `origin/main` == HEAD
-   (W1 done-when, re-run per push).
+   go (Progress). The TODO137 backlog (`2f35bab6..aaeb0680`), the
+   2026-12-13 audit (`81560b56`), Phase 3 (`6123d198`), and this docs
+   commit pushed same day on operator go ("keep going");
+   `origin/main` verified == HEAD after push (W1 done-when, re-run
+   per push). No push debt remains.
 8. **Named residuals, not TODO136 blockers** — disposition audited
    2026-12-13. TODO136's Definition of done is fully checked
    (0 unchecked boxes across W1–W7); nothing below reopens it.
@@ -764,8 +763,8 @@ Ordered by the digital-first decision; each item names its first step.
 
    | residual | owner | state (verified 2026-12-13) | first step |
    |---|---|---|---|
-   | Momentum declared: backprop, FA/PC/SNN/Hebbian (+ThreeFactor by inheritance), FF/PEPITA (both seams), MEP; bound FastWeight/PC-ALM/TileMesh by construction | TODO137 (closed) | Shared `heavy_ball` helper at each update seam; locks re-run green 2026-12-13 (`test_kernel_momentum_lock.py` + `test_attach_parity_lock.py`, 18 passed) | — |
-   | Momentum refused: EqProp, TP, Tile, DFA, O1MemoryEPv2, contrastive variants | TODO137 follow-up | No declaration; attach gate refuses momentum (`experiment/kernel/evaluate.py:100`). Locked for DFA/EqProp/Tile/TP. `O1MemoryEPv2KernelBackend` (`acceleration/mep_kernels.py:355`, own `update_weights`, no `_momentum`) refuses by `getattr` default and is absent from the refusal lock | Per family: declare only at a seam accumulating the euclidean quantity (EqProp needs seam extraction from its contrastive step; TP/Tile delegate; DFA/O1 have no dispatch arm). Cheap first step: add `O1MemoryEPv2KernelBackend` to `test_undeclared_families_still_refuse_momentum` |
+   | Momentum declared: backprop, FA/PC/SNN/Hebbian (+ThreeFactor by inheritance), FF/PEPITA (both seams), MEP, DFA, TP (weights only), O1MemoryEPv2; bound FastWeight/PC-ALM/TileMesh by construction | TODO137 (closed, Phase 3 2026-12-13) | Shared `heavy_ball` helper at each update seam; locks green (`test_kernel_momentum_lock.py` + `test_attach_parity_lock.py`, 21 passed 2026-12-13) | — |
+   | Momentum refused: EqProp, Tile, contrastive variants | TODO137 follow-up (reasons sharpened 2026-12-13) | EqProp: inner kernel applies Adam, not euclidean SGD — declaration would be false. Tile: delegates to `_tile_algo.apply_weight_updates`, which exists nowhere in the tree. Contrastive variants: separate `ContrastiveConfig`, never constructed under `computronium/`; no momentum threading path. DFA/TP/O1MemoryEPv2 declared 2026-12-13 (`6123d198`) | EqProp: only if its update becomes euclidean. Tile: only once the delegate seam exists. Contrastive: only with a KernelConfig threading path. Attach gate stays honest meanwhile |
    | Real-cell kernel attach for pepita/FA/FF/PC at momentum 0.9 | TODO38 backend-reach (step parity) | Falls back to rung=reference; verified momentum-independent (momentum=0 falls back too; bench `scripts/probes/todo137_kernel_families_bench.py`, 2026-12-12). Declarations are seam-true; the parity gate keeps correctness | Make each family's kernel step reproduce the composed step until the parity probe passes, then re-run the families bench (CUDA, ep2) |
    | 694 thin single-seed short-stage entries (M2 note) | Loop (TODO135 instrument) | Priced-or-named-blocked, so the DoD pricing box is met; thin/search rows are exploratory, never claims | Only if wanted: loop thickening passes spend; no code first step |
 
@@ -850,4 +849,5 @@ Ordered by the digital-first decision; each item names its first step.
 | 2026-12-12 | Push landed on operator go | `git push origin main`: `33dfee06..db0040b7`; `origin/main` verified == `db0040b7`, tree clean. This verification commit pushed same day. TODO136 Definition of done now fully checked. |
 | 2026-12-12 | F7 kernel-momentum residual closed by TODO137 | `2f35bab6` + `TODO137.md`: backprop kernel declares `supports_momentum`, heavy-ball buffers mirror `EuclideanUpdate`; attach gate refuses non-euclidean outright, detaches momentum on incapable backends. Multi-step parity locks pass; CUDA benchmark digits momentum0.9 ep8 kernel 1.01s vs reference 1.90s at identical val_acc 0.9139, auto attaches. Remaining kernel families refuse momentum until each declares support (named residual, moved to TODO137). |
 | 2026-12-12 | TODO137 phase 2: remaining families declare momentum seams | `b69f13ce`: FA/PC/SNN/Hebbian/FF/PEPITA/MEP buffer their update seams under a shared `heavy_ball` helper; bound backends declare by construction. Seam locks 10/10, suites 417 passed. Pepita/FA/FF/PC real cells still fall back at step parity (verified pre-existing at momentum=0) — attach there waits on step parity, not momentum. EqProp/TP/Tile/DFA/O1 still refuse. |
+| 2026-12-13 | TODO137 Phase 3 landed; push executed | `6123d198`: DFA/TP/O1MemoryEPv2 declare momentum at their update seams (momentum+attach locks 21 passed, regression 54 passed, pyright clean); refusal set now EqProp (Adam semantics), Tile (delegate method missing tree-wide), contrastive variants (no KernelConfig path) — see TODO137 Phase 3. Disposition table updated. Push: `git push origin main` on operator go ("keep going"), range `bf21d7cc..HEAD` incl. this docs commit; `origin/main` verified == HEAD after push. TODO136 DoD remains fully checked; no item reopened. |
 | 2026-12-13 | Audit: TODO136 closed, remaining work clarified | Fresh verification: 0 unchecked boxes (TODO136 DoD 7/7; TODO137 4/4); dev-env smoke ok; `test_kernel_momentum_lock.py` + `test_attach_parity_lock.py` re-run green (18 passed); tree clean before this commit, `main` ahead 4 (`2f35bab6..aaeb0680`, TODO137) awaiting operator push go. Remaining-work items 7–8 rewritten as a disposition table with owners and first steps: push gate is the only open TODO136 item; EqProp/TP/Tile/DFA/O1MemoryEPv2 momentum refusal stays with TODO137 follow-up (incl. the O1 lock-coverage gap at `mep_kernels.py:355`), FA/FF/PC/PEPITA real-cell attach waits on TODO38 step parity, 694 thin rows are loop-only. Docs-only audit; no W1–W7 item reopened. |
