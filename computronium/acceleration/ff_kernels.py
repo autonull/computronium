@@ -17,13 +17,15 @@ from torch import Tensor
 from computronium.acceleration.fa_kernels import fa_feedback_projection_triton
 from computronium.acceleration.kernel_backend import (
     AlgorithmFamily,
-    HardwareTarget,
     KernelConfig,
     LinearView,
     _LinearBoundBackend,
     cfg_float,
     cfg_str,
     clip_global_norm,
+    credit_config,
+    device_dtype_of,
+    dynamics_config,
     heavy_ball,
 )
 from computronium.core.utils.activations import get_activation
@@ -57,9 +59,7 @@ class FFKernelBackend(_LinearBoundBackend):
 
     def initialize(self, config: KernelConfig) -> None:
         """Initialize backend with configuration."""
-        is_cuda = config.hardware in {HardwareTarget.CUDA, HardwareTarget.TRITON}
-        self._device = torch.device("cuda" if is_cuda else "cpu")
-        self._dtype = config.dtype
+        self._device, self._dtype = device_dtype_of(config)
 
         self._lr = cfg_float(config, "learning_rate", 0.01)
         self._grad_clip = cfg_float(config, "grad_clip", 0.0)
@@ -78,10 +78,10 @@ class FFKernelBackend(_LinearBoundBackend):
         control), the kernel mirrors it step for step; anything else
         stays unaligned and the parity gate keeps the reference rung.
         """
-        credit_cfg = getattr(getattr(system, "credit", None), "config", None)
+        credit_cfg = credit_config(system)
         if str(getattr(credit_cfg, "local_objective", "")) != "ff":
             return
-        dynamics_cfg = getattr(getattr(system, "dynamics", None), "config", None)
+        dynamics_cfg = dynamics_config(system)
         if str(getattr(dynamics_cfg, "gain_control", "none")) != "none":
             return
         self._nudge_beta = float(getattr(dynamics_cfg, "beta", 0.5))
@@ -192,9 +192,7 @@ class PEPITAKernelBackend(_LinearBoundBackend):
 
     def initialize(self, config: KernelConfig) -> None:
         """Initialize backend with configuration."""
-        is_cuda = config.hardware in {HardwareTarget.CUDA, HardwareTarget.TRITON}
-        self._device = torch.device("cuda" if is_cuda else "cpu")
-        self._dtype = config.dtype
+        self._device, self._dtype = device_dtype_of(config)
 
         self._activation = get_activation(cfg_str(config, "activation", "relu"))
         self._momentum = cfg_float(config, "momentum", 0.0)
@@ -426,9 +424,9 @@ try:  # ruff: ignore[too-many-statements, too-many-statements-in-try-clause]
 
         tl.store(goodness_ptr + offs_b, goodness, mask=mask_b)
 
-    HAS_TRITON_FF = True
+    _HAS_TRITON = True
 except ImportError:
-    HAS_TRITON_FF = False
+    _HAS_TRITON = False
 
 
 class _FfGoodnessFn(torch.autograd.Function):
@@ -474,13 +472,12 @@ def ff_goodness_triton(pos: Tensor, neg: Tensor) -> Tensor:
     Returns:
         ``[B]`` per-sample goodness values.
     """
-    if not HAS_TRITON_FF or not pos.is_cuda or not neg.is_cuda:
+    if not _HAS_TRITON or not pos.is_cuda or not neg.is_cuda:
         return pos.pow(2).sum(dim=1) - neg.pow(2).sum(dim=1)
     return _FfGoodnessFn.apply(pos, neg)
 
 
 __all__ = [
-    "HAS_TRITON_FF",
     "FFKernelBackend",
     "PEPITAKernelBackend",
     "ff_goodness_triton",

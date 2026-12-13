@@ -13,11 +13,13 @@ from torch import Tensor
 
 from computronium.acceleration.kernel_backend import (
     AlgorithmFamily,
-    HardwareTarget,
     KernelConfig,
     LinearView,
     _LinearBoundBackend,
     clip_global_norm,
+    credit_config,
+    device_dtype_of,
+    dynamics_config,
     heavy_ball,
 )
 from computronium.core.utils.activations import get_activation
@@ -48,12 +50,7 @@ class HebbianKernelBackend(_LinearBoundBackend):
 
     def initialize(self, config: KernelConfig) -> None:
         """Initialize backend with configuration."""
-        self._device = torch.device(
-            "cuda"
-            if config.hardware in {HardwareTarget.CUDA, HardwareTarget.TRITON}
-            else "cpu"
-        )
-        self._dtype = config.dtype
+        self._device, self._dtype = device_dtype_of(config)
 
         extra = config.extra
         self._learning_rate = float(extra.get("learning_rate", 0.01))  # type: ignore[arg-type]
@@ -77,8 +74,8 @@ class HebbianKernelBackend(_LinearBoundBackend):
         from the credit config); anything else stays unaligned and the
         parity gate keeps the reference rung.
         """
-        credit_cfg = getattr(getattr(system, "credit", None), "config", None)
-        dynamics_cfg = getattr(getattr(system, "dynamics", None), "config", None)
+        credit_cfg = credit_config(system)
+        dynamics_cfg = dynamics_config(system)
         if str(getattr(credit_cfg, "credit_type", "")) != "temporal_trace":
             return
         if str(getattr(dynamics_cfg, "dynamics_type", "")) != "instantaneous":
@@ -218,9 +215,9 @@ try:  # ruff: ignore[too-many-statements-in-try-clause]
 
         grid.store_2d(delta_ptr, delta, D_in, offs_out, offs_in, mask_out, mask_in)
 
-    HAS_TRITON_HEBBIAN = True
+    _HAS_TRITON = True
 except ImportError:
-    HAS_TRITON_HEBBIAN = False
+    _HAS_TRITON = False
 
 
 def hebbian_update_triton(pre: Tensor, post: Tensor, lr: float) -> Tensor:
@@ -234,7 +231,7 @@ def hebbian_update_triton(pre: Tensor, post: Tensor, lr: float) -> Tensor:
     Returns:
         ``[D_out, D_in]`` weight delta.
     """
-    if not HAS_TRITON_HEBBIAN or not pre.is_cuda:
+    if not _HAS_TRITON or not pre.is_cuda:
         return lr * (post.T @ pre) / pre.shape[0]
 
     pre = pre.contiguous()
@@ -260,4 +257,4 @@ def hebbian_update_triton(pre: Tensor, post: Tensor, lr: float) -> Tensor:
     return out
 
 
-__all__ = ["HAS_TRITON_HEBBIAN", "HebbianKernelBackend", "hebbian_update_triton"]
+__all__ = ["HebbianKernelBackend", "hebbian_update_triton"]

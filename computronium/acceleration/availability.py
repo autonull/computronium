@@ -49,7 +49,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
 __all__ = [
-    "BASELINE_PATH",
     "CompileState",
     "KernelFixture",
     "KernelReport",
@@ -66,7 +65,7 @@ __all__ = [
     "unfixtured_kernels",
 ]
 
-BASELINE_PATH = Path(__file__).with_name("triton_compile_baseline.json")
+_BASELINE_PATH = Path(__file__).with_name("triton_compile_baseline.json")
 
 #: The kernel :func:`triton_stack_available` compiles to answer the global
 #: question. Chosen because it is in the baseline as ``compiles``.
@@ -431,15 +430,17 @@ def unfixtured_kernels() -> tuple[str, ...]:
 
 
 def _baseline() -> dict[str, str]:
-    if not BASELINE_PATH.exists():
+    if not _BASELINE_PATH.exists():
         return {}
     return {
         str(name): str(state)
-        for name, state in json.loads(BASELINE_PATH.read_text(encoding="utf-8")).items()
+        for name, state in json.loads(
+            _BASELINE_PATH.read_text(encoding="utf-8")
+        ).items()
     }
 
 
-def record_baseline(path: Path = BASELINE_PATH) -> dict[str, str]:
+def record_baseline(path: Path = _BASELINE_PATH) -> dict[str, str]:
     """Measure every fixture and write the baseline. Returns what was written."""
     baseline = {report.name: report.state.value for report in compile_report()}
     path.write_text(
@@ -501,7 +502,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.record:
         baseline = record_baseline()
-        print(f"recorded {len(baseline)} kernels -> {BASELINE_PATH}")  # ruff: ignore[print]
+        print(f"recorded {len(baseline)} kernels -> {_BASELINE_PATH}")  # ruff: ignore[print]
         return 0
 
     reports = [

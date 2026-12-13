@@ -23,9 +23,9 @@ from computronium.acceleration.activations import (
 from computronium.acceleration.contrastive_primitives import batched_outer_product
 from computronium.acceleration.kernel_backend import (
     AlgorithmFamily,
-    HardwareTarget,
     KernelConfig,
     LinearView,
+    device_dtype_of,
     heavy_ball,
     linear_views,
 )
@@ -61,9 +61,7 @@ class BackpropKernelBackend:
     def initialize(self, config: KernelConfig) -> None:
         """Initialize backend with configuration."""
         self._config = config
-        is_cuda = config.hardware in {HardwareTarget.CUDA, HardwareTarget.TRITON}
-        self._device = torch.device("cuda" if is_cuda else "cpu")
-        self._dtype = config.dtype
+        self._device, self._dtype = device_dtype_of(config)
         self._activation_name = str(config.extra.get("activation", "relu"))
         self._train_biases = bool(config.extra.get("train_biases", False))
         self._grad_clip = float(config.extra.get("grad_clip", 0.0))  # type: ignore[arg-type]

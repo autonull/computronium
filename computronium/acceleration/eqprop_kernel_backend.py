@@ -13,11 +13,13 @@ from torch import Tensor
 
 from computronium.acceleration.kernel_backend import (
     AlgorithmFamily,
-    HardwareTarget,
     KernelConfig,
     LinearView,
     _LinearBoundBackend,
     clip_global_norm,
+    credit_config,
+    device_dtype_of,
+    dynamics_config,
     extra_float,
     heavy_ball,
     plain_stack_ok,
@@ -58,9 +60,7 @@ class EqPropKernelBackend(_LinearBoundBackend):
 
     def initialize(self, config: KernelConfig) -> None:
         """Initialize backend with configuration."""
-        is_cuda = config.hardware in {HardwareTarget.CUDA, HardwareTarget.TRITON}
-        self._device = torch.device("cuda" if is_cuda else "cpu")
-        self._dtype = config.dtype
+        self._device, self._dtype = device_dtype_of(config)
 
         extra = config.extra
 
@@ -88,8 +88,8 @@ class EqPropKernelBackend(_LinearBoundBackend):
         normalization, non-digital substrate) stays unaligned and the
         parity gate keeps the reference rung.
         """
-        credit_cfg = getattr(getattr(system, "credit", None), "config", None)
-        dynamics_cfg = getattr(getattr(system, "dynamics", None), "config", None)
+        credit_cfg = credit_config(system)
+        dynamics_cfg = dynamics_config(system)
         if str(getattr(credit_cfg, "credit_type", "")) != "thermodynamic_contrast":
             return
         if str(getattr(dynamics_cfg, "dynamics_type", "")) != "energy_minimization":

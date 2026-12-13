@@ -1220,6 +1220,39 @@ read via `getattr(layer, "source", None)` in FA's `_bind_reference`.
   protocol+base (+backprop/bound variants); one `batched_outer_kernel`
   definition.
 
+## Phase 37 (2026-12-13) — config extraction dedup; internal constants privatized
+
+Four findings (diag: `scripts/probes/todo137_phase37_purge_diag.py`):
+
+- The `credit_cfg`/`dynamics_cfg` extraction pair
+  (`getattr(getattr(system, "credit", None), "config", None)`) was copied
+  into seven `_bind_reference` methods. Shared `credit_config` /
+  `dynamics_config` helpers in `kernel_backend` now own it (FA/PEPITA's
+  whole-credit extraction stays — different shape).
+- The `initialize` device/dtype preamble (hardware CUDA-or-TRITON →
+  `self._device`/`self._dtype`, three spellings incl. two
+  `ruff: ignore[literal-membership]` sites) was copied into ten backends.
+  Shared `device_dtype_of(config)` in `kernel_backend`; the ignores died
+  with the copies.
+- Eight per-module Triton flags wore two public naming schemes
+  (`TRITON_IMPORTED_*` / `HAS_TRITON_*`) with zero external references —
+  module-local launcher guards in public dress (P29 precedent). All are
+  now `_HAS_TRITON`, dropped from `__all__`; two test docstrings that
+  named the old flags reworded.
+- `dispatch.PROMOTED_STATUSES` and `availability.BASELINE_PATH` likewise
+  internal-only (zero external refs incl. `scripts/`) → `_`-prefixed,
+  dropped from `__all__`.
+
+Kept look-alikes: `TritonEqPropOps._init_triton` / `MEP_TritonOps._init_muon`
+(called via `cls.`), `backends.TRITON_IMPORTED` (imported by
+`triton_kernels`), and the P36 `attr_refs=1` methods (each verified to have
+its one internal `self.` caller).
+
+- Locks: momentum+truth+reach+rung/attach parity+undefined+triton
+  availability/defect audit+FA dispatch+grid convention+all nine parity
+  locks 153 passed. Ruff/pyright clean. Diag after: old flag names 0 refs;
+  extraction/preamble lines survive only inside the shared helpers.
+
 ## Progress
 
 | date | marker | evidence |
@@ -1261,3 +1294,4 @@ read via `getattr(layer, "source", None)` in FA's `_bind_reference`.
 | 2026-12-13 | Phase 34: duplicated helpers consolidated | Byte-identical `_cfg_int`/`_cfg_float`/`_cfg_str` copies (≤4 files) + nested `_num`/`_text` closures (EqProp/PC) moved to shared `kernel_backend.cfg_*`/`extra_*` beside `heavy_ball`; 24 call sites repointed, copies deleted. Suites 63 passed; ruff/pyright clean; diag single-definition. |
 | 2026-12-13 | Phase 35: _extract_layers dedup + bound forward | 9 identical `_extract_layers` one-liners deleted (call sites use shared `linear_views`); `_BoundSystemBackend.forward` delegates to bound system — probe: gate passes forward+step parity on tile/pcalm/fast_weight factory systems (was detach-on-sight in evaluate path, cf P8 SNN). Suites 99 passed; 4 tile-keyword failures pre-existing at base. |
 | 2026-12-13 | Phase 36: dead seam + bind/plain-stack/batched-outer dedup | Deleted dead `MEPKernelBackend._apply_gradient` (0 refs, wrong-sign `add_` vs live pair's `sub_`); `_plain_stack_ok` → shared `kernel_backend.plain_stack_ok`; `bind_system` ×8 copies → `_LinearBoundBackend` base (`_layers_attr`/`_on_bind` hooks, nine classes inherit); identical FA/TP batched-outer Triton kernels → one `grid.batched_outer_kernel`, both modules alias (census paths unchanged; grid-convention pin 3→2). Locks 145 passed + full acceleration 264 passed/75 skipped; ruff/pyright clean. |
+| 2026-12-13 | Phase 37: config-extraction dedup + privatized constants | `credit_config`/`dynamics_config` helpers replace ×7 copied extraction pairs; `device_dtype_of` replaces ×10 initialize preambles (3 spellings, 2 ruff-ignores died); 7 Triton flags (`TRITON_IMPORTED_*`/`HAS_TRITON_*`) → module-local `_HAS_TRITON`, `PROMOTED_STATUSES`/`BASELINE_PATH` → `_`-prefixed, all dropped from `__all__` (0 external refs). Locks 153 passed; ruff/pyright clean. |

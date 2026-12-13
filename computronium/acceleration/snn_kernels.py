@@ -12,11 +12,13 @@ from torch import Tensor
 
 from computronium.acceleration.kernel_backend import (
     AlgorithmFamily,
-    HardwareTarget,
     KernelConfig,
     LinearView,
     _LinearBoundBackend,
     clip_global_norm,
+    credit_config,
+    device_dtype_of,
+    dynamics_config,
     heavy_ball,
     plain_stack_ok,
 )
@@ -56,12 +58,7 @@ class SNNKernelBackend(_LinearBoundBackend):
         self._credit_clip: float = 0.0
 
     def initialize(self, config: KernelConfig) -> None:
-        self._device = torch.device(
-            "cuda"
-            if config.hardware in (HardwareTarget.CUDA, HardwareTarget.TRITON)  # ruff: ignore[literal-membership]
-            else "cpu"
-        )
-        self._dtype = config.dtype
+        self._device, self._dtype = device_dtype_of(config)
 
         extra = config.extra
         self._threshold = float(extra.get("spike_threshold", 1.0))  # type: ignore[arg-type]
@@ -83,8 +80,8 @@ class SNNKernelBackend(_LinearBoundBackend):
         the kernel mirrors it step for step; anything else stays
         unaligned and the parity gate keeps the reference rung.
         """
-        credit_cfg = getattr(getattr(system, "credit", None), "config", None)
-        dynamics_cfg = getattr(getattr(system, "dynamics", None), "config", None)
+        credit_cfg = credit_config(system)
+        dynamics_cfg = dynamics_config(system)
         if str(getattr(credit_cfg, "credit_type", "")) != "temporal_trace":
             return
         if str(getattr(dynamics_cfg, "dynamics_type", "")) != "spike_integration":
@@ -291,9 +288,9 @@ try:  # ruff: ignore[too-many-statements, too-many-statements-in-try-clause]
             mask=mask_b[:, None] & mask_n[None, :],
         )
 
-    HAS_TRITON_SNN = True
+    _HAS_TRITON = True
 except ImportError:
-    HAS_TRITON_SNN = False
+    _HAS_TRITON = False
 
 
 def lif_step_triton(
@@ -310,7 +307,7 @@ def lif_step_triton(
     Returns:
         ``(v_new, spikes)`` — reset membrane and float spike raster.
     """
-    if not HAS_TRITON_SNN or not v.is_cuda:
+    if not _HAS_TRITON or not v.is_cuda:
         v_new = v + step_size * (-v + current)
         spikes = v_new > threshold
         return torch.where(spikes, torch.zeros_like(v_new), v_new), spikes.float()
@@ -338,4 +335,4 @@ def lif_step_triton(
     return v_work, spikes
 
 
-__all__ = ["HAS_TRITON_SNN", "SNNKernelBackend", "lif_step_triton"]
+__all__ = ["SNNKernelBackend", "lif_step_triton"]

@@ -68,7 +68,6 @@ class _DispatchableSystem(Protocol):
 logger = get_logger()
 
 __all__ = [
-    "PROMOTED_STATUSES",
     "SelectedRung",
     "finish_with_backend",
     "make_factory",
@@ -77,7 +76,7 @@ __all__ = [
 ]
 
 #: Statuses at which a spec's kernel rung may be selected by ``"auto"``.
-PROMOTED_STATUSES = frozenset({"kernel_verified", "microbenched", "campaign_ready"})
+_PROMOTED_STATUSES = frozenset({"kernel_verified", "microbenched", "campaign_ready"})
 
 _TECHNOLOGIES: frozenset[str] = frozenset({
     "triton",
@@ -119,7 +118,7 @@ def _kernel(spec: ImplementationSpec) -> SelectedRung:
         rung="kernel",
         technology=spec.kernel_technology,
         status=spec.status,
-        promoted=spec.status in PROMOTED_STATUSES,
+        promoted=spec.status in _PROMOTED_STATUSES,
     )
 
 
@@ -143,7 +142,7 @@ def resolve_rung(spec: ImplementationSpec, requested: str = "auto") -> SelectedR
             TODO36 §4.2 removed.
     """
     if requested == "auto":
-        if "kernel" in spec.supported_backends and spec.status in PROMOTED_STATUSES:
+        if "kernel" in spec.supported_backends and spec.status in _PROMOTED_STATUSES:
             return _kernel(spec)
         return _reference(spec)
 
@@ -227,7 +226,7 @@ def finish_with_backend(
     while nothing read it.
 
     ``"auto"`` is conservative twice over: the rung must be promoted
-    (:data:`PROMOTED_STATUSES`) and the coordinate must have an arm. Either one
+    (:data:`_PROMOTED_STATUSES`) and the coordinate must have an arm. Either one
     failing is logged and the system trains its reference rung, which is slower
     and says so. An *explicit* request that cannot be honoured raises instead,
     naming the coordinate — the caller asked for a rung and did not get one.

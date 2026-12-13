@@ -1,7 +1,7 @@
 """The standalone ``fa_*_triton`` entry points must resolve their own capability flag.
 
 Both helpers branched on a bare ``HAS_TRITON`` while the module defined
-``TRITON_IMPORTED_FA``, so each raised ``NameError`` before reaching its first line
+its flag under a different name, so each raised ``NameError`` before reaching its first line
 of work, on the GPU credit path no test reached. Calling them surfaced two
 further defects the same untested path was hiding, both now fixed:
 

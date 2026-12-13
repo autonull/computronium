@@ -325,6 +325,22 @@ def plain_stack_ok(system: System, num_layers: int) -> bool:
     return params is not None and len(params) == 2 * num_layers
 
 
+def credit_config(system: System) -> object | None:
+    """The bound credit's config (``system.credit.config``), or None."""
+    return getattr(getattr(system, "credit", None), "config", None)
+
+
+def dynamics_config(system: System) -> object | None:
+    """The bound dynamics' config (``system.dynamics.config``), or None."""
+    return getattr(getattr(system, "dynamics", None), "config", None)
+
+
+def device_dtype_of(config: KernelConfig) -> tuple[torch.device, torch.dtype]:
+    """The compute device/dtype a kernel config selects (CUDA-or-TRITON → cuda)."""
+    is_cuda = config.hardware in {HardwareTarget.CUDA, HardwareTarget.TRITON}
+    return torch.device("cuda" if is_cuda else "cpu"), config.dtype
+
+
 class _LinearBoundBackend:
     """Shared ``bind_system`` for backends over a bound dense stack.
 
@@ -367,6 +383,9 @@ __all__ = [
     "cfg_int",
     "cfg_str",
     "clip_global_norm",
+    "credit_config",
+    "device_dtype_of",
+    "dynamics_config",
     "extra_float",
     "extra_str",
     "heavy_ball",

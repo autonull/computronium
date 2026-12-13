@@ -1,7 +1,7 @@
 """One meaning for "the triton rung is available here, now" (TODO36 §4.2).
 
 The point of these tests is that an *unlaunchable* kernel reports unavailable.
-Before this module existed, `HAS_TRITON_PC` and its four siblings were `True` on
+Before this module existed, the per-module triton flags were `True` on
 this box while 12 of the 17 kernels they guarded could not compile — the flags
 answered "is triton importable", and every caller read them as "will this run".
 

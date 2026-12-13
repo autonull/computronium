@@ -12,12 +12,14 @@ from torch import Tensor
 
 from computronium.acceleration.kernel_backend import (
     AlgorithmFamily,
-    HardwareTarget,
     KernelConfig,
     LinearView,
     _LinearBoundBackend,
     cfg_float,
     clip_global_norm,
+    credit_config,
+    device_dtype_of,
+    dynamics_config,
     heavy_ball,
 )
 from computronium.core.losses import compute_loss
@@ -53,12 +55,7 @@ class MEPKernelBackend(_LinearBoundBackend):
         self._context: object | None = None
 
     def initialize(self, config: KernelConfig) -> None:
-        self._device = torch.device(
-            "cuda"
-            if config.hardware in {HardwareTarget.CUDA, HardwareTarget.TRITON}
-            else "cpu"
-        )
-        self._dtype = config.dtype
+        self._device, self._dtype = device_dtype_of(config)
 
         self._lr = cfg_float(config, "learning_rate", 0.01)
         self._momentum = cfg_float(config, "momentum", 0.0)
@@ -77,8 +74,8 @@ class MEPKernelBackend(_LinearBoundBackend):
         Anything else stays unaligned and the parity gate keeps the
         reference rung.
         """
-        credit_cfg = getattr(getattr(system, "credit", None), "config", None)
-        dynamics_cfg = getattr(getattr(system, "dynamics", None), "config", None)
+        credit_cfg = credit_config(system)
+        dynamics_cfg = dynamics_config(system)
         if str(getattr(credit_cfg, "credit_type", "")) != "gradient":
             return
         if str(getattr(dynamics_cfg, "dynamics_type", "")) != "instantaneous":

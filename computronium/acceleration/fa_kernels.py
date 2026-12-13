@@ -16,13 +16,13 @@ from torch import Tensor
 
 from computronium.acceleration.kernel_backend import (
     AlgorithmFamily,
-    HardwareTarget,
     KernelConfig,
     LinearView,
     _LinearBoundBackend,
     cfg_float,
     cfg_str,
     clip_global_norm,
+    device_dtype_of,
     heavy_ball,
 )
 from computronium.core.losses import compute_loss, one_hot_like
@@ -60,9 +60,7 @@ class FAKernelBackend(_LinearBoundBackend):
 
     def initialize(self, config: KernelConfig) -> None:
         """Initialize backend with configuration."""
-        is_cuda = config.hardware in {HardwareTarget.CUDA, HardwareTarget.TRITON}
-        self._device = torch.device("cuda" if is_cuda else "cpu")
-        self._dtype = config.dtype
+        self._device, self._dtype = device_dtype_of(config)
 
         # Extract algorithm-specific config
         self._activation = get_activation(cfg_str(config, "activation", "relu"))
@@ -291,9 +289,9 @@ try:  # ruff: ignore[too-many-statements, too-many-statements-in-try-clause]
     # Single definition in grid.py; census/fixtures key on this path.
     _fa_batched_outer_kernel = grid.batched_outer_kernel
 
-    TRITON_IMPORTED_FA = True
+    _HAS_TRITON = True
 except ImportError:
-    TRITON_IMPORTED_FA = False
+    _HAS_TRITON = False
 
 
 # Register the backend for all HardwareTargets
@@ -318,7 +316,7 @@ def fa_feedback_projection_triton(
     Returns:
         [B, D_in]
     """
-    if not TRITON_IMPORTED_FA or not error.is_cuda:
+    if not _HAS_TRITON or not error.is_cuda:
         return error @ feedback
 
     error = error.contiguous()
@@ -362,7 +360,7 @@ def fa_batched_outer_triton(
     Returns:
         [D_out, D_in] (averaged over batch)
     """
-    if not TRITON_IMPORTED_FA or not pre.is_cuda:
+    if not _HAS_TRITON or not pre.is_cuda:
         return (post.T @ pre) / pre.shape[0]
 
     pre = pre.contiguous()
@@ -392,7 +390,6 @@ def fa_batched_outer_triton(
 
 
 __all__ = [
-    "TRITON_IMPORTED_FA",
     "FAKernelBackend",
     "fa_batched_outer_triton",
     "fa_feedback_projection_triton",

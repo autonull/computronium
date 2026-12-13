@@ -13,7 +13,6 @@ from torch import Tensor
 
 from computronium.acceleration.kernel_backend import (
     AlgorithmFamily,
-    HardwareTarget,
     KernelConfig,
     LinearView,
     _LinearBoundBackend,
@@ -21,6 +20,9 @@ from computronium.acceleration.kernel_backend import (
     cfg_int,
     cfg_str,
     clip_global_norm,
+    credit_config,
+    device_dtype_of,
+    dynamics_config,
     heavy_ball,
 )
 from computronium.core.losses import one_hot_like
@@ -65,12 +67,7 @@ class TPKernelBackend(_LinearBoundBackend):
 
     def initialize(self, config: KernelConfig) -> None:
         """Initialize backend with configuration."""
-        self._device = torch.device(
-            "cuda"
-            if config.hardware in (HardwareTarget.CUDA, HardwareTarget.TRITON)  # ruff: ignore[literal-membership]
-            else "cpu"
-        )
-        self._dtype = config.dtype
+        self._device, self._dtype = device_dtype_of(config)
 
         self._lr = cfg_float(config, "learning_rate", cfg_float(config, "lr", 1e-3))
         self._grad_clip = cfg_float(config, "grad_clip", 0.0)
@@ -101,8 +98,8 @@ class TPKernelBackend(_LinearBoundBackend):
         ``feedback_scale`` from the credit config, the geometry's own
         activation.
         """
-        credit_cfg = getattr(getattr(system, "credit", None), "config", None)
-        dynamics_cfg = getattr(getattr(system, "dynamics", None), "config", None)
+        credit_cfg = credit_config(system)
+        dynamics_cfg = dynamics_config(system)
         if str(getattr(credit_cfg, "credit_type", "")) != "target_inversion":
             return
         if str(getattr(dynamics_cfg, "dynamics_type", "")) != "predictive_settling":
@@ -446,9 +443,9 @@ try:  # ruff: ignore[too-many-statements, too-many-statements-in-try-clause]
     # Single definition in grid.py; census/fixtures key on this path.
     _tp_batched_outer_kernel = grid.batched_outer_kernel
 
-    TRITON_IMPORTED_TP = True
+    _HAS_TRITON = True
 except ImportError:
-    TRITON_IMPORTED_TP = False
+    _HAS_TRITON = False
 
 
 def tp_transpose_feedback_triton(
@@ -464,7 +461,7 @@ def tp_transpose_feedback_triton(
     Returns:
         [B, D_in]
     """
-    if not TRITON_IMPORTED_TP or not target.is_cuda:
+    if not _HAS_TRITON or not target.is_cuda:
         return target @ weight
 
     target = target.contiguous()
@@ -508,7 +505,7 @@ def tp_batched_outer_triton(
     Returns:
         [D_out, D_in] (averaged over batch)
     """
-    if not TRITON_IMPORTED_TP or not pre.is_cuda:
+    if not _HAS_TRITON or not pre.is_cuda:
         return (post.T @ pre) / pre.shape[0]
 
     pre = pre.contiguous()
@@ -538,7 +535,6 @@ def tp_batched_outer_triton(
 
 
 __all__ += [
-    "TRITON_IMPORTED_TP",
     "tp_batched_outer_triton",
     "tp_transpose_feedback_triton",
 ]

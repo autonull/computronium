@@ -109,7 +109,7 @@ def _triton_available(device: torch.device) -> bool:
     CPU driver is selected automatically, via ``set_active_to_cpu()``, or
     ``TRITON_DEFAULT_BACKEND=cpu``).
     """
-    if not TRITON_IMPORTED_PCALM:
+    if not _HAS_TRITON:
         return False
     if device.type == "cuda":
         return True
@@ -138,19 +138,19 @@ def _eager_dual_primal_update(
     return lam_new, h_new
 
 
-TRITON_IMPORTED_PCALM = False
+_HAS_TRITON = False
 try:
     import triton
     import triton.language as tl
 
-    TRITON_IMPORTED_PCALM = True
+    _HAS_TRITON = True
 except ImportError:
-    TRITON_IMPORTED_PCALM = False
+    _HAS_TRITON = False
 
 
 def _build_fused_kernel() -> _TritonKernel | None:
     """Compile the fused elementwise update kernel, or None without Triton."""
-    if not TRITON_IMPORTED_PCALM:
+    if not _HAS_TRITON:
         return None
     import triton.language as tl
 
@@ -236,7 +236,6 @@ def fused_dual_primal_update(
 
 
 __all__ = [
-    "TRITON_IMPORTED_PCALM",
     "_compiled_pcalm_settle",
     "fused_dual_primal_update",
     "pcalm_settle_loop",

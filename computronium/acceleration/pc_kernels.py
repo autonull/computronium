@@ -12,11 +12,13 @@ from torch import Tensor
 
 from computronium.acceleration.kernel_backend import (
     AlgorithmFamily,
-    HardwareTarget,
     KernelConfig,
     LinearView,
     _LinearBoundBackend,
     clip_global_norm,
+    credit_config,
+    device_dtype_of,
+    dynamics_config,
     extra_float,
     extra_str,
     heavy_ball,
@@ -55,12 +57,7 @@ class PCKernelBackend(_LinearBoundBackend):
 
     def initialize(self, config: KernelConfig) -> None:
         """Initialize backend with configuration."""
-        self._device = torch.device(
-            "cuda"
-            if config.hardware in {HardwareTarget.CUDA, HardwareTarget.TRITON}
-            else "cpu"
-        )
-        self._dtype = config.dtype
+        self._device, self._dtype = device_dtype_of(config)
 
         extra = config.extra
 
@@ -82,8 +79,8 @@ class PCKernelBackend(_LinearBoundBackend):
         for step; anything else stays unaligned and the parity gate
         keeps the reference rung.
         """
-        credit_cfg = getattr(getattr(system, "credit", None), "config", None)
-        dynamics_cfg = getattr(getattr(system, "dynamics", None), "config", None)
+        credit_cfg = credit_config(system)
+        dynamics_cfg = dynamics_config(system)
         if str(getattr(credit_cfg, "local_objective", "")) != "ff":
             return
         if str(getattr(dynamics_cfg, "dynamics_type", "")) != "predictive_settling":
@@ -300,9 +297,9 @@ try:  # ruff: ignore[too-many-statements-in-try-clause]
             mask=mask_b[:, None] & mask_d[None, :],
         )
 
-    HAS_TRITON_PC = True
+    _HAS_TRITON = True
 except ImportError:
-    HAS_TRITON_PC = False
+    _HAS_TRITON = False
 
 
 _ACT_TYPE = {"relu": 0, "silu": 1, "tanh": 2, "gelu": 3, "none": 4}
@@ -411,9 +408,9 @@ def pc_prediction_triton(
         ``[B, D_out]`` predictions (differentiable on the kernel path).
     """
     act_type = _ACT_TYPE.get(activation)
-    if not HAS_TRITON_PC or act_type is None or not mu.is_cuda or not weight.is_cuda:
+    if not _HAS_TRITON or act_type is None or not mu.is_cuda or not weight.is_cuda:
         return _torch_prediction(mu, weight, bias, activation)
     return _PcPredictionFn.apply(mu, weight, bias, act_type)
 
 
-__all__ = ["HAS_TRITON_PC", "PCKernelBackend", "pc_prediction_triton"]
+__all__ = ["PCKernelBackend", "pc_prediction_triton"]
