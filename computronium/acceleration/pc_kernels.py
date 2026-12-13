@@ -15,7 +15,6 @@ from computronium.acceleration.kernel_backend import (
     HardwareTarget,
     KernelConfig,
     LinearView,
-    LocalityLevel,
     clip_global_norm,
     heavy_ball,
     linear_views,
@@ -35,15 +34,6 @@ class PCKernelBackend:
     """
 
     name = AlgorithmFamily.PC
-    supported_dtypes = (torch.float32, torch.float16, torch.bfloat16)
-    supports_autograd = False
-    requires_settle = True
-    memory_complexity = "O(1)"
-    available = True
-    complexity_verified = (
-        False  # declared class; measured ladder pending (docs/BENCHMARKS.md)
-    )
-    locality_level = LocalityLevel.LOCAL
     supports_momentum = True
 
     def __init__(self) -> None:

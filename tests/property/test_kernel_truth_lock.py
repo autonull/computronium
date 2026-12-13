@@ -1,11 +1,13 @@
-"""Locks for kernel-backend truth declarations (TODO93, TODO137).
+"""Locks for kernel-backend binding honesty (TODO137).
 
-Capability flags are declarations every registered backend must make
-explicitly. (The §9.2 stub lock tested the contrastive kernels,
-deleted with that module in TODO137 Phase 10; the memory-stats legs
-tested ``get_memory_stats``, deleted in TODO137 Phase 23 — no
-production caller read the dict, so there is no measurement claim
-left to lock.)
+The remaining lock is the bound-only contract: layers come only
+from ``bind_system``. (Earlier legs tested surfaces deleted as
+zero-reader: the §9.2 stub lock with the contrastive kernels in
+Phase 10, ``get_memory_stats`` in Phase 23, and the protocol
+capability declarations — ``available``, ``complexity_verified``,
+``supported_dtypes``, ``requires_settle``, ``locality_level``, …
+— in Phase 25, when the audit showed no production reader for any
+of them; ``supports_momentum`` stays, read by the attach gate.)
 """
 
 from __future__ import annotations
@@ -41,17 +43,6 @@ def _instantiate(cls: type) -> object:
             )
         )
     return instance
-
-
-@pytest.mark.parametrize(("name", "cls"), _all_backend_classes())
-def test_every_backend_declares_its_capabilities(name: str, cls: type) -> None:
-    """``available`` and ``complexity_verified`` are declarations, not defaults."""
-    assert hasattr(cls, "available"), f"{name} does not declare availability"
-    assert hasattr(cls, "complexity_verified"), (
-        f"{name} does not declare whether its memory class is measured"
-    )
-    if not cls.available:
-        assert cls.unavailable_reason, f"{name} is unavailable without a reason"
 
 
 @pytest.mark.parametrize(("name", "cls"), _all_backend_classes())

@@ -58,16 +58,6 @@ class HardwareTarget(StrEnum):
     TRITON = "triton"
 
 
-class LocalityLevel(StrEnum):
-    """Credit assignment locality level."""
-
-    GLOBAL = "global"
-    LAYERWISE = "layerwise"
-    LOCAL = "local"
-    EQUILIBRIUM = "equilibrium"
-    FORWARD_ONLY = "forward_only"
-
-
 @dataclass(frozen=True, slots=True)
 class KernelConfig:
     """Configuration for a kernel backend.
@@ -121,25 +111,10 @@ class KernelBackend(Protocol):
     """
 
     name: AlgorithmFamily
-    supported_dtypes: tuple[torch.dtype, ...]
-    supports_autograd: bool
-    requires_settle: bool
-    # The declared peak-memory class. A declaration is not a measurement:
-    # ``complexity_verified`` is True only when a measured depth ladder in
-    # ``docs/BENCHMARKS.md`` supports the class on this backend's path, and a
-    # backend reports ``activations_mb=None`` until it is (TODO93 §1).
-    memory_complexity: str  # "O(1)", "O(L)", "O(L*H)"
-    complexity_verified: bool = False
-    # A registered backend that cannot honour its algorithm is unavailable
-    # with a reason, never a silent zero-update path (TODO93 §9.2 stub
-    # detector).
-    available: bool = True
-    unavailable_reason: str | None = None
     # Declared euclidean heavy-ball support: the attach gate refuses a
     # momentum update unless the backend declares it carries the buffer
     # (TODO137). Declared, never inferred from the class shape.
     supports_momentum: bool = False
-    locality_level: LocalityLevel
 
     def initialize(self, config: KernelConfig) -> None: ...
     def bind_system(self, system: System) -> None: ...
@@ -326,6 +301,5 @@ __all__ = [
     "KernelConfig",
     "KernelRegistry",
     "LinearView",
-    "LocalityLevel",
     "linear_views",
 ]

@@ -918,6 +918,36 @@ sketch (which listed CUPY/METAL/ANALOG instead) corrected to match.
   after: members `[cpu, cuda, triton]`, 3 targets/family, 10
   families; deleted members zero refs.
 
+## Phase 25 (2026-12-13) — zero-reader protocol fields deleted
+
+Attribute audit over the `KernelBackend` protocol (diag:
+`scripts/probes/todo137_phase25_purge_diag.py`): eight declared
+fields had no production reader — qualified `.field` reads and
+string/getattr references tree-wide are zero for
+`supported_dtypes`, `supports_autograd`, `requires_settle`,
+`memory_complexity`, `complexity_verified`, `locality_level`, and
+backend-level `available`/`unavailable_reason` (read only by the
+truth lock; spec-level `available` on `ImplementationSpec` is a
+different class and stays). Each field existed only as ~11 backend
+assignments plus the protocol line. Deleted all eight from the
+protocol and every backend (incl. the bound-rung subclasses);
+`LocalityLevel` — referenced only as the deleted field's values —
+went with it, enum and `__all__` entry included. The protocol now
+declares `name` and `supports_momentum` (the latter live via the
+attach gate's `getattr`, verified). The truth lock's capabilities
+test lost its subject and was deleted with it; the bound-only lock
+remains. (One scripted-deletion near-miss caught in diff review:
+`ImplementationSpec.available` in `spec.py` was restored untouched.)
+
+- Docs: protocol sketches in `docs/api/acceleration.md` and both
+  `kernel_backend_guide.md` copies corrected; example backends
+  trimmed to the live surface; `docs/BENCHMARKS.md` §2 intro now
+  records the declarations as historical (rows unchanged).
+- Locks: truth+equivalence+reach+momentum+undefined+attach+
+  rung-parity+ladder+ratchet 94 passed. Ruff/pyright clean. Diag
+  after: all six probed fields 0 refs, `LocalityLevel` 0 refs in
+  `computronium/`+`tests/`, `supports_momentum` untouched (21).
+
 ## Progress
 
 | date | marker | evidence |
@@ -947,3 +977,4 @@ sketch (which listed CUPY/METAL/ANALOG instead) corrected to match.
 | 2026-12-13 | Phase 22: KernelRegistry readers deleted | Method-level audit (107 public methods): every method live except `KernelRegistry.has`/`list_for`/`list_all` (0/1/0 qualified callers; consumers already enumerate `_backends`). Deleted all three; sole test caller migrated to `_backends.get(...)`; API sketch + stale `KernelRegistry.get` example corrected. Suites 66 + 183 passed/75 skipped; ruff/pyright clean; diag zero refs. |
 | 2026-12-13 | Phase 23: dead protocol methods deleted | Qualified-call audit: `KernelBackend.get_memory_stats`/`get_settle_telemetry` had 0 production callers (1 test call / 0). Deleted both from protocol + all 11 implementations, EqProp/PC/SNN `_last_settle_telemetry` dead stores, and the 2 truth-lock stats tests (declarations `memory_complexity`/`complexity_verified` stay). API + both guide copies corrected. Suites 87 + 41 passed; ruff/pyright clean; diag zero refs in acceleration. Remainder recorded: `HardwareTarget` declared-but-unselected members (operator decision). |
 | 2026-12-13 | Phase 24: HardwareTarget trimmed | Audit: only CPU/CUDA/TRITON ever constructed/probed (FPGA/NEUROMORPHIC/OPTICAL/CROSSBAR/QUANTUM 0 refs, no value parsing); deleted 5 members, registry now 3 targets × 10 families; stale API sketch (CUPY/METAL/ANALOG) corrected. Suites 91 passed; ruff/pyright clean. Resolves Phase 23's recorded operator-decision remainder. |
+| 2026-12-13 | Phase 25: zero-reader protocol fields deleted | Attribute audit: `supported_dtypes`/`supports_autograd`/`requires_settle`/`memory_complexity`/`complexity_verified`/`available`/`unavailable_reason`/`locality_level` had 0 prod readers (qualified + string/getattr scans; backend `available` truth-lock-only, spec `available` untouched); deleted from protocol + all backends, `LocalityLevel` enum with them, truth-lock capabilities test deleted. Protocol now `name` + `supports_momentum`. Docs/BENCHMARKS corrected. Suites 94 passed; ruff/pyright clean. |

@@ -36,10 +36,13 @@ is a mean over more seeds than theirs.
 
 ## 2. Measured complexity (claimed vs actual)
 
-Declared class: `KernelBackend.memory_complexity`. Measured: activation bytes
-from the depth ladder. `verified` is `True` only when the measured ladder
-supports the declared class on that path; until then it is `False` and
-`get_memory_stats()` reports `activations_mb=None`.
+Declared class was `KernelBackend.memory_complexity` and `verified` the
+former `complexity_verified` flag; both declarations were deleted in
+TODO137 P25 (no production reader — the audit found only assignments and
+the truth lock). `get_memory_stats()` was deleted in P23 for the same
+reason. The rows below are the historical record of the depth-ladder
+measurements; "Declared"/"Verified" columns keep their original meaning. Measured: activation bytes
+from the depth ladder.
 
 | Backend | Path | Declared | Measured | Verified | Cell geometry | Date |
 |---|---|---|---|---|---|---|

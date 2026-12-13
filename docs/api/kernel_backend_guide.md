@@ -20,15 +20,7 @@ is `acceleration/kernel_backend.py::KernelBackend`:
 ```python
 class KernelBackend(Protocol):
     name: AlgorithmFamily
-    supported_dtypes: tuple[torch.dtype, ...]
-    supports_autograd: bool
-    requires_settle: bool
-    memory_complexity: str        # "O(1)", "O(L)", "O(L*H)" — declared, not measured
-    complexity_verified: bool = False
-    available: bool = True
-    unavailable_reason: str | None = None
     supports_momentum: bool = False   # declared euclidean heavy-ball support (TODO137)
-    locality_level: LocalityLevel
 
     def initialize(self, config: KernelConfig) -> None: ...
     def bind_system(self, system) -> None: ...

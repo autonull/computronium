@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from computronium.acceleration.kernel_backend import AlgorithmFamily, LocalityLevel
+from computronium.acceleration.kernel_backend import AlgorithmFamily
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -71,13 +71,6 @@ class _BoundSystemBackend:
     """
 
     name: AlgorithmFamily
-    supported_dtypes = ()
-    supports_autograd = False
-    requires_settle = False
-    memory_complexity = "O(L)"
-    available = True
-    complexity_verified = False
-    locality_level = LocalityLevel.LAYERWISE
     # The bound step runs the composed system's own update rule — momentum
     # buffers included — so heavy ball is carried by construction (TODO137).
     supports_momentum = True
@@ -124,8 +117,6 @@ class FastWeightKernelBackend(_BoundSystemBackend):
     """Fast weights: the outer-product memory steps through the P axis."""
 
     name = AlgorithmFamily.HEBBIAN
-    supports_autograd = True
-    locality_level = LocalityLevel.LOCAL
     _plastic = True
 
 
@@ -133,13 +124,9 @@ class PCALMKernelBackend(_BoundSystemBackend):
     """PC-ALM: the primal-dual settle runs as the compiled PC-ALM loop."""
 
     name = AlgorithmFamily.PCALM
-    requires_settle = True
-    locality_level = LocalityLevel.LAYERWISE
 
 
 class TileMeshKernelBackend(_BoundSystemBackend):
     """TileNet: one step over the tile-mesh geometry's own weighted graph."""
 
     name = AlgorithmFamily.TILE
-    supports_autograd = True
-    locality_level = LocalityLevel.LAYERWISE

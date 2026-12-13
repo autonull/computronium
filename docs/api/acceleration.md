@@ -33,9 +33,7 @@ class KernelBackend(Protocol):
     """Protocol for all kernel backends."""
 
     name: str
-    supported_dtypes: tuple[torch.dtype, ...]
-    supports_autograd: bool
-    requires_settle: bool
+    supports_momentum: bool = False
 
     def initialize(self, config: KernelConfig) -> None: ...
     def bind_system(self, system) -> None: ...
@@ -46,9 +44,6 @@ class KernelBackend(Protocol):
 
 **Required attributes:**
 - `name`: Unique identifier for the backend
-- `supported_dtypes`: Tuple of supported torch dtypes
-- `supports_autograd`: Whether the backend supports PyTorch autograd
-- `requires_settle`: Whether the backend requires settling iterations
 - `supports_momentum`: Declared euclidean heavy-ball support (TODO137); the attach gate threads momentum only to backends that declare it
 
 **Required methods:**
@@ -270,9 +265,7 @@ class EqPropKernelBackend:
     """Bound EqProp backend: mirrors the substrate-kernel settle + contrast step."""
 
     name = AlgorithmFamily.EQPROP
-    supported_dtypes = (torch.float32, torch.float16, torch.bfloat16)
-    supports_autograd = False
-    requires_settle = True
+    supports_momentum = True
 ```
 
 **Usage:**
@@ -325,8 +318,8 @@ the bound backend must align, and the attach parity gate must pass
 (see the kernel backend guide §2). Explicit requests that cannot be
 honoured raise; `"auto"` falls back to the reference rung and logs why.
 
-All backends declare `supported_dtypes`; the bound step runs in the
-composed system's dtype/device, threaded via `kernel_config_of`.
+The bound step runs in the composed system's dtype/device, threaded
+via `kernel_config_of`.
 
 ---
 
@@ -337,8 +330,10 @@ Settling telemetry is reported by the composed system's dynamics
 `get_settle_telemetry`/`get_memory_stats` protocol methods were
 deleted in TODO137 P23: no production caller read them (most
 implementations returned `None`, and the EqProp/PC/SNN telemetry
-stores existed only for the getter). Memory classes stay declared
-via `memory_complexity`/`complexity_verified`.
+stores existed only for the getter). The declared-field surface
+(`memory_complexity`, `complexity_verified`, `supported_dtypes`,
+`requires_settle`, `locality_level`, …) was deleted in TODO137 P25
+for the same reason: no production reader.
 
 ---
 
@@ -361,9 +356,7 @@ from torch import Tensor
 
 class MyCustomKernel:
     name = "my_custom"
-    supported_dtypes = (torch.float32, torch.float16)
-    supports_autograd = True
-    requires_settle = False
+    supports_momentum = False
 
     def initialize(self, config: KernelConfig) -> None:
         self.config = config
