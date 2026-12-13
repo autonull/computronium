@@ -1,80 +1,19 @@
-"""
-Acceleration Module for Bioplausible
+"""Acceleration package: kernel backend registration only.
 
-Provides multiple acceleration backends for Equilibrium Propagation and
-all bio-plausible algorithm families:
-EqProp, FA, Hebbian, FF, PEPITA, TP, PC, SNN, Tile, MEP, Backprop.
-
-Backends (in order of priority for speed):
-    1. Triton Kernels: Custom GPU kernels for fused operations (fastest)
-    2. CuPy: NumPy-compatible GPU arrays via CUDA
-    3. torch.compile: PyTorch 2.0+ JIT compilation
-    4. Pure PyTorch: Standard autograd (fallback)
-    5. Pure NumPy: CPU-only kernel (portability)
-
-Usage:
-    from computronium.acceleration import (
-        get_optimal_backend,
-        compile_model,
-        HAS_CUPY,
-        TRITON_IMPORTED,
-        KernelBackend,
-        KernelRegistry,
-        KernelConfig,
-        AlgorithmFamily,
-        HardwareTarget,
-    )
-
-    # Check available backends
-    >>> from computronium.core.logging import get_logger
-    >>> get_logger().info("CuPy: %s, Triton: %s", HAS_CUPY, TRITON_IMPORTED)
+Importing this package registers the standard kernel backends with
+``KernelRegistry`` (the one stated call site, TODO36 §4.3); importing
+any submodule executes this init first, so registration always
+precedes use. Names live in their defining submodules — there is no
+package-root re-export surface (TODO137 P16: the former 34-name
+re-export layer had zero in-tree consumers).
 """
 
 import importlib
 
-from computronium.acceleration.availability import (
-    CompileState,
-    compile_report,
-    triton_rung_available,
-    triton_stack_available,
-)
-from computronium.acceleration.backends import (
-    HAS_CUPY,
-    TRITON_IMPORTED,
-    AutoDispatcher,
-    BackendBenchmark,
-    BackendDetector,
-    BackendType,
-    KernelProfiler,
-    check_cupy_available,
-    check_triton_available,
-    dispatch_kernel,
-    enable_tf32,
-    get_dispatcher,
-    get_optimal_backend,
-    profile_kernel,
-)
-from computronium.acceleration.compile import (
-    compile_model,
-    compile_model_with_preset,
-    compile_settling_loop,
-    get_compile_config,
-)
 from computronium.acceleration.kernel_backend import (
     AlgorithmFamily,
     HardwareTarget,
-    KernelBackend,
-    KernelConfig,
     KernelRegistry,
-    LocalityLevel,
-    infer_algorithm_family,
-)
-from computronium.core.utils.activations import (
-    cross_entropy,
-    get_backend,
-    softmax,
-    spectral_normalize,
-    to_numpy,
 )
 
 
@@ -130,40 +69,3 @@ def _register_standard_kernels() -> None:  # ruff: ignore[non-empty-init-module]
 # bound here, explicitly, so no kernel module registers as an import side effect
 # and the registry's contents cannot depend on which module was imported first.
 _register_standard_kernels()  # ruff: ignore[non-empty-init-module]  (the stated call site)
-
-__all__ = [
-    "HAS_CUPY",
-    "TRITON_IMPORTED",
-    "AlgorithmFamily",
-    "AutoDispatcher",
-    "BackendBenchmark",
-    "BackendDetector",
-    "BackendType",
-    "CompileState",
-    "HardwareTarget",
-    "KernelBackend",
-    "KernelConfig",
-    "KernelProfiler",
-    "KernelRegistry",
-    "LocalityLevel",
-    "check_cupy_available",
-    "check_triton_available",
-    "compile_model",
-    "compile_model_with_preset",
-    "compile_report",
-    "compile_settling_loop",
-    "cross_entropy",
-    "dispatch_kernel",
-    "enable_tf32",
-    "get_backend",
-    "get_compile_config",
-    "get_dispatcher",
-    "get_optimal_backend",
-    "infer_algorithm_family",
-    "profile_kernel",
-    "softmax",
-    "spectral_normalize",
-    "to_numpy",
-    "triton_rung_available",
-    "triton_stack_available",
-]

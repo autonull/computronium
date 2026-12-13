@@ -617,6 +617,39 @@ tile kernel backend (`TileMeshKernelBackend`) lives in
 - Remaining: none. Every declared acceleration module now
   carries the kernel it declares.
 
+## Phase 16 (2026-12-13) — package-root re-exports deleted; doc inventories aligned
+
+AST scan (all `*.py` in computronium/tests/scripts/examples/packages):
+zero imports of names through the package root — all 8 root-import
+sites import submodules. The 34-name re-export layer in
+`acceleration/__init__.py` had no in-tree consumer; canonical homes
+are the defining submodules (`backends`, `compile`, `availability`,
+`kernel_backend`, `core.utils.activations`).
+
+- `acceleration/__init__.py` stripped to registration-only: the
+  `KernelRegistry` binding call stays (submodule imports execute
+  package init first — diag: 10 families / 80 entries before and
+  after), all re-export imports and `__all__` deleted.
+- Doc module inventories aligned with deleted surfaces (TODO137
+  P10–P15): `docs/readme/acceleration.md` table (kernels.py,
+  contrastive_kernels.py, tile_kernels.py rows out; bound_backends
+  in; multi-GPU tile bullet out) + README regenerated via
+  `build_readme.py` (readme-build lock green);
+  `docs/api/acceleration.md` tree + Tile/Contrastive sections
+  rewritten to bound-backend reality; both
+  `kernel_backend_guide.md` copies' module list updated (kept
+  byte-identical).
+- Locks: backend-reach + attach + momentum + undefined-name +
+  ratchet 49 passed; twin census 1 passed (still empty);
+  readme-build + root-exports 3 passed. Ruff/pyright clean.
+- Remaining (named, bounded): `kernel_backend_guide.md` protocol
+  prose still describes the pre-P11 surface (`kernel_train_step`,
+  `dispatch_train_step`, `set_model_ref`, bespoke `_resolve_model_
+  activation`) that Phase 11 deleted — a guide rewrite to the
+  bound-only protocol is its own pass. `docs/api/acceleration.md`
+  feature prose (Dion/Fisher/3-factor claims) likewise predates
+  the purge beyond the module inventory fixed here.
+
 ## Progress
 
 | date | marker | evidence |
@@ -637,3 +670,4 @@ tile kernel backend (`TileMeshKernelBackend`) lives in
 | 2026-12-13 | Phase 13: standalone EqProp trainer cluster deleted | Deleted `acceleration/kernels.py` whole (1,021 lines: EqPropKernel numpy/CuPy Adam trainer, EqPropKernelBPTT, compare_memory_autograd_vs_kernel, duplicated activations wrappers, CUDA-path import side effect) + TritonEqPropOps step_layered_cupy_torch/step_linear_cupy/step_linear/clear_cache/_torch_cache (only caller was EqPropKernel); `tanh_deriv` → `core/utils/activations.py` canonical home; test_memory_o1/TestCuPyEquivalence/linear-cupy tests deleted with surfaces, verify_backend repointed to backends, audit census 9→7 uncalled. Pre-existing ratchet failure fixed in untouched fa probe (SLF001 spellings, baseline 0 unchanged). Suites: kernels/eqprop-parity/momentum 22, triton/equivalence/audit 41+2 skipped, backend-reach/attach/ratchet 28, undefined-name 10; ruff/pyright clean. Bench all nine rung=kernel at momentum 0.9 (eqprop 1.40 vs 2.36s; pepita/cifar10 11.71 vs 43.27s). TODO137 closed, no named remainder. |
 | 2026-12-13 | Phase 14: uncalled contrastive twins deleted | Deleted the 7 audit-census torch twins in `contrastive_primitives.py` (lif_step, phase_encode, conductance_matmul, forward_forward_goodness, pepita_error_modulation, target_propagation_target, predictive_coding_inference_step, ~190 lines) + acceleration/__init__ re-exports; maths lives in bound steps (P12 counting locks). Audit UNCALLED now empty (census lock forbids caller-free twins). Suites: twin census 1 passed, nine parity locks+backprop+momentum+ratchet+undefined-name 51 passed; ruff/pyright clean. Bench all nine rung=kernel momentum 0.9, val_acc identical to P13. No remaining surface anywhere in TODO137 scope. |
 | 2026-12-13 | Phase 15: empty tile shell retired | `tile_kernels.py` empty shell deleted; `primitives.kernels` tile_mesh declaration repoints to `bound_backends` (home of TileMeshKernelBackend), availability census drops it. Discovered kernels 9 before/after, tiled census still 3. Suites: grid+availability+momentum 31 passed, rung-parity+backend-reach 32 passed; ruff/pyright clean. Every declared acceleration module now carries its kernel. |
+| 2026-12-13 | Phase 16: root re-exports deleted; doc inventories aligned | AST scan: zero package-root name consumers tree-wide. `acceleration/__init__.py` → registration-only (34-name re-export layer deleted; registry 10 families/80 entries unchanged). Doc inventories fixed at source: readme table (kernels/contrastive/tile rows out, bound_backends in) + README regenerated (build lock green), api tree + Tile/Contrastive sections rewritten, both kernel_backend_guide copies updated. Suites: backend-reach/attach/momentum/undefined/ratchet 49, twin census 1 (empty), readme+root-exports 3; ruff/pyright clean. Remaining named: kernel_backend_guide protocol prose (pre-P11 surface) + api feature prose — own pass. |

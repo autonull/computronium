@@ -1194,7 +1194,6 @@ P2P workers run as modules (`p2p_worker.py` — the P2P layer is algorithm-agnos
 
 | Module | Purpose |
 |--------|---------|
-| `kernels.py` | Pure NumPy/CuPy reference for correctness |
 | `triton_kernels.py` | Triton JIT fused ops for EqProp/MEP |
 | `fa_kernels.py` | Fused feedback projection, activation derivative, batched outer product |
 | `pc_kernels.py` | Fused prediction, error update, contrastive update (Predictive Coding) |
@@ -1202,10 +1201,9 @@ P2P workers run as modules (`p2p_worker.py` — the P2P layer is algorithm-agnos
 | `snn_kernels.py` | LIF step, STDP, contrastive STDP |
 | `ff_kernels.py` | Goodness threshold, contrastive FF/PEPITA updates |
 | `tp_kernels.py` | Target propagation inverse + target computation |
-| `tile_kernels.py` | Complete TileNet suite: 6 algorithms activity/weight update, routing (top-k/random/learned), multi-GPU NCCL sharding |
+| `bound_backends.py` | Bound TileMesh backend: autograd backprop over assembled block matmuls (standalone tile launchers deleted, TODO137 P12) |
 | `mep_kernels.py` | Muon orthogonalization, Dion SVD, Fisher whitening, EP settle |
 | `backprop_kernels.py` | Fused BPTT baseline |
-| `contrastive_kernels.py` | Memory-efficient contrastive primitives (no stored activations; 10 algorithm families) |
 | `backends.py` | Auto-dispatch (TRITON > CUDA > CuPy > CPU > NumPy), `AutoDispatcher`, `KernelProfiler` |
 | `compile.py` | `torch.compile` integration: custom `EqPropFunction`/`EqPropTritonFunction` autograd, dynamic shapes, compile presets |
 | `kernel_backend.py` | `KernelRegistry` with shape-specific auto-tuning cache |
@@ -1213,7 +1211,6 @@ P2P workers run as modules (`p2p_worker.py` — the P2P layer is algorithm-agnos
 - ⚡ Triton kernels for all tile algorithms + MEP + FA + PC + Hebbian + SNN + FF + TP
 - 🔄 Auto-dispatch with profile-guided backend selection
 - 🚀 Custom EqProp autograd Function enabling `torch.compile` on settle loops (2–3× speedup)
-- 🌐 Multi-GPU tile sharding support for large TileNet models
 - ✅ Gradient equivalence CI gate (Triton vs CuPy vs PyTorch on every commit)
 
 

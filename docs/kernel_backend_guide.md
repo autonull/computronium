@@ -9,7 +9,7 @@ bio-plausible algorithm family, and how the infra consumes it at runtime.
 
 All kernels live under `computronium/acceleration/`. One module per family
 (`fa_kernels.py`, `hebbian_kernels.py`, `ff_kernels.py`, `tp_kernels.py`,
-`pc_kernels.py`, `snn_kernels.py`, `tile_kernels.py`, `mep_kernels.py`,
+`pc_kernels.py`, `snn_kernels.py`, `bound_backends.py`, `mep_kernels.py`,
 `backprop_kernels.py`), each downloading a `KernelBackend` implementation and
 registering it lazily at import end:
 

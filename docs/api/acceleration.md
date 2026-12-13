@@ -8,19 +8,18 @@ This document provides a complete reference for the `computronium.acceleration` 
 computronium.acceleration
 ├── kernel_backend.py      # KernelBackend protocol & registry
 ├── fa_kernels.py          # Feedback Alignment kernels
-├── hebbian_kernels.py     # Hebbian / 3-factor kernels
+├── hebbian_kernels.py     # Hebbian kernels
 ├── ff_kernels.py          # Forward-Forward / PEPITA kernels
 ├── tp_kernels.py          # Target Propagation kernels
 ├── pc_kernels.py          # Predictive Coding kernels
 ├── snn_kernels.py         # Spiking STDP kernels
-├── tile_kernels.py        # Tile substrate kernels
+├── bound_backends.py      # Bound-rung backends (TileMesh etc.)
 ├── mep_kernels.py         # MEP (Muon/Equilibrium) kernels
 ├── backprop_kernels.py    # Backprop baseline kernels
-├── contrastive_kernels.py # Contrastive kernels (O(1) memory)
 ├── eqprop_kernel_backend.py # EQPROP kernel backend adapter
 ├── export.py              # HLS/Verilog/NxSDK/SPICE export
 ├── triton_kernels.py      # Triton ops for MEP
-└── __init__.py            # Public API exports
+└── __init__.py            # Backend registration (no re-exports)
 ```
 
 ---
@@ -233,16 +232,15 @@ backends = KernelRegistry.list_backends(AlgorithmFamily.MEP)
 
 ---
 
-### Tile Kernels (`tile_kernels.py`)
+### Tile (`bound_backends.py`)
 
 | Backend | Hardware | Description |
 |---------|----------|-------------|
-| `TileKernelBackend` | CPU, CUDA, Triton | Tile substrate parallel kernels |
+| `TileMeshKernelBackend` | CPU, CUDA | Bound tile-mesh backend: runs the composed system's own step (autograd backprop over assembled block matmuls) |
 
-**Features:**
-- Parallel tile updates
-- Graph-structured computation
-- Multiple algorithm modes (EP, FA, TP, PC, SNN)
+The standalone tile launchers (`tile_kernels.py`) were deleted in
+TODO137 P12/P15: no bound-step counterpart exists for them, and two
+were buggy. Tile cells train through the bound backend.
 
 ---
 
@@ -273,16 +271,11 @@ backends = KernelRegistry.list_backends(AlgorithmFamily.MEP)
 
 ---
 
-### Contrastive Kernels (`contrastive_kernels.py`)
+### Contrastive kernels
 
-| Backend | Hardware | Description |
-|---------|----------|-------------|
-| `ContrastiveHebbianKernel` | CPU, CUDA | O(1) memory contrastive |
-
-**Features:**
-- Free/nudged phase separation
-- O(1) activation memory
-- Multiple algorithm variants
+Deleted in TODO137 P10 (`contrastive_kernels.py` + variant plumbing):
+no bound-step counterpart and no caller. Each family's contrastive
+step lives in its bound `*_kernels.py` backend.
 
 ---
 
