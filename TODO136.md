@@ -296,6 +296,120 @@ interaction question); (c) predictive_settling+local_goodness vs
 reference on digits (0.3306 forced pairing — the only above-plateau
 settle lead). No confirm batch runs until the operator packet (W6).
 
+**F9 verdicts 2026-12-12 (alignment audit, probe
+`scripts/probes/todo136_gradient_alignment.py`).** Fixed real digits
+batch (32 rows), digital/ff, seeded-identical init, exact CE backprop
+as reference (gradient control cos 0.9999 validates ordering).
+Aligned: pepita 0.949, hybrid 0.715, score_function 0.868 (0.960 at
+256 samples). Weakly aligned / sample-starved unbiased estimators:
+forward_tangent and zeroth_order cos 0.032 at 8 samples → 0.154/0.152
+at 256 (√samples scaling — variance, not defect; norm ratios 6–45×,
+bounded downstream by update clipping); random_projections 0.455
+(norm 0.015× — aligned but tiny); local_supervision 0.407. Settle
+family weakly aligned with a ~0.3 ceiling, descent-positive in every
+variant: thermodynamic_contrast×energy_minimization 0.278 (beta→0.05
+unchanged 0.277; long settle worse 0.104, small-step long 0.223 —
+ceiling is truncation/symmetric-weight gap, not the beta limit),
+local_goodness×predictive_settling 0.313, pc_alm×pc_alm 0.296 —
+consistent with their partial-learning store rows, not tuning alone
+and not defects by the descent criterion. Structurally not backprop
+(by design): homeostatic 0.007 (descent yes incidentally),
+temporal_trace×instantaneous 0.012 / descent NO (eligibility needs
+temporal structure a static batch lacks), temporal_trace×diffusion
+−0.066 / descent NO. Named gaps: (1) spike_integration defaults are
+silently inert with temporal_trace — zero spikes fired (max hidden
+|act| 0.60 < threshold 1.0) so the pseudo-gradient is exactly zero;
+at threshold 0.2 it fires but stays orthogonal on static input
+(cos 0.02) — default-threshold inertness is the named cause of the
+chance-level spike store rows, and the knob is search-reachable
+(domain 0.1–5.0); (2) target_inversion cos ≈0.000 / descent NO —
+one-pass inversion at init is orthogonal; parity needs iterated
+inversion to consistency (truncation gap, no iteration knob in the
+starting config); (3) local_contrastive cos 0.019 with norm ratio
+410× — orthogonal direction, unnormalized magnitude (bounded only by
+update clipping). No family classified defect-by-code: every
+non-aligned verdict has a named mechanism (variance, truncation,
+temporal-structure requirement, threshold scale). Flat-family store
+verdicts (W5) therefore read as: pepita-class mechanisms learn,
+estimator class needs sample budget, settle class learns partially
+at a ~0.3 alignment ceiling, temporal/homeostatic/target-inversion
+class is not in the backprop family at these settings.
+
+**F6 verdict 2026-12-12 (profiled; masked-draw fix; price rides
+re-measure).** cProfile of a reference cell at campaign scale
+(epochs=2, unlimited batches): 19.1s profiled / 12.4s unprofiled,
+training 16.3s profiled — memristor cost is MNIST-scale training
+cost (ff/settle cells on 784-dim inputs), not a loader pathology.
+Setup ≈1.4s unprofiled, paid once per worker incarnation (tasks are
+already cached per process in `evaluate._TASK_CACHE`), ≈11% of a
+reference cell and ~3% amortized at chunk width 4. The one wasteful
+tier: stuck-at fault values drawn as a full-shape `randint` over
+47M pixels to serve the ~1% masked sites (~0.4s profiled per split).
+Fixed at the declaration (`domains/analog.py`): values drawn only at
+fault positions; distribution preserved, lock
+`test_memristor_fault_semantics_after_masked_draw`. Before/after
+reference-cell walltimes (unprofiled, same schedule): 12.39s/11.00s
+→ 14.85s/11.51s (first/setup-cached) — within machine variance; no
+speedup claimed beyond removing the wasted draws. The 32.6s mean /
+368s max store prices are settle-training-bound like mnist's; full
+re-price rides the queued re-measure loop (Remaining work item 5,
+extended to memristor_simulation). Done 2026-12-12: memristor loop
+short pass re-measured 88 entries ok under the new fingerprint;
+coverage for the task reads 44 measured + 7 blocked (the G2
+instrument-kill entries, unchanged).
+
+**F7 closed 2026-12-12 (rung selectable + recorded; kernel speedup
+measured).** Plumbing at the declarations: `Schedule.backend`
+(auto/reference/kernel/triton, validated in `_SCHEDULE_VALUES`,
+round-trips through to_dict/from_dict, splits `measurement_key`
+only when non-default so historical auto keys are unchanged);
+`evaluate._attach_algorithm_kernel_backend` takes the requested rung
+and returns the rung actually run — `reference` never attaches, an
+explicit kernel/triton request skips the promoted-status gate but
+never momentum refusal or the parity probe, and an unavailable rung
+(dispatch ValueError) falls back to reference *recorded*, via
+`backend_requested`/`backend_rung` in the cell params (runner merges
+params into row conditions, so every row names its rung);
+`comp measure --backend` threads it through. `system_hash`
+(`cell_key`, structural axes only) deliberately stays rung-invariant
+— row identity splits by rung, system identity does not; recorded
+deviation from the F7 row's first-draft "split system_hash" wording.
+Native-compiled settle was already selectable per-coordinate
+(`dynamics.compiled` param, recorded in system params/hash).
+Benchmark (probe `scripts/probes/todo136_kernel_rung_bench.py`,
+digits ff+gradient, CUDA, momentum=0 rows): kernel rung attaches
+under parity lock and wins with size — epochs=2: 0.40s vs reference
+0.53s; epochs=8: 0.79s vs 1.61s (2.0×), val_acc 0.4194 vs 0.3972
+(one-batch parity gate; trajectories differ at fp noise level).
+Momentum carries the standing tension, now quantified per row:
+starting euclidean composes with momentum 0.9, kernel requests on
+such cells record rung=reference (identical metrics), and the
+momentum=0 kernel-eligible cells train far worse at epoch 2
+(0.17–0.18 vs 0.46) — kernel coverage of competitive configs still
+needs momentum in the kernel update. Compiled settle at the stated
+size (digits EM, 8 batches): parity exact, no measurable speedup
+after warmup ordering is controlled (eager 0.16s vs compiled 0.15s);
+the earlier 48× reading was a first-cell calibration artifact.
+Locks: `test_attach_parity_lock` (reference never attaches, kernel
+named + recorded, unavailable falls back), `test_schedule_device_lock`
+(backend round-trip/key-split/validation). Remaining F7-flavoured
+work is the kernel-momentum gap above, not plumbing.
+
+**F11 addendum 2026-12-12 (closed_form_ridge + re-measure).** The
+re-measure surfaced a twelfth pooled-shape death in the same class:
+closed_form_ridge plasticity received node-rowed hidden acts against
+per-graph targets (65×570 vs 32×2 in its ridge solve; modulation
+would have failed the same way). Fix: pipeline pools the plastic
+read in `_step_psi` (geometry threaded in), `ActivationLayout` now
+carries the pool map (graph geometry attaches it), and ridge
+`modulate` pools before projecting. Lock:
+`test_batched_graph_closed_form_ridge_trains`. Re-measure complete:
+graph loop short pass 32 ok + targeted measure of the 12
+unattributed entries (EM/lazy/estimators/ridge × graph_classification
++ proteins, all ok) — both graph tasks now read 30 measured + 6 thin,
+zero unattributed. Loop explore does not revisit unattributed
+entries; targeted `--systems` measure is the reclassification path.
+
 ### W5 — C7: search verdicts for flat families
 
 homeostatic, pc_alm (credit), temporal_trace, target_inversion, and any
@@ -526,42 +640,36 @@ Patterns in the accumulated evidence, each with its plan consequence:
 | M0 | W1 push | operator go-ahead | done 2026-12-12 (`origin/main` == `77f43bb0` verified; later commits await push) |
 | M1 | W2 + W3 probes on digits/xor | verdicts locked | done 2026-12-12 (`56ae215b`) |
 | M2 | W4 pricing expansion | all tasks priced or named-blocked | done 2026-12-12 (35/35; gate fails only on 694 thin short-stage remainders) |
-| M3 | W5 search verdicts (digits -> split_mnist -> mnist finalists) | tuned conclusions recorded | digits done incl. 4-epoch run (F4) + forced settle pairings (F5); pc_alm credit search-tuned row pending sampler encounter; no finalists for split_mnist/mnist |
-| M4 | W7 fix-and-improve (F1–F11) | each item fixed+locked, tuned, or named-deeper-cause | in progress: F1/F2/F3/F8/F11 closed, F4/F5 verdicts recorded, F10 analysis done (confirm candidates named); F6 (memristor profile), F7 (kernel rung plumbing + benchmark), F9 (gradient-alignment audit) queued — see Remaining work |
+| M3 | W5 search verdicts (digits -> split_mnist -> mnist finalists) | tuned conclusions recorded | done 2026-12-12: digits incl. 4-epoch run (F4), forced settle pairings (F5), pc_alm credit targeted beta sweep (best 0.2722 @ beta 0.1); no finalists for split_mnist/mnist |
+| M4 | W7 fix-and-improve (F1–F11) | each item fixed+locked, tuned, or named-deeper-cause | done 2026-12-12: F1/F2/F3/F8/F11 fixes+locks (F11 incl. closed_form_ridge addendum), F4/F5/F9 verdicts, F6 profiled+fix, F7 rung plumbing+benchmark, F10 analysis+candidates. Residual named gaps: kernel momentum support, spike default-threshold inertness, EM ~0.3 alignment ceiling |
 | M5 | W6 confirm packet | operator decision per comparison | pending, operator-gated |
 
 ## Remaining work (2026-12-12, after F8/F10/F11)
 
 Ordered by the digital-first decision; each item names its first step.
 
-1. **F9 gradient-alignment audit** (digits, feedforward, one fixed
-   batch): measure each credit's pseudo-gradient vs the composed
-   backprop gradient (cosine + norm ratio) per credit×dynamics
-   pairing, sweeping settle steps/beta/step size; classify
-   aligned-but-mistuned vs misaligned-defect vs not-backprop.
-   Estimator probes already show the shape of the table
-   (score_function cos 0.97, forward_tangent/zeroth_order ≈0.20 on a
-   batched graph). Defect-classified families get mechanism locks.
-2. **F6 memristor cost**: profile one reference cell the C8 way;
-   fix the loader/schema tier if present (cf. `f7ff64db`); record
-   before/after walltimes and re-derive the price.
-3. **F7 kernel rung plumbing**: `evaluate_cell` hard-codes rung
-   `"auto"` (`experiment/kernel/evaluate.py` kernel attach); plumb
-   rung selection (native / native.compiled / kernel / triton)
-   through evaluate/measure, record the rung per row, split
-   `system_hash` by rung, then run the fixed coordinate×seed × rung
-   matrix (digits first: parity + walltime at campaign and larger
-   cell sizes). Momentum configs stay reference-rung until the
-   kernel update supports momentum (insight 13).
-4. **W5 pc_alm credit tuned row**: the sampler never proposed pc_alm
-   credit in 160 trials (no `--fix` axis option exists in
-   `comp search`); close with a targeted forced beta sweep
-   (dynamics.beta 0.05/0.1/0.18 × epochs 4, ff and recurrent) measured
-   into the store — the F1 fix already makes such trials train.
-5. **Graph re-measure** (F11 store consequence): loop `--up-to
-   explore` on graph_classification + proteins under the new
-   fingerprint so estimator/settle entries reclassify by measurement;
-   budget by measured prices (graph tasks 0.09–3.07 s/cell).
+1. **F9 gradient-alignment audit — done 2026-12-12** (probe
+   `scripts/probes/todo136_gradient_alignment.py`; verdicts under W4
+   F-blocks above).
+2. **F6 memristor cost — done 2026-12-12** (profiled; masked-draw fix;
+   re-price rides item 5's loop, extended to memristor_simulation).
+3. **F7 kernel rung plumbing — done 2026-12-12** (`Schedule.backend`
+   threaded into the attach site, actual rung recorded per row,
+   rung split in `measurement_key`; `system_hash` stays
+   rung-invariant by design — see F7 verdict above. Residual:
+   kernel momentum support.)
+4. **W5 pc_alm credit tuned row — done 2026-12-12**: targeted beta
+   sweep measured into the store (digits, 4 epochs): ff beta 0.02 →
+   0.1194, beta 0.1 → **0.2722** (best pc_alm-credit row; above the
+   inert plateau, below predictive_settling's 0.3306 lead), beta 0.3
+   refused by the declared stability ceiling (beta < 0.2, named
+   rule), recurrent beta 0.1 → 0.0944; reference same batch 0.8028.
+5. **Graph re-measure — done 2026-12-12**: loop short passes
+   (graph_classification+proteins 32 ok; memristor_simulation 88 ok)
+   plus targeted `--systems` measure of the 12 unattributed entries
+   (loop explore does not revisit unattributed). Both graph tasks:
+   30 measured + 6 thin, zero unattributed; memristor: 44 measured +
+   7 blocked (G2 instrument kills).
 6. **M5/W6 confirm packet** (operator-gated, last): candidates
    (a) attention vs feedforward on digits, (b) pepita vs gradient on
    cifar10, (c) predictive_settling+local_goodness vs reference on
@@ -591,14 +699,13 @@ Ordered by the digital-first decision; each item names its first step.
       2026-12-12, probe-verified on digits).
 - [x] Every registered task priced or named-blocked (W4, 2026-12-12;
       delayed_cue via paired core + classified refusals).
-- [ ] Every flat family has a tuned search verdict (C7). (Digits
-      verdicts recorded incl. 4-epoch runs; pc_alm credit search-tuned
-      row still pending — sampler never proposed it in 160 trials
-      despite the F1 fix; forced-pairing rows exist.)
-- [ ] Fix-and-improve opportunities F1–F11 attempted; each ends in a fix
+- [x] Every flat family has a tuned search verdict (C7). (Digits
+      verdicts recorded incl. 4-epoch runs; pc_alm credit closed by
+      targeted beta sweep 2026-12-12: best 0.2722 @ beta 0.1.)
+- [x] Fix-and-improve opportunities F1–F11 attempted; each ends in a fix
       with a lock, a tuned verdict, or a named deeper cause (W7).
-      (2026-12-12: F1/F2/F3/F8/F11 closed with locks; F4/F5 verdicts;
-      F10 analysis + candidates; F6/F7/F9 remain — see Remaining work.)
+      (2026-12-12: all eleven closed — fixes+locks F1/F2/F3/F6/F7/F8/F11,
+      verdicts F4/F5/F9, analysis F10.)
 - [ ] Confirm proposals presented; operator decisions recorded either way.
 
 ## Progress
@@ -629,3 +736,8 @@ Ordered by the digital-first decision; each item names its first step.
 | 2026-12-12 | F11 closed (broadcast fix + locks) | Reproduced per class on graph_classification: estimators re-ran the geometry without graph kwargs, settle kernel/lazy assumed uniform rows against the pooled readout. Fix: pipeline stamps graph kwargs on settled states; estimators forward them; kernel + lazy + Hopfield energy pool/share via `_utils.pool_context_of` (single source, credit FA path migrated). All dead pairings train; estimator directions vs gradient: score_function cos 0.97, forward_tangent/zeroth_order ≈0.20. Remaining matrix failures are named void constraints. Locks: `test_graph_pipeline_lock`, `test_compiled_settle`. |
 | 2026-12-12 | F8 closed (no hollow val_acc + scored coverage) | Both validate paths omit `val_acc` for float targets (harvest falls back to `-val_loss`); coverage counts only scored ok rows. Best-per-task already named min-loss systems — locked. Diabetes cell verified: `val_loss` present, no `val_acc` key. |
 | 2026-12-12 | F10 paired ablation + remaining-work list | Probe `scripts/probes/todo136_paired_ablation.py`: digits geometry attention +0.4667/5 paired (settings-confounded, caveat recorded), pepita credit parity (−0.0125/6), settle dynamics parity vs instantaneous; xor saturated. Confirm candidates named for M5: attention-vs-ff digits, pepita-vs-gradient cifar10, predictive_settling+local_goodness digits. Remaining work section added: F9 → F6 → F7 → pc_alm targeted sweep → graph re-measure → operator packet. |
+| 2026-12-12 | F9 alignment audit done | Probe `scripts/probes/todo136_gradient_alignment.py` (fixed digits batch, exact backprop control cos 0.9999): aligned pepita 0.949/hybrid 0.715/score_function 0.868->0.960@256; FT/ZO sample-starved unbiased (0.032@8 -> 0.154@256); settle ceiling ~0.3 descent-positive (thermo x EM 0.278 beta-limit-proof, local_goodness x predictive 0.313, pc_alm 0.296); not-backprop by design homeostatic/temporal_trace; named gaps: spike default inertness (0 spikes, thr 1.0 > max act 0.60), target_inversion one-pass orthogonality, local_contrastive norm 410x. |
+| 2026-12-12 | F6 memristor profiled + masked-draw fix | Campaign-scale reference cell 12.4s unprofiled: training-bound (setup ~1.4s once per worker, tasks already cached). Full-shape randint for 1% faults replaced by masked-only draws (`domains/analog.py`), semantics locked. 32.6s mean is settle-training cost like mnist's. |
+| 2026-12-12 | pc_alm beta sweep measured (W5 closed); loops re-measure | Digits 4ep into store: ff beta0.02 0.1194 / beta0.1 **0.2722** / beta0.3 refused (stability ceiling <0.2), recurrent beta0.1 0.0944, reference 0.8028. Graph loop 32 ok + memristor loop 88 ok (gates PASS); targeted measure of 12 unattributed graph entries all ok -> graph tasks 30 measured + 6 thin, 0 unattributed. |
+| 2026-12-12 | F11 addendum: closed_form_ridge pooled fix | Ridge plasticity died 65x570 vs 32x2 on batched graphs (same class). Pipeline pools the plastic read (`_step_psi` + geometry), `ActivationLayout` carries the pool map, ridge modulate pools before projecting. Lock `test_batched_graph_closed_form_ridge_trains`. |
+| 2026-12-12 | F7 closed: rung plumbing + benchmark | `Schedule.backend` (validated, round-trips, splits measurement_key when non-default); attach returns actual rung (reference never attaches; kernel/triton skip promoted gate, never momentum/parity; unavailable falls back recorded in row conditions via cell params); `comp measure --backend`. Benchmark: backprop kernel attaches at momentum=0, ep8 0.79s vs reference 1.61s (2.0x), val_acc 0.4194 vs 0.3972; momentum0.9 cells record rung=reference. Compiled settle parity exact, no speedup at 8-batch size after warmup control. M3/M4 + DoD updated; only M5 (operator packet) remains. |
