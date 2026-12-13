@@ -194,3 +194,52 @@ def test_bound_eqprop_kernel_reproduces_reference_step_compiled_driver() -> None
 def test_bound_eqprop_kernel_reproduces_reference_step_eager_driver() -> None:
     """Eager driver: stops after step index ``START`` (6 steps) at this threshold."""
     _run_lock(compiled=False)
+
+
+def test_eqprop_settle_step_launches_tanh_kernel_on_cuda(monkeypatch) -> None:
+    """TODO137 P12: hidden-layer settle steps with a tanh activation route
+    through ``TritonEqPropOps.step``; other activations stay torch."""
+    import pytest
+
+    if not torch.cuda.is_available():
+        pytest.skip("a triton kernel needs a device tensor")
+    from computronium.acceleration.triton_kernels import TritonEqPropOps
+
+    calls = 0
+    real_step = TritonEqPropOps.step
+
+    def counting(h, pre_act, alpha, bias=None):
+        nonlocal calls
+        calls += 1
+        return real_step(h, pre_act, alpha, bias)
+
+    monkeypatch.setattr(TritonEqPropOps, "step", staticmethod(counting))
+    backend = EqPropKernelBackend()
+    backend._layers = [  # type: ignore[assignment]  (stub views for the step)
+        SimpleNamespace(
+            weight=torch.randn(4, 3, device="cuda"), bias=torch.randn(4, device="cuda")
+        ),
+        SimpleNamespace(
+            weight=torch.randn(2, 4, device="cuda"), bias=torch.randn(2, device="cuda")
+        ),
+    ]
+    backend._activation = torch.nn.Tanh()
+    backend._settle_step_size = 0.1
+    backend._residual = False
+    backend._nudge_beta = 0.5
+    acts = [
+        torch.randn(5, 3, device="cuda"),
+        torch.randn(5, 4, device="cuda"),
+        torch.randn(5, 2, device="cuda"),
+    ]
+    out = backend._settle_step(acts, None)
+    assert calls == 1  # one hidden layer; the head stays torch
+    expected_hidden = acts[1] + 0.1 * (
+        torch.tanh(
+            acts[0] @ backend._layers[0].weight.T
+            + backend._layers[0].bias
+            + acts[2] @ backend._layers[1].weight
+        )
+        - acts[1]
+    )
+    torch.testing.assert_close(out[1], expected_hidden, atol=1e-5, rtol=1e-4)

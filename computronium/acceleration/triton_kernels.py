@@ -80,6 +80,8 @@ class TritonEqPropOps:
         if TRITON_IMPORTED and h.is_cuda and pre_act.is_cuda:
             cls._init_triton()
             if cls._triton_kernel:
+                h = h.contiguous()
+                pre_act = pre_act.contiguous()
                 out = torch.empty_like(h)
                 n_elements = h.numel()
                 BLOCK_SIZE = 1024

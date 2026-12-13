@@ -21,6 +21,7 @@ from computronium.acceleration.kernel_backend import (
     heavy_ball,
     linear_views,
 )
+from computronium.acceleration.triton_kernels import TritonEqPropOps
 from computronium.core.utils.activations import get_activation
 
 if TYPE_CHECKING:
@@ -187,10 +188,17 @@ class EqPropKernelBackend:
             total = out + acts[i + 2] @ self._layers[i + 1].weight
             if self._residual and i > 0 and acts[i].shape == acts[i + 1].shape:
                 total += acts[i]
-            target_h = self._activation(total)
-            new_acts.append(
-                acts[i + 1] + self._settle_step_size * (target_h - acts[i + 1])
-            )
+            if type(self._activation).__name__ == "Tanh" and acts[i + 1].is_cuda:
+                new_acts.append(
+                    TritonEqPropOps.step(
+                        acts[i + 1], total, self._settle_step_size, None
+                    )
+                )
+            else:
+                target_h = self._activation(total)
+                new_acts.append(
+                    acts[i + 1] + self._settle_step_size * (target_h - acts[i + 1])
+                )
         head = self._layers[-1]
         out = new_acts[-1] @ head.weight.T
         if head.bias is not None:
