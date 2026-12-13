@@ -141,9 +141,8 @@ class PCKernelBackend:
         acts: list[Tensor] = [x]
         h = x
         for i, layer in enumerate(self._layers):
-            h = layer(h)
-            if i < len(self._layers) - 1:
-                h = _apply_activation(h, self._activation)
+            act = self._activation if i < len(self._layers) - 1 else "none"
+            h = pc_prediction_triton(h, layer.weight, layer.bias, act)
             acts.append(h)
         return acts
 
@@ -180,9 +179,13 @@ class PCKernelBackend:
             new_acts: list[Tensor] = [acts[0]]
             for i, layer in enumerate(self._layers):
                 h_upper = acts[i + 1]
-                error = acts[i] - h_upper @ layer.weight
+                error = acts[i] - pc_prediction_triton(
+                    h_upper, layer.weight.T, None, "none"
+                )
                 new_acts.append(
-                    h_upper + self._settle_step_size * (error @ layer.weight.T)
+                    h_upper
+                    + self._settle_step_size
+                    * pc_prediction_triton(error, layer.weight, None, "none")
                 )
             acts = new_acts
         if target is not None:
@@ -284,8 +287,6 @@ try:  # ruff: ignore[too-many-statements-in-try-clause]
     import triton.language as tl
     from triton.language.extra import libdevice
 
-    from computronium.acceleration import grid
-
     @triton.jit
     def _pc_prediction_kernel(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
         mu_ptr,
@@ -349,8 +350,8 @@ try:  # ruff: ignore[too-many-statements-in-try-clause]
         elif activation_type == 3:  # GELU
             cdf = 0.5 * (1.0 + libdevice.erf(acc * 0.7071067811865475))  # pyright: ignore[reportOperatorIssue] — Triton DSL values are untyped
             pred = acc * cdf  # pyright: ignore[reportOperatorIssue] — Triton DSL values are untyped
-        else:
-            pred = tl.maximum(acc, 0.0)
+        else:  # 4 == identity (no activation)
+            pred = acc
 
         tl.store(
             pred_ptr + offs_b[:, None] * D_out + offs_d[None, :],
@@ -358,128 +359,103 @@ try:  # ruff: ignore[too-many-statements-in-try-clause]
             mask=mask_b[:, None] & mask_d[None, :],
         )
 
-    @triton.jit
-    def _pc_error_update_kernel(
-        mu_ptr,
-        pred_ptr,
-        mu_new_ptr,
-        eta_infer,
-        activation_type,
-        B,
-        D,
-        BLOCK_B: tl.constexpr,
-        BLOCK_D: tl.constexpr,
-    ):
-        """PCN inference step: mu = mu - eta * (mu - pred) * act_deriv(mu)"""
-        pid_b = tl.program_id(0)
-        pid_d = tl.program_id(1)
-
-        offs_b = pid_b * BLOCK_B + tl.arange(0, BLOCK_B)
-        offs_d = pid_d * BLOCK_D + tl.arange(0, BLOCK_D)
-
-        mask_b = offs_b < B
-        mask_d = offs_d < D
-
-        mu = tl.load(
-            mu_ptr + offs_b[:, None] * D + offs_d[None, :],
-            mask=mask_b[:, None] & mask_d[None, :],
-            other=0.0,
-        )
-        pred = tl.load(
-            pred_ptr + offs_b[:, None] * D + offs_d[None, :],
-            mask=mask_b[:, None] & mask_d[None, :],
-            other=0.0,
-        )
-
-        error = mu - pred
-
-        # Activation derivative
-        if activation_type == 0:  # ReLU
-            deriv = (mu > 0).to(tl.float32)
-        elif activation_type == 1:  # SiLU
-            sig = tl.sigmoid(mu)
-            deriv = sig * (1.0 + mu * (1.0 - sig))  # pyright: ignore[reportOperatorIssue] — Triton DSL
-        elif activation_type == 2:  # Tanh
-            deriv = 1.0 - libdevice.tanh(mu) * libdevice.tanh(mu)  # pyright: ignore[reportOperatorIssue] — Triton DSL
-        elif activation_type == 3:  # GELU
-            cdf = 0.5 * (1.0 + libdevice.erf(mu * 0.7071067811865475))  # pyright: ignore[reportOperatorIssue] — Triton DSL
-            pdf = libdevice.exp(-mu * mu * 0.5) * 0.3989422804014327  # pyright: ignore[reportOperatorIssue] — Triton DSL
-            deriv = cdf + mu * pdf  # pyright: ignore[reportOperatorIssue] — Triton DSL
-        else:
-            deriv = (mu > 0).to(tl.float32)
-
-        mu_new = mu - eta_infer * error * deriv
-
-        tl.store(
-            mu_new_ptr + offs_b[:, None] * D + offs_d[None, :],
-            mu_new,
-            mask=mask_b[:, None] & mask_d[None, :],
-        )
-
-    @triton.jit
-    def _pc_contrastive_update_kernel(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
-        pre_free_ptr,
-        post_free_ptr,
-        pre_nudged_ptr,
-        post_nudged_ptr,
-        delta_ptr,
-        B,
-        D_in,
-        D_out,
-        beta,
-        lr,
-        BLOCK_IN: tl.constexpr,
-        BLOCK_OUT: tl.constexpr,
-    ):
-        """Contrastive weight update for PC: dW = lr * (nudged - free) / beta.
-
-        Launch with ``grid = (cdiv(D_out, BLOCK_OUT), cdiv(D_in, BLOCK_IN))`` — the
-        grid is row-major over ``delta``'s own ``[D_out, D_in]`` layout. The
-        transposed order looks plausible and silently writes nothing when
-        ``D_in`` is not a multiple of ``BLOCK_IN``.
-        """
-        offs_out, offs_in, mask_out, mask_in = grid.tile_2d(
-            D_out, D_in, BLOCK_OUT, BLOCK_IN
-        )
-
-        acc_free = tl.zeros((BLOCK_OUT, BLOCK_IN), dtype=tl.float32)
-        acc_nudged = tl.zeros((BLOCK_OUT, BLOCK_IN), dtype=tl.float32)
-
-        for b in range(B):
-            pre_f = tl.load(
-                pre_free_ptr + b * D_in + offs_in[None, :],
-                mask=mask_in[None, :],
-                other=0.0,
-            )
-            post_f = tl.load(
-                post_free_ptr + b * D_out + offs_out[:, None],
-                mask=mask_out[:, None],
-                other=0.0,
-            )
-            acc_free += post_f * pre_f
-
-            pre_n = tl.load(
-                pre_nudged_ptr + b * D_in + offs_in[None, :],
-                mask=mask_in[None, :],
-                other=0.0,
-            )
-            post_n = tl.load(
-                post_nudged_ptr + b * D_out + offs_out[:, None],
-                mask=mask_out[:, None],
-                other=0.0,
-            )
-            acc_nudged += post_n * pre_n
-
-        acc_free /= B
-        acc_nudged /= B
-
-        delta = lr * (acc_nudged - acc_free) / beta
-
-        grid.store_2d(delta_ptr, delta, D_in, offs_out, offs_in, mask_out, mask_in)
-
     HAS_TRITON_PC = True
 except ImportError:
     HAS_TRITON_PC = False
 
 
-__all__ = ["HAS_TRITON_PC", "PCKernelBackend"]
+_ACT_TYPE = {"relu": 0, "silu": 1, "tanh": 2, "gelu": 3, "none": 4}
+
+
+def _torch_prediction(
+    mu: Tensor, weight: Tensor, bias: Tensor | None, activation: str
+) -> Tensor:
+    """The torch expression the prediction kernel replaces (fallback path)."""
+    out = torch.nn.functional.linear(mu, weight, bias)
+    if activation == "none":
+        return out
+    return _apply_activation(out, activation)
+
+
+class _PcPredictionFn(torch.autograd.Function):
+    """Prediction kernel with a torch-recompute backward.
+
+    Forward launches ``_pc_prediction_kernel``; backward recomputes the
+    linear+activation with torch on detached leaves, so autograd.grad over
+    the bound settle sees exact gradients wrt input, weight, and bias.
+    """
+
+    @staticmethod
+    def forward(ctx, mu, weight, bias, act_type):  # type: ignore[no-untyped-def]
+        mu_c = mu.contiguous()
+        weight_c = weight.contiguous()
+        bias_c = bias.contiguous() if bias is not None else None
+        out = torch.empty(
+            mu.shape[0], weight.shape[0], device=mu.device, dtype=mu.dtype
+        )
+        BLOCK_B = BLOCK_D = 32
+        grid = (
+            (mu.shape[0] + BLOCK_B - 1) // BLOCK_B,
+            (weight.shape[0] + BLOCK_D - 1) // BLOCK_D,
+        )
+        _pc_prediction_kernel[grid](
+            mu_c,
+            weight_c,
+            bias_c,
+            out,
+            mu.shape[0],
+            mu.shape[1],
+            weight.shape[0],
+            act_type,
+            BLOCK_B=BLOCK_B,  # type: ignore[arg-type]
+            BLOCK_D=BLOCK_D,  # type: ignore[arg-type]
+        )
+        saved = [mu.detach(), weight.detach()]
+        if bias is not None:
+            saved.append(bias.detach())
+        ctx.save_for_backward(*saved)
+        ctx.act_type = act_type
+        ctx.has_bias = bias is not None
+        return out
+
+    @staticmethod
+    def backward(ctx, grad_out):  # type: ignore[no-untyped-def]
+        saved = list(ctx.saved_tensors)
+        has_bias = ctx.has_bias
+        mu = saved[0].detach().requires_grad_(True)
+        weight = saved[1].detach().requires_grad_(True)
+        bias = saved[2].detach().requires_grad_(True) if has_bias else None
+        activation = next(
+            name for name, code in _ACT_TYPE.items() if code == ctx.act_type
+        )
+        with torch.enable_grad():
+            rebuilt = _torch_prediction(mu, weight, bias, activation)
+            inputs = [mu, weight] + ([bias] if has_bias else [])
+            grads = torch.autograd.grad(rebuilt, inputs, grad_out)
+        grad_mu, grad_weight = grads[0], grads[1]
+        grad_bias = grads[2] if has_bias else None
+        return grad_mu, grad_weight, grad_bias, None
+
+
+def pc_prediction_triton(
+    mu: Tensor, weight: Tensor, bias: Tensor | None, activation: str
+) -> Tensor:
+    """Compute ``act(mu @ W.T + b)`` — the PC prediction op.
+
+    Args:
+        mu: ``[B, D_in]`` input activations.
+        weight: ``[D_out, D_in]`` forward weight.
+        bias: ``[D_out]`` bias or ``None``.
+        activation: ``relu|silu|tanh|gelu|none`` (unknown falls back to the
+            torch path, which mirrors ``_apply_activation`` semantics).
+
+    Returns:
+        ``[B, D_out]`` predictions (differentiable on the kernel path).
+    """
+    act_type = _ACT_TYPE.get(activation)
+    if not HAS_TRITON_PC or act_type is None or not mu.is_cuda or not weight.is_cuda:
+        return _torch_prediction(mu, weight, bias, activation)
+    return _PcPredictionFn.apply(mu, weight, bias, act_type)
+
+
+__all__ = ["HAS_TRITON_PC", "PCKernelBackend", "pc_prediction_triton"]

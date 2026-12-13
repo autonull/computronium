@@ -245,14 +245,6 @@ RUNGS = (
         ("lr",),
         True,
     ),
-    Rung(
-        "pc",
-        "pc_kernels",
-        "_pc_contrastive_update_kernel",
-        "algorithm.pc",
-        ("beta", "lr"),
-        False,
-    ),
 )
 _SCALARS = {"lr": LR, "beta": BETA}
 

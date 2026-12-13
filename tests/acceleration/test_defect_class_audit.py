@@ -116,7 +116,7 @@ def test_the_transposed_grid_class_is_closed_in_one_place() -> None:
     from test_grid_convention import TILED_KERNELS, test_the_census_is_not_empty
 
     test_the_census_is_not_empty()
-    assert len(TILED_KERNELS) == 11
+    assert len(TILED_KERNELS) == 10
 
 
 # ── class 2: a rank-1 product written as a contraction ──────────────────────

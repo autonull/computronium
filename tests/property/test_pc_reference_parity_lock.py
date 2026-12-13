@@ -138,3 +138,49 @@ def test_bound_pc_kernel_reproduces_reference_settle_step() -> None:
             torch.testing.assert_close(params[name].detach(), expected[name])
     for name, before in biases0.items():
         torch.testing.assert_close(params[name].detach(), before)
+
+
+def test_pc_prediction_wrapper_grad_matches_torch() -> None:
+    """TODO137 P12: the wired prediction wrapper is differentiable.
+
+    On CUDA the kernel path must produce the same input/weight/bias
+    gradients as the torch expression (the bound settle differentiates
+    through every prediction); on CPU it falls back to that expression.
+    """
+    import pytest
+
+    from computronium.acceleration.pc_kernels import (
+        _apply_activation,
+        pc_prediction_triton,
+    )
+
+    devices = ["cpu"] + (["cuda"] if torch.cuda.is_available() else [])
+    for device in devices:
+        torch.manual_seed(5)
+        mu0 = torch.randn(4, 3, device=device)
+        w0 = torch.randn(2, 3, device=device) * 0.5
+        b0 = torch.randn(2, device=device) * 0.1
+        grad_out = torch.randn(4, 2, device=device)
+
+        def grads(fn):
+            mu = mu0.clone().requires_grad_(True)
+            weight = w0.clone().requires_grad_(True)
+            bias = b0.clone().requires_grad_(True)
+            out = fn(mu, weight, bias)
+            return torch.autograd.grad(out, [mu, weight, bias], grad_out)
+
+        expected = grads(
+            lambda mu, w, b: _apply_activation(
+                torch.nn.functional.linear(mu, w, b), "relu"
+            )
+        )
+        actual = grads(lambda mu, w, b: pc_prediction_triton(mu, w, b, "relu"))
+        for got, want in zip(actual, expected, strict=True):
+            torch.testing.assert_close(got, want, atol=1e-5, rtol=1e-4)
+        # Identity activation (the settle's linear maps), no bias.
+        out = pc_prediction_triton(mu0, w0, None, "none")
+        torch.testing.assert_close(
+            out, torch.nn.functional.linear(mu0, w0, None), atol=1e-5, rtol=1e-4
+        )
+    if not torch.cuda.is_available():
+        pytest.skip("cuda leg not run")
