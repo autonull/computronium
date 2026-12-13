@@ -79,7 +79,6 @@ _KERNEL_MODULES: tuple[str, ...] = (
     "computronium.acceleration.pcalm_kernels",
     "computronium.acceleration.pc_kernels",
     "computronium.acceleration.snn_kernels",
-    "computronium.acceleration.tile_kernels",
     "computronium.acceleration.tp_kernels",
     "computronium.acceleration.triton_kernels",
 )

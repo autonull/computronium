@@ -43,7 +43,7 @@ _ACCELERATION_MODULES: dict[str, str] = {
     "local_goodness": "ff_kernels",
     "target_inversion": "tp_kernels",
     "temporal_trace": "snn_kernels",
-    "tile_mesh": "tile_kernels",
+    "tile_mesh": "bound_backends",
     "energy_minimization": "mep_kernels",
     "muon": "mep_kernels",
 }

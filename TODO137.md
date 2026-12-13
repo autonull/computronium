@@ -594,6 +594,29 @@ FF goodness, PEPITA second pass, TP target step.
 - Remaining: none. The acceleration kernel surface now has no
   uncalled twin, no unwired launcher, and no standalone trainer.
 
+## Phase 15 (2026-12-13) — empty tile shell retired; declaration honest
+
+Phase 12 kept `acceleration/tile_kernels.py` as an empty shell
+because `primitives.kernels` declared it as the tile_mesh rung's
+acceleration module and the availability census listed it. Diag
+before (`scripts/probes/todo137_phase15_purge_diag.py`): shell
+exports nothing, contributes zero discovered kernels, while the
+tile kernel backend (`TileMeshKernelBackend`) lives in
+`acceleration/bound_backends`.
+
+- `primitives.kernels`: tile_mesh declaration repoints
+  `tile_kernels` → `bound_backends` (the module that actually
+  carries tile's kernel backend; `_acceleration("tile_mesh")`
+  import side effect unchanged in kind).
+- Deleted `acceleration/tile_kernels.py`; removed from the
+  availability census `_KERNEL_MODULES`.
+- Locks: grid-convention + triton-availability + momentum 31
+  passed; rung-parity + backend-reach 32 passed. Ruff/pyright
+  clean on changed source. Discovered-kernel count unchanged
+  (9 before and after); tiled census still 3.
+- Remaining: none. Every declared acceleration module now
+  carries the kernel it declares.
+
 ## Progress
 
 | date | marker | evidence |
@@ -613,3 +636,4 @@ FF goodness, PEPITA second pass, TP target step.
 | 2026-12-13 | Phase 12: launchers wired in or deleted | Operator choice wire (#2): FA/TP/Hebbian-plain/PC-prediction (autograd wrapper)/FF-goodness (autograd wrapper)/PEPITA-delta@B (FA launcher)/SNN-LIF (constant-current variant)/PCALM-fused (eager branch, in-place dual persistence)/EqProp-tanh-step/Muon-NS5 (via newton_schulz5) launched by production bound steps, counting locks per family; deleted PC error+contrastive, FF contrastive, PEPITA modulation+contrastive, Hebbian 3-factor+contrastive+Oja branch, SNN STDP pair, tile 7+3 launchers (module shell kept), complex 2 kernels, layered/fisher/ep-settle/dion ops — no bound-step counterpart. Census 17→7 fixtures, tiled census 13→3, spec files deleted with kernels. Diag 32 kernels/1,698 lines → 533, zero→all production-launched. Suites: locks 71, acceleration 233/75 skipped, audit+all-impl+trainer+equiv 194/79 skipped, PCALM dynamics green (3 pre-existing config failures verified at base). Bench all nine rung=kernel (pepita/cifar10 11.85 vs 42.01s); focused pc 4.79 vs 5.57 (analytic backward). TODO137 closed: no remaining named surface. |
 | 2026-12-13 | Phase 13: standalone EqProp trainer cluster deleted | Deleted `acceleration/kernels.py` whole (1,021 lines: EqPropKernel numpy/CuPy Adam trainer, EqPropKernelBPTT, compare_memory_autograd_vs_kernel, duplicated activations wrappers, CUDA-path import side effect) + TritonEqPropOps step_layered_cupy_torch/step_linear_cupy/step_linear/clear_cache/_torch_cache (only caller was EqPropKernel); `tanh_deriv` → `core/utils/activations.py` canonical home; test_memory_o1/TestCuPyEquivalence/linear-cupy tests deleted with surfaces, verify_backend repointed to backends, audit census 9→7 uncalled. Pre-existing ratchet failure fixed in untouched fa probe (SLF001 spellings, baseline 0 unchanged). Suites: kernels/eqprop-parity/momentum 22, triton/equivalence/audit 41+2 skipped, backend-reach/attach/ratchet 28, undefined-name 10; ruff/pyright clean. Bench all nine rung=kernel at momentum 0.9 (eqprop 1.40 vs 2.36s; pepita/cifar10 11.71 vs 43.27s). TODO137 closed, no named remainder. |
 | 2026-12-13 | Phase 14: uncalled contrastive twins deleted | Deleted the 7 audit-census torch twins in `contrastive_primitives.py` (lif_step, phase_encode, conductance_matmul, forward_forward_goodness, pepita_error_modulation, target_propagation_target, predictive_coding_inference_step, ~190 lines) + acceleration/__init__ re-exports; maths lives in bound steps (P12 counting locks). Audit UNCALLED now empty (census lock forbids caller-free twins). Suites: twin census 1 passed, nine parity locks+backprop+momentum+ratchet+undefined-name 51 passed; ruff/pyright clean. Bench all nine rung=kernel momentum 0.9, val_acc identical to P13. No remaining surface anywhere in TODO137 scope. |
+| 2026-12-13 | Phase 15: empty tile shell retired | `tile_kernels.py` empty shell deleted; `primitives.kernels` tile_mesh declaration repoints to `bound_backends` (home of TileMeshKernelBackend), availability census drops it. Discovered kernels 9 before/after, tiled census still 3. Suites: grid+availability+momentum 31 passed, rung-parity+backend-reach 32 passed; ruff/pyright clean. Every declared acceleration module now carries its kernel. |
