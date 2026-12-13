@@ -38,11 +38,12 @@ class KernelBackend(Protocol):
     requires_settle: bool
 
     def initialize(self, config: KernelConfig) -> None: ...
+    def bind_system(self, system) -> None: ...
     def forward(self, *args, **kwargs) -> tuple[Tensor, ...]: ...
     def backward(self, *args, **kwargs) -> dict[str, Tensor]: ...
     def update_weights(self, *args, **kwargs) -> None: ...
-    def get_memory_stats(self) -> dict[str, float]: ...
-    def get_settle_telemetry(self) -> SettleTelemetry | None: ...
+    def get_memory_stats(self) -> dict[str, float | None]: ...
+    def get_settle_telemetry(self) -> dict[str, object] | None: ...
 ```
 
 **Required attributes:**
@@ -50,9 +51,11 @@ class KernelBackend(Protocol):
 - `supported_dtypes`: Tuple of supported torch dtypes
 - `supports_autograd`: Whether the backend supports PyTorch autograd
 - `requires_settle`: Whether the backend requires settling iterations
+- `supports_momentum`: Declared euclidean heavy-ball support (TODO137); the attach gate threads momentum only to backends that declare it
 
 **Required methods:**
 - `initialize(config)`: Initialize backend with kernel config
+- `bind_system(system)`: Bind the composed system (the only layer source; backends are bound-only)
 - `forward(...)`: Forward pass returning output tensors
 - `backward(...)`: Backward pass returning gradient dict
 - `update_weights(...)`: Apply weight updates
@@ -83,18 +86,18 @@ class KernelConfig:
 
 ```python
 class AlgorithmFamily(StrEnum):
-    BACKPROP = "backprop"
-    FEEDBACK_ALIGNMENT = "fa"
+    EQPROP = "eqprop"
+    FA = "fa"
     HEBBIAN = "hebbian"
-    FORWARD_FORWARD = "ff"
-    TARGET_PROP = "tp"
-    PREDICTIVE_CODING = "pc"
-    SPIKING = "snn"
+    FF = "ff"
+    PEPITA = "pepita"
+    TP = "tp"
+    PC = "pc"
+    SNN = "snn"
     TILE = "tile"
     MEP = "mep"
-    O1MEMORY = "o1memory"
-    EQPROP = "eqprop"
-    CONTRASTIVE = "contrastive"
+    PCALM = "pcalm"
+    BACKPROP = "backprop"
 ```
 
 ---
@@ -122,32 +125,36 @@ class KernelRegistry:
     """Global registry for kernel backends."""
 
     @classmethod
-    def register(cls, backend: type[KernelBackend]) -> None: ...
+    def register(
+        cls, algorithm: AlgorithmFamily, hardware: HardwareTarget, backend_cls: type
+    ) -> None: ...
     @classmethod
     def get(
-        cls, family: AlgorithmFamily, hardware: HardwareTarget
+        cls, algorithm: AlgorithmFamily, hardware: HardwareTarget
     ) -> KernelBackend | None: ...
     @classmethod
     def get_best(
-        cls, family: AlgorithmFamily, hardware: HardwareTarget
+        cls, family: AlgorithmFamily, preferred: HardwareTarget | str = "cuda"
     ) -> KernelBackend | None: ...
     @classmethod
-    def list_families(cls) -> list[AlgorithmFamily]: ...
+    def list_for(cls, algorithm: AlgorithmFamily) -> list[HardwareTarget]: ...
     @classmethod
-    def list_backends(cls, family: AlgorithmFamily) -> list[HardwareTarget]: ...
+    def list_all(cls) -> dict[AlgorithmFamily, list[HardwareTarget]]: ...
 ```
 
 **Usage:**
 ```python
-from computronium.acceleration import KernelRegistry, AlgorithmFamily, HardwareTarget
-
-# Get best backend for a family/hardware combination
-backend = KernelRegistry.get_best(
-    AlgorithmFamily.FEEDBACK_ALIGNMENT, HardwareTarget.TRITON
+from computronium.acceleration.kernel_backend import (
+    AlgorithmFamily,
+    HardwareTarget,
+    KernelRegistry,
 )
 
-# List all available backends for a family
-backends = KernelRegistry.list_backends(AlgorithmFamily.MEP)
+# Get best backend for a family/hardware combination
+backend = KernelRegistry.get_best(AlgorithmFamily.FA, HardwareTarget.TRITON)
+
+# List hardware targets registered for a family
+targets = KernelRegistry.list_for(AlgorithmFamily.MEP)
 ```
 
 ---
@@ -171,12 +178,12 @@ backends = KernelRegistry.list_backends(AlgorithmFamily.MEP)
 
 | Backend | Hardware | Description |
 |---------|----------|-------------|
-| `HebbianKernelBackend` | CPU, CUDA, Triton | 3-factor Hebbian outer products |
+| `HebbianKernelBackend` | CPU, CUDA, Triton | Bound rate-STDP mirror (plain triton outer product) |
 
 **Features:**
-- Pre/Post/Modulator outer products
-- Batched outer product kernels
-- Supports eligibility traces
+- Bound-system mirror of the composed rate-STDP step
+- Plain batched outer product launched via triton on CUDA
+- Weights-only heavy ball when momentum is declared
 
 ---
 
@@ -223,12 +230,12 @@ backends = KernelRegistry.list_backends(AlgorithmFamily.MEP)
 
 | Backend | Hardware | Description |
 |---------|----------|-------------|
-| `SNNKernelBackend` | CPU, CUDA, Triton | LIF + 3-factor STDP |
+| `SNNKernelBackend` | CPU, CUDA, Triton | Bound LIF settle + timing-asymmetric STDP mirror |
 
 **Features:**
-- Leaky integrate-and-fire neurons
-- Event-driven simulation
-- STDP with 3-factor modulation
+- Layerwise LIF settle (constant-current triton LIF kernel on CUDA)
+- Timing-asymmetric STDP with eligibility traces, mirrored from the bound system
+- Weights-only heavy ball when momentum is declared
 
 ---
 
@@ -248,13 +255,11 @@ were buggy. Tile cells train through the bound backend.
 
 | Backend | Hardware | Description |
 |---------|----------|-------------|
-| `MEPKernelBackend` | CPU, CUDA, Triton | Muon/Dion/Fisher + EP settle |
+| `MEPKernelBackend` | CPU, CUDA, Triton | Bound gradient + routing mirror; Muon NS5 via `newton_schulz5` |
 
 **Features:**
-- Newton-Schulz orthogonalization (Muon)
-- Low-rank SVD (Dion)
-- Fisher whitening
-- Fused EP settle (Triton)
+- Bound mirror of the composed MEP step (nudged-output autograd, routing law)
+- Muon Newton–Schulz GEMMs via triton (`MEP_TritonOps`), single source in core `newton_schulz5`
 
 ---
 
@@ -283,7 +288,7 @@ step lives in its bound `*_kernels.py` backend.
 
 ```python
 class EqPropKernelBackend:
-    """Thin adapter wrapping EqPropKernel for KernelRegistry."""
+    """Bound EqProp backend: mirrors the substrate-kernel settle + contrast step."""
 
     name = AlgorithmFamily.EQPROP
     supported_dtypes = (torch.float32, torch.float16, torch.bfloat16)
@@ -293,11 +298,11 @@ class EqPropKernelBackend:
 
 **Usage:**
 ```python
-from computronium.acceleration import (
-    EqPropKernelBackend,
-    KernelRegistry,
+from computronium.acceleration.eqprop_kernel_backend import EqPropKernelBackend
+from computronium.acceleration.kernel_backend import (
     AlgorithmFamily,
     HardwareTarget,
+    KernelRegistry,
 )
 
 # Register (done automatically on import)
@@ -306,43 +311,11 @@ backend = KernelRegistry.get(AlgorithmFamily.EQPROP, HardwareTarget.CPU)
 
 ---
 
-## Export Pipeline (`export.py`)
+## Export Pipeline
 
-### High-Level Functions
-
-```python
-def export_kernel_to_hls(kernel, config) -> Path: ...
-def export_kernel_to_verilog(kernel, config) -> Path: ...
-def export_kernel_to_nxsdk(kernel) -> Path: ...
-def export_kernel_to_spice(kernel, config) -> Path: ...
-def export_kernel_to_onnx(kernel, config) -> Path: ...
-```
-
-### PyTorch Export (NEW)
-
-```python
-def export_with_torch_export(model, config, output_dir) -> Path:
-    """Export using torch.export.export() + torch.onnx.export_from_ep()."""
-```
-
-**CLI:**
-```bash
-# Legacy export (manifest only)
-uv run biopl-export-kernel --algorithm fa --target triton --output ./fa_kernel
-
-# Trained weight export (NEW)
-uv run biopl-export-trained-kernel --algorithm backprop --target cpu --epochs 20 --output ./trained_bp
-```
-
-### Export Output Structure
-
-```
-output_dir/
-├── manifest.json          # Kernel metadata & config
-├── state_dict.pt          # Trained weights (trained export only)
-├── model.onnx             # ONNX model (optional)
-└── export_summary.json    # Export statistics
-```
+Deleted: there is no `export.py` in `computronium/acceleration/`
+(HLS/Verilog/NxSDK/SPICE/trained-kernel export never landed as a
+module; hardware export lives outside the acceleration layer).
 
 ---
 
@@ -350,93 +323,56 @@ output_dir/
 
 ```python
 class MEP_TritonOps:
-    """Triton-accelerated operations for MEP."""
+    """Muon orthogonalization with Triton GEMMs (wired via newton_schulz5)."""
 
-    @staticmethod
-    def muon_orthogonalize(W: Tensor, steps: int = 5) -> Tensor: ...
-    @staticmethod
-    def fisher_whiten(grad: Tensor, fisher: Tensor, damping: float) -> Tensor: ...
-    @staticmethod
-    def ep_settle(
-        x: Tensor,
-        W1: Tensor,
-        W2: Tensor,
-        b1: Tensor,
-        b2: Tensor,
-        steps: int,
-        beta: float,
-        target: Tensor | None,
-    ) -> Tensor: ...
+    @classmethod
+    def muon_orthogonalize(cls, W: Tensor, ns_steps: int = 5) -> Tensor: ...
 ```
+
+`TritonEqPropOps.step` (tanh settle step, launched by the bound EqProp
+backend) lives in the same module. The layered/linear cupy ops and the
+Dion/Fisher/EP-settle ops were deleted in TODO137 P12–P13: no
+bound-step counterpart, no production caller.
 
 ---
 
-## Usage with CoreTrainer
+## Requesting a Kernel Rung
 
-```python
-from computronium.core.trainer import CoreTrainer, TrainerConfig
+There is no trainer-side kernel config. A kernel rung is requested
+through the system spec (`backend="kernel"` / `"auto"`) and resolved
+by `acceleration/dispatch.py::finish_with_backend` at factory time:
+the rung must be promoted, the coordinate must have a dispatch arm,
+the bound backend must align, and the attach parity gate must pass
+(see the kernel backend guide §2). Explicit requests that cannot be
+honoured raise; `"auto"` falls back to the reference rung and logs why.
 
-config = TrainerConfig(
-    model="standard_fa",
-    task="mnist",
-    use_kernel=True,
-    kernel_backend="triton",  # or "cuda", "cpu"
-    epochs=10,
-    learning_rate=0.01,
-)
-trainer = CoreTrainer(config)
-trainer.fit()
-```
-
----
-
-## Mixed Precision Support
-
-All backends declare `supported_dtypes`. Use with `CoreTrainer`:
-
-```python
-config = TrainerConfig(
-    model="standard_fa",
-    task="mnist",
-    use_kernel=True,
-    kernel_backend="triton",
-    dtype=torch.float16,  # or torch.bfloat16
-    epochs=10,
-)
-```
-
-**Accuracy Parity Gates (REFACTOR8):**
-- FP16/BF16: within 2% of FP32 on digits (15+ epochs)
-- INT8: within 5% (requires quantization-aware training)
+All backends declare `supported_dtypes`; the bound step runs in the
+composed system's dtype/device, threaded via `kernel_config_of`.
 
 ---
 
 ## Settle Telemetry
 
-Backends with `requires_settle=True` expose telemetry:
-
-```python
-telemetry = backend.get_settle_telemetry()
-# Returns SettleTelemetry with:
-# - algorithm, family, steps_taken, max_steps
-# - converged, final_delta, deltas
-# - settle_time_ms, memory_mb
-# - hardware, backend
-```
-
-This integrates with `TrainingMetrics.extra["settle_telemetry"]`.
+Backends with `requires_settle=True` expose telemetry via
+`get_settle_telemetry() -> dict[str, object] | None` (`None` when the
+family has no settling dynamics). Settling backends store the last
+loop's dict (`steps`, `converged`, …) in `self._last_settle_telemetry`.
 
 ---
 
 ## Adding Custom Kernels
 
-1. Implement `KernelBackend` protocol
-2. Register with `KernelRegistry.register(YourBackend)`
-3. Add to `AlgorithmFamily` if new family
+1. Implement `KernelBackend` protocol (including `bind_system` — backends are bound-only)
+2. Register with `KernelRegistry.register(family, hardware, YourBackend)`; the ten standard families register at package import — a new family also needs its dispatch arm (see guide §4)
 
 ```python
-from computronium.acceleration import KernelBackend, KernelRegistry, KernelConfig
-from computronium.acceleration.kernel_backend import AlgorithmFamily, HardwareTarget
+from computronium.acceleration.kernel_backend import (
+    AlgorithmFamily,
+    HardwareTarget,
+    KernelBackend,
+    KernelConfig,
+    KernelRegistry,
+)
 import torch
 from torch import Tensor
 
@@ -449,6 +385,9 @@ class MyCustomKernel:
 
     def initialize(self, config: KernelConfig) -> None:
         self.config = config
+
+    def bind_system(self, system) -> None:
+        self._system = system
 
     def forward(self, x: Tensor, weight: Tensor) -> tuple[Tensor, ...]:
         return (x @ weight.T,)
@@ -465,5 +404,5 @@ class MyCustomKernel:
         return {}
 
 
-KernelRegistry.register(MyCustomKernel)
+KernelRegistry.register(AlgorithmFamily.EQPROP, HardwareTarget.CUDA, MyCustomKernel)
 ```

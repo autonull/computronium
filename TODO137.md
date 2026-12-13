@@ -650,6 +650,52 @@ are the defining submodules (`backends`, `compile`, `availability`,
   feature prose (Dion/Fisher/3-factor claims) likewise predates
   the purge beyond the module inventory fixed here.
 
+## Phase 17 (2026-12-13) — kernel docs rewritten to the bound-only protocol
+
+Phase 16's named remainder: the prose. Diag before
+(`scripts/probes/todo137_phase17_docs_diag.py`): 23 stale-term hits
+across the three hand-maintained acceleration docs — the guide
+described two trainer consumption routes, `kernel_train_step`,
+`dispatch_train_step`, `_run_kernel_train_step`,
+`_resolve_model_activation`, lazy `get_algorithm_kernels`
+registration, three test files that no longer exist, and a MEP
+triton toggle with Dion/Fisher/EP-settle ops; the API doc listed
+deleted enum families (O1MEMORY, CONTRASTIVE), a wrong
+`KernelRegistry.register` signature, root imports deleted in P16,
+an `export.py` that never existed, and `CoreTrainer(use_kernel=…)`
+examples for a trainer branch deleted in P11.
+
+- `kernel_backend_guide.md` rewritten to the bound-only protocol
+  (both copies byte-identical): current `KernelBackend` fields
+  (incl. declared `supports_momentum`, `available`/
+  `unavailable_reason`), explicit registration in
+  `acceleration/__init__` + bound-rung dispatch arms, the one
+  consumption route (`bind_system` → `finish_with_backend` →
+  parity/momentum gates → composed system's own step), settle
+  telemetry as `dict | None`, the real parity-lock set (§4 names
+  the nine reference-parity locks + gate locks + reach/audit
+  suites), MEP section reduced to Muon NS5 via `newton_schulz5`.
+- `docs/api/acceleration.md`: protocol block gains `bind_system` +
+  `supports_momentum`; `AlgorithmFamily` block corrected to the
+  actual 12; `KernelRegistry` block corrected to real signatures
+  (`register(family, hardware, cls)`, `get_best`, `list_for`/
+  `list_all`) with submodule imports; Hebbian/SNN/MEP/EqProp
+  sections rewritten to bound-step reality; Export Pipeline
+  section replaced with its deletion note; Triton section reduced
+  to `MEP_TritonOps.muon_orthogonalize` + `TritonEqPropOps.step`;
+  CoreTrainer/mixed-precision sections replaced with the
+  `finish_with_backend` request path; settle-telemetry and
+  custom-kernel sections corrected (`register` arity, imports).
+- `docs/readme/acceleration.md` rows aligned (hebbian/snn/ff/tp/
+  pc/mep) + README regenerated (build lock green).
+  `mep_kernels.py` class docstring corrected in passing.
+- Locks: readme-build + MEP parity 4 passed; ruff clean.
+  Diag after: 0 stale-term hits (deletion notices excluded by
+  context window), guide copies identical.
+- Remaining: none named in these docs. The diag's term list is
+  the grep-level evidence, not a test — a docs-claims lock would
+  be new machinery, not a purge item.
+
 ## Progress
 
 | date | marker | evidence |
@@ -671,3 +717,4 @@ are the defining submodules (`backends`, `compile`, `availability`,
 | 2026-12-13 | Phase 14: uncalled contrastive twins deleted | Deleted the 7 audit-census torch twins in `contrastive_primitives.py` (lif_step, phase_encode, conductance_matmul, forward_forward_goodness, pepita_error_modulation, target_propagation_target, predictive_coding_inference_step, ~190 lines) + acceleration/__init__ re-exports; maths lives in bound steps (P12 counting locks). Audit UNCALLED now empty (census lock forbids caller-free twins). Suites: twin census 1 passed, nine parity locks+backprop+momentum+ratchet+undefined-name 51 passed; ruff/pyright clean. Bench all nine rung=kernel momentum 0.9, val_acc identical to P13. No remaining surface anywhere in TODO137 scope. |
 | 2026-12-13 | Phase 15: empty tile shell retired | `tile_kernels.py` empty shell deleted; `primitives.kernels` tile_mesh declaration repoints to `bound_backends` (home of TileMeshKernelBackend), availability census drops it. Discovered kernels 9 before/after, tiled census still 3. Suites: grid+availability+momentum 31 passed, rung-parity+backend-reach 32 passed; ruff/pyright clean. Every declared acceleration module now carries its kernel. |
 | 2026-12-13 | Phase 16: root re-exports deleted; doc inventories aligned | AST scan: zero package-root name consumers tree-wide. `acceleration/__init__.py` → registration-only (34-name re-export layer deleted; registry 10 families/80 entries unchanged). Doc inventories fixed at source: readme table (kernels/contrastive/tile rows out, bound_backends in) + README regenerated (build lock green), api tree + Tile/Contrastive sections rewritten, both kernel_backend_guide copies updated. Suites: backend-reach/attach/momentum/undefined/ratchet 49, twin census 1 (empty), readme+root-exports 3; ruff/pyright clean. Remaining named: kernel_backend_guide protocol prose (pre-P11 surface) + api feature prose — own pass. |
+| 2026-12-13 | Phase 17: kernel docs rewritten to bound-only protocol | `kernel_backend_guide.md` rewritten (both copies identical): current protocol fields, explicit registration + dispatch arms, bind→finish_with_backend→parity/momentum gates, real parity-lock set, MEP reduced to Muon NS5. `docs/api/acceleration.md` corrected: AlgorithmFamily (12 actual), KernelRegistry signatures, submodule imports, Hebbian/SNN/MEP/EqProp sections, Export section deletion note, CoreTrainer sections replaced with finish_with_backend path. Readme rows aligned + README regenerated; mep docstring fixed. Diag 23→0 stale hits (deletion-context aware); readme-lock + MEP parity 4 passed. No named remainder in these docs. |

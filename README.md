@@ -1196,13 +1196,13 @@ P2P workers run as modules (`p2p_worker.py` — the P2P layer is algorithm-agnos
 |--------|---------|
 | `triton_kernels.py` | Triton JIT fused ops for EqProp/MEP |
 | `fa_kernels.py` | Fused feedback projection, activation derivative, batched outer product |
-| `pc_kernels.py` | Fused prediction, error update, contrastive update (Predictive Coding) |
-| `hebbian_kernels.py` | Hebbian/Oja's rule, 3-factor, contrastive Hebbian |
-| `snn_kernels.py` | LIF step, STDP, contrastive STDP |
-| `ff_kernels.py` | Goodness threshold, contrastive FF/PEPITA updates |
-| `tp_kernels.py` | Target propagation inverse + target computation |
+| `pc_kernels.py` | Bound settle mirror; triton prediction kernel via autograd wrapper |
+| `hebbian_kernels.py` | Bound rate-STDP mirror; plain triton outer product |
+| `snn_kernels.py` | Bound LIF settle (triton) + timing-asymmetric STDP mirror |
+| `ff_kernels.py` | Bound goodness step (FF + PEPITA second pass) |
+| `tp_kernels.py` | Bound transpose-credit settle mirror |
 | `bound_backends.py` | Bound TileMesh backend: autograd backprop over assembled block matmuls (standalone tile launchers deleted, TODO137 P12) |
-| `mep_kernels.py` | Muon orthogonalization, Dion SVD, Fisher whitening, EP settle |
+| `mep_kernels.py` | Bound gradient/routing mirror; Muon NS5 triton GEMMs via `newton_schulz5` |
 | `backprop_kernels.py` | Fused BPTT baseline |
 | `backends.py` | Auto-dispatch (TRITON > CUDA > CuPy > CPU > NumPy), `AutoDispatcher`, `KernelProfiler` |
 | `compile.py` | `torch.compile` integration: custom `EqPropFunction`/`EqPropTritonFunction` autograd, dynamic shapes, compile presets |

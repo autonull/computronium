@@ -1,6 +1,9 @@
 # Kernel Backend Development Guide
 
-Status: 2026-08-16 (REFACTOR7 Phase 11)
+Status: 2026-12-13 (TODO137 P17: rewritten to the bound-only protocol.
+Phases 11–16 deleted the dual-use surfaces — standalone training modes,
+trainer kernel branch, lazy registration shim, unwired launchers —
+that the previous text described.)
 
 This guide documents how to add or extend a `KernelBackend` for a
 bio-plausible algorithm family, and how the infra consumes it at runtime.
@@ -9,104 +12,132 @@ bio-plausible algorithm family, and how the infra consumes it at runtime.
 
 All kernels live under `computronium/acceleration/`. One module per family
 (`fa_kernels.py`, `hebbian_kernels.py`, `ff_kernels.py`, `tp_kernels.py`,
-`pc_kernels.py`, `snn_kernels.py`, `bound_backends.py`, `mep_kernels.py`,
-`backprop_kernels.py`), each downloading a `KernelBackend` implementation and
-registering it lazily at import end:
+`pc_kernels.py`, `snn_kernels.py`, `eqprop_kernel_backend.py`,
+`mep_kernels.py`, `backprop_kernels.py`), plus the bound-rung backends
+(`bound_backends.py`: FastWeight, PC-ALM, TileMesh). The protocol itself
+is `acceleration/kernel_backend.py::KernelBackend`:
 
 ```python
-from computronium.acceleration.kernel_backend import (
-    AlgorithmFamily,
-    HardwareTarget,
-    KernelRegistry,
-)
-from computronium.acceleration.triton_kernels import MEP_TritonOps
-
-
-class MyKernelBackend:
-    name = AlgorithmFamily.MYFAMILY
-    supported_dtypes = (torch.float32, torch.float16, torch.bfloat16)
-    supports_autograd = False
-    requires_settle = True
-    memory_complexity = "O(1)"
-    locality_level = LocalityLevel.EQUILIBRIUM
+class KernelBackend(Protocol):
+    name: AlgorithmFamily
+    supported_dtypes: tuple[torch.dtype, ...]
+    supports_autograd: bool
+    requires_settle: bool
+    memory_complexity: str        # "O(1)", "O(L)", "O(L*H)" — declared, not measured
+    complexity_verified: bool = False
+    available: bool = True
+    unavailable_reason: str | None = None
+    supports_momentum: bool = False   # declared euclidean heavy-ball support (TODO137)
+    locality_level: LocalityLevel
 
     def initialize(self, config: KernelConfig) -> None: ...
-    def forward(self, *args, **kwargs) -> tuple[Tensor, ...]: ...
-    def backward(self, *args, **kwargs) -> dict[str, Tensor]: ...
+    def bind_system(self, system) -> None: ...
+    def train_step(self, x, y) -> dict[str, float]: ...
+    def forward(self, *args, **kwargs): ...
+    def backward(self, *args, **kwargs): ...
     def update_weights(self, *args, **kwargs) -> None: ...
-    def get_memory_stats(self) -> dict[str, float]: ...
-
-
-KernelRegistry.register(AlgorithmFamily.MYFAMILY, HardwareTarget.CPU, MyKernelBackend)
+    def get_memory_stats(self) -> dict[str, float | None]: ...
+    def get_settle_telemetry(self) -> dict[str, object] | None: ...
 ```
 
-`KernelRegistry` is a self-registering dispatch table keyed by
-`(AlgorithmFamily, HardwareTarget)`; `KernelRegistry.get_best(family,
-hardware)` finds a backend for the requested target and falls back across
-targets. Registration happens lazily — the accel module only imports a kernel
-module when `get_algorithm_kernels()` is called (tests do this in an autouse
-fixture).
+`supports_momentum` is declared, never inferred: the attach gate (§2)
+threads euclidean momentum only to backends that declare they carry the
+heavy-ball buffer in their bound step.
 
-## 2. The two consumption routes
+Registration is explicit, not lazy. `acceleration/__init__.py` holds the
+one stated call site (`_register_standard_kernels`, TODO36 §4.3): it
+registers the ten standard families × all `HardwareTarget`s when the
+package is imported (any submodule import runs package init first).
+```python
+KernelRegistry.register(AlgorithmFamily.FA, HardwareTarget.CUDA, FAKernelBackend)
+```
+The bound-rung backends are not in that loop: they attach through
+dispatch arms (`acceleration/coordinate.py::select_backend_class` keyed
+by the composed coordinate), because their step is the bound system's
+own composed step, not a standalone kernel.
 
-A backend attached via `TrainerConfig.use_kernel=True` is driven through one of
-two seams in `core/trainer.py`:
+## 2. The one consumption route: bind, attach, gate
 
-- **Uniform-interface families** (FA, Backprop, Hebbian): the generic consumer
-  `_run_kernel_train_step(model, backend, config, x, y, optimizer)` binds the
-  backend to the model's `nn.Linear` stack and calls
-  `forward -> backward -> update_weights`. It requires `forward(x)` returning
-  `(out, activations)` and `backward(activations, error) -> {name: grad}`. The
-  gradients are routed through the model's own optimizer (or the trainer's),
-  and the backend activation is synced to the model via
-  `_resolve_model_activation`.
-- **Bespoke-dynamics kernels** (FF, PEPITA, TP, PC, SNN, Tile, MEP, O1): expose
-  a `kernel_train_step(model, config, x, y, optimizer)` method. When present it
-  is authoritative — `dispatch_train_step` prefers it and falls through to the
-  model's own `train_step` only if it returns `None`. PEPITA
-  (`acceleration/ff_kernels.py`) is the working template: mirror the model's
-  reference `train_step` dynamics exactly, read the model's `output_dim` / `lr`
-  / layer stacks, apply in-place updates, and return `{"loss", "accuracy",
-  "logits"}`.
+Backends are bound-only (TODO137 P11). There is no standalone mode:
+`bind_system(system)` is the only layer/system source, there is no
+`set_model_ref`, and an unbound backend's `train_step` raises
+`RuntimeError`. There is likewise no trainer kernel branch and no
+`kernel_train_step` seam (both deleted P11): the composed system's own
+`train_step` consumes the attached backend.
 
-Rule of thumb: **derive internal matrices from the bound model, never from the
-`extra` dim hints alone.** FA feedback weights are rebuilt from the bound
-layers' `in_features`/`out_features`; config `num_layers` can disagree with
-resolved hidden dims and cause `IndexError`s.
+Attachment goes through one function,
+`acceleration/dispatch.py::finish_with_backend(system, spec, requested)`:
+
+- The rung is spec-declared (`resolve_rung`); runtime availability is
+  never probed by compiling launchers (P11). `"auto"` is conservative:
+  an unpromoted rung, a coordinate with no arm, an unaligned mirror, or
+  a parity-gate mismatch detaches to the reference rung and logs it.
+  An explicit `"kernel"` request that cannot be honoured raises
+  `ValueError` naming the coordinate.
+- The attach parity gate (`experiment/kernel/evaluate.py`) probes one
+  step: kernel forward/step must agree with the reference step (the
+  per-family locks in §4 pin the same agreement by manual arithmetic).
+  Stochastic steps compare like-for-like: the gate snapshots ambient
+  CPU+CUDA RNG before the reference side and replays it for the kernel
+  side (P8).
+- Momentum: euclidean heavy ball threads only when the backend declares
+  `supports_momentum`; a non-euclidean update refuses outright, and an
+  incapable backend + momentum detaches (logged) on auto.
+
+Rule of thumb: **derive everything from the bound system, never from
+config `extra` hints alone.** `bind_system` stores the composed system;
+the bound step reads dims, geometry activation, dynamics settle knobs,
+learning rate and clips from the system and the threaded `KernelConfig`
+(`kernel_config_of`), because `extra` hints can disagree with the
+resolved composition and silently change the trained algorithm.
 
 ## 3. Settle/telemetry surface
 
-Families with settling dynamics must record and expose their settle loop via
-`get_settle_telemetry()`. The unified protocol is
-`computronium/core/local_learning/settling.py::SettleProtocol` with
-`settle_universal()`, `SettleConfig`, `SettleTelemetry`. The shared primitives
-`settle_state` / `settle_activations_list` / `energy_gradient_descent` /
-`settle_manual_o1` are reused; a backend simply stores the last loop's
-telemetry dict in `self._last_settle_telemetry` and returns it.
+`get_settle_telemetry()` returns `dict[str, object] | None` — `None`
+when the family has no settling dynamics (e.g. FA). Settling backends
+store the last loop's telemetry in `self._last_settle_telemetry`
+(`steps`, `converged`, …) and return it (EqProp and PC backends are the
+pattern). Shared settle primitives live in
+`core/local_learning/settling.py` (`settle_state`, `settle_universal`,
+`settle_activations_list`, `energy_gradient_descent`; `SettleProtocol`
+for algorithm-side drivers). A kernel backend's settle is its bound
+dynamics' own driver — never a second settle loop with its own maths.
 
 ## 4. Parity gates
 
-Every backend must pass the DRY multi-family harness
-`tests/unit/validation/test_family_kernel_parity.py`. Adding a backend = add a
-`_make_*`/`_run_*` pair and register it in the `HARNESSES` dict. The harness
-checks registry contract, `initialize` + finite memory stats, finite
-forward/backward/update, and (for settling families) non-empty settle
-telemetry.
+Every backend must reproduce the reference step, pinned by manual
+arithmetic — not by comparing the kernel against itself:
 
-The consolidated accuracy gates for families with model-side learners live in
-`tests/integration/test_kernel_accuracy_parity.py`. Bespoke families proven to
-*learn* through the dispatch seam: FA, Backprop, PEPITA, TP.
+- Per-family locks: `tests/property/test_{fa,ff,pc,pepita,tp,snn,hebbian,mep,eqprop}_reference_parity_lock.py`
+  and `test_backprop_step_parity_lock.py` (multi-step, including the
+  2-step heavy-ball trajectory where momentum is declared).
+- Gate locks: `test_attach_parity_lock.py` (detach/refuse/momentum
+  semantics, RNG replay) and `test_kernel_momentum_lock.py`
+  (declarations buffered at the right seams; arm enumeration proving
+  which coordinates can reach a kernel rung).
+- Reach: `tests/acceleration/test_backend_reach.py` (an armed
+  coordinate binds and trains the real system, never a private copy)
+  and `test_rung_parity.py` (rung selection + compile census).
+- The defect audit (`tests/acceleration/test_defect_class_audit.py`)
+  locks the structural classes: no uncalled torch twin, no unwired
+  launcher, every `@triton.jit` fixture compiles.
 
-## 5. MEP `backend="triton"` toggle
+Adding a backend = parity lock + registration/arm wiring (see the
+ontology-primitive checklist in `AGENTS.md`). A backend whose step
+cannot reproduce the reference step does not attach; that is the gate
+working, not a bug to route around.
 
-MEP update strategies accept `backend: Literal["pytorch", "triton"]` (default
-"pytorch"). When "triton", the heavy ops route through `MEP_TritonOps`
-(`acceleration/triton_kernels.py`): muon NS orthogonalization, Dion low-rank
-SVD, Fisher whitening, EP settling. The Triton kernels auto-fallback to their
-own PyTorch reference implementations, and those fallbacks reproduce the
-strategy references exactly (muon/dion/fisher parity gates are in
-`tests/unit/acceleration/test_mep_backend_triton.py`). This is the opt-in
-kernel path for the MEP presets (`zoo/mep/presets/__init__.py`).
+## 5. MEP Triton ops
+
+There is no MEP `backend="triton"` toggle. `MEP_TritonOps`
+(`acceleration/triton_kernels.py`) carries exactly one op family:
+Muon Newton–Schulz GEMMs (`muon_orthogonalize(W, ns_steps=5)`), wired
+through the core `newton_schulz5` — the single source for all Muon
+callers (P12). The Dion, Fisher and EP-settle ops were deleted in P12:
+no bound-step counterpart exists for them (the Fisher form did not even
+match the reference maths). Parity lives in
+`tests/integration/test_kernel_equivalence.py` and
+`tests/acceleration/test_rung_parity.py`.
 
 ## 6. Debugging / gotchas
 

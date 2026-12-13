@@ -36,7 +36,7 @@ def _cfg_float(config: KernelConfig, key: str, default: float) -> float:
 
 
 class MEPKernelBackend:
-    """MEP kernel backend for Muon, Dion, Fisher, and EP settling."""
+    """MEP kernel backend: bound gradient/routing mirror (Muon NS5 via newton_schulz5)."""
 
     name = AlgorithmFamily.MEP
     supported_dtypes = (torch.float32, torch.float16, torch.bfloat16)
