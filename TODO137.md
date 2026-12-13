@@ -696,6 +696,48 @@ examples for a trainer branch deleted in P11.
   the grep-level evidence, not a test — a docs-claims lock would
   be new machinery, not a purge item.
 
+## Phase 18 (2026-12-13) — dead dispatcher/compile/registry machinery deleted
+
+Consumer audit over the acceleration layer's remaining machinery
+(diag: `scripts/probes/todo137_phase18_purge_diag.py`): the
+`backends.py` dispatcher cluster (`AutoDispatcher`,
+`KernelProfiler`, `BackendBenchmark`, `BackendDetector`,
+`dispatch_kernel`, `profile_kernel`, `get_dispatcher`,
+`enable_tf32`, `check_*_available`, `get_optimal_backend`) had zero
+consumers outside its own module — selection is spec-declared via
+`dispatch.finish_with_backend` since P11, never probed.
+`compile.py` (torch.compile wrappers, `EqPropFunction`/
+`EqPropTritonFunction`, settling-loop compiler) had zero importers
+tree-wide; the bound steps supersede its autograd functions.
+`KernelRegistry.get/get_best/get_best_for_shape` + autotune/
+benchmark caches were called only by the dead dispatcher and one
+autotune test; production dispatch reads coordinate arms, and the
+registry's live surface is registration (`_backends` readers:
+truth lock, audit census, conftest).
+
+- `backends.py` → flags-only (`HAS_CUPY`, `TRITON_IMPORTED`
+  probes preserved verbatim; 451 → 37 lines).
+- Deleted `compile.py` whole (~640 lines).
+- `KernelRegistry`: deleted `_instances`/autotune/benchmark caches
+  and `get`, `get_best`, `get_best_for_shape`, `_benchmark_backends`,
+  `_default_benchmark`, `_call_op`, `clear_autotune_cache`,
+  `get_benchmark_results`, `clear_cache`. Kept: `register`, `has`,
+  `list_for`, `list_all` over `_backends`. The `available`/
+  `unavailable_reason` protocol declarations stay (truth lock
+  asserts them); no backend currently declares unavailable.
+- Tests: `TestKernelRegistryAutoTune` deleted with its API;
+  `test_registered_backends_exist` kept on `list_for`.
+- Docs: readme `backends.py` row corrected + README regenerated;
+  API registry sketch/example corrected to the table surface.
+- Locks: kernel-equivalence + truth + backend-reach + momentum +
+  readme-build + undefined-name + ratchet 67 passed.
+  Ruff/pyright clean. Diag after: zero refs to every deleted name,
+  flags preserved (`TRITON_IMPORTED=True` here), registry still
+  10 families.
+- Remaining: none named in the acceleration machinery. `spec.py`
+  checked and kept (live: registry/dispatch/status/primitives/
+  algorithm specs).
+
 ## Progress
 
 | date | marker | evidence |
@@ -718,3 +760,4 @@ examples for a trainer branch deleted in P11.
 | 2026-12-13 | Phase 15: empty tile shell retired | `tile_kernels.py` empty shell deleted; `primitives.kernels` tile_mesh declaration repoints to `bound_backends` (home of TileMeshKernelBackend), availability census drops it. Discovered kernels 9 before/after, tiled census still 3. Suites: grid+availability+momentum 31 passed, rung-parity+backend-reach 32 passed; ruff/pyright clean. Every declared acceleration module now carries its kernel. |
 | 2026-12-13 | Phase 16: root re-exports deleted; doc inventories aligned | AST scan: zero package-root name consumers tree-wide. `acceleration/__init__.py` → registration-only (34-name re-export layer deleted; registry 10 families/80 entries unchanged). Doc inventories fixed at source: readme table (kernels/contrastive/tile rows out, bound_backends in) + README regenerated (build lock green), api tree + Tile/Contrastive sections rewritten, both kernel_backend_guide copies updated. Suites: backend-reach/attach/momentum/undefined/ratchet 49, twin census 1 (empty), readme+root-exports 3; ruff/pyright clean. Remaining named: kernel_backend_guide protocol prose (pre-P11 surface) + api feature prose — own pass. |
 | 2026-12-13 | Phase 17: kernel docs rewritten to bound-only protocol | `kernel_backend_guide.md` rewritten (both copies identical): current protocol fields, explicit registration + dispatch arms, bind→finish_with_backend→parity/momentum gates, real parity-lock set, MEP reduced to Muon NS5. `docs/api/acceleration.md` corrected: AlgorithmFamily (12 actual), KernelRegistry signatures, submodule imports, Hebbian/SNN/MEP/EqProp sections, Export section deletion note, CoreTrainer sections replaced with finish_with_backend path. Readme rows aligned + README regenerated; mep docstring fixed. Diag 23→0 stale hits (deletion-context aware); readme-lock + MEP parity 4 passed. No named remainder in these docs. |
+| 2026-12-13 | Phase 18: dead dispatcher/compile/registry machinery deleted | `backends.py` → flags-only (HAS_CUPY/TRITON_IMPORTED probes verbatim; AutoDispatcher/KernelProfiler/benchmark/dispatch cluster had zero consumers); `compile.py` deleted whole (zero importers); KernelRegistry → registration table (get/get_best/get_best_for_shape + autotune/benchmark caches deleted, kept register/has/list_for/list_all); autotune test deleted with API; readme row + API registry sketch corrected, README regenerated. Suites 67 passed (equivalence/truth/reach/momentum/readme/undefined/ratchet); ruff/pyright clean. Diag zero refs to deleted names. spec.py audited live, kept. |

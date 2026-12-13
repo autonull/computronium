@@ -91,59 +91,6 @@ class TestMEPKernelsEquivalence:
         assert rel_diff < 1e-3, f"Muon rel diff: {rel_diff}"
 
 
-class TestKernelRegistryAutoTune:
-    """Test KernelRegistry auto-tuning functionality."""
-
-    def test_autotune_cache_works(self):
-        """Test that auto-tune caching works correctly."""
-        from computronium.acceleration.kernel_backend import (
-            AlgorithmFamily,
-            HardwareTarget,
-            KernelRegistry,
-        )
-
-        # Clear cache
-        KernelRegistry.clear_autotune_cache()
-
-        # Simple test with CPU backend
-        class DummyBackend:
-            name = AlgorithmFamily.BACKPROP
-            available = True
-            supported_dtypes = (torch.float32,)
-            supports_autograd = True
-            requires_settle = False
-            memory_complexity = "O(L)"
-            locality_level = "global"
-
-            def initialize(self, config):
-                pass
-
-            def forward(self, x):
-                return x * 2
-
-        # Register dummy backend
-        KernelRegistry.register(
-            AlgorithmFamily.BACKPROP, HardwareTarget.CPU, DummyBackend
-        )
-
-        # First call should populate cache
-        backend1 = KernelRegistry.get_best_for_shape(
-            AlgorithmFamily.BACKPROP, "forward", (32, 256)
-        )
-        assert backend1 is not None
-
-        # Second call should use cache
-        backend2 = KernelRegistry.get_best_for_shape(
-            AlgorithmFamily.BACKPROP, "forward", (32, 256)
-        )
-        assert backend2 is not None
-        assert backend1 is backend2  # Same instance from cache
-
-        # Clean up
-        KernelRegistry.clear_autotune_cache()
-        KernelRegistry.clear_cache()
-
-
 class TestBackendNumericalParity:
     """Test numerical parity across all registered backends."""
 

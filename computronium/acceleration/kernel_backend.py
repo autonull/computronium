@@ -16,14 +16,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import TYPE_CHECKING, ClassVar, Protocol, cast, runtime_checkable
+from typing import TYPE_CHECKING, ClassVar, Protocol, runtime_checkable
 
-import numpy as np
 import torch
 from torch import Tensor
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Iterator
 
     from computronium.ontology import System
 
@@ -153,21 +152,16 @@ class KernelBackend(Protocol):
 
 # Registry
 class KernelRegistry:
-    """Global registry for kernel backends with auto-selection and auto-tuning logic."""
+    """Global registry for kernel backends: a registration table.
+
+    Registration is explicit (`acceleration/__init__` binds the ten
+    standard families at import); selection at runtime is spec-declared
+    via `acceleration/dispatch.py`, never probed here. The former
+    auto-tune/benchmark selection machinery had no production caller
+    and was deleted in TODO137 P18.
+    """
 
     _backends: ClassVar[dict[AlgorithmFamily, dict[HardwareTarget, type]]] = {}
-    _instances: ClassVar[dict[tuple[AlgorithmFamily, HardwareTarget], object]] = {}
-    # Auto-tuning cache: (algorithm, op_name, shape) -> best_hardware
-    _autotune_cache: ClassVar[
-        dict[tuple[AlgorithmFamily, str, tuple[int, ...]], HardwareTarget]
-    ] = {}
-    # Benchmark results: (algorithm, op_name, shape) -> list of (hardware, time_ms)
-    _benchmark_cache: ClassVar[
-        dict[
-            tuple[AlgorithmFamily, str, tuple[int, ...]],
-            list[tuple[HardwareTarget, float]],
-        ]
-    ] = {}
 
     @classmethod
     def register(
@@ -180,250 +174,6 @@ class KernelRegistry:
         if algorithm not in cls._backends:
             cls._backends[algorithm] = {}
         cls._backends[algorithm][hardware] = backend_cls
-
-    @classmethod
-    def get(cls, algorithm: AlgorithmFamily, hardware: HardwareTarget) -> object | None:
-        """Get or create a backend instance."""
-        key = (algorithm, hardware)
-        if key in cls._instances:
-            return cls._instances[key]
-
-        if algorithm not in cls._backends or hardware not in cls._backends[algorithm]:
-            return None
-
-        backend_cls = cls._backends[algorithm][hardware]
-        if not backend_cls.available:
-            # A registered backend that cannot honour its algorithm is not a
-            # routing target: the cell falls through to a hardware/family that
-            # can, instead of running a zero-update stub (TODO93 §9.2).
-            return None
-        instance = backend_cls()
-        cls._instances[key] = instance
-        return instance
-
-    @classmethod
-    def get_best(
-        cls, algorithm: AlgorithmFamily, preferred: HardwareTarget | str = "cuda"
-    ) -> object | None:
-        """Get best available backend for algorithm, falling back through priority.
-
-        Priority: TRITON > CUDA > CPU
-        """
-        preferred_hw = (
-            HardwareTarget(preferred) if isinstance(preferred, str) else preferred
-        )
-
-        # Try preferred first
-        backend = cls.get(algorithm, preferred_hw)
-        if backend is not None:
-            return backend
-
-        # Fallback priority
-        for hw in (HardwareTarget.TRITON, HardwareTarget.CUDA, HardwareTarget.CPU):
-            backend = cls.get(algorithm, hw)
-            if backend is not None:
-                return backend
-
-        return None
-
-    @classmethod
-    def get_best_for_shape(
-        cls,
-        algorithm: AlgorithmFamily,
-        op_name: str,
-        shape: tuple[int, ...],
-        benchmark_fn: Callable[[object, tuple[int, ...]], float] | None = None,
-        warmup_runs: int = 3,
-        benchmark_runs: int = 10,
-    ) -> object | None:
-        """Get best backend for a specific operation shape using auto-tuning.
-
-        Args:
-            algorithm: Algorithm family
-            op_name: Operation name (e.g., "forward", "backward", "update_weights")
-            shape: Input tensor shape
-            benchmark_fn: Optional custom benchmark function. If None, uses default timing.
-            warmup_runs: Number of warmup iterations
-            benchmark_runs: Number of benchmark iterations
-
-        Returns:
-            Best backend instance for this operation/shape combination
-        """
-        cache_key = (algorithm, op_name, shape)
-
-        # Check auto-tune cache first
-        if cache_key in cls._autotune_cache:
-            best_hw = cls._autotune_cache[cache_key]
-            return cls.get(algorithm, best_hw)
-
-        # Get available hardware targets for this algorithm
-        available_hw = cls.list_for(algorithm)
-        if not available_hw:
-            return None
-
-        # Priority order for fallback
-        priority_order = [
-            HardwareTarget.TRITON,
-            HardwareTarget.CUDA,
-            HardwareTarget.CPU,
-        ]
-        candidate_hw = [hw for hw in priority_order if hw in available_hw]
-
-        if len(candidate_hw) == 1:
-            # Only one option, no need to benchmark
-            cls._autotune_cache[cache_key] = candidate_hw[0]
-            return cls.get(algorithm, candidate_hw[0])
-
-        # Benchmark each backend for this shape
-        best_hw = cls._benchmark_backends(
-            algorithm,
-            op_name,
-            shape,
-            candidate_hw,
-            benchmark_fn,
-            warmup_runs,
-            benchmark_runs,
-        )
-
-        cls._autotune_cache[cache_key] = best_hw
-        return cls.get(algorithm, best_hw)
-
-    @classmethod
-    def _benchmark_backends(
-        cls,
-        algorithm: AlgorithmFamily,
-        op_name: str,
-        shape: tuple[int, ...],
-        candidate_hw: list[HardwareTarget],
-        benchmark_fn: Callable[[object, tuple[int, ...]], float] | None,
-        warmup_runs: int,
-        benchmark_runs: int,
-    ) -> HardwareTarget:
-        """Benchmark multiple backends and return the fastest."""
-        bench_key = (algorithm, op_name, shape)
-        results = []
-
-        for hw in candidate_hw:
-            backend = cls.get(algorithm, hw)
-            if backend is None:
-                continue
-
-            try:  # ruff: ignore[complex-structure, too-many-statements-in-try-clause] — benchmark ladder is one unit
-                if benchmark_fn is not None:
-                    # Use custom benchmark function
-                    time_ms = benchmark_fn(backend, shape)
-                else:
-                    # Default: time the forward pass with dummy inputs
-                    time_ms = cls._default_benchmark(
-                        backend, op_name, shape, warmup_runs, benchmark_runs
-                    )
-
-                if time_ms > 0 and not np.isinf(time_ms):
-                    results.append((hw, time_ms))
-            except Exception:  # ruff: ignore[try-except-continue] - try next backend
-                # Backend failed, skip
-                continue
-
-        # Cache benchmark results
-        if results:
-            cls._benchmark_cache[bench_key] = results
-
-        if not results:
-            # All failed, return first candidate as fallback
-            return candidate_hw[0]
-
-        # Return fastest
-        return min(results, key=lambda x: x[1])[0]
-
-    @classmethod
-    def _default_benchmark(
-        cls,
-        backend: object,
-        op_name: str,
-        shape: tuple[int, ...],
-        warmup_runs: int,
-        benchmark_runs: int,
-    ) -> float:
-        """Default benchmark using forward pass with random inputs."""
-
-        # Create dummy inputs based on shape
-        if hasattr(backend, "initialize"):
-            # Try to initialize with minimal config
-            try:  # ruff: ignore[too-many-statements-in-try-clause]
-                from computronium.acceleration.kernel_backend import (
-                    HardwareTarget,
-                    KernelConfig,
-                )
-
-                name = getattr(backend, "name", AlgorithmFamily.BACKPROP)
-                config = KernelConfig(
-                    algorithm=(
-                        name
-                        if isinstance(name, AlgorithmFamily)
-                        else AlgorithmFamily.BACKPROP
-                    ),
-                    hardware=HardwareTarget.CPU,
-                    extra={"num_layers": 2, "hidden_dim": shape[-1] if shape else 256},
-                )
-                initialize = getattr(backend, "initialize")
-                if callable(initialize):
-                    initialize(config)
-            except Exception:  # ruff: ignore[try-except-pass] - fallback to default backend
-                pass
-
-        # Get the operation method
-        method = cast("Callable[..., object]", getattr(backend, op_name, None))
-        if method is None:
-            return float("inf")
-
-        # Warmup
-        cls._call_op(method, op_name, shape, warmup_runs)
-
-        # Benchmark
-        times = cls._call_op(method, op_name, shape, benchmark_runs, time_each=True)
-        if not times:
-            return float("inf")
-        return float(np.mean(times))
-
-    @staticmethod
-    def _call_op(
-        method: Callable[..., object],
-        op_name: str,
-        shape: tuple[int, ...],
-        runs: int,
-        *,
-        time_each: bool = False,
-    ) -> list[float]:
-        """Invoke ``method`` ``runs`` times; optionally time each call (ms)."""
-        import time
-
-        times = []
-        for _ in range(runs):
-            start = time.perf_counter()
-            try:
-                if op_name == "forward":
-                    x = torch.randn(*shape, device="cpu")
-                    method(x)
-                else:
-                    method()
-            except Exception:
-                return []
-            if time_each:
-                times.append((time.perf_counter() - start) * 1000)
-        return times
-
-    @classmethod
-    def clear_autotune_cache(cls) -> None:
-        """Clear the auto-tuning cache (e.g., when hardware changes)."""
-        cls._autotune_cache.clear()
-        cls._benchmark_cache.clear()
-
-    @classmethod
-    def get_benchmark_results(
-        cls, algorithm: AlgorithmFamily, op_name: str, shape: tuple[int, ...]
-    ) -> list[tuple[HardwareTarget, float]] | None:
-        """Get cached benchmark results for an operation/shape."""
-        return cls._benchmark_cache.get((algorithm, op_name, shape))
 
     @classmethod
     def has(cls, algorithm: AlgorithmFamily, hardware: HardwareTarget) -> bool:
@@ -439,11 +189,6 @@ class KernelRegistry:
     def list_all(cls) -> dict[AlgorithmFamily, list[HardwareTarget]]:
         """List all registered backends."""
         return {alg: list(hw.keys()) for alg, hw in cls._backends.items()}
-
-    @classmethod
-    def clear_cache(cls) -> None:
-        """Clear instantiated backends (for testing/reload)."""
-        cls._instances.clear()
 
 
 class LinearView:

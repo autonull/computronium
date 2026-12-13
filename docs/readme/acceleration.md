@@ -13,7 +13,7 @@
 | `bound_backends.py` | Bound TileMesh backend: autograd backprop over assembled block matmuls (standalone tile launchers deleted, TODO137 P12) |
 | `mep_kernels.py` | Bound gradient/routing mirror; Muon NS5 triton GEMMs via `newton_schulz5` |
 | `backprop_kernels.py` | Fused BPTT baseline |
-| `backends.py` | Auto-dispatch (TRITON > CUDA > CuPy > CPU > NumPy), `AutoDispatcher`, `KernelProfiler` |
+| `backends.py` | Availability flags (`HAS_CUPY`, `TRITON_IMPORTED`) |
 | `compile.py` | `torch.compile` integration: custom `EqPropFunction`/`EqPropTritonFunction` autograd, dynamic shapes, compile presets |
 | `kernel_backend.py` | `KernelRegistry` with shape-specific auto-tuning cache |
 

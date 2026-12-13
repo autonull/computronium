@@ -129,13 +129,7 @@ class KernelRegistry:
         cls, algorithm: AlgorithmFamily, hardware: HardwareTarget, backend_cls: type
     ) -> None: ...
     @classmethod
-    def get(
-        cls, algorithm: AlgorithmFamily, hardware: HardwareTarget
-    ) -> KernelBackend | None: ...
-    @classmethod
-    def get_best(
-        cls, family: AlgorithmFamily, preferred: HardwareTarget | str = "cuda"
-    ) -> KernelBackend | None: ...
+    def has(cls, algorithm: AlgorithmFamily, hardware: HardwareTarget) -> bool: ...
     @classmethod
     def list_for(cls, algorithm: AlgorithmFamily) -> list[HardwareTarget]: ...
     @classmethod
@@ -150,11 +144,9 @@ from computronium.acceleration.kernel_backend import (
     KernelRegistry,
 )
 
-# Get best backend for a family/hardware combination
-backend = KernelRegistry.get_best(AlgorithmFamily.FA, HardwareTarget.TRITON)
-
-# List hardware targets registered for a family
+# List hardware targets registered for a family, or check one target
 targets = KernelRegistry.list_for(AlgorithmFamily.MEP)
+assert KernelRegistry.has(AlgorithmFamily.MEP, HardwareTarget.CUDA)
 ```
 
 ---
