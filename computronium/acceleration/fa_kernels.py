@@ -183,18 +183,23 @@ class FAKernelBackend:
         """``RandomProjectionsCredit._layered_path``, mirrored: ``dL/dlogits``
         walked through the bound feedback matrices with no activation
         derivative, ``err.T @ a / batch`` per layer, weights only."""
-        batch = activations[0].shape[0]
         err = self._norm([delta_out])[0]
         gradients: dict[str, Tensor] = {}
         for i in reversed(range(len(self._layers))):
-            gradients[f"layers.{i}.weight"] = err.T @ activations[i] / batch
+            gradients[f"layers.{i}.weight"] = fa_batched_outer_triton(
+                activations[i], err
+            )
             if self._adaptive_feedback:
                 with torch.no_grad():
                     self._feedback_weights[i].add_(
-                        self._feedback_lr * err.T @ activations[i].detach() / batch
+                        self._feedback_lr
+                        * fa_batched_outer_triton(activations[i].detach(), err)
                     )
             if i:
-                err = self._norm([err @ self._feedback_weights[i]], [activations[i]])[0]
+                err = self._norm(
+                    [fa_feedback_projection_triton(err, self._feedback_weights[i])],
+                    [activations[i]],
+                )[0]
         return gradients
 
     def _norm(
@@ -401,6 +406,8 @@ def fa_feedback_projection_triton(
     if not TRITON_IMPORTED_FA or not error.is_cuda:
         return error @ feedback
 
+    error = error.contiguous()
+    feedback = feedback.contiguous()
     B, D_out = error.shape
     D_in = feedback.shape[1]
     if feedback.shape[0] != D_out:
@@ -443,6 +450,8 @@ def fa_batched_outer_triton(
     if not TRITON_IMPORTED_FA or not pre.is_cuda:
         return (post.T @ pre) / pre.shape[0]
 
+    pre = pre.contiguous()
+    post = post.contiguous()
     B, D_in = pre.shape
     D_out = post.shape[1]
     if post.shape[0] != B:

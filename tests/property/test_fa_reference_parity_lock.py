@@ -121,3 +121,53 @@ def test_bound_fa_kernel_reproduces_reference_layered_path() -> None:
             torch.testing.assert_close(params[name].detach(), expected[name])
     for name, before in biases0.items():
         torch.testing.assert_close(params[name].detach(), before)
+
+
+def test_bound_fa_step_runs_triton_launchers_on_cuda(monkeypatch) -> None:
+    """TODO137 P12: the bound FA step launches the standalone triton ops."""
+    import pytest
+
+    if not torch.cuda.is_available():
+        pytest.skip("a triton kernel needs a device tensor")
+    import computronium.acceleration.fa_kernels as fa_module
+
+    torch.manual_seed(7)
+    params = {
+        "0.weight": torch.nn.Parameter(torch.randn(2, 3, device="cuda") * 0.5),
+        "0.bias": torch.nn.Parameter(torch.randn(2, device="cuda") * 0.1),
+        "2.weight": torch.nn.Parameter(torch.randn(2, 2, device="cuda") * 0.5),
+        "2.bias": torch.nn.Parameter(torch.randn(2, device="cuda") * 0.1),
+    }
+    system = SimpleNamespace(
+        geometry=SimpleNamespace(params=params), credit=_StubCredit(), loss_fn=None
+    )
+    x = torch.randn(4, 3, device="cuda")
+    y = torch.tensor([0, 1, 1, 0], device="cuda")
+    calls = {"outer": 0, "feedback": 0}
+    real_outer, real_feedback = (
+        fa_module.fa_batched_outer_triton,
+        fa_module.fa_feedback_projection_triton,
+    )
+
+    def counting_outer(pre, post):
+        calls["outer"] += 1
+        return real_outer(pre, post)
+
+    def counting_feedback(error, feedback):
+        calls["feedback"] += 1
+        return real_feedback(error, feedback)
+
+    monkeypatch.setattr(fa_module, "fa_batched_outer_triton", counting_outer)
+    monkeypatch.setattr(fa_module, "fa_feedback_projection_triton", counting_feedback)
+    backend = FAKernelBackend()
+    backend.initialize(
+        KernelConfig(
+            algorithm=FAKernelBackend.name,
+            hardware=HardwareTarget.CUDA,
+            dtype=torch.float32,
+            extra={"momentum": MOMENTUM, "learning_rate": LR, "grad_clip": 0.0},
+        )
+    )
+    backend.bind_system(system)  # type: ignore[arg-type]
+    backend.train_step(x, y)
+    assert calls == {"outer": 2, "feedback": 1}
