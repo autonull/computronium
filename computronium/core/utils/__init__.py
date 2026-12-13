@@ -11,7 +11,7 @@ from computronium.core.utils.activations import (
     spectral_normalize,
     to_numpy,
 )
-from computronium.core.utils.device import get_device, get_optimal_backend
+from computronium.core.utils.device import enable_tf32, get_device, get_optimal_backend
 from computronium.core.utils.git import git_sha
 from computronium.core.utils.optimizer import OptimizerConfig, create_optimizer
 from computronium.core.utils.reproducibility import (
@@ -35,6 +35,7 @@ __all__ = [  # ruff: ignore[unsorted-dunder-all]
     "spectral_normalize",
     "to_numpy",
     # device
+    "enable_tf32",
     "get_device",
     "get_optimal_backend",
     # git

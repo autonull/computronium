@@ -293,5 +293,33 @@ class TestCPUCUDAConsistency:
         # but each is deterministic on its own device
 
 
+def test_enable_tf32_sets_flags_and_restores(monkeypatch):
+    """enable_tf32 toggles TF32 flags + precision; no-op without CUDA (TODO137 P20)."""
+    from computronium.core.utils.device import enable_tf32
+
+    prev_precision = torch.get_float32_matmul_precision()
+    prev_matmul = torch.backends.cuda.matmul.allow_tf32
+    prev_cudnn = torch.backends.cudnn.allow_tf32
+    try:
+        monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+        enable_tf32(True)
+        assert torch.backends.cuda.matmul.allow_tf32 is True
+        assert torch.backends.cudnn.allow_tf32 is True
+        assert torch.get_float32_matmul_precision() == "high"
+
+        enable_tf32(False)
+        assert torch.backends.cuda.matmul.allow_tf32 is False
+        assert torch.backends.cudnn.allow_tf32 is False
+        assert torch.get_float32_matmul_precision() == "highest"
+
+        monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+        enable_tf32(True)  # no-op without CUDA: flags unchanged
+        assert torch.get_float32_matmul_precision() == "highest"
+    finally:
+        torch.backends.cuda.matmul.allow_tf32 = prev_matmul
+        torch.backends.cudnn.allow_tf32 = prev_cudnn
+        torch.set_float32_matmul_precision(prev_precision)
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v", "--tb=short"])

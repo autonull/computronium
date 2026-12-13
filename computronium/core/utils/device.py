@@ -9,7 +9,27 @@ from __future__ import annotations
 
 import torch
 
-__all__ = ["get_device", "get_optimal_backend"]
+__all__ = ["enable_tf32", "get_device", "get_optimal_backend"]
+
+
+def enable_tf32(enable: bool = True) -> None:
+    """Enable or disable TensorFloat-32 matmuls process-wide.
+
+    The single global precision setter (salvaged from the deleted
+    ``acceleration/backends.py`` dispatcher cluster, TODO137 P19/P20):
+    sets the CUDA matmul/cuDNN TF32 flags and the float32 matmul
+    precision (``"high"`` enables TF32, ``"highest"`` is full FP32).
+    No-op without CUDA. Idempotent. Opt-in: no automatic call site —
+    wiring it unconditionally into experiment entrypoints changes
+    recorded cell numerics (pepita/cifar10 val_acc drifted on both
+    rungs when tried at `evaluate_cell`, TODO137 P20), so callers
+    that want TF32 enable it explicitly.
+    """
+    if torch.cuda.is_available():
+        precision = "high" if enable else "highest"
+        torch.backends.cuda.matmul.allow_tf32 = enable
+        torch.backends.cudnn.allow_tf32 = enable
+        torch.set_float32_matmul_precision(precision)
 
 
 def get_optimal_backend() -> str:

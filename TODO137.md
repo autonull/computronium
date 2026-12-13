@@ -773,6 +773,28 @@ preserve the code itself, mirroring the P12 launcher archive).
   P15 shell was empty; P16 re-exports had zero consumers; P17 was
   a docs rewrite. All remain git-recoverable.
 
+## Phase 20 (2026-12-13) — enable_tf32 restored opt-in; unconditional wiring rejected on bench evidence
+
+Executes the Phase 19 register's one restore candidate.
+`enable_tf32` restored in `core/utils/device.py` (beside the live
+twin `get_optimal_backend`), exported via `core/utils/__init__`,
+semantics verbatim from the deleted `backends.py` version (CUDA-
+guarded, matmul/cuDNN TF32 flags + `set_float32_matmul_precision`).
+Hermetic test in `tests/unit/core/test_device.py` (flags +
+precision both directions, no-op without CUDA, state restored).
+
+Call-site decision, measured: the unconditional wiring (call at
+`evaluate_cell` entry) was tried first and rejected — families
+bench on pepita/cifar10 drifted on both rungs (reference
+0.3129→0.3011, kernel 0.3228→0.2840) while digits cells were
+unchanged. A global precision flip silently re-baselines every
+recorded experiment cell, which is exactly what a salvage restore
+must not smuggle in. The call was reverted (evaluate.py diff
+empty); bench re-run confirms baseline val_acc restored
+(pepita 0.3129/0.3228, eqprop 0.6194/0.6222). The util is opt-in:
+callers that want TF32 enable it explicitly and own the numerics
+change in their own measurements.
+
 ## Progress
 
 | date | marker | evidence |
@@ -797,3 +819,4 @@ preserve the code itself, mirroring the P12 launcher archive).
 | 2026-12-13 | Phase 17: kernel docs rewritten to bound-only protocol | `kernel_backend_guide.md` rewritten (both copies identical): current protocol fields, explicit registration + dispatch arms, bind→finish_with_backend→parity/momentum gates, real parity-lock set, MEP reduced to Muon NS5. `docs/api/acceleration.md` corrected: AlgorithmFamily (12 actual), KernelRegistry signatures, submodule imports, Hebbian/SNN/MEP/EqProp sections, Export section deletion note, CoreTrainer sections replaced with finish_with_backend path. Readme rows aligned + README regenerated; mep docstring fixed. Diag 23→0 stale hits (deletion-context aware); readme-lock + MEP parity 4 passed. No named remainder in these docs. |
 | 2026-12-13 | Phase 18: dead dispatcher/compile/registry machinery deleted | `backends.py` → flags-only (HAS_CUPY/TRITON_IMPORTED probes verbatim; AutoDispatcher/KernelProfiler/benchmark/dispatch cluster had zero consumers); `compile.py` deleted whole (zero importers); KernelRegistry → registration table (get/get_best/get_best_for_shape + autotune/benchmark caches deleted, kept register/has/list_for/list_all); autotune test deleted with API; readme row + API registry sketch corrected, README regenerated. Suites 67 passed (equivalence/truth/reach/momentum/readme/undefined/ratchet); ruff/pyright clean. Diag zero refs to deleted names. spec.py audited live, kept. |
 | 2026-12-13 | Phase 19: salvage register + P18 archive | Operator audit of P18 deletions: one restore candidate (`enable_tf32`, not covered elsewhere — tracked in plan with first step, needs a call-site decision before restoring dead-code-free), all else archive-only with covered-elsewhere evidence (EqProp autograd shape untested/protocol-mismatched, maths in bound backend; profiler/autotune superseded by declared dispatch + census). Preserved P12-style: branch `archive/todo137-phase18-deleted-machinery` @ `746aac7b` + snapshots/resurrection register in `docs/archive/todo137_phase18_deleted/`. Docs-only; no code change. |
+| 2026-12-13 | Phase 20: enable_tf32 restored opt-in | Salvaged `enable_tf32` → `core/utils/device.py` (+ `core.utils` export, hermetic test). Unconditional `evaluate_cell` wiring tried and rejected on bench evidence (pepita val_acc drifted both rungs: ref 0.3129→0.3011, kernel 0.3228→0.2840; digits unchanged) — reverted, baseline numerics re-confirmed. Util is opt-in; callers own the precision change. Archive register updated. |
