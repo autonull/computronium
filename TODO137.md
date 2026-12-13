@@ -896,7 +896,27 @@ dict (the declarations they guarded — `memory_complexity` /
   `acceleration/__init__` registers every backend under every
   target. Trimming the declared axis to the selected
   {CPU, CUDA, TRITON} is a declaration decision, recorded here
-  rather than taken unilaterally.
+  rather than taken unilaterally. (Taken in Phase 24 below on
+  operator direction to continue.)
+
+## Phase 24 (2026-12-13) — HardwareTarget trimmed to constructed targets
+
+Reference audit (diag: `scripts/probes/todo137_phase24_purge_diag.py`):
+production only ever constructs or probes CPU/CUDA/TRITON —
+`kernel_config_of` sets CUDA-or-CPU, backends test
+`config.hardware in {CUDA, TRITON}`, and nothing parses a member by
+value. FPGA/NEUROMORPHIC/OPTICAL/CROSSBAR/QUANTUM had zero
+references in `computronium/` + `tests/`; their only effect was
+that `acceleration/__init__` registered every backend under targets
+nothing can select (8 per family). Deleted all five members; the
+enum now declares exactly the three constructed targets and the
+registration table carries 3 targets × 10 families. The stale API
+sketch (which listed CUPY/METAL/ANALOG instead) corrected to match.
+
+- Locks: truth+equivalence+reach+momentum+undefined+ratchet+
+  rung-parity+availability 91 passed. Ruff/pyright clean. Diag
+  after: members `[cpu, cuda, triton]`, 3 targets/family, 10
+  families; deleted members zero refs.
 
 ## Progress
 
@@ -926,3 +946,4 @@ dict (the declarations they guarded — `memory_complexity` /
 | 2026-12-13 | Phase 21: isolated dead functions deleted | AST audit over `computronium/acceleration/`: 8 definitions with zero prod/test/internal callers (`contrastive_delta`/`contrastive_hebbian_update`/`stdp_update`, `grid.load_2d`, `infer_algorithm_family`, `registry.list_by_axis`, `triton_kernel_regime`, `status._compile_states`) deleted with their `__all__`/import residue; readme Registry sketch corrected + README regenerated. Re-audit: zero isolated definitions remain (P12 launchers, `activation_name`, `pcalm_settle_loop`, CLI chains verified live). Suites 128 + 209 passed/75 skipped + snippet 1; ruff/pyright clean; diag zero refs. |
 | 2026-12-13 | Phase 22: KernelRegistry readers deleted | Method-level audit (107 public methods): every method live except `KernelRegistry.has`/`list_for`/`list_all` (0/1/0 qualified callers; consumers already enumerate `_backends`). Deleted all three; sole test caller migrated to `_backends.get(...)`; API sketch + stale `KernelRegistry.get` example corrected. Suites 66 + 183 passed/75 skipped; ruff/pyright clean; diag zero refs. |
 | 2026-12-13 | Phase 23: dead protocol methods deleted | Qualified-call audit: `KernelBackend.get_memory_stats`/`get_settle_telemetry` had 0 production callers (1 test call / 0). Deleted both from protocol + all 11 implementations, EqProp/PC/SNN `_last_settle_telemetry` dead stores, and the 2 truth-lock stats tests (declarations `memory_complexity`/`complexity_verified` stay). API + both guide copies corrected. Suites 87 + 41 passed; ruff/pyright clean; diag zero refs in acceleration. Remainder recorded: `HardwareTarget` declared-but-unselected members (operator decision). |
+| 2026-12-13 | Phase 24: HardwareTarget trimmed | Audit: only CPU/CUDA/TRITON ever constructed/probed (FPGA/NEUROMORPHIC/OPTICAL/CROSSBAR/QUANTUM 0 refs, no value parsing); deleted 5 members, registry now 3 targets × 10 families; stale API sketch (CUPY/METAL/ANALOG) corrected. Suites 91 passed; ruff/pyright clean. Resolves Phase 23's recorded operator-decision remainder. |

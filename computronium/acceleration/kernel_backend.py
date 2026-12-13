@@ -45,16 +45,17 @@ class AlgorithmFamily(StrEnum):
 
 
 class HardwareTarget(StrEnum):
-    """Supported hardware targets."""
+    """Hardware targets a kernel config can actually select.
+
+    Exactly the targets production constructs (`kernel_config_of`
+    sets CUDA-or-CPU; backends probe ``{CUDA, TRITON}``). The former
+    FPGA/NEUROMORPHIC/OPTICAL/CROSSBAR/QUANTUM members had no
+    reference anywhere and were deleted in TODO137 P24.
+    """
 
     CPU = "cpu"
     CUDA = "cuda"
     TRITON = "triton"
-    FPGA = "fpga"
-    NEUROMORPHIC = "neuromorphic"
-    OPTICAL = "optical"
-    CROSSBAR = "crossbar"
-    QUANTUM = "quantum"
 
 
 class LocalityLevel(StrEnum):

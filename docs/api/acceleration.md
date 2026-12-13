@@ -105,11 +105,6 @@ class HardwareTarget(StrEnum):
     CPU = "cpu"
     CUDA = "cuda"
     TRITON = "triton"
-    CUPY = "cupy"
-    METAL = "metal"
-    FPGA = "fpga"
-    NEUROMORPHIC = "neuromorphic"
-    ANALOG = "analog"
 ```
 
 ---
