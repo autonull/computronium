@@ -63,9 +63,10 @@ biases through the same transform unclipped).
   The blocker for these families is the pre-existing step-parity gap
   (TODO38 backend-reach finding), not momentum — declarations are
   seam-true and locked, and parity keeps correctness until each
-  family's step reproduces the composed step. (FA/FF digits
+  family's step reproduces the composed step. (FA/FF/PC digits
   closed 2026-12-13 via the bound-reference recipe, `eabbeaa1` +
-  `4d6799a6` — see TODO136 disposition row; PC/PEPITA remain.)
+  `4d6799a6` + `39c56c81` — see TODO136 disposition row; PEPITA
+  remains.)
 
 ## Phase 3 (2026-12-13) — DFA/TP/O1 declare; refusal reasons sharpened
 
