@@ -20,10 +20,12 @@ from computronium.acceleration.kernel_backend import (
     KernelConfig,
     LinearView,
     _LinearBoundBackend,
+    accuracy_of,
     cfg_float,
     cfg_str,
     clip_global_norm,
     credit_config,
+    credit_type_is,
     device_dtype_of,
     dynamics_config,
     flatten_batch,
@@ -126,7 +128,7 @@ class FFKernelBackend(_LinearBoundBackend):
                         self._momentum,
                     )
                 )
-            acc = (free_acts[-1].argmax(-1) == y).float().mean().item()
+            acc = accuracy_of(free_acts[-1], y)
         return {"loss": total.item(), "accuracy": acc}
 
     def train_step(self, x: Tensor, y: Tensor) -> dict[str, float]:
@@ -214,7 +216,7 @@ class PEPITAKernelBackend(_LinearBoundBackend):
         """
         credit = getattr(system, "credit", None)
         credit_cfg = getattr(credit, "config", None)
-        if str(getattr(credit_cfg, "credit_type", "")) != "pepita":
+        if not credit_type_is(credit_cfg, "pepita"):
             return
         if type(getattr(system, "substrate", None)).__name__ != "DigitalSubstrate":
             return
@@ -272,7 +274,7 @@ class PEPITAKernelBackend(_LinearBoundBackend):
                             self._momentum,
                         )
                     )
-            acc = (logits1.argmax(-1) == y.to(self._device)).float().mean().item()
+            acc = accuracy_of(logits1, y.to(self._device))
         return {"loss": loss2.item(), "accuracy": acc}
 
     def _reference_gradients(

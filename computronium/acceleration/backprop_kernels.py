@@ -25,6 +25,7 @@ from computronium.acceleration.kernel_backend import (
     AlgorithmFamily,
     KernelConfig,
     LinearView,
+    accuracy_of,
     cfg_str,
     device_dtype_of,
     extra_bool,
@@ -107,7 +108,7 @@ class BackpropKernelBackend:
         # Return metrics
         with torch.no_grad():
             loss = torch.nn.functional.cross_entropy(output, y).item()
-            acc = (output.argmax(-1) == y).float().mean().item()
+            acc = accuracy_of(output, y)
         return {"loss": loss, "accuracy": acc}
 
     def forward(self, x: Tensor) -> tuple[Tensor, tuple[list[Tensor], list[Tensor]]]:

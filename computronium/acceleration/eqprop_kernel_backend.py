@@ -16,12 +16,15 @@ from computronium.acceleration.kernel_backend import (
     KernelConfig,
     LinearView,
     _LinearBoundBackend,
+    class_target,
     clip_global_norm,
     credit_config,
+    credit_type_is,
     device_dtype_of,
     dynamics_config,
     extra_float,
     flatten_batch,
+    geometry_activation_name,
     heavy_ball,
     plain_stack_ok,
 )
@@ -91,7 +94,7 @@ class EqPropKernelBackend(_LinearBoundBackend):
         """
         credit_cfg = credit_config(system)
         dynamics_cfg = dynamics_config(system)
-        if str(getattr(credit_cfg, "credit_type", "")) != "thermodynamic_contrast":
+        if not credit_type_is(credit_cfg, "thermodynamic_contrast"):
             return
         if str(getattr(dynamics_cfg, "dynamics_type", "")) != "energy_minimization":
             return
@@ -101,11 +104,8 @@ class EqPropKernelBackend(_LinearBoundBackend):
             return
         if not plain_stack_ok(system, len(self._layers)):
             return
-        for module in getattr(system.geometry, "_layers", []) or []:
-            name = type(module).__name__.lower()
-            if name in {"relu", "tanh", "silu", "gelu"}:
-                self._activation = get_activation(name, default=torch.nn.Identity)
-                break
+        if (name := geometry_activation_name(system)) is not None:
+            self._activation = get_activation(name, default=torch.nn.Identity)
         self._settle_steps = int(getattr(dynamics_cfg, "max_steps", self._settle_steps))
         self._settle_step_size = float(getattr(dynamics_cfg, "step_size", 0.1))
         self._nudge_beta = float(getattr(dynamics_cfg, "beta", 0.5))
@@ -256,7 +256,7 @@ class EqPropKernelBackend(_LinearBoundBackend):
                         self._momentum,
                     )
                 )
-            metric_target = y.argmax(-1) if y.dim() > 1 else y
+            metric_target = class_target(y)
             loss = torch.nn.functional.cross_entropy(
                 free_acts[-1], metric_target.to(self._device)
             ).item()

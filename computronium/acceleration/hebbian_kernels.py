@@ -16,12 +16,15 @@ from computronium.acceleration.kernel_backend import (
     KernelConfig,
     LinearView,
     _LinearBoundBackend,
+    accuracy_of,
     clip_global_norm,
     credit_config,
+    credit_type_is,
     device_dtype_of,
     dynamics_config,
     extra_float,
     flatten_batch,
+    geometry_activation_name,
     heavy_ball,
 )
 from computronium.core.utils.activations import get_activation
@@ -78,7 +81,7 @@ class HebbianKernelBackend(_LinearBoundBackend):
         """
         credit_cfg = credit_config(system)
         dynamics_cfg = dynamics_config(system)
-        if str(getattr(credit_cfg, "credit_type", "")) != "temporal_trace":
+        if not credit_type_is(credit_cfg, "temporal_trace"):
             return
         if str(getattr(dynamics_cfg, "dynamics_type", "")) != "instantaneous":
             return
@@ -92,11 +95,8 @@ class HebbianKernelBackend(_LinearBoundBackend):
         params = getattr(system.geometry, "params", None)
         if params is None or len(params) != 2 * len(self._layers):
             return
-        for module in getattr(system.geometry, "_layers", []) or []:
-            name = type(module).__name__.lower()
-            if name in {"relu", "tanh", "silu", "gelu"}:
-                self._activation = get_activation(name, default=torch.nn.Identity)
-                break
+        if (name := geometry_activation_name(system)) is not None:
+            self._activation = get_activation(name, default=torch.nn.Identity)
         self._a_plus = float(getattr(credit_cfg, "a_plus", 1.0))
         self._a_minus = float(getattr(credit_cfg, "a_minus", 1.0))
         self._credit_clip = float(getattr(credit_cfg, "grad_clip", 0.0))
@@ -136,7 +136,7 @@ class HebbianKernelBackend(_LinearBoundBackend):
                     )
                 )
             loss = torch.nn.functional.cross_entropy(output, y).item()
-            acc = (output.argmax(-1) == y).float().mean().item()
+            acc = accuracy_of(output, y)
         return {"loss": loss, "accuracy": acc}
 
     def train_step(self, x: Tensor, y: Tensor) -> dict[str, float]:

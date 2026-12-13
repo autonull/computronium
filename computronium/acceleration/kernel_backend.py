@@ -352,6 +352,34 @@ def flatten_batch(x: Tensor) -> Tensor:
     return x.view(x.size(0), -1) if x.dim() > 2 else x
 
 
+def credit_type_is(credit_cfg: object | None, expected: str) -> bool:
+    """Whether the bound credit config declares ``expected`` as its type."""
+    return str(getattr(credit_cfg, "credit_type", "")) == expected
+
+
+def geometry_activation_name(system: System) -> str | None:
+    """Class name of the geometry's own activation layer, if it has one.
+
+    The first relu/tanh/silu/gelu entry in ``geometry._layers``; ``None``
+    when the geometry exposes no named activation module.
+    """
+    for module in getattr(system.geometry, "_layers", []) or []:
+        name = type(module).__name__.lower()
+        if name in {"relu", "tanh", "silu", "gelu"}:
+            return name
+    return None
+
+
+def class_target(y: Tensor) -> Tensor:
+    """Class indices for a target batch: argmax of one-hot rows, else as-is."""
+    return y.argmax(-1) if y.dim() > 1 else y
+
+
+def accuracy_of(logits: Tensor, target: Tensor) -> float:
+    """Fraction of samples whose argmax class equals ``target``."""
+    return (logits.argmax(-1) == target).float().mean().item()
+
+
 class _LinearBoundBackend:
     """Shared ``bind_system`` for backends over a bound dense stack.
 
@@ -390,17 +418,21 @@ __all__ = [
     "KernelConfig",
     "KernelRegistry",
     "LinearView",
+    "accuracy_of",
     "cfg_float",
     "cfg_int",
     "cfg_str",
+    "class_target",
     "clip_global_norm",
     "credit_config",
+    "credit_type_is",
     "device_dtype_of",
     "dynamics_config",
     "extra_bool",
     "extra_float",
     "extra_str",
     "flatten_batch",
+    "geometry_activation_name",
     "heavy_ball",
     "linear_views",
     "plain_stack_ok",

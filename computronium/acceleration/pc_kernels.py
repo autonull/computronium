@@ -15,6 +15,7 @@ from computronium.acceleration.kernel_backend import (
     KernelConfig,
     LinearView,
     _LinearBoundBackend,
+    accuracy_of,
     clip_global_norm,
     credit_config,
     device_dtype_of,
@@ -22,6 +23,7 @@ from computronium.acceleration.kernel_backend import (
     extra_float,
     extra_str,
     flatten_batch,
+    geometry_activation_name,
     heavy_ball,
 )
 
@@ -89,11 +91,8 @@ class PCKernelBackend(_LinearBoundBackend):
         params = getattr(system.geometry, "params", None)
         if params is None or len(params) != 2 * len(self._layers):
             return
-        for module in getattr(system.geometry, "_layers", []) or []:
-            name = type(module).__name__.lower()
-            if name in {"relu", "tanh", "silu", "gelu"}:
-                self._activation = name
-                break
+        if (name := geometry_activation_name(system)) is not None:
+            self._activation = name
         self._settle_steps = int(getattr(dynamics_cfg, "max_steps", 10))
         self._settle_step_size = min(
             float(getattr(dynamics_cfg, "step_size", 0.1)), 0.5
@@ -202,7 +201,7 @@ class PCKernelBackend(_LinearBoundBackend):
                         self._momentum,
                     )
                 )
-            acc = (free_acts[-1].argmax(-1) == y).float().mean().item()
+            acc = accuracy_of(free_acts[-1], y)
         return {"loss": total.item(), "accuracy": acc}
 
 

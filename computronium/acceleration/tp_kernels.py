@@ -16,14 +16,17 @@ from computronium.acceleration.kernel_backend import (
     KernelConfig,
     LinearView,
     _LinearBoundBackend,
+    accuracy_of,
     cfg_float,
     cfg_int,
     cfg_str,
     clip_global_norm,
     credit_config,
+    credit_type_is,
     device_dtype_of,
     dynamics_config,
     flatten_batch,
+    geometry_activation_name,
     heavy_ball,
 )
 from computronium.core.losses import one_hot_like
@@ -101,7 +104,7 @@ class TPKernelBackend(_LinearBoundBackend):
         """
         credit_cfg = credit_config(system)
         dynamics_cfg = dynamics_config(system)
-        if str(getattr(credit_cfg, "credit_type", "")) != "target_inversion":
+        if not credit_type_is(credit_cfg, "target_inversion"):
             return
         if str(getattr(dynamics_cfg, "dynamics_type", "")) != "predictive_settling":
             return
@@ -114,11 +117,8 @@ class TPKernelBackend(_LinearBoundBackend):
         params = getattr(system.geometry, "params", None)
         if params is None or len(params) != 2 * len(self._forward_layers):
             return
-        for module in getattr(system.geometry, "_layers", []) or []:
-            name = type(module).__name__.lower()
-            if name in {"relu", "tanh", "silu", "gelu"}:
-                self._activation = get_activation(name, default=torch.nn.Tanh)
-                break
+        if (name := geometry_activation_name(system)) is not None:
+            self._activation = get_activation(name, default=torch.nn.Tanh)
         self._max_steps = int(getattr(dynamics_cfg, "max_steps", 10))
         self._step_size = min(float(getattr(dynamics_cfg, "step_size", 0.1)), 0.5)
         self._beta = float(getattr(dynamics_cfg, "beta", 0.5))
@@ -217,9 +217,9 @@ class TPKernelBackend(_LinearBoundBackend):
         """Compute metrics from outputs."""
         with torch.no_grad():
             nudged_loss = torch.nn.functional.cross_entropy(nudged_output, y).item()
-            nudged_acc = (nudged_output.argmax(-1) == y).float().mean().item()
+            nudged_acc = accuracy_of(nudged_output, y)
             free_loss = torch.nn.functional.cross_entropy(post_output, y).item()
-            free_acc = (post_output.argmax(-1) == y).float().mean().item()
+            free_acc = accuracy_of(post_output, y)
             energy = nudged_output.pow(2).sum().item()
             free_energy = post_output.pow(2).sum().item()
         return {

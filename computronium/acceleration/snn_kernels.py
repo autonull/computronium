@@ -15,8 +15,11 @@ from computronium.acceleration.kernel_backend import (
     KernelConfig,
     LinearView,
     _LinearBoundBackend,
+    accuracy_of,
+    class_target,
     clip_global_norm,
     credit_config,
+    credit_type_is,
     device_dtype_of,
     dynamics_config,
     extra_float,
@@ -84,7 +87,7 @@ class SNNKernelBackend(_LinearBoundBackend):
         """
         credit_cfg = credit_config(system)
         dynamics_cfg = dynamics_config(system)
-        if str(getattr(credit_cfg, "credit_type", "")) != "temporal_trace":
+        if not credit_type_is(credit_cfg, "temporal_trace"):
             return
         if str(getattr(dynamics_cfg, "dynamics_type", "")) != "spike_integration":
             return
@@ -185,10 +188,10 @@ class SNNKernelBackend(_LinearBoundBackend):
                         self._momentum,
                     )
                 )
-            target = y.argmax(-1) if y.dim() > 1 else y
+            target = class_target(y)
             target_on = target.to(self._device)
             loss = torch.nn.functional.cross_entropy(acts[-1], target_on).item()
-            acc = (acts[-1].argmax(-1) == target_on).float().mean().item()
+            acc = accuracy_of(acts[-1], target_on)
         return {"loss": loss, "accuracy": acc, "free_accuracy": acc}
 
     def forward(self, x: Tensor) -> tuple[Tensor, list[Tensor]]:

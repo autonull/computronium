@@ -15,12 +15,16 @@ from computronium.acceleration.kernel_backend import (
     KernelConfig,
     LinearView,
     _LinearBoundBackend,
+    accuracy_of,
     cfg_float,
+    class_target,
     clip_global_norm,
     credit_config,
+    credit_type_is,
     device_dtype_of,
     dynamics_config,
     flatten_batch,
+    geometry_activation_name,
     heavy_ball,
 )
 from computronium.core.losses import compute_loss
@@ -77,7 +81,7 @@ class MEPKernelBackend(_LinearBoundBackend):
         """
         credit_cfg = credit_config(system)
         dynamics_cfg = dynamics_config(system)
-        if str(getattr(credit_cfg, "credit_type", "")) != "gradient":
+        if not credit_type_is(credit_cfg, "gradient"):
             return
         if str(getattr(dynamics_cfg, "dynamics_type", "")) != "instantaneous":
             return
@@ -89,11 +93,8 @@ class MEPKernelBackend(_LinearBoundBackend):
         params = getattr(system.geometry, "params", None)
         if params is None or len(params) != 2 * len(self._transition_modules):
             return
-        for module in getattr(system.geometry, "_layers", []) or []:
-            name = type(module).__name__.lower()
-            if name in {"relu", "tanh", "silu", "gelu"}:
-                self._activation = get_activation(name, default=torch.nn.Identity)
-                break
+        if (name := geometry_activation_name(system)) is not None:
+            self._activation = get_activation(name, default=torch.nn.Identity)
         self._train_biases = bool(getattr(credit_cfg, "train_biases", False))
         self._loss_fn = getattr(system, "loss_fn", None)
         self._nudge_beta = float(getattr(dynamics_cfg, "beta", 0.0))
@@ -220,8 +221,8 @@ class MEPKernelBackend(_LinearBoundBackend):
             self._apply_weight_grads(clipped)
             if self._train_biases:
                 self._apply_bias_grads(biases, grads, len(weights))
-            target = y.argmax(-1) if y.dim() > 1 else y
-            acc = (output.argmax(-1) == target).float().mean().item()
+            target = class_target(y)
+            acc = accuracy_of(output, target)
         return {"loss": loss.item(), "accuracy": acc}
 
     def train_step(self, x: Tensor, y: Tensor) -> dict[str, float]:

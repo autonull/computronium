@@ -19,8 +19,10 @@ from computronium.acceleration.kernel_backend import (
     KernelConfig,
     LinearView,
     _LinearBoundBackend,
+    accuracy_of,
     cfg_float,
     cfg_str,
+    class_target,
     clip_global_norm,
     device_dtype_of,
     flatten_batch,
@@ -133,9 +135,9 @@ class FAKernelBackend(_LinearBoundBackend):
             self._backward_reference(activations, delta_out)
         )
         self.update_weights(gradients, self._lr if hasattr(self, "_lr") else 0.01)
-        target = y.argmax(-1) if y.dim() > 1 else y
+        target = class_target(y)
         with torch.no_grad():
-            acc = (output.argmax(-1) == target).float().mean().item()
+            acc = accuracy_of(output, target)
         return {"loss": loss.item(), "accuracy": acc}
 
     def _backward_reference(

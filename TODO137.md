@@ -1281,6 +1281,34 @@ read in their own files (report rendering, status `asdict` tables).
   acceleration 0 sites (survives only inside the shared helpers);
   `evidence_ids` 0 refs.
 
+## Phase 39 (2026-12-13) — bind/train-step fragment helpers consolidated
+
+Four findings (diag: `scripts/probes/todo137_phase39_purge_diag.py`):
+
+- The geometry activation scan (first relu/tanh/silu/gelu layer in
+  `geometry._layers`) was copied into five `_bind_reference` methods
+  (TP/EqProp/Hebbian/MEP feed the name to `get_activation`, PC stores the
+  name). Shared `geometry_activation_name` in `kernel_backend`.
+- The credit-type guard (`str(getattr(credit_cfg, "credit_type", ""))
+  != "<family>"`) repeated in six `_bind_reference` methods. Shared
+  `credit_type_is`.
+- The class-target idiom (`y.argmax(-1) if y.dim() > 1 else y`) repeated
+  at four train-step sites. Shared `class_target`.
+- The accuracy idiom (`(logits.argmax(-1) ==
+  target).float().mean().item()`) repeated at ten train-step sites.
+  Shared `accuracy_of`.
+
+Considered and kept: the `x.to(device=self._device, dtype=self._dtype)` +
+`flatten_batch` pair (14 sites) — two trivial calls; a combined helper
+would need device/dtype plumbing for no semantic gain.
+`ImplementationSpec` fields all have readers (P38's `evidence_ids` was the
+only dead one).
+
+- Locks: momentum+truth+reach+rung/attach parity+undefined+triton
+  availability/defect audit+FA dispatch+grid convention+all nine parity
+  locks 153 passed. Ruff/pyright clean. Diag after: each idiom survives
+  only inside its shared helper (1 site each).
+
 ## Progress
 
 | date | marker | evidence |
@@ -1324,3 +1352,4 @@ read in their own files (report rendering, status `asdict` tables).
 | 2026-12-13 | Phase 36: dead seam + bind/plain-stack/batched-outer dedup | Deleted dead `MEPKernelBackend._apply_gradient` (0 refs, wrong-sign `add_` vs live pair's `sub_`); `_plain_stack_ok` → shared `kernel_backend.plain_stack_ok`; `bind_system` ×8 copies → `_LinearBoundBackend` base (`_layers_attr`/`_on_bind` hooks, nine classes inherit); identical FA/TP batched-outer Triton kernels → one `grid.batched_outer_kernel`, both modules alias (census paths unchanged; grid-convention pin 3→2). Locks 145 passed + full acceleration 264 passed/75 skipped; ruff/pyright clean. |
 | 2026-12-13 | Phase 37: config-extraction dedup + privatized constants | `credit_config`/`dynamics_config` helpers replace ×7 copied extraction pairs; `device_dtype_of` replaces ×10 initialize preambles (3 spellings, 2 ruff-ignores died); 7 Triton flags (`TRITON_IMPORTED_*`/`HAS_TRITON_*`) → module-local `_HAS_TRITON`, `PROMOTED_STATUSES`/`BASELINE_PATH` → `_`-prefixed, all dropped from `__all__` (0 external refs). Locks 153 passed; ruff/pyright clean. |
 | 2026-12-13 | Phase 38: extra-access migration + flatten dedup + dead field | 12 raw `extra.get` sites (backprop/hebbian/snn, 12 type-ignores) → `cfg_str`/`extra_float`/`extra_bool` shared helpers; flatten idiom ×14 sites → `flatten_batch`; dead `ImplementationSpec.evidence_ids` field deleted (sole occurrence was its declaration). Locks 153 passed; ruff/pyright clean. |
+| 2026-12-13 | Phase 39: fragment helpers consolidated | `geometry_activation_name` (×5 scan copies), `credit_type_is` (×6 guards), `class_target` (×4), `accuracy_of` (×10) → shared `kernel_backend` helpers; device+flatten pair considered and kept. Locks 153 passed; ruff/pyright clean. |
