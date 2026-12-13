@@ -161,6 +161,45 @@ biases through the same transform unclipped).
   rate-encoded spikes make one-step parity RNG-dependent), MEP (kernel
   step NaN on the routing cell — bisect `contrastive_update` first).
 
+## Phase 6 (2026-12-13) — MEP NaN fixed (beta threading), bound mirror with routing
+
+- Defect fix (single source): `kernel_config_of` now sets the
+  `KernelConfig.beta` field from the credit config. Beta rode only in
+  `extra` while the field defaulted to 0.0, so every beta-dividing
+  backend (MEP/O1/Tile/contrastive) read 0.0 on composed attaches and
+  the legacy MEP step produced NaN deltas (0/0 on identical free/nudged
+  hidden acts). Locked in `test_mep_reference_parity_lock.py`.
+- Bound alignment (PC/FA recipe in `mep_kernels.py`): exact task-loss
+  autograd at the dynamics-nudged output (the pipeline's NUDGED phase),
+  weights global-norm clipped, biases (``train_biases`` only) unclipped,
+  heavy ball throughout. The routing P-axis is constitutive for this
+  coordinate (the dispatch arm selects MEP only under routing
+  plasticity), so the bound kernel adopts the bound law + context and
+  mirrors ψ-step-then-modulate (modulation reads gate_logits only —
+  deterministic in x; the Gumbel active_routes feed nothing downstream).
+- Gate fix (`experiment/kernel/evaluate.py` `_check_step_parity`): the
+  reference step now engages plasticity for joint systems (fresh ψ +
+  context, as `JointSystem.train_step` does). Before, the gate compared
+  kernels against a plasticity-free step the composed system never
+  takes. FastWeight-arm cells get the same like-for-like comparison
+  (their bound delegate already runs the full pipeline).
+- Measured: diag bitwise exact with routing engaged (cosine 1.0,
+  max_abs_diff 0; 3 repeated-batch steps identical), routing lock by
+  manual seeded-projection arithmetic. Families bench: `mep/digits`
+  rung=kernel, 0.38s vs reference 0.62s; val_acc 0.3722 vs 0.3639 ep2 —
+  step parity is bitwise on identical batches, so the val gap is
+  batch-order RNG (gate probe + per-step Gumbel draws shift the
+  trainer's shuffle between rungs), recorded honestly rather than as
+  comparability. Suites: mep locks (3) + momentum/attach 25 passed,
+  backend-reach/attach/triton-availability 39 passed; ruff/pyright
+  clean on changed files.
+- Still refusing / unreachable: EqProp (Adam inner kernel — bound
+  mirror onto the euclidean update is the first step), Tile (delegate
+  missing), contrastive variants (no KernelConfig path — note beta
+  threading now reaches them via `kernel_config_of` should a variant
+  arm ever dispatch), DFA/O1 (no dispatch arm), SNN (spike settle
+  mirror + Bernoulli rate-encoded spikes make parity RNG-dependent).
+
 ## Progress
 
 | date | marker | evidence |
@@ -171,3 +210,4 @@ biases through the same transform unclipped).
 | 2026-12-13 | Phase 3: DFA/TP/O1 declare at seams | `6123d198`: DFA `update_weights`, TP `_apply_updates` (weights only), O1MemoryEPv2 `_apply_gradient` buffer via shared `heavy_ball` and declare `supports_momentum`; refusal lock now EqProp+Tile only. Reasons recorded in Phase 3 (EqProp inner kernel is Adam; Tile delegate missing tree-wide; contrastive variants have no KernelConfig path). Momentum+attach locks 21 passed, regression suites 54 passed, pyright clean on changed files. |
 | 2026-12-13 | Phase 4: TP composes + attaches at momentum 0.9 | Legality: `target_inversion` added to `PREDICTIVE_SETTLING_CREDITS` (single source) — TP's declared composition was void, so the Phase 3 declaration had no cell. Bound TP kernel mirrors the reference settle + transpose credit (dynamics knobs, `feedback_scale`, geometry activation, `learning_rate`, global clip, free-settle `forward`); legacy path/fallbacks unchanged. Diag: cosine 0.896 → 1.0, max_abs 1.8e-12. Families bench: tp/digits rung=kernel 1.05s vs 1.25s reference, val_acc identical 0.0806 ep2; FA/FF/PC/PEPITA still attach. Locks: new `test_tp_reference_parity_lock`; momentum+attach+TP 22 passed, legality/search-space/backend-reach/audit/triton/system-spec 67+46+34 passed, pyright clean. Remaining refusals/unreachable named with first steps in Phase 4 (EqProp/Tile/contrastive refuse; DFA/O1 no arm; SNN/Hebbian zero reference step; MEP kernel NaN). |
 | 2026-12-13 | Phase 5: Hebbian bound mirror + gate zero-step fix | Bound Hebbian kernel adopts geometry activation + `a_plus`/`a_minus`/credit clip; rate-STDP step mirrored weights-only (equal starting gains → both steps identically zero, forward exact). `_compare_deltas` now passes identical zero steps (cosine undefined at zero norm read as mismatch); zero-vs-nonzero still refuses, locked. Diag forward cosine 0.8008 → 1.0. Families bench: hebbian/digits rung=kernel 0.53s vs 0.66s reference, val_acc identical 0.1056 ep2; FA/FF/PC/TP/PEPITA still attach. Locks: new `test_hebbian_reference_parity_lock` + gate zero-step lock; momentum+hebbian+attach 23 passed, backend-reach green, pyright clean. Refusals sharpened in Phase 5 (SNN RNG-dependent parity; MEP NaN bisect first). |
+| 2026-12-13 | Phase 6: MEP beta fix + bound mirror with routing | `kernel_config_of` threads credit beta onto the `KernelConfig.beta` field (was extra-only; field default 0.0 made beta-dividing backends NaN on composed attaches). Bound MEP kernel mirrors nudged-output autograd (weights clipped, biases per `train_biases` unclipped, heavy ball) and adopts the routing law (ψ step + modulate); attach gate's reference step now engages plasticity for joint systems. Diag bitwise exact (was NaN; beta-fix-only legacy cosine 0.125). Families bench: mep/digits rung=kernel 0.38s vs 0.62s reference; val_acc 0.3722 vs 0.3639 ep2 (batch-order RNG from gate probe + Gumbel draws; step parity bitwise on identical batches). Locks: new `test_mep_reference_parity_lock` (gradient step, routing step by manual seeded arithmetic, beta threading); mep+momentum+attach 25 passed, backend-reach/attach/triton 39 passed, ruff/pyright clean. |

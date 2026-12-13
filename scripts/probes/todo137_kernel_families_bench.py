@@ -9,12 +9,14 @@ local_goodness) on digits, FF (local_goodness) on digits, TP
 (TODO137 Phase 4) once its cell composed and its bound step reproduced
 the reference step; Hebbian (temporal_trace) on digits added 2026-12-13
 (TODO137 Phase 5) — at the starting equal gains both steps are zero and
-the parity gate's zero-vs-zero agreement keeps the rung. The rung
+the parity gate's zero-vs-zero agreement keeps the rung; MEP (routing +
+gradient) on digits added 2026-12-13 (TODO137 Phase 6) once its NaN
+(beta threading) was fixed and its bound step reproduced the reference
+step. The rung
 actually run is recorded in the evaluation params; walltime and val_acc
-comparability are the questions. SNN/MEP seams are locked in
-``tests/property/test_kernel_momentum_lock.py``; their cells are inert,
-unreachable, or NaN at starting settings on digits (TODO136 F9/F10,
-TODO137 Phase 5 diag).
+comparability are the questions. SNN seam is locked in
+``tests/property/test_kernel_momentum_lock.py``; its cell is inert at
+starting settings on digits (TODO136 F9/F10, TODO137 Phase 5 diag).
 
 Run: uv run python scripts/probes/todo137_kernel_families_bench.py
 """
@@ -106,6 +108,11 @@ def main() -> None:
         (
             "hebbian/digits",
             _coordinate("digits", credit="temporal_trace"),
+            "digits",
+        ),
+        (
+            "mep/digits",
+            _coordinate("digits", plasticity="routing"),
             "digits",
         ),
     ]

@@ -358,6 +358,23 @@ def _check_step_parity(
         system.detach_kernel_backend()
 
     try:
+        # Joint (plastic) systems train through the P-axis in their own
+        # train_step; the reference step must engage it too, or the gate
+        # compares the kernel against a step the composed system never
+        # takes (TODO137 Phase 6: routing cell).
+        plasticity_value: object | None = None
+        context_value: object | None = None
+        psi_value: dict[str, torch.Tensor] | None = None
+        plasticity = getattr(system, "plasticity", None)
+        initial_psi = getattr(plasticity, "initial_psi", None)
+        context = getattr(system, "context", None)
+        if callable(initial_psi) and context is not None:
+            plasticity_value = plasticity
+            context_value = context
+            psi_value = cast(
+                "dict[str, torch.Tensor]",
+                initial_psi(context, batch_size=probe_x.shape[0]),
+            )
         run_train_step(
             system.substrate,
             system.geometry,
@@ -366,6 +383,9 @@ def _check_step_parity(
             system.update,
             probe_x,
             probe_y,
+            plasticity=plasticity_value,
+            psi=psi_value,
+            context=context_value,
             loss_fn=getattr(system, "loss_fn", None),
         )
     except Exception as exc:
