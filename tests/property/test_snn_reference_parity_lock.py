@@ -178,3 +178,29 @@ def test_bound_snn_kernel_reproduces_reference_timing_step() -> None:
             torch.testing.assert_close(params[name].detach(), expected[name])
     for name, before in biases0.items():
         torch.testing.assert_close(params[name].detach(), before)
+
+
+def test_lif_step_triton_matches_constant_current_loop() -> None:
+    """TODO137 P12: the wired LIF wrapper (constant-current kernel mode)
+    reproduces the bound settle loop step for step on CPU and CUDA."""
+    import pytest
+
+    from computronium.acceleration.snn_kernels import lif_step_triton
+
+    devices = ["cpu"] + (["cuda"] if torch.cuda.is_available() else [])
+    for device in devices:
+        torch.manual_seed(9)
+        current = torch.randn(4, 6, device=device)
+        v_expected = torch.zeros(4, 6, device=device)
+        v_actual = torch.zeros(4, 6, device=device)
+        for _ in range(5):
+            v_expected += 0.5 * (-v_expected + current)
+            spikes_expected = v_expected > 0.5
+            v_expected = torch.where(
+                spikes_expected, torch.zeros_like(v_expected), v_expected
+            )
+            v_actual, spikes = lif_step_triton(v_actual, current, 0.5, 0.5)
+            torch.testing.assert_close(spikes, spikes_expected.float())
+            torch.testing.assert_close(v_actual, v_expected, atol=1e-6, rtol=1e-5)
+    if not torch.cuda.is_available():
+        pytest.skip("cuda leg not run")

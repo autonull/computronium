@@ -6,7 +6,5 @@
   "hebbian_kernels._hebbian_update_kernel": "compiles",
   "pc_kernels._pc_prediction_kernel": "compiles",
   "pcalm_kernels._FUSED_UPDATE_KERNEL": "compiles",
-  "snn_kernels._contrastive_stdp_kernel": "compiles",
-  "snn_kernels._lif_step_kernel": "compiles",
-  "snn_kernels._stdp_update_kernel": "compiles"
+  "snn_kernels._lif_step_kernel": "compiles"
 }

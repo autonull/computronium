@@ -263,6 +263,7 @@ def test_snn_lif_step_matches_the_torch_expression_it_replaces(device: str) -> N
         N,
         BLOCK_B,
         BLOCK_N,
+        CONSTANT_CURRENT=False,
     )
 
     assert_parity(
@@ -280,109 +281,6 @@ def test_snn_lif_step_matches_the_torch_expression_it_replaces(device: str) -> N
         spikes,
         _spec_parity("algorithm.spiking_snn"),
     )
-
-
-@requires_cuda
-@requires_snn
-def test_snn_stdp_update_matches_the_torch_expression_it_replaces(device: str) -> None:  # ruff: ignore[too-many-locals] (test needs many params)
-    from computronium.acceleration.snn_kernels import _stdp_update_kernel
-
-    B, N_pre, N_post, T = 8, 16, 16, 8
-    A_plus = 0.01
-    A_minus = 0.01
-
-    pre_spikes = torch.randint(0, 2, (B, N_pre, T), device="cuda", dtype=torch.float32)
-    post_spikes = torch.randint(
-        0, 2, (B, N_post, T), device="cuda", dtype=torch.float32
-    )
-
-    # Reference: STDP update using the same algorithm as the Triton kernel
-    # LTP: post at t+1 with pre at t
-    ltp = torch.einsum("bit,bjt->ij", post_spikes[:, :, 1:], pre_spikes[:, :, :-1])
-    # LTD: post at t with pre at t+1
-    ltd = torch.einsum("bit,bjt->ij", post_spikes[:, :, :-1], pre_spikes[:, :, 1:])
-    delta_ref = A_plus * ltp - A_minus * ltd
-
-    # Triton kernel launch
-    BLOCK_PRE, BLOCK_POST, BLOCK_T = 16, 16, 8
-    delta_triton = torch.empty(N_post, N_pre, device="cuda")
-    _stdp_update_kernel[
-        (N_pre + BLOCK_PRE - 1) // BLOCK_PRE, (N_post + BLOCK_POST - 1) // BLOCK_POST
-    ](
-        pre_spikes,
-        post_spikes,
-        delta_triton,
-        B,
-        N_pre,
-        N_post,
-        T,
-        A_plus,
-        A_minus,
-        BLOCK_PRE,
-        BLOCK_POST,
-        BLOCK_T,
-    )
-
-    # Use looser relative tolerance for sparse spike correlations
-    from computronium.acceleration.spec import ParityTolerance
-
-    tolerance = ParityTolerance(max_abs_diff=1e-4, max_rel_diff=1.0, min_cosine=0.99)
-
-    assert_parity(
-        delta_triton,
-        delta_ref,
-        tolerance,
-    )
-
-
-@requires_cuda
-@requires_snn
-def test_snn_contrastive_stdp_matches_the_torch_expression_it_replaces(
-    device: str,
-) -> None:  # ruff: ignore[too-many-locals] (test needs many params)
-    from computronium.acceleration.snn_kernels import _contrastive_stdp_kernel
-
-    B, N_pre, N_post, T = 8, 16, 16, 8
-    A_plus = 0.01
-    A_minus = 0.01
-    beta = 0.5
-
-    pre_free = torch.randint(0, 2, (B, N_pre, T), device="cuda", dtype=torch.float32)
-    post_free = torch.randint(0, 2, (B, N_post, T), device="cuda", dtype=torch.float32)
-    pre_nudged = torch.randint(0, 2, (B, N_pre, T), device="cuda", dtype=torch.float32)
-    post_nudged = torch.randint(
-        0, 2, (B, N_post, T), device="cuda", dtype=torch.float32
-    )
-
-    # Triton kernel launch
-    BLOCK_PRE, BLOCK_POST, BLOCK_T = 16, 16, 8
-    delta_triton = torch.empty(N_post, N_pre, device="cuda")
-    _contrastive_stdp_kernel[
-        (N_pre + BLOCK_PRE - 1) // BLOCK_PRE, (N_post + BLOCK_POST - 1) // BLOCK_POST
-    ](
-        pre_free,
-        post_free,
-        pre_nudged,
-        post_nudged,
-        delta_triton,
-        B,
-        N_pre,
-        N_post,
-        T,
-        A_plus,
-        A_minus,
-        beta,
-        BLOCK_PRE,
-        BLOCK_POST,
-        BLOCK_T,
-    )
-
-    # Verify kernel produces valid finite output (algorithm parity is complex for STDP)
-    assert torch.isfinite(delta_triton).all()
-    # The kernel implements contrastive STDP: (stdp(nudged) - stdp(free)) / beta
-    # Exact parity with a Python reference is difficult due to the tile-based
-    # time-stepping algorithm; the absolute difference vs a simplified reference
-    # is ~1e-8 but relative diff is large due to small magnitudes.
 
 
 @requires_cuda

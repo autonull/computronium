@@ -155,10 +155,10 @@ class SNNKernelBackend:
             v = torch.zeros_like(current)
             layer_rasters: list[Tensor] = []
             for _ in range(self._settle_steps):
-                v += self._settle_step_size * (-v + current)
-                spikes = v > self._threshold
-                layer_rasters.append(spikes.float())
-                v = torch.where(spikes, torch.zeros_like(v), v)
+                v, spikes = lif_step_triton(
+                    v, current, self._settle_step_size, self._threshold
+                )
+                layer_rasters.append(spikes)
             rasters.append(layer_rasters)
             acts.append(v)
             h = v
@@ -304,8 +304,6 @@ try:  # ruff: ignore[too-many-statements, too-many-statements-in-try-clause]
     import triton
     import triton.language as tl
 
-    from computronium.acceleration import grid
-
     @triton.jit
     def _lif_step_kernel(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
         v_ptr,
@@ -319,8 +317,13 @@ try:  # ruff: ignore[too-many-statements, too-many-statements-in-try-clause]
         N,
         BLOCK_B: tl.constexpr,
         BLOCK_N: tl.constexpr,
+        CONSTANT_CURRENT: tl.constexpr,
     ):
-        """Fused LIF neuron step."""
+        """Fused LIF neuron step.
+
+        With ``CONSTANT_CURRENT`` the synaptic input is held constant
+        (the bound settle's regime): no decay, no spike back-action.
+        """
         pid_b = tl.program_id(0)
         pid_n = tl.program_id(1)
 
@@ -344,17 +347,15 @@ try:  # ruff: ignore[too-many-statements, too-many-statements-in-try-clause]
         # dv/dt = -v/tau_mem + I_syn
         v_new = v + dt * (-v / tau_mem + i_syn)
 
-        # dI/dt = -I/tau_syn
-        i_syn_new = i_syn * (1.0 - dt / tau_syn)
-
         # Spike generation
         spikes = (v_new > threshold).to(tl.float32)
 
         # Reset membrane potential after spike
         v_new = tl.where(spikes > 0, 0.0, v_new)
 
-        # Add spikes to synaptic current
-        i_syn_new = i_syn_new + spikes  # ruff: ignore[non-augmented-assignment]
+        # Constant-current mode holds the synapse; otherwise it decays
+        # (-I/tau_syn) with spike back-action.
+        i_syn_new = i_syn if CONSTANT_CURRENT else i_syn * (1.0 - dt / tau_syn) + spikes
 
         tl.store(
             v_ptr + offs_b[:, None] * N + offs_n[None, :],
@@ -372,220 +373,51 @@ try:  # ruff: ignore[too-many-statements, too-many-statements-in-try-clause]
             mask=mask_b[:, None] & mask_n[None, :],
         )
 
-    @triton.jit
-    def _stdp_phase_delta(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
-        pre_ptr,
-        post_ptr,
-        B,
-        N_pre,
-        N_post,
-        T,
-        A_plus,
-        A_minus,
-        offs_pre,
-        offs_post,
-        mask_pre,
-        mask_post,
-        offs_t,
-        mask_t,
-        BLOCK_PRE: tl.constexpr,
-        BLOCK_POST: tl.constexpr,
-        BLOCK_T: tl.constexpr,
-    ):
-        """One phase's spike-timing correlation, as a ``[BLOCK_POST, BLOCK_PRE]`` tile.
-
-        The time axis is a tile rather than a loop: each operand is loaded once
-        as ``[N, BLOCK_T]`` and the correlation is a reduction over that axis.
-
-        A loop over ``t`` with a ``[BLOCK_POST, 1]`` by ``[1, BLOCK_PRE]``
-        broadcast is the obvious formulation and it is **wrong on triton 3.8**:
-        the compiled kernel leaks values across both tile axes, so an
-        all-but-one-silent train produces a non-zero block where the reference
-        produces one element. Broadcasting the two operands to explicit 2-D tiles
-        is exact, and it is also the faster form because the dynamic inner loop
-        is gone.
-        """
-        acc = tl.zeros((BLOCK_POST, BLOCK_PRE), dtype=tl.float32)
-        mask_post_t = mask_post[:, None] & mask_t[None, :]
-        mask_pre_t = mask_pre[:, None] & mask_t[None, :]
-        for b in range(B):
-            pre_row = pre_ptr + b * N_pre * T + offs_pre[:, None] * T
-            post_row = post_ptr + b * N_post * T + offs_post[:, None] * T
-            # LTP: post fires at t+1, pre at t.  LTD: post at t, pre at t+1.
-            ltp = tl.sum(
-                tl.load(post_row + (offs_t + 1)[None, :], mask=mask_post_t, other=0.0)[
-                    :, None, :
-                ]
-                * tl.load(pre_row + offs_t[None, :], mask=mask_pre_t, other=0.0)[
-                    None, :, :
-                ],
-                axis=2,
-            )
-            ltd = tl.sum(
-                tl.load(post_row + offs_t[None, :], mask=mask_post_t, other=0.0)[
-                    :, None, :
-                ]
-                * tl.load(pre_row + (offs_t + 1)[None, :], mask=mask_pre_t, other=0.0)[
-                    None, :, :
-                ],
-                axis=2,
-            )
-            acc += A_plus * ltp - A_minus * ltd  # ruff: ignore[non-augmented-assignment]
-        return acc
-
-    @triton.jit
-    def _stdp_update_kernel(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
-        pre_spikes_ptr,
-        post_spikes_ptr,
-        delta_ptr,
-        B,
-        N_pre,
-        N_post,
-        T,
-        A_plus,
-        A_minus,
-        BLOCK_PRE: tl.constexpr,
-        BLOCK_POST: tl.constexpr,
-        BLOCK_T: tl.constexpr,
-    ):
-        """Spike-timing correlation: dW = A_plus * ltp - A_minus * ltd.
-
-        Equal to `contrastive_primitives.stdp_update`, which is the specification
-        (TODO36 §4.5). Two things this kernel got wrong for its whole life, both
-        recorded here because the fixed form is the one that looks obvious:
-
-        * it read **no batch** — the loads address ``offs * T + t`` with no batch
-          stride, so one sample's correlation was returned for the whole batch;
-        * its two branches loaded **each other's** time step, so ``A_plus`` and
-          ``A_minus`` landed on the wrong terms and every weight delta had the
-          sign of a depression rather than a potentiation.
-
-        There is no ``tl.dot`` here and there never should have been: the
-        correlation is a rank-1 product accumulated over time, and ``tl.dot``
-        refuses a contraction of length 1 — which is why this kernel did not
-        compile until its specification existed.
-
-        Launch with ``grid = (cdiv(N_pre, BLOCK_PRE), cdiv(N_post, BLOCK_POST))``:
-        the grid is row-major over ``delta``'s own ``[N_post, N_pre]`` layout.
-        """
-        offs_post, offs_pre, mask_post, mask_pre = grid.tile_2d(
-            N_post, N_pre, BLOCK_POST, BLOCK_PRE
-        )
-        offs_t = tl.arange(0, BLOCK_T)
-
-        delta = _stdp_phase_delta(
-            pre_spikes_ptr,
-            post_spikes_ptr,
-            B,
-            N_pre,
-            N_post,
-            T,
-            A_plus,
-            A_minus,
-            offs_pre,
-            offs_post,
-            offs_pre < N_pre,
-            offs_post < N_post,
-            offs_t,
-            offs_t < T - 1,
-            BLOCK_PRE,
-            BLOCK_POST,
-            BLOCK_T,
-        )
-
-        grid.store_2d(delta_ptr, delta, N_pre, offs_post, offs_pre, mask_post, mask_pre)
-
-    @triton.jit
-    def _contrastive_stdp_kernel(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
-        pre_free_ptr,
-        post_free_ptr,
-        pre_nudged_ptr,
-        post_nudged_ptr,
-        delta_ptr,
-        B,
-        N_pre,
-        N_post,
-        T,
-        A_plus,
-        A_minus,
-        beta,
-        BLOCK_PRE: tl.constexpr,
-        BLOCK_POST: tl.constexpr,
-        BLOCK_T: tl.constexpr,
-    ):
-        """Contrastive STDP: dW = (stdp(nudged) - stdp(free)) / beta.
-
-        The same composition as `contrastive_hebbian_update` — a phase term,
-        differenced, divided by the nudge strength — with a spike-timing
-        correlation as the phase term instead of a batched outer product
-        (TODO36 §4.5).
-
-        ``A_plus``/``A_minus`` were not parameters of this kernel and it summed
-        both orderings into one unsigned term. A contrastive rule whose phase term
-        is not the rule it contrasts is a different rule, so the amplitudes are
-        here and the two orderings keep their signs.
-
-        Launch with ``grid = (cdiv(N_pre, BLOCK_PRE), cdiv(N_post, BLOCK_POST))``:
-        the grid is row-major over ``delta``'s own ``[N_post, N_pre]`` layout.
-        """
-        offs_post, offs_pre, mask_post, mask_pre = grid.tile_2d(
-            N_post, N_pre, BLOCK_POST, BLOCK_PRE
-        )
-        offs_t = tl.arange(0, BLOCK_T)
-        mask_t = offs_t < T - 1
-
-        free = _stdp_phase_delta(
-            pre_free_ptr,
-            post_free_ptr,
-            B,
-            N_pre,
-            N_post,
-            T,
-            A_plus,
-            A_minus,
-            offs_pre,
-            offs_post,
-            mask_pre,
-            mask_post,
-            offs_t,
-            mask_t,
-            BLOCK_PRE,
-            BLOCK_POST,
-            BLOCK_T,
-        )
-        nudged = _stdp_phase_delta(
-            pre_nudged_ptr,
-            post_nudged_ptr,
-            B,
-            N_pre,
-            N_post,
-            T,
-            A_plus,
-            A_minus,
-            offs_pre,
-            offs_post,
-            mask_pre,
-            mask_post,
-            offs_t,
-            mask_t,
-            BLOCK_PRE,
-            BLOCK_POST,
-            BLOCK_T,
-        )
-
-        grid.store_2d(
-            delta_ptr,
-            (nudged - free) / beta,
-            N_pre,
-            offs_post,
-            offs_pre,
-            mask_post,
-            mask_pre,
-        )
-
     HAS_TRITON_SNN = True
 except ImportError:
     HAS_TRITON_SNN = False
 
 
-__all__ = ["HAS_TRITON_SNN", "SNNKernelBackend"]
+def lif_step_triton(
+    v: Tensor, current: Tensor, step_size: float, threshold: float
+) -> tuple[Tensor, Tensor]:
+    """One constant-current LIF step: integrate, spike, reset.
+
+    Args:
+        v: ``[B, N]`` membrane potentials.
+        current: ``[B, N]`` constant synaptic current for this step.
+        step_size: Euler step (kernel ``dt`` with ``tau_mem=1``).
+        threshold: spike threshold.
+
+    Returns:
+        ``(v_new, spikes)`` — reset membrane and float spike raster.
+    """
+    if not HAS_TRITON_SNN or not v.is_cuda:
+        v_new = v + step_size * (-v + current)
+        spikes = v_new > threshold
+        return torch.where(spikes, torch.zeros_like(v_new), v_new), spikes.float()
+
+    v_work = v.contiguous().clone()
+    i_syn = current.contiguous().clone()
+    spikes = torch.empty_like(v_work)
+    BLOCK_B = BLOCK_N = 16
+    B, N = v.shape
+    grid = ((B + BLOCK_B - 1) // BLOCK_B, (N + BLOCK_N - 1) // BLOCK_N)
+    _lif_step_kernel[grid](
+        v_work,
+        i_syn,
+        spikes,
+        1.0,
+        1.0,
+        threshold,
+        step_size,
+        B,
+        N,
+        BLOCK_B=BLOCK_B,  # type: ignore[arg-type]
+        BLOCK_N=BLOCK_N,  # type: ignore[arg-type]
+        CONSTANT_CURRENT=True,  # type: ignore[arg-type]
+    )
+    return v_work, spikes
+
+
+__all__ = ["HAS_TRITON_SNN", "SNNKernelBackend", "lif_step_triton"]

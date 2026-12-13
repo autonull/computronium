@@ -41,9 +41,6 @@ requires_cuda = pytest.mark.skipif(
 #: a fixture above — the census cannot be widened by accident.
 GPU_TESTED = frozenset({
     "complex_substrate._complex_matmul_kernel",
-    # A device helper, not a launchable kernel: compiled by
-    # tests/acceleration/test_snn_stdp_spec.py through both STDP kernels.
-    "snn_kernels._stdp_phase_delta",
     "tile_kernels._tile_activity_update_kernel",
     "tile_kernels._tile_contrastive_update_kernel",
     "tile_kernels._tile_hebbian_update_kernel",

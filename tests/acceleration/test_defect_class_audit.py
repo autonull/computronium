@@ -116,7 +116,7 @@ def test_the_transposed_grid_class_is_closed_in_one_place() -> None:
     from test_grid_convention import TILED_KERNELS, test_the_census_is_not_empty
 
     test_the_census_is_not_empty()
-    assert len(TILED_KERNELS) == 7
+    assert len(TILED_KERNELS) == 5
 
 
 # ── class 2: a rank-1 product written as a contraction ──────────────────────
@@ -147,8 +147,6 @@ def _batched_two_sample_runs() -> list[tuple[str, Callable[..., torch.Tensor]]]:
     rungs are launched from inside their backend class and are named in
     `NOT_REACHABLE` below rather than quietly omitted.
     """
-    from test_snn_stdp_spec import _run_contrastive_stdp, _run_stdp
-
     from computronium.acceleration.fa_kernels import fa_batched_outer_triton
     from computronium.acceleration.hebbian_kernels import hebbian_update_triton
 
@@ -156,13 +154,6 @@ def _batched_two_sample_runs() -> list[tuple[str, Callable[..., torch.Tensor]]]:
         (
             "hebbian",
             lambda pre, post: hebbian_update_triton(pre, post, 0.1),
-        ),
-        ("stdp", lambda pre, post: _run_stdp(pre, post, 0.01, 0.02)),
-        (
-            "contrastive_stdp",
-            lambda pre, post: _run_contrastive_stdp(
-                pre, post, pre + 1.0, post + 1.0, 0.5
-            ),
         ),
         ("fa_batched_outer", fa_batched_outer_triton),
     ]
