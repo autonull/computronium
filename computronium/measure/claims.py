@@ -594,10 +594,8 @@ def _tuning_check(
 ) -> dict[str, object]:
     t_tuning = int(cast("int", treatment_meta.get("tuning_results") or 0))
     r_tuning = int(cast("int", reference_meta.get("tuning_results") or 0))
-    ok = (
-        t_tuning > 0
-        and r_tuning > 0
-        and max(t_tuning, r_tuning) <= factor * min(t_tuning, r_tuning)
+    ok = t_tuning == r_tuning or (
+        max(t_tuning, r_tuning) <= factor * min(t_tuning, r_tuning)
     )
     detail = (
         f"tuning results {t_tuning} vs {r_tuning} within factor {factor}"

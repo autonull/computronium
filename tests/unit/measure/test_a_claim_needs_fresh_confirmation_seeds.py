@@ -82,6 +82,8 @@ def _scenario(
     confirm_lists: list[list[int]],
     second_list_treatment: float,
     systems: tuple[Coordinate, Coordinate],
+    *,
+    tuning: Sequence[int] = (10, 10),
 ) -> list[dict[str, object]]:
     treatment, reference = systems
     direction_rows = [
@@ -97,7 +99,7 @@ def _scenario(
         "xor",
         [treatment, reference],
         confirm_lists,
-        tuning_results=[10, 10],
+        tuning_results=list(tuning),
     )
     rows: list[Result] = []
     for list_index, seeds in enumerate(confirm_lists):
@@ -131,6 +133,38 @@ def test_a_claim_on_two_fresh_lists(
     assert claim["verdict"] == "claim"
     checks = cast("list[dict[str, object]]", claim["checks"])
     assert all(bool(c["passed"]) for c in checks)
+
+
+def test_an_untuned_pair_can_claim_on_two_fresh_lists(
+    tmp_path: Path, systems: tuple[Coordinate, Coordinate]
+) -> None:
+    claims = _scenario(
+        tmp_path,
+        [list(range(10, 15)), list(range(20, 25))],
+        0.90,
+        systems,
+        tuning=(0, 0),
+    )
+    assert len(claims) == 1
+    claim = claims[0]
+    assert claim["verdict"] == "claim"
+    assert _check(claim, "tuning_matched")["passed"]
+
+
+def test_one_sided_tuning_defeats_the_claim(
+    tmp_path: Path, systems: tuple[Coordinate, Coordinate]
+) -> None:
+    claims = _scenario(
+        tmp_path,
+        [list(range(10, 15)), list(range(20, 25))],
+        0.90,
+        systems,
+        tuning=(10, 0),
+    )
+    assert len(claims) == 1
+    claim = claims[0]
+    assert claim["verdict"] != "claim"
+    assert not _check(claim, "tuning_matched")["passed"]
 
 
 def test_reused_confirmation_seeds_defeat_the_claim(
