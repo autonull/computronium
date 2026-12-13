@@ -149,3 +149,77 @@ def test_bound_tp_kernel_reproduces_reference_settle_step() -> None:
             torch.testing.assert_close(params[name].detach(), expected[name])
     for name, before in biases0.items():
         torch.testing.assert_close(params[name].detach(), before)
+
+
+def test_bound_tp_step_calls_triton_wrappers(monkeypatch) -> None:
+    """TODO137 P12: the bound TP step routes target propagation and
+    pseudo-gradients through the standalone triton wrappers."""
+    import computronium.acceleration.tp_kernels as tp_module
+
+    _params, system, x, y = _cell()
+    calls = {"transpose": 0, "outer": 0}
+    real_transpose, real_outer = (
+        tp_module.tp_transpose_feedback_triton,
+        tp_module.tp_batched_outer_triton,
+    )
+
+    def counting_transpose(target, weight):
+        calls["transpose"] += 1
+        return real_transpose(target, weight)
+
+    def counting_outer(pre, post):
+        calls["outer"] += 1
+        return real_outer(pre, post)
+
+    monkeypatch.setattr(tp_module, "tp_transpose_feedback_triton", counting_transpose)
+    monkeypatch.setattr(tp_module, "tp_batched_outer_triton", counting_outer)
+    backend = TPKernelBackend()
+    backend.initialize(
+        KernelConfig(
+            algorithm=TPKernelBackend.name,
+            hardware=HardwareTarget.CPU,
+            dtype=torch.float32,
+            extra={"learning_rate": LR, "momentum": MOMENTUM},
+        )
+    )
+    backend.bind_system(system)  # type: ignore[arg-type]
+    backend.train_step(x, y)
+    assert calls == {"transpose": 2, "outer": 2}
+
+
+def test_tp_triton_wrappers_match_torch() -> None:
+    """Dispatch parity for both TP wrappers, non-square shapes included.
+
+    The transpose wrapper's fallback once computed ``target @ weight.T``
+    (shape-invalid off-square); the CUDA kernel computes ``target @ W``.
+    """
+    import pytest
+
+    from computronium.acceleration.tp_kernels import (
+        tp_batched_outer_triton,
+        tp_transpose_feedback_triton,
+    )
+
+    devices = ["cpu"] + (["cuda"] if torch.cuda.is_available() else [])
+    for device in devices:
+        torch.manual_seed(3)
+        target = torch.randn(5, 7, device=device)
+        weight = torch.randn(7, 3, device=device)
+        torch.testing.assert_close(
+            tp_transpose_feedback_triton(target, weight), target @ weight
+        )
+        pre = torch.randn(5, 4, device=device)
+        post = torch.randn(5, 7, device=device)
+        if device == "cuda":
+            torch.testing.assert_close(
+                tp_batched_outer_triton(pre, post),
+                (post.T @ pre) / pre.shape[0],
+                atol=1e-5,
+                rtol=1e-4,
+            )
+        else:
+            torch.testing.assert_close(
+                tp_batched_outer_triton(pre, post), (post.T @ pre) / pre.shape[0]
+            )
+    if not torch.cuda.is_available():
+        pytest.skip("cuda leg not run")

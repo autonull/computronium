@@ -350,7 +350,7 @@ class TPKernelBackend:
                 # Shape mismatch - stop propagating
                 break
             # t_l = t_{l+1} @ W_l (W_l has shape [out, in], so this gives [batch, in])
-            targets[layer_idx] = nxt @ w
+            targets[layer_idx] = tp_transpose_feedback_triton(nxt, w)
 
         # Filter out None values (shouldn't happen for well-formed networks)
         return [t for t in targets if t is not None]  # type: ignore[return-value]
@@ -386,9 +386,7 @@ class TPKernelBackend:
 
             delta = post - tgt
             # pseudo_grad = delta.T @ pre / batch [out, in]
-            batch_size = pre.shape[0]
-            grad = (delta.T @ pre) / batch_size
-            pseudo_grads.append(grad)
+            pseudo_grads.append(tp_batched_outer_triton(pre, delta))
 
         return pseudo_grads
 
@@ -457,11 +455,11 @@ try:  # ruff: ignore[too-many-statements, too-many-statements-in-try-clause]
         BLOCK_B: tl.constexpr,
         BLOCK_D: tl.constexpr,
     ):
-        """Fused transpose feedback projection: target @ W^T.
+        """Fused transpose feedback projection: target @ W.
 
         Weight matrix has shape [D_out, D_in] (row-major).
-        Computes target @ W^T where target: [B, D_out], weight: [D_out, D_in].
-        This is equivalent to target @ weight.T -> [B, D_in]
+        Computes target @ W where target: [B, D_out], weight: [D_out, D_in].
+        Output: [B, D_in]
         """
         pid_b = tl.program_id(0)
         pid_d = tl.program_id(1)
@@ -540,7 +538,7 @@ def tp_transpose_feedback_triton(
     target: torch.Tensor,
     weight: torch.Tensor,
 ) -> torch.Tensor:
-    """Compute target @ W^T using Triton.
+    """Compute target @ W using Triton.
 
     Args:
         target: [B, D_out]
@@ -550,8 +548,10 @@ def tp_transpose_feedback_triton(
         [B, D_in]
     """
     if not TRITON_IMPORTED_TP or not target.is_cuda:
-        return target @ weight.T
+        return target @ weight
 
+    target = target.contiguous()
+    weight = weight.contiguous()
     B, D_out = target.shape
     D_in = weight.shape[1]
     if weight.shape[0] != D_out:
@@ -594,6 +594,8 @@ def tp_batched_outer_triton(
     if not TRITON_IMPORTED_TP or not pre.is_cuda:
         return (post.T @ pre) / pre.shape[0]
 
+    pre = pre.contiguous()
+    post = post.contiguous()
     B, D_in = pre.shape
     D_out = post.shape[1]
     if post.shape[0] != B:

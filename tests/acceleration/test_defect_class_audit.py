@@ -409,9 +409,6 @@ UNCALLED = {
     "phase_encode": "a contrastive twin nothing calls",
     "predictive_coding_inference_step": "torch twin of the pc kernels; its PC settle caller was deleted (TODO137 P11)",
     "target_propagation_target": "a contrastive twin nothing calls",
-    # Triton helper functions exported for direct use but not launched as kernels.
-    "tp_transpose_feedback_triton": "Triton helper for TP transpose feedback; bound TP step is torch",
-    "tp_batched_outer_triton": "Triton helper for TP batched outer product; bound TP step is torch",
     # §4.6: Tile tensor launchers exported from tile_kernels.py — the tile
     # family's compile surface (GPU_TESTED in test_triton_availability);
     # composed tile cells train through the bound TileMesh backend.
