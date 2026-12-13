@@ -204,3 +204,67 @@ def test_campaign_yaml_declares_device() -> None:
     """The campaign YAML declares a device field."""
     spec = RunSpec.load("examples/learning-rules-and-geometry-digits.yaml")
     assert spec.device == "auto"
+
+
+def test_schedule_backend_roundtrip_and_measurement_key() -> None:
+    """Backend rung round-trips and splits measurement keys (TODO136 F7).
+
+    An explicit rung is a different measurement of one system: same
+    structural ``cell_key``, different ``measurement_key``. The default
+    ``auto`` keeps the historical key (no backend term).
+    """
+    base = Schedule(
+        fidelity="L0",
+        seed=0,
+        n_seeds=1,
+        epochs=1,
+        batch_limit=2,
+        budget_id="test",
+        task_id="digits",
+        param_budget=10000,
+        device="cpu",
+        deterministic=False,
+        num_workers=0,
+    )
+    coord = Coordinate(
+        substrate="digital",
+        geometry="feedforward",
+        dynamics="instantaneous",
+        plasticity="null",
+        credit="gradient",
+        update="euclidean",
+        params={},
+    )
+    kernel = Schedule(
+        fidelity="L0",
+        seed=0,
+        n_seeds=1,
+        epochs=1,
+        batch_limit=2,
+        budget_id="test",
+        task_id="digits",
+        param_budget=10000,
+        device="cpu",
+        backend="kernel",
+        deterministic=False,
+        num_workers=0,
+    )
+    assert Schedule.from_dict(kernel.to_dict()).backend == "kernel"
+    assert coord.cell_key() == coord.cell_key()
+    assert coord.measurement_key(base) != coord.measurement_key(kernel)
+
+    with pytest.raises(ValueError, match="Invalid backend"):
+        Schedule(
+            fidelity="L0",
+            seed=0,
+            n_seeds=1,
+            epochs=1,
+            batch_limit=2,
+            budget_id="test",
+            task_id="digits",
+            param_budget=10000,
+            device="cpu",
+            backend="warp",
+            deterministic=False,
+            num_workers=0,
+        )

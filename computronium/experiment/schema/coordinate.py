@@ -107,6 +107,10 @@ class Coordinate:
         # cell's key is unchanged from before the field existed.
         if schedule.continual_tasks:
             combined["schedule"]["continual_tasks"] = schedule.continual_tasks
+        # Same for a non-default rung: auto cells keep their historical key,
+        # an explicit rung is a different measurement of the same system.
+        if schedule.backend != "auto":
+            combined["schedule"]["backend"] = schedule.backend
         return hashlib.sha256(_canonical_json(combined).encode()).hexdigest()
 
     def to_dict(self) -> dict[str, Any]:
@@ -182,6 +186,7 @@ _SCHEDULE_VALUES: Final[dict[str, frozenset[str]]] = {
     "device": frozenset({"cpu", "cuda", "auto"}),
     "precision": frozenset({"fp32", "fp16", "bf16"}),
     "distributed_backend": frozenset({"none", "ddp", "fsdp"}),
+    "backend": frozenset({"auto", "reference", "kernel", "triton"}),
 }
 _SCHEDULE_NON_NEGATIVE: Final[tuple[str, ...]] = (
     "seed",
@@ -240,6 +245,12 @@ class Schedule:
     param_budget: int = 0
     # Device for training: "cpu", "cuda", or "auto". "auto" prefers CUDA when available.
     device: str = "auto"
+    # Execution rung for the cell (TODO136 F7): "auto" takes the parity-gated
+    # promoted kernel when one matches, "reference" never attaches a kernel,
+    # "kernel"/"triton" name the accelerated rung explicitly. The rung the
+    # cell actually ran is recorded per row; a requested-but-unavailable
+    # rung falls back to reference and says so in that record.
+    backend: str = "auto"
     # Use deterministic algorithms (sets torch.use_deterministic_algorithms)
     deterministic: bool = False
     # DataLoader num_workers (0 for single-threaded determinism)
@@ -275,6 +286,7 @@ class Schedule:
             "task_id": self.task_id,
             "param_budget": self.param_budget,
             "device": self.device,
+            "backend": self.backend,
             "deterministic": self.deterministic,
             "num_workers": self.num_workers,
             "precision": self.precision,
@@ -317,6 +329,7 @@ class Schedule:
             task_id=data.get("task_id", ""),
             param_budget=data.get("param_budget", 0),
             device=data.get("device", "auto"),
+            backend=data.get("backend", "auto"),
             deterministic=data.get("deterministic", False),
             num_workers=data.get("num_workers", 0),
             precision=data.get("precision", "fp32"),

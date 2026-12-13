@@ -106,3 +106,71 @@ def test_a_mismatched_rung_detaches_to_the_reference(monkeypatch) -> None:
     )
     assert match.detached == 0
     assert match._kernel_backend is not None
+
+
+def _patch_spec(monkeypatch, finish) -> None:
+    import computronium.acceleration.dispatch as dispatch_module
+    import computronium.acceleration.registry as registry_module
+
+    monkeypatch.setattr(
+        registry_module,
+        "find_algorithm_for_coordinate",
+        lambda _coordinate: _AlgorithmSpec(),
+    )
+    monkeypatch.setattr(dispatch_module, "finish_with_backend", finish)
+    monkeypatch.setattr(
+        evaluate,
+        "_parity_probe",
+        lambda *_args: (torch.zeros(1, 64), torch.zeros(1, dtype=torch.long)),
+    )
+    monkeypatch.setattr(evaluate, "_kernel_matches_reference", lambda *_args: True)
+
+
+def test_reference_request_never_attaches(monkeypatch) -> None:
+    """backend="reference" runs the reference rung by declaration (F7)."""
+    calls: list[str] = []
+
+    def fake_finish(system: _System, _spec: object, rung: str) -> None:
+        calls.append(rung)
+        system._kernel_backend = object()
+
+    _patch_spec(monkeypatch, fake_finish)
+    system = _System()
+    rung = evaluate._attach_algorithm_kernel_backend(
+        system, _Coordinate("c"), _Task(), "cpu", {}, requested="reference"
+    )
+    assert rung == "reference"
+    assert calls == []
+    assert system._kernel_backend is None
+
+
+def test_kernel_request_names_the_rung_and_records_it(monkeypatch) -> None:
+    """An explicit kernel request reaches dispatch by name and reports back."""
+    calls: list[str] = []
+
+    def fake_finish(system: _System, _spec: object, rung_requested: str) -> None:
+        calls.append(rung_requested)
+        system._kernel_backend = object()
+
+    _patch_spec(monkeypatch, fake_finish)
+    system = _System()
+    rung = evaluate._attach_algorithm_kernel_backend(
+        system, _Coordinate("c"), _Task(), "cpu", {}, requested="kernel"
+    )
+    assert rung == "kernel"
+    assert calls == ["kernel"]
+
+
+def test_unavailable_kernel_request_falls_back_to_reference(monkeypatch) -> None:
+    """A rung the spec does not have records reference, never a silent kernel."""
+
+    def failing_finish(_system: _System, _spec: object, _rung: str) -> None:
+        raise ValueError("no kernel rung")
+
+    _patch_spec(monkeypatch, failing_finish)
+    system = _System()
+    rung = evaluate._attach_algorithm_kernel_backend(
+        system, _Coordinate("c"), _Task(), "cpu", {}, requested="kernel"
+    )
+    assert rung == "reference"
+    assert system._kernel_backend is None

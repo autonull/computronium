@@ -82,7 +82,8 @@ def _attach_algorithm_kernel_backend(
     task: Any = None,
     device: str = "cuda",
     geometry: Mapping[str, Any] | None = None,
-) -> None:
+    requested: str = "auto",
+) -> str:
     """Attach an algorithm kernel backend to the system if a match exists.
 
     This enables GPU acceleration for SEC evaluations by using the algorithm-level
@@ -107,36 +108,58 @@ def _attach_algorithm_kernel_backend(
         task: The task whose training batch is the parity probe; ``None`` keeps
             the rung without a check.
         device: The device the probe batch is moved to.
+        requested: The schedule's backend rung (``auto`` / ``reference`` /
+            ``kernel`` / ``triton``). ``reference`` never attaches; an
+            explicit kernel request skips the promoted-status gate but
+            never the parity gate.
+
+    Returns:
+        The rung the cell will actually run: ``"kernel"`` when a backend
+        is attached and kept, else ``"reference"``. A requested rung that
+        is unavailable falls back to reference — loudly recorded by the
+        caller, never silently (TODO136 F7).
     """
+    if requested == "reference":
+        return "reference"
     from computronium.acceleration.dispatch import finish_with_backend
     from computronium.acceleration.registry import find_algorithm_for_coordinate
 
     update_config = getattr(getattr(system, "update", None), "config", None)
     if float(getattr(update_config, "momentum", 0.0) or 0.0) != 0.0:
-        return
+        return "reference"
 
     # Find matching algorithm spec for this coordinate
     alg_spec = find_algorithm_for_coordinate(coordinate)
     if alg_spec is None:
-        return
+        return "reference"
 
-    # Only attach if the algorithm has a verified/promoted kernel
-    if alg_spec.status not in {"kernel_verified", "microbenched", "campaign_ready"}:
-        return
+    # "auto" attaches only a verified/promoted kernel; an explicit kernel
+    # request names the rung itself and is gated by parity below instead.
+    if requested == "auto" and alg_spec.status not in {
+        "kernel_verified",
+        "microbenched",
+        "campaign_ready",
+    }:
+        return "reference"
 
-    # Use the dispatch system to attach the kernel backend
-    # "auto" will select the highest promoted rung (kernel if available)
-    finish_with_backend(system, alg_spec, "auto")
+    try:
+        finish_with_backend(system, alg_spec, requested)
+    except ValueError:
+        return "reference"
     backend = getattr(system, "_kernel_backend", None)
-    if backend is None or task is None:
-        return
+    if backend is None:
+        return "reference"
+    if task is None:
+        return "kernel"
     probe_input = _parity_probe(system, task, device)
     if probe_input is None:
-        return
+        return "kernel"
     if not _kernel_matches_cell(
         coordinate, geometry, task, system, backend, alg_spec, probe_input
     ):
         system.detach_kernel_backend()
+        return "reference"
+    return "kernel"
 
 
 def _parity_key(
@@ -775,14 +798,20 @@ def _evaluate_cell(  # ruff: ignore[too-many-locals] - continual branch added on
         elif resolved_device == "cpu":
             cell.system.to("cpu")  # pyright: ignore[reportAttributeAccessIssue] - runtime System exposes to
 
+        backend_rung = "reference"
         if resolved_device == "cuda":
             try:
-                _attach_algorithm_kernel_backend(
-                    cell.system, coordinate, task, resolved_device, geometry
+                backend_rung = _attach_algorithm_kernel_backend(
+                    cell.system,
+                    coordinate,
+                    task,
+                    resolved_device,
+                    geometry,
+                    requested=schedule.backend,
                 )
             except Exception:
                 # Kernel attachment failed; fall back to reference implementation
-                pass
+                backend_rung = "reference"
 
         config = _create_trainer_config(schedule, resolved_device, params)
         trainer_class = _choose_trainer_class(schedule, task)
@@ -830,7 +859,11 @@ def _evaluate_cell(  # ruff: ignore[too-many-locals] - continual branch added on
 
     return CellEvaluation(
         metrics=metrics,
-        params=dict(cell.params),
+        params={
+            **cell.params,
+            "backend_requested": schedule.backend,
+            "backend_rung": backend_rung,
+        },
         param_count=cell.param_count,
         walltime_s=walltime_s,
         epochs_completed=len(history),

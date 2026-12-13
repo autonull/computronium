@@ -150,6 +150,7 @@ def _schedule(args: argparse.Namespace, task: str, seed: int) -> Schedule:
         batch_size=args.batch_size,
         param_budget=args.param_budget,
         device=args.device,
+        backend=getattr(args, "backend", "auto"),
     )
 
 
@@ -1498,6 +1499,13 @@ def _parser() -> argparse.ArgumentParser:
         p.add_argument("--epochs", type=int, default=1)
         p.add_argument("--fidelity", default="L1", choices=["L0", "L1", "L2"])
         p.add_argument("--device", default="auto")
+        p.add_argument(
+            "--backend",
+            default="auto",
+            choices=["auto", "reference", "kernel", "triton"],
+            help="execution rung: auto (parity-gated promoted kernel), "
+            "reference (never attach), kernel/triton (name the rung)",
+        )
         p.add_argument("--batch-limit", type=int, default=0)
         p.add_argument("--batch-size", type=int, default=32)
         p.add_argument("--param-budget", type=int, default=50_000)
