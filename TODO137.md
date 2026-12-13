@@ -510,6 +510,57 @@ same-module wrappers).
   `archive/todo137-phase12-deleted-launchers` @ `11a990ea` plus
   snapshots + resurrection notes in
   `docs/archive/todo137_phase12_deleted/`.
+  (The `EqPropKernel` remainder is disposed of in Phase 13 below.)
+
+## Phase 13 (2026-12-13) — standalone EqProp trainer cluster deleted
+
+Phase 12 named one remainder: `acceleration/kernels.py:EqPropKernel`
+remains as a torch/cupy standalone trainer (test callers only). Diag
+before (`scripts/probes/todo137_phase13_purge_diag.py`): a 1,021-line
+module whose `EqPropKernel` refs are itself plus
+`test_memory_o1.py`; `EqPropKernelBPTT` +
+`compare_memory_autograd_vs_kernel` audit-uncalled (no consumer);
+helper wrappers duplicating `core.utils.activations`
+(`get_backend`/`to_numpy`/`spectral_normalize`, the last already a
+wrapper over the activations one), a CUDA-path import side effect,
+and a `_TritonOps` protocol for `step_layered_cupy_torch` /
+`step_linear_cupy`, whose only production caller was `EqPropKernel`.
+
+- Deleted `acceleration/kernels.py` whole: `EqPropKernel` (numpy/CuPy
+  Adam trainer — superseded maths, not the euclidean bound step; the
+  bound `EqPropKernelBackend` is the production rung),
+  `EqPropKernelBPTT`, `compare_memory_autograd_vs_kernel`, the
+  duplicated wrappers, and the import-time CUDA-path detection.
+- `TritonEqPropOps`: deleted `step_layered_cupy_torch`,
+  `step_linear_cupy`, `step_linear`, `clear_cache`, `_torch_cache`
+  (only callers were `EqPropKernel` and their spec tests).
+  `step()` (bound backend, Phase 12 counting lock) and
+  `is_available()` remain; the `HAS_CUPY` import/`__all__` entry left
+  with the cupy surface (single source stays `backends.HAS_CUPY`).
+- `tanh_deriv` moved to `core/utils/activations.py` (the canonical
+  numpy-primitive home, + `__all__`);
+  `tests/property/test_kernels.py` repoints all four imports there.
+- Tests deleted with their surfaces: `test_memory_o1.py`,
+  `TestCuPyEquivalence`, the linear/cupy triton-kernel tests.
+  `test_verify_backend.py` repoints kernels → backends.
+  Defect-audit twin census drops `kernels.py` from both module lists
+  (conftest + test); UNCALLED loses the BPTT/compare rows (9 → 7).
+- Friction found + fixed: the repo-wide lint ratchet was red at base
+  (5 findings in the untouched `fa_digits_parity_diag.py`:
+  code-spelled `SLF001` suppressions, landed after the 0 baseline).
+  Spellings fixed (`private-member-access`); baseline unchanged at 0.
+- Locks: kernels + eqprop-parity + momentum 22 passed; triton +
+  kernel-equivalence + defect audit 41 passed/2 skipped;
+  backend-reach + attach + ratchet 28 passed; undefined-name 10
+  passed. Ruff/pyright clean on changed source. Net −1,285 lines
+  over 11 files (plus the diag probe).
+- Measured: diag after — zero refs to every deleted name, bound
+  backend untouched (`supports_momentum` True, `step` present).
+  Families bench (`todo137_kernel_families_bench.py`, momentum 0.9,
+  CUDA ep2): all nine rung=kernel — eqprop 1.40s vs 2.36s
+  (0.6222 vs 0.6194), pepita/cifar10 11.71s vs 43.27s
+  (0.3228 vs 0.3129), digits families at Phase 12 class.
+- Remaining: none. TODO137 closed, now without a named remainder.
 
 ## Progress
 
@@ -528,3 +579,4 @@ same-module wrappers).
 | 2026-12-13 | Phase 10: purge — wire in or delete | Deleted TileKernelBackend/TileShardedBackend, O1MemoryEPv2KernelBackend, contrastive_kernels + variant plumbing, dfa_kernels/DFAKernelBackend, O1MEMORY/*_CONTRASTIVE families, get_algorithm_kernels shim (~3,600 lines); dfa/tp/tile harness kernels rewired to bound finish_with_backend (tp/tile steps dict-exact vs reference). Suites: momentum+attach+truth+triton 48 passed, backend-reach+rung-parity 41 passed, audit+all-implementations 190 passed/75 skipped; ruff/pyright clean on changed source. Remaining named surface: dual-use unbound modes + launcher-gated availability (next purge phase). |
 | 2026-12-13 | Phase 11: purge — unbound modes + launcher-gated availability | Deleted `set_model_ref` + every legacy standalone branch on all eleven dual-use backends (layers only via `bind_system`; unbound/unaligned `train_step` raises RuntimeError), ThreeFactorKernelBackend (unregistered), FF/PEPITA lockstep rung + bespoke kernel_train_step surfaces (trainer branch deleted), EqProp numpy-Adam cluster, TP bespoke DTP cluster, MEP legacy EP cluster; `finish_with_backend` detaches unaligned mirrors at attach (pc/eqprop factories compose recurrent geometries — recorded in backend-reach); deleted `resolve_available_rung` compile probe, all 21 harness `is_available()` probes, `kernel_availability`, `kernel_available`/Checker compat (availability remains reporting census). Diag before/after clean; families bench all nine rung=kernel at momentum 0.9 (pepita/cifar10 9.01s vs 40.25s, val_acc 0.3094 vs 0.3129; digits families at/above Phase 8 class). Suites: parity locks 13, momentum/truth/backprop/trainer 40, acceleration 291 passed/75 skipped, backend-reach/rung/all-impl 199 passed; ruff/pyright clean. Net ≈ −3,600 lines. Remaining: unwired triton launchers as census compile surface (TODO36). |
 | 2026-12-13 | Phase 12: launchers wired in or deleted | Operator choice wire (#2): FA/TP/Hebbian-plain/PC-prediction (autograd wrapper)/FF-goodness (autograd wrapper)/PEPITA-delta@B (FA launcher)/SNN-LIF (constant-current variant)/PCALM-fused (eager branch, in-place dual persistence)/EqProp-tanh-step/Muon-NS5 (via newton_schulz5) launched by production bound steps, counting locks per family; deleted PC error+contrastive, FF contrastive, PEPITA modulation+contrastive, Hebbian 3-factor+contrastive+Oja branch, SNN STDP pair, tile 7+3 launchers (module shell kept), complex 2 kernels, layered/fisher/ep-settle/dion ops — no bound-step counterpart. Census 17→7 fixtures, tiled census 13→3, spec files deleted with kernels. Diag 32 kernels/1,698 lines → 533, zero→all production-launched. Suites: locks 71, acceleration 233/75 skipped, audit+all-impl+trainer+equiv 194/79 skipped, PCALM dynamics green (3 pre-existing config failures verified at base). Bench all nine rung=kernel (pepita/cifar10 11.85 vs 42.01s); focused pc 4.79 vs 5.57 (analytic backward). TODO137 closed: no remaining named surface. |
+| 2026-12-13 | Phase 13: standalone EqProp trainer cluster deleted | Deleted `acceleration/kernels.py` whole (1,021 lines: EqPropKernel numpy/CuPy Adam trainer, EqPropKernelBPTT, compare_memory_autograd_vs_kernel, duplicated activations wrappers, CUDA-path import side effect) + TritonEqPropOps step_layered_cupy_torch/step_linear_cupy/step_linear/clear_cache/_torch_cache (only caller was EqPropKernel); `tanh_deriv` → `core/utils/activations.py` canonical home; test_memory_o1/TestCuPyEquivalence/linear-cupy tests deleted with surfaces, verify_backend repointed to backends, audit census 9→7 uncalled. Pre-existing ratchet failure fixed in untouched fa probe (SLF001 spellings, baseline 0 unchanged). Suites: kernels/eqprop-parity/momentum 22, triton/equivalence/audit 41+2 skipped, backend-reach/attach/ratchet 28, undefined-name 10; ruff/pyright clean. Bench all nine rung=kernel at momentum 0.9 (eqprop 1.40 vs 2.36s; pepita/cifar10 11.71 vs 43.27s). TODO137 closed, no named remainder. |

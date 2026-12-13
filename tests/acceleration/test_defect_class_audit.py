@@ -22,7 +22,7 @@ it measured instead of pretending to be a lock.
 | rank-1 written as `tl.dot` | the compile census — the class is *loud* | 26/26 compile, no fixture-less kernel |
 | batch axis never read (triton) | the answer must change when a non-first sample changes | 10 of 12 rungs measured; `tile` is unreachable from a test |
 | batch axis never read (torch) | same property, over 48 reference `step(case)` entry points | new in this file |
-| torch twin never called (accel) | AST census of exported twins with no importer | 5 uncalled, listed and named |
+| torch twin never called (accel) | AST census of exported twins with no importer | 7 uncalled, listed and named |
 | torch twin never called (refs) | same census, over primitives/ + algorithms/ reference.py | new in this file |
 | silent TF32 `tl.dot` | every `tl.dot` in the tree must pass `input_precision="ieee"` | **4 were silent — found and fixed** |
 | silent TF32 `torch.matmul`/`@` | every matmul in reference code sets `torch.set_float32_matmul_precision("high")` | new in this file |
@@ -347,7 +347,7 @@ def test_reference_step_batch_axis_is_addressed(
 
 
 def _exported_twins() -> dict[str, Path]:
-    modules = [PACKAGE / "contrastive_primitives.py", PACKAGE / "kernels.py"]
+    modules = [PACKAGE / "contrastive_primitives.py"]
     modules += sorted(PACKAGE.glob("*_kernels.py"))
     twins: dict[str, Path] = {}
     for module in modules:
@@ -362,8 +362,6 @@ def _exported_twins() -> dict[str, Path]:
 UNCALLED = {
     # No consumer anywhere in the tree. Each is a torch twin, so each is a rule
     # that nothing has ever checked against a kernel (§4.5's class 4).
-    "EqPropKernelBPTT": "a BPTT rung with no consumer",
-    "compare_memory_autograd_vs_kernel": "a measurement helper with no caller",
     "conductance_matmul": "a contrastive twin nothing calls",
     "forward_forward_goodness": "a contrastive twin nothing calls",
     "lif_step": "torch twin of _lif_step_kernel; its SNN simulate caller was deleted (TODO137 P11)",

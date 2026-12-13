@@ -33,6 +33,7 @@ __all__ = [
     "get_backend",
     "softmax",
     "spectral_normalize",
+    "tanh_deriv",
     "to_numpy",
 ]
 
@@ -249,6 +250,13 @@ def cross_entropy(
     log_probs = xp.log(probs)
     loss = -xp.sum(log_probs[xp.arange(batch_size), targets]) / batch_size
     return float(loss)
+
+
+def tanh_deriv(x: np.ndarray, xp: ArrayNamespace | None = None) -> np.ndarray:
+    """Derivative of tanh: ``1 - tanh(x)^2``."""
+    if xp is None:
+        xp = np
+    return 1 - xp.tanh(x) ** 2
 
 
 def spectral_normalize(

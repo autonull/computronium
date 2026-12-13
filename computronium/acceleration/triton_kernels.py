@@ -9,7 +9,7 @@ import math
 
 import torch
 
-from computronium.acceleration.backends import HAS_CUPY, TRITON_IMPORTED
+from computronium.acceleration.backends import TRITON_IMPORTED
 from computronium.acceleration.triton_launch import safe_triton_launch
 
 
@@ -21,10 +21,6 @@ class TritonEqPropOps:
     """
 
     _triton_kernel = None
-
-    # Cache of converted torch weight tensors keyed by source cupy array id
-    # (see ``step_layered_cupy_torch``). Cleared when weights change.
-    _torch_cache: dict[int, torch.Tensor] = {}  # ruff: ignore[mutable-class-default]
 
     @classmethod
     def is_available(cls) -> bool:
@@ -104,85 +100,6 @@ class TritonEqPropOps:
             return (1.0 - alpha) * h + alpha * torch.tanh(pre_act)
         index = torch.arange(h.numel(), device=bias.device) % bias.numel()
         return (1.0 - alpha) * h + alpha * torch.tanh(pre_act + bias.flatten()[index])
-
-    @classmethod
-    def step_linear(
-        cls,
-        h: torch.Tensor,
-        h_target: torch.Tensor,
-        alpha: float,
-    ) -> torch.Tensor:
-        return (1.0 - alpha) * h + alpha * h_target
-
-    @classmethod
-    def clear_cache(cls) -> None:
-        """Drop the cached torch views of converted weight arrays."""
-        cls._torch_cache.clear()
-
-    @classmethod
-    def step_linear_cupy(cls, h, h_target, alpha):
-        if not HAS_CUPY:
-            raise ImportError("CuPy not available")
-        return cls.step_linear(h, h_target, alpha)
-
-    @classmethod
-    def step_layered_cupy_torch(  # mirrors the cupy forward-step signature  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
-        cls, h, x_emb, w1, b1, w2, b2, gamma, out=None, hnorm_out=None, ffnhid_out=None
-    ) -> tuple[object, object, object] | None:
-        """Torch-native layered MLP-block forward step on CuPy arrays.
-
-        Uses zero-copy cupy<->torch views and cuBLAS matmuls, ~8x faster than
-        the hand-rolled Triton kernel for these FFN shapes (128 -> 512 -> 128).
-        Returns ``(h_next, h_norm, ffn_hidden)``; writes into provided buffers
-        when given. Falls back to ``None`` if CuPy is unavailable.
-
-        Converted weight tensors are cached on the source cupy arrays (via
-        ``id()``) so the same weights convert once per settle, not per step.
-        """
-        if not HAS_CUPY:
-            return None
-        import cupy as cp
-        import torch
-
-        h_t = torch.as_tensor(h, device="cuda").float()
-        x_emb_t = torch.as_tensor(x_emb, device="cuda").float()
-
-        cache = cls._torch_cache
-        w1_t = cache.get(id(w1))
-        if w1_t is None:
-            w1_t = torch.as_tensor(w1, device="cuda").float()
-            b1_t = torch.as_tensor(b1, device="cuda").float()
-            w2_t = torch.as_tensor(w2, device="cuda").float()
-            b2_t = torch.as_tensor(b2, device="cuda").float()
-            cache[id(w1)] = w1_t
-            cache[id(b1)] = b1_t
-            cache[id(w2)] = w2_t
-            cache[id(b2)] = b2_t
-        else:
-            b1_t = cache[id(b1)]
-            w2_t = cache[id(w2)]
-            b2_t = cache[id(b2)]
-
-        mean = h_t.mean(-1, keepdim=True)
-        # torch.std defaults to Bessel correction (n-1); cupy/numpy use the
-        # population std (ddof=0). Use correction=0 to match the NumPy path.
-        std = h_t.std(-1, keepdim=True, correction=0) + 1e-5
-        h_norm = (h_t - mean) / std
-        ffn_hidden = torch.tanh(h_norm @ w1_t.t() + b1_t)
-        ffn_out = ffn_hidden @ w2_t.t() + b2_t
-        h_next = (1.0 - gamma) * h_t + gamma * (ffn_out + x_emb_t)
-
-        def _store(dst, src):
-            if dst is None:
-                return cp.asarray(src)
-            dst[:] = cp.asarray(src)
-            return dst
-
-        return (
-            _store(out, h_next),
-            _store(hnorm_out, h_norm),
-            _store(ffnhid_out, ffn_hidden),
-        )
 
 
 # MEP Triton Kernels: Muon (Newton-Schulz) GEMMs
@@ -422,7 +339,6 @@ class MEP_TritonOps:  # ruff: ignore[invalid-class-name]
 
 
 __all__ = [
-    "HAS_CUPY",
     "TRITON_IMPORTED",
     "MEP_TritonOps",
     "TritonEqPropOps",

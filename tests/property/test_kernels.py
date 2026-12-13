@@ -14,7 +14,7 @@ import torch
 from hypothesis import given
 from hypothesis import strategies as st
 
-from computronium.acceleration.kernels import (
+from computronium.core.utils.activations import (
     cross_entropy,
     softmax,
     spectral_normalize,

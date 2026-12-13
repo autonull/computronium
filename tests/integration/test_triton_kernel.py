@@ -1,4 +1,3 @@
-import numpy as np
 import pytest
 import torch
 
@@ -62,44 +61,3 @@ class TestTritonKernel:
         out = TritonEqPropOps.step(self.h, self.pre_act, self.alpha, None)
         expected = (1 - self.alpha) * self.h + self.alpha * torch.tanh(self.pre_act)
         assert torch.allclose(out, expected, atol=1e-5)
-
-    def test_linear_fallback_cpu(self):
-        if self.device.type != "cpu":
-            pytest.skip("Test specific to CPU fallback")
-
-        h_target = self.h + self.pre_act
-        out = TritonEqPropOps.step_linear(self.h, h_target, self.alpha)
-        expected = (1 - self.alpha) * self.h + self.alpha * h_target
-        assert torch.allclose(out, expected, atol=1e-5)
-
-    @skip_if_no_triton
-    def test_linear_triton_match(self):
-        h_target = self.h + self.pre_act
-        out_triton = TritonEqPropOps.step_linear(self.h, h_target, self.alpha)
-        expected = (1 - self.alpha) * self.h + self.alpha * h_target
-        assert torch.allclose(out_triton, expected, atol=1e-5)
-
-    @skip_if_no_triton
-    def test_cupy_integration(self):
-        pytest.importorskip("cupy")
-        import cupy as cp
-
-        try:
-            with cp.cuda.Device(0):
-                _ = cp.array([1.0])
-        except Exception:
-            pytest.skip("CuPy runtime failure")
-
-        # Create CuPy arrays
-        h_cp = cp.random.randn(self.batch_size, self.hidden_dim, dtype=cp.float32)
-        target_cp = cp.random.randn(self.batch_size, self.hidden_dim, dtype=cp.float32)
-
-        # Run Triton CuPy kernel
-        out_cp = TritonEqPropOps.step_linear_cupy(h_cp, target_cp, self.alpha)
-
-        # Run NumPy/CPU baseline
-        h_np = cp.asnumpy(h_cp)
-        target_np = cp.asnumpy(target_cp)
-        expected_np = (1 - self.alpha) * h_np + self.alpha * target_np
-
-        assert np.allclose(cp.asnumpy(out_cp), expected_np, atol=1e-5)

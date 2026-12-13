@@ -14,7 +14,7 @@ def _parse(path: Path) -> ast.Module:
 
 
 def _exported_twins() -> dict[str, Path]:
-    modules = [PACKAGE / "contrastive_primitives.py", PACKAGE / "kernels.py"]
+    modules = [PACKAGE / "contrastive_primitives.py"]
     modules += sorted(PACKAGE.glob("*_kernels.py"))
     twins: dict[str, Path] = {}
     for module in modules:

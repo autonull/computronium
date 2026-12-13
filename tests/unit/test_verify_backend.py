@@ -25,14 +25,14 @@ def _check_cuda_path() -> tuple[str | None, str | None]:
 def _check_kernel_import() -> tuple[bool, object]:
     """Import kernel module and check CUDA_PATH after import."""
     try:
-        from computronium.acceleration import kernels as kernel
+        from computronium.acceleration import backends as kernel
 
-        print("Successfully imported computronium.acceleration.kernels")
+        print("Successfully imported computronium.acceleration.backends")
         cuda_path_after = os.environ.get("CUDA_PATH")
         print(f"CUDA_PATH (after import): {cuda_path_after}")
         return True, kernel
     except ImportError as e:
-        print(f"Failed to import computronium.acceleration.kernels: {e}")
+        print(f"Failed to import computronium.acceleration.backends: {e}")
         return False, None
 
 
@@ -110,7 +110,7 @@ def verify_backend():
     _check_cuda_path()
 
     # 2. Import kernel (triggers auto-detection)
-    print("\n[Importing computronium.acceleration.kernels]...")
+    print("\n[Importing computronium.acceleration.backends]...")
     success, kernel = _check_kernel_import()
     if not success:
         return

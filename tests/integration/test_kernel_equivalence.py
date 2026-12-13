@@ -4,16 +4,11 @@ Compares Triton vs CuPy vs PyTorch kernel implementations for numerical parity
 on every commit. Ensures bitwise/numerical equivalence across backends.
 """
 
-import sys
-from unittest.mock import Mock
-
 import pytest
 import torch
 
-from computronium.acceleration.backends import HAS_CUPY, TRITON_IMPORTED
+from computronium.acceleration.backends import TRITON_IMPORTED
 from computronium.acceleration.triton_kernels import MEP_TritonOps, TritonEqPropOps
-
-_CUPY_IS_REAL = HAS_CUPY and not isinstance(sys.modules.get("cupy"), Mock)
 
 
 class TestTritonEqPropEquivalence:
@@ -94,71 +89,6 @@ class TestMEPKernelsEquivalence:
 
         assert max_diff < 1e-4, f"Muon max diff: {max_diff}"
         assert rel_diff < 1e-3, f"Muon rel diff: {rel_diff}"
-
-
-class TestCuPyEquivalence:
-    """Test CuPy implementations match PyTorch (when available)."""
-
-    @pytest.mark.skipif(not _CUPY_IS_REAL, reason="the suite mocks CuPy")
-    @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA not available")
-    def test_step_layered_cupy_torch_equivalence(self):  # ruff: ignore[too-many-locals]
-        """Test CuPy-Torch zero-copy layered step matches pure PyTorch."""
-        torch.manual_seed(42)
-
-        import cupy as cp
-
-        batch, K, H = 4, 64, 256
-        h = torch.randn(batch, K, device="cuda", dtype=torch.float32)
-        x_emb = torch.randn(batch, K, device="cuda", dtype=torch.float32)
-        w1 = torch.randn(H, K, device="cuda", dtype=torch.float32)
-        b1 = torch.randn(H, device="cuda", dtype=torch.float32)
-        w2 = torch.randn(K, H, device="cuda", dtype=torch.float32)
-        b2 = torch.randn(K, device="cuda", dtype=torch.float32)
-        gamma = 0.5
-
-        # Convert to CuPy (zero-copy)
-        h_cp = cp.asarray(h)
-        x_emb_cp = cp.asarray(x_emb)
-        w1_cp = cp.asarray(w1)
-        b1_cp = cp.asarray(b1)
-        w2_cp = cp.asarray(w2)
-        b2_cp = cp.asarray(b2)
-
-        result = TritonEqPropOps.step_layered_cupy_torch(
-            h_cp, x_emb_cp, w1_cp, b1_cp, w2_cp, b2_cp, gamma
-        )
-
-        if result is None:
-            pytest.skip("CuPy-Torch path not available")
-
-        out_cp, hnorm_cp, ffnhid_cp = result
-
-        # Convert back
-        out_t = torch.as_tensor(out_cp, device="cuda")
-        hnorm_t = torch.as_tensor(hnorm_cp, device="cuda")
-        ffnhid_t = torch.as_tensor(ffnhid_cp, device="cuda")
-
-        # PyTorch reference
-        mean = h.mean(-1, keepdim=True)
-        std = h.std(-1, keepdim=True, correction=0) + 1e-5
-        h_norm_ref = (h - mean) / std
-        ffn_hidden_ref = torch.tanh(h_norm_ref @ w1.t() + b1)
-        ffn_out_ref = ffn_hidden_ref @ w2.t() + b2
-        out_ref = (1.0 - gamma) * h + gamma * (ffn_out_ref + x_emb)
-
-        # Check shapes match
-        assert out_t.shape == out_ref.shape, (
-            f"Shape mismatch: {out_t.shape} vs {out_ref.shape}"
-        )
-
-        max_diff = (out_t - out_ref).abs().max().item()
-        assert max_diff < 1e-4, f"CuPy-Torch max diff: {max_diff}"
-
-        hnorm_diff = (hnorm_t - h_norm_ref).abs().max().item()
-        assert hnorm_diff < 1e-4, f"CuPy-Torch hnorm diff: {hnorm_diff}"
-
-        ffnhid_diff = (ffnhid_t - ffn_hidden_ref).abs().max().item()
-        assert ffnhid_diff < 1e-4, f"CuPy-Torch ffnhid diff: {ffnhid_diff}"
 
 
 class TestKernelRegistryAutoTune:

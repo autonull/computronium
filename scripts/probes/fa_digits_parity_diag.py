@@ -44,11 +44,11 @@ def _coordinate():
 
 def main() -> None:
     coordinate = _coordinate()
-    task = ev._task("digits", "cuda")  # ruff: ignore[SLF001]
+    task = ev._task("digits", "cuda")  # ruff: ignore[private-member-access]
     shape = ev.task_shape("digits", "cuda")
-    ev._warm_composition(coordinate, None, shape, 0, task)  # ruff: ignore[SLF001]
-    ev._set_seeds(0, True)  # ruff: ignore[SLF001]
-    cell = ev._compose_cell(coordinate, None, shape, 0, task)  # ruff: ignore[SLF001]
+    ev._warm_composition(coordinate, None, shape, 0, task)  # ruff: ignore[private-member-access]
+    ev._set_seeds(0, True)  # ruff: ignore[private-member-access]
+    cell = ev._compose_cell(coordinate, None, shape, 0, task)  # ruff: ignore[private-member-access]
     system = cell.system
     system.to("cuda")
 
@@ -77,7 +77,7 @@ def main() -> None:
         cfg = getattr(backend, "_config", None)
         print("  config.extra:", None if cfg is None else cfg.extra)
 
-    probe = ev._parity_probe(system, task, "cuda")  # ruff: ignore[SLF001]
+    probe = ev._parity_probe(system, task, "cuda")  # ruff: ignore[private-member-access]
     if probe is None:
         print("probe: None")
         return
