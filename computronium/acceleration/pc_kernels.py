@@ -21,6 +21,7 @@ from computronium.acceleration.kernel_backend import (
     KernelConfig,
     LinearView,
     LocalityLevel,
+    clip_global_norm,
     heavy_ball,
     linear_views,
 )
@@ -63,6 +64,13 @@ class PCKernelBackend:
         self._mu: list[Tensor] | None = None  # State estimates
         self._momentum: float = 0.0
         self._velocity: dict[str, Tensor] = {}
+        self._lr: float = 0.01
+        self._grad_clip: float = 0.0
+        self._reference_aligned: bool = False
+        self._settle_steps: int = 10
+        self._settle_step_size: float = 0.1
+        self._nudge_beta: float = 0.5
+        self._readout_error: bool = False
         self._last_settle_telemetry: dict[str, object] | None = None
 
     def initialize(self, config: KernelConfig) -> None:
@@ -91,6 +99,9 @@ class PCKernelBackend:
         self._momentum = _num("momentum", 0.0)
         self._velocity = {}
         self._activation = _text("activation", "tanh")
+        self._lr = _num("learning_rate", 0.01)
+        self._grad_clip = _num("grad_clip", 0.0)
+        self._reference_aligned = False
 
     def set_model_ref(
         self,
@@ -106,12 +117,136 @@ class PCKernelBackend:
         layers = self._extract_layers(system.geometry)
         if layers:
             self.set_model_ref(layers)
+            self._bind_reference(system)
+
+    def _bind_reference(self, system: System) -> None:
+        """Adopt the bound predictive-settling + goodness semantics.
+
+        The composed system's settle is the layered loop (top-down
+        prediction, bottom-up correction, output beta-nudged after the
+        loop) and its credit differentiates the layer-local goodness
+        contrast over the settled acts. When the bound system declares
+        exactly that over a plain dense stack, the kernel mirrors it step
+        for step; anything else keeps the legacy PCN path and the parity
+        gate decides.
+        """
+        credit_cfg = getattr(getattr(system, "credit", None), "config", None)
+        dynamics_cfg = getattr(getattr(system, "dynamics", None), "config", None)
+        if str(getattr(credit_cfg, "local_objective", "")) != "ff":
+            return
+        if str(getattr(dynamics_cfg, "dynamics_type", "")) != "predictive_settling":
+            return
+        params = getattr(system.geometry, "params", None)
+        if params is None or len(params) != 2 * len(self._layers):
+            return
+        for module in getattr(system.geometry, "_layers", []) or []:
+            name = type(module).__name__.lower()
+            if name in {"relu", "tanh", "silu", "gelu"}:
+                self._activation = name
+                break
+        self._settle_steps = int(getattr(dynamics_cfg, "max_steps", 10))
+        self._settle_step_size = min(
+            float(getattr(dynamics_cfg, "step_size", 0.1)), 0.5
+        )
+        self._nudge_beta = float(getattr(dynamics_cfg, "beta", 0.5))
+        self._readout_error = bool(getattr(credit_cfg, "readout_error", False))
+        self._reference_aligned = True
 
     def _extract_layers(self, geometry) -> list[LinearView]:
         return linear_views(geometry)
 
+    def _init_acts(self, x: Tensor) -> list[Tensor]:
+        """Feedforward init activations over the bound stack."""
+        x = x.to(device=self._device, dtype=self._dtype)
+        if x.dim() > 2:
+            x = x.view(x.size(0), -1)
+        acts: list[Tensor] = [x]
+        h = x
+        for i, layer in enumerate(self._layers):
+            h = layer(h)
+            if i < len(self._layers) - 1:
+                h = _apply_activation(h, self._activation)
+            acts.append(h)
+        return acts
+
+    def forward(self, x: Tensor) -> tuple[Tensor, list[Tensor]]:
+        """The bound system's forward surface: plain stack when unbound,
+        the free-phase settle when reference-aligned (composed
+        ``System.forward`` is ``run_forward`` — settle, then read out)."""
+        if self._reference_aligned:
+            acts = self._settle_acts(x, None)
+            return acts[-1], acts
+        acts = self._init_acts(x)
+        return acts[-1], acts
+
+    def _settle_acts(self, x: Tensor, target: Tensor | None) -> list[Tensor]:
+        """Layered predictive settle, mirroring the reference dynamics:
+        feedforward init, ``max_steps`` top-down/bottom-up iterations
+        (weights only, input clamped), output beta-nudged after the loop.
+        Differentiable wrt the layer weights (the goodness objective's
+        autograd flows through the init pass and every iteration).
+        """
+        acts = self._init_acts(x)
+        for _ in range(self._settle_steps):
+            new_acts: list[Tensor] = [acts[0]]
+            for i, layer in enumerate(self._layers):
+                h_upper = acts[i + 1]
+                error = acts[i] - h_upper @ layer.weight
+                new_acts.append(
+                    h_upper + self._settle_step_size * (error @ layer.weight.T)
+                )
+            acts = new_acts
+        if target is not None:
+            from computronium.ontology._settle_kernel import nudged_output
+
+            acts = [
+                *acts[:-1],
+                nudged_output(acts[-1], target.to(self._device), self._nudge_beta),
+            ]
+        return acts
+
+    def _train_step_reference(self, x: Tensor, y: Tensor) -> dict[str, float]:
+        """One step of the bound credit's goodness objective over settled acts."""
+        if x.dim() > 2:
+            x = x.view(x.size(0), -1)
+        x = x.to(device=self._device, dtype=self._dtype)
+        y = y.to(device=self._device)
+        free_acts = self._settle_acts(x, None)
+        nudged_acts = self._settle_acts(x, y)
+        total = torch.zeros((), device=x.device, dtype=x.dtype)
+        for free_act, nudged_act in zip(free_acts[1:], nudged_acts[1:], strict=True):
+            total = total + free_act.pow(2).mean() - nudged_act.pow(2).mean()
+        if self._readout_error:
+            total = torch.add(
+                total, torch.nn.functional.cross_entropy(free_acts[-1], y)
+            )
+        weights = [layer.weight for layer in self._layers]
+        grads = torch.autograd.grad(total, weights, allow_unused=True)
+        gradients = {
+            f"layers.{i}.weight": (g if g is not None else torch.zeros_like(w))
+            for i, (w, g) in enumerate(zip(weights, grads, strict=True))
+        }
+        gradients = clip_global_norm(gradients, self._grad_clip)
+        with torch.no_grad():
+            for i, layer in enumerate(self._layers):
+                name = f"layers.{i}.weight"
+                layer.weight.sub_(
+                    self._lr
+                    * heavy_ball(
+                        self._velocity,
+                        name,
+                        layer.weight,
+                        gradients[name],
+                        self._momentum,
+                    )
+                )
+            acc = (free_acts[-1].argmax(-1) == y).float().mean().item()
+        return {"loss": total.item(), "accuracy": acc}
+
     def train_step(self, x: Tensor, y: Tensor) -> dict[str, float]:
         """Execute one training step using PC contrastive learning."""
+        if self._reference_aligned:
+            return self._train_step_reference(x, y)
         # Free phase
         free_mu, _ = self.settle(x, y=None)
         # Nudged phase
