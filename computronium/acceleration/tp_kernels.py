@@ -16,6 +16,9 @@ from computronium.acceleration.kernel_backend import (
     HardwareTarget,
     KernelConfig,
     LinearView,
+    cfg_float,
+    cfg_int,
+    cfg_str,
     clip_global_norm,
     heavy_ball,
     linear_views,
@@ -25,24 +28,6 @@ from computronium.core.utils.activations import get_activation
 
 if TYPE_CHECKING:
     from computronium.ontology import System
-
-
-def _cfg_int(config: KernelConfig, key: str, default: int) -> int:
-    """Extract int from config.extra with default."""
-    val = config.extra.get(key, default)
-    return int(val)  # type: ignore[return-value]
-
-
-def _cfg_float(config: KernelConfig, key: str, default: float) -> float:
-    """Extract float from config.extra with default."""
-    val = config.extra.get(key, default)
-    return float(val)  # type: ignore[return-value]
-
-
-def _cfg_str(config: KernelConfig, key: str, default: str) -> str:
-    """Extract str from config.extra with default."""
-    val = config.extra.get(key, default)
-    return str(val)  # type: ignore[return-value]
 
 
 class TPKernelBackend:
@@ -86,17 +71,17 @@ class TPKernelBackend:
         )
         self._dtype = config.dtype
 
-        self._lr = _cfg_float(config, "learning_rate", _cfg_float(config, "lr", 1e-3))
-        self._grad_clip = _cfg_float(config, "grad_clip", 0.0)
+        self._lr = cfg_float(config, "learning_rate", cfg_float(config, "lr", 1e-3))
+        self._grad_clip = cfg_float(config, "grad_clip", 0.0)
         self._activation = get_activation(
-            _cfg_str(config, "activation", "tanh"), default=torch.nn.Tanh
+            cfg_str(config, "activation", "tanh"), default=torch.nn.Tanh
         )
-        self._beta = _cfg_float(config, "beta", 0.1)
-        self._max_steps = _cfg_int(config, "max_steps", 10)
-        self._step_size = _cfg_float(config, "step_size", 0.1)
-        self._convergence_threshold = _cfg_float(config, "convergence_threshold", 1e-4)
-        self._convergence_start = _cfg_int(config, "convergence_start", 5)
-        self._momentum = _cfg_float(config, "momentum", 0.0)
+        self._beta = cfg_float(config, "beta", 0.1)
+        self._max_steps = cfg_int(config, "max_steps", 10)
+        self._step_size = cfg_float(config, "step_size", 0.1)
+        self._convergence_threshold = cfg_float(config, "convergence_threshold", 1e-4)
+        self._convergence_start = cfg_int(config, "convergence_start", 5)
+        self._momentum = cfg_float(config, "momentum", 0.0)
         self._velocity = {}
         self._feedback_scale = 1.0
         self._reference_aligned = False

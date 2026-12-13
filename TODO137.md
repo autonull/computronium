@@ -1141,6 +1141,25 @@ code itself). Verdict: **no restore candidates.**
 - Earlier phases unchanged: P12/P18 archives stand; P20's
   `enable_tf32` restore stands.
 
+## Phase 34 (2026-12-13) — duplicated config-extra helpers consolidated
+
+Duplication census (diag: `scripts/probes/todo137_phase34_purge_diag.py`):
+the module-level `_cfg_int`/`_cfg_float`/`_cfg_str` helpers were
+byte-identical copies in up to four backend files (FA/FF/MEP/TP),
+and the nested `_num`/`_text` closures were duplicated inside
+EqProp's and PC's `initialize`. Consolidated into
+`kernel_backend.py` beside `heavy_ball`/`clip_global_norm`:
+`cfg_int`/`cfg_float`/`cfg_str` (config-taking, coercive — bodies
+verbatim) and `extra_float`/`extra_str` (dict-taking,
+isinstance-filtered — the closures' exact semantics). Per-file
+copies deleted (24 call sites repointed); `_render` in
+availability/status checked and kept (different functions).
+
+- Locks: fa/ff/pepita/mep/tp/eqprop/pc parity+momentum+truth+
+  reach+equivalence+undefined 63 passed. Ruff/pyright clean.
+  Diag after: each helper defined exactly once, in
+  `kernel_backend.py`; nested `_num`/`_text` defs 0.
+
 ## Progress
 
 | date | marker | evidence |
@@ -1179,3 +1198,4 @@ code itself). Verdict: **no restore candidates.**
 | 2026-12-13 | Phase 31: protocol update_weights deleted | Coverage audit: 9/12 impls (TP/bound trio lack it), 0 polymorphic prod calls (FA/Backprop self-call; momentum lock drives concrete seams). Protocol declaration deleted; impls retained as the lock's tested seam — migration recorded as remainder. Suites 62 passed; ruff/pyright clean. |
 | 2026-12-13 | Phase 32: seam-only update_weights impls deleted | 7 impls (EqProp/PC/SNN/Hebbian/FF/PEPITA/MEP) had 0 prod callers — train_steps apply inline; momentum parity locks pin 0.9 trajectories end-to-end. Deleted impls + seam test/helpers (TP `_apply_updates` case kept). Resolves P31 remainder. Suites 62 passed; ruff/pyright clean. |
 | 2026-12-13 | Phase 33: salvage register P21-32 | Operator audit: no restore candidates in P21-32 deletions — every surface covered by live twin (inline heavy_ball, SettleTelemetry, tl.load, extra beta, spectral_normalize) or vestigial-by-construction. Archived P19-style: branch `archive/todo137-phases21-32-deleted` @ `96d69d6f` + 24 snapshots + register. Diag verifies absence/twins/snapshots; undefined-name 10 passed. |
+| 2026-12-13 | Phase 34: duplicated helpers consolidated | Byte-identical `_cfg_int`/`_cfg_float`/`_cfg_str` copies (≤4 files) + nested `_num`/`_text` closures (EqProp/PC) moved to shared `kernel_backend.cfg_*`/`extra_*` beside `heavy_ball`; 24 call sites repointed, copies deleted. Suites 63 passed; ruff/pyright clean; diag single-definition. |

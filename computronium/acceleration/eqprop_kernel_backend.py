@@ -17,6 +17,7 @@ from computronium.acceleration.kernel_backend import (
     KernelConfig,
     LinearView,
     clip_global_norm,
+    extra_float,
     heavy_ball,
     linear_views,
 )
@@ -62,15 +63,11 @@ class EqPropKernelBackend:
 
         extra = config.extra
 
-        def _num(key: str, default: float) -> float:
-            value = extra.get(key, default)
-            return value if isinstance(value, (int, float)) else default
-
-        self._lr = _num("lr", _num("learning_rate", 0.01))
-        self._settle_steps = int(_num("max_steps", config.settle_steps))
-        self._momentum = _num("momentum", 0.0)
+        self._lr = extra_float(extra, "lr", extra_float(extra, "learning_rate", 0.01))
+        self._settle_steps = int(extra_float(extra, "max_steps", config.settle_steps))
+        self._momentum = extra_float(extra, "momentum", 0.0)
         self._velocity = {}
-        self._grad_clip = _num("grad_clip", 0.0)
+        self._grad_clip = extra_float(extra, "grad_clip", 0.0)
         self._reference_aligned = False
 
     def bind_system(self, system: System) -> None:

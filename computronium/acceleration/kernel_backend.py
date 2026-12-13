@@ -209,6 +209,33 @@ def heavy_ball(
     return buf
 
 
+def cfg_int(config: KernelConfig, key: str, default: int) -> int:
+    """Extract an int from ``config.extra`` with a default (coercive)."""
+    return int(config.extra.get(key, default))  # type: ignore[arg-type]
+
+
+def cfg_float(config: KernelConfig, key: str, default: float) -> float:
+    """Extract a float from ``config.extra`` with a default (coercive)."""
+    return float(config.extra.get(key, default))  # type: ignore[arg-type]
+
+
+def cfg_str(config: KernelConfig, key: str, default: str) -> str:
+    """Extract a str from ``config.extra`` with a default (coercive)."""
+    return str(config.extra.get(key, default))  # type: ignore[arg-type]
+
+
+def extra_float(extra: dict[str, object], key: str, default: float) -> float:
+    """``extra[key]`` if it is a real number, else ``default`` (filtered)."""
+    value = extra.get(key, default)
+    return value if isinstance(value, (int, float)) else default
+
+
+def extra_str(extra: dict[str, object], key: str, default: str) -> str:
+    """``extra[key]`` if it is a str, else ``default`` (filtered)."""
+    value = extra.get(key, default)
+    return value if isinstance(value, str) else default
+
+
 def clip_global_norm(gradients: dict[str, Tensor], clip: float) -> dict[str, Tensor]:
     """Global-norm clip over a grad dict (``ClippingMixin`` semantics).
 
@@ -289,7 +316,12 @@ __all__ = [
     "KernelConfig",
     "KernelRegistry",
     "LinearView",
+    "cfg_float",
+    "cfg_int",
+    "cfg_str",
     "clip_global_norm",
+    "extra_float",
+    "extra_str",
     "heavy_ball",
     "linear_views",
 ]

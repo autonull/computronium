@@ -19,6 +19,8 @@ from computronium.acceleration.kernel_backend import (
     HardwareTarget,
     KernelConfig,
     LinearView,
+    cfg_float,
+    cfg_str,
     clip_global_norm,
     heavy_ball,
     linear_views,
@@ -30,24 +32,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from computronium.ontology import System
-
-
-def _cfg_int(config: KernelConfig, key: str, default: int) -> int:
-    """Extract int from config.extra with default."""
-    val = config.extra.get(key, default)
-    return int(val)  # type: ignore[return-value]
-
-
-def _cfg_float(config: KernelConfig, key: str, default: float) -> float:
-    """Extract float from config.extra with default."""
-    val = config.extra.get(key, default)
-    return float(val)  # type: ignore[return-value]
-
-
-def _cfg_str(config: KernelConfig, key: str, default: str) -> str:
-    """Extract str from config.extra with default."""
-    val = config.extra.get(key, default)
-    return str(val)  # type: ignore[return-value]
 
 
 class FAKernelBackend:
@@ -81,11 +65,11 @@ class FAKernelBackend:
         self._dtype = config.dtype
 
         # Extract algorithm-specific config
-        self._activation = get_activation(_cfg_str(config, "activation", "relu"))
-        self._lr = _cfg_float(config, "learning_rate", 0.01)
-        self._momentum = _cfg_float(config, "momentum", 0.0)
+        self._activation = get_activation(cfg_str(config, "activation", "relu"))
+        self._lr = cfg_float(config, "learning_rate", 0.01)
+        self._momentum = cfg_float(config, "momentum", 0.0)
         self._velocity = {}
-        self._grad_clip = _cfg_float(config, "grad_clip", 0.0)
+        self._grad_clip = cfg_float(config, "grad_clip", 0.0)
         self._reference_aligned = False
         self._feedback_weights = []
 

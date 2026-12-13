@@ -20,6 +20,8 @@ from computronium.acceleration.kernel_backend import (
     HardwareTarget,
     KernelConfig,
     LinearView,
+    cfg_float,
+    cfg_str,
     clip_global_norm,
     heavy_ball,
     linear_views,
@@ -28,18 +30,6 @@ from computronium.core.utils.activations import get_activation
 
 if TYPE_CHECKING:
     from computronium.ontology import System
-
-
-def _cfg_float(config: KernelConfig, key: str, default: float) -> float:
-    """Extract float from config.extra with default."""
-    val = config.extra.get(key, default)
-    return float(val)  # type: ignore[return-value]
-
-
-def _cfg_str(config: KernelConfig, key: str, default: str) -> str:
-    """Extract str from config.extra with default."""
-    val = config.extra.get(key, default)
-    return str(val)  # type: ignore[return-value]
 
 
 class FFKernelBackend:
@@ -71,11 +61,11 @@ class FFKernelBackend:
         self._device = torch.device("cuda" if is_cuda else "cpu")
         self._dtype = config.dtype
 
-        self._lr = _cfg_float(config, "learning_rate", 0.01)
-        self._grad_clip = _cfg_float(config, "grad_clip", 0.0)
+        self._lr = cfg_float(config, "learning_rate", 0.01)
+        self._grad_clip = cfg_float(config, "grad_clip", 0.0)
         self._reference_aligned = False
-        self._activation = get_activation(_cfg_str(config, "activation", "relu"))
-        self._momentum = _cfg_float(config, "momentum", 0.0)
+        self._activation = get_activation(cfg_str(config, "activation", "relu"))
+        self._momentum = cfg_float(config, "momentum", 0.0)
         self._velocity = {}
 
     def bind_system(self, system: System) -> None:
@@ -216,11 +206,11 @@ class PEPITAKernelBackend:
         self._device = torch.device("cuda" if is_cuda else "cpu")
         self._dtype = config.dtype
 
-        self._activation = get_activation(_cfg_str(config, "activation", "relu"))
-        self._momentum = _cfg_float(config, "momentum", 0.0)
+        self._activation = get_activation(cfg_str(config, "activation", "relu"))
+        self._momentum = cfg_float(config, "momentum", 0.0)
         self._velocity = {}
-        self._lr = _cfg_float(config, "learning_rate", 0.01)
-        self._grad_clip = _cfg_float(config, "grad_clip", 0.0)
+        self._lr = cfg_float(config, "learning_rate", 0.01)
+        self._grad_clip = cfg_float(config, "grad_clip", 0.0)
         self._reference_aligned = False
         self._reference_feedback = None
 

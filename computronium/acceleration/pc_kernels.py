@@ -16,6 +16,8 @@ from computronium.acceleration.kernel_backend import (
     KernelConfig,
     LinearView,
     clip_global_norm,
+    extra_float,
+    extra_str,
     heavy_ball,
     linear_views,
 )
@@ -62,19 +64,11 @@ class PCKernelBackend:
 
         extra = config.extra
 
-        def _num(key: str, default: float) -> float:
-            value = extra.get(key, default)
-            return value if isinstance(value, (int, float)) else default
-
-        def _text(key: str, default: str) -> str:
-            value = extra.get(key, default)
-            return value if isinstance(value, str) else default
-
-        self._momentum = _num("momentum", 0.0)
+        self._momentum = extra_float(extra, "momentum", 0.0)
         self._velocity = {}
-        self._activation = _text("activation", "tanh")
-        self._lr = _num("learning_rate", 0.01)
-        self._grad_clip = _num("grad_clip", 0.0)
+        self._activation = extra_str(extra, "activation", "tanh")
+        self._lr = extra_float(extra, "learning_rate", 0.01)
+        self._grad_clip = extra_float(extra, "grad_clip", 0.0)
         self._reference_aligned = False
 
     def bind_system(self, system: System) -> None:
