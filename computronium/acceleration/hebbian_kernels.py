@@ -21,6 +21,7 @@ from computronium.acceleration.kernel_backend import (
     KernelConfig,
     LinearView,
     LocalityLevel,
+    heavy_ball,
     linear_views,
 )
 
@@ -41,6 +42,7 @@ class HebbianKernelBackend:
         False  # declared class; measured ladder pending (docs/BENCHMARKS.md)
     )
     locality_level = LocalityLevel.LOCAL
+    supports_momentum = True
 
     def __init__(self) -> None:
         self._config: KernelConfig | None = None
@@ -50,6 +52,8 @@ class HebbianKernelBackend:
         self._device: torch.device = torch.device("cpu")
         self._dtype: torch.dtype = torch.float32
         self._activation: torch.nn.Module = torch.nn.Identity()
+        self._momentum: float = 0.0
+        self._velocity: dict[str, Tensor] = {}
 
     def initialize(self, config: KernelConfig) -> None:
         """Initialize backend with configuration."""
@@ -64,6 +68,8 @@ class HebbianKernelBackend:
         extra = config.extra
         self._use_oja = bool(extra.get("use_oja", True))  # type: ignore[arg-type]
         self._learning_rate = float(extra.get("learning_rate", 0.01))  # type: ignore[arg-type]
+        self._momentum = float(extra.get("momentum", 0.0) or 0.0)  # type: ignore[arg-type]
+        self._velocity = {}
 
     def set_model_ref(self, layers: list[LinearView]) -> None:
         """Set reference to model layers."""
@@ -227,12 +233,17 @@ class HebbianKernelBackend:
             for name, grad in gradients.items():
                 if "weight" in name:
                     layer_idx = int(name.split(".")[1])
-                    self._layers[layer_idx].weight.add_(grad)
+                    param = self._layers[layer_idx].weight
+                    param.add_(
+                        heavy_ball(self._velocity, name, param, grad, self._momentum)
+                    )
                 elif "bias" in name:
                     layer_idx = int(name.split(".")[1])
                     bias = self._layers[layer_idx].bias
                     if bias is not None:
-                        bias.add_(grad)
+                        bias.add_(
+                            heavy_ball(self._velocity, name, bias, grad, self._momentum)
+                        )
 
     def get_memory_stats(self) -> dict[str, float | None]:
         total_params = sum(

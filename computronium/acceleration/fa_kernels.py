@@ -24,6 +24,7 @@ from computronium.acceleration.kernel_backend import (
     KernelConfig,
     LinearView,
     LocalityLevel,
+    heavy_ball,
     linear_views,
 )
 from computronium.core.losses import one_hot_like
@@ -70,6 +71,7 @@ class FAKernelBackend:
         False  # declared class; measured ladder pending (docs/BENCHMARKS.md)
     )
     locality_level = LocalityLevel.LAYERWISE
+    supports_momentum = True
 
     def __init__(self) -> None:
         self._config: KernelConfig | None = None
@@ -81,6 +83,8 @@ class FAKernelBackend:
         self._device: torch.device = torch.device("cpu")
         self._dtype: torch.dtype = torch.float32
         self._pre_activations: list[Tensor] = []
+        self._momentum: float = 0.0
+        self._velocity: dict[str, Tensor] = {}
 
     def initialize(self, config: KernelConfig) -> None:
         """Initialize backend with configuration."""
@@ -94,6 +98,8 @@ class FAKernelBackend:
         self._dropout_prob = _cfg_float(config, "dropout_prob", 0.0)
         self._activation = get_activation(_cfg_str(config, "activation", "relu"))
         self._lr = _cfg_float(config, "learning_rate", 0.01)
+        self._momentum = _cfg_float(config, "momentum", 0.0)
+        self._velocity = {}
 
         # Initialize feedback weights (fixed random)
         hidden_dim = _cfg_int(config, "hidden_dim", 256)
@@ -329,12 +335,21 @@ class FAKernelBackend:
             for name, grad in gradients.items():
                 if "weight" in name:
                     layer_idx = int(name.split(".")[1])
-                    self._layers[layer_idx].weight.sub_(lr * grad)
+                    param = self._layers[layer_idx].weight
+                    param.sub_(
+                        lr
+                        * heavy_ball(self._velocity, name, param, grad, self._momentum)
+                    )
                 elif "bias" in name:
                     layer_idx = int(name.split(".")[1])
                     bias = self._layers[layer_idx].bias
                     if bias is not None:
-                        bias.sub_(lr * grad)
+                        bias.sub_(
+                            lr
+                            * heavy_ball(
+                                self._velocity, name, bias, grad, self._momentum
+                            )
+                        )
 
     def get_memory_stats(self) -> dict[str, float | None]:
         """Return memory usage stats."""

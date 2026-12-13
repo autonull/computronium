@@ -21,6 +21,7 @@ from computronium.acceleration.kernel_backend import (
     KernelConfig,
     LinearView,
     LocalityLevel,
+    heavy_ball,
     linear_views,
 )
 from computronium.core.losses import one_hot_like
@@ -48,6 +49,7 @@ class PCKernelBackend:
         False  # declared class; measured ladder pending (docs/BENCHMARKS.md)
     )
     locality_level = LocalityLevel.LOCAL
+    supports_momentum = True
 
     def __init__(self) -> None:
         self._config: KernelConfig | None = None
@@ -59,6 +61,8 @@ class PCKernelBackend:
         self._dtype: torch.dtype = torch.float32
         self._activation: str = "tanh"
         self._mu: list[Tensor] | None = None  # State estimates
+        self._momentum: float = 0.0
+        self._velocity: dict[str, Tensor] = {}
         self._last_settle_telemetry: dict[str, object] | None = None
 
     def initialize(self, config: KernelConfig) -> None:
@@ -84,6 +88,8 @@ class PCKernelBackend:
         self._infer_steps = int(_num("infer_steps", 10))
         self._eta_infer = _num("eta_infer", 0.1)
         self._eta_weight = _num("eta_weight", 0.01)
+        self._momentum = _num("momentum", 0.0)
+        self._velocity = {}
         self._activation = _text("activation", "tanh")
 
     def set_model_ref(
@@ -273,12 +279,17 @@ class PCKernelBackend:
             for name, grad in gradients.items():
                 if "weight" in name:
                     layer_idx = int(name.split(".")[1])
-                    self._layers[layer_idx].weight.add_(grad)
+                    param = self._layers[layer_idx].weight
+                    param.add_(
+                        heavy_ball(self._velocity, name, param, grad, self._momentum)
+                    )
                 elif "bias" in name:
                     layer_idx = int(name.split(".")[1])
                     bias = self._layers[layer_idx].bias
                     if bias is not None:
-                        bias.add_(grad)
+                        bias.add_(
+                            heavy_ball(self._velocity, name, bias, grad, self._momentum)
+                        )
 
     def get_memory_stats(self) -> dict[str, float | None]:
         total_params = sum(

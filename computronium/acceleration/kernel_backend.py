@@ -505,6 +505,31 @@ class LinearView:
         return iter([p for p in (self.weight, self.bias) if p is not None])
 
 
+def heavy_ball(
+    buffers: dict[str, Tensor],
+    name: str,
+    param: Tensor,
+    grad: Tensor,
+    momentum: float,
+) -> Tensor:
+    """The buffered gradient for one parameter under euclidean heavy ball.
+
+    Mirrors ``EuclideanUpdate``: ``buf ← μ·buf + g`` in a per-name buffer,
+    re-initialised zero on shape/device divergence (lossless: momentum
+    state is zero-warm-started). At ``momentum <= 0`` the raw gradient is
+    returned and no buffer is touched, so plain-SGD backends keep their
+    exact momentum=0 step.
+    """
+    if momentum <= 0.0:
+        return grad
+    buf = buffers.get(name)
+    if buf is None or buf.shape != param.shape or buf.device != param.device:
+        buf = torch.zeros_like(param)
+        buffers[name] = buf
+    buf.mul_(momentum).add_(grad)
+    return buf
+
+
 def _param_order(prefix: str) -> tuple[int, float | str]:
     """Sort layer keys by their index when they have one, lexically otherwise."""
     return (0, float(prefix)) if prefix.isdigit() else (1, prefix)

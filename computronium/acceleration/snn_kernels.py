@@ -21,6 +21,7 @@ from computronium.acceleration.kernel_backend import (
     KernelConfig,
     LinearView,
     LocalityLevel,
+    heavy_ball,
     linear_views,
 )
 
@@ -47,6 +48,7 @@ class SNNKernelBackend:
         False  # declared class; measured ladder pending (docs/BENCHMARKS.md)
     )
     locality_level = LocalityLevel.LOCAL
+    supports_momentum = True
 
     def __init__(self) -> None:
         self._config: KernelConfig | None = None
@@ -60,6 +62,8 @@ class SNNKernelBackend:
         self._device: torch.device = torch.device("cpu")
         self._dtype: torch.dtype = torch.float32
         self._spike_grad: str = "surrogate"
+        self._momentum: float = 0.0
+        self._velocity: dict[str, Tensor] = {}
         self._last_settle_telemetry: dict[str, object] | None = None
 
     def initialize(self, config: KernelConfig) -> None:
@@ -79,6 +83,8 @@ class SNNKernelBackend:
         self._refractory = float(extra.get("refractory_period", 2.0))  # type: ignore[arg-type]
         self._dt = float(extra.get("dt", 1.0))  # type: ignore[arg-type]
         self._spike_grad = str(extra.get("spike_grad", "surrogate"))  # type: ignore[arg-type]
+        self._momentum = float(extra.get("momentum", 0.0) or 0.0)  # type: ignore[arg-type]
+        self._velocity = {}
 
     def set_model_ref(self, layers: list[LinearView]) -> None:
         self._layers = layers
@@ -337,7 +343,11 @@ class SNNKernelBackend:
             for name, grad in gradients.items():
                 if "weight" in name:
                     layer_idx = int(name.split(".")[1])
-                    self._layers[layer_idx].weight.add_(lr * grad)
+                    param = self._layers[layer_idx].weight
+                    param.add_(
+                        lr
+                        * heavy_ball(self._velocity, name, param, grad, self._momentum)
+                    )
 
     def get_memory_stats(self) -> dict[str, float | None]:
         total_params = sum(

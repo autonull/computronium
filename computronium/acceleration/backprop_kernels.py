@@ -27,6 +27,7 @@ from computronium.acceleration.kernel_backend import (
     KernelConfig,
     LinearView,
     LocalityLevel,
+    heavy_ball,
     linear_views,
 )
 from computronium.core.losses import one_hot_like
@@ -217,19 +218,8 @@ class BackpropKernelBackend:
                         continue
                 else:
                     continue
-                if self._momentum > 0.0:
-                    buf = self._velocity.get(name)
-                    if (
-                        buf is None
-                        or buf.shape != param.shape
-                        or buf.device != param.device
-                    ):
-                        buf = torch.zeros_like(param)
-                        self._velocity[name] = buf
-                    buf.mul_(self._momentum).add_(grad)
-                    param.sub_(lr * buf)
-                else:
-                    param.sub_(lr * grad)
+                buffered = heavy_ball(self._velocity, name, param, grad, self._momentum)
+                param.sub_(lr * buffered)
 
     def get_memory_stats(self) -> dict[str, float | None]:
         """Return memory usage stats (activations stored per layer: O(L))."""

@@ -36,6 +36,7 @@ from computronium.acceleration.kernel_backend import (
     KernelConfig,
     LinearView,
     LocalityLevel,
+    heavy_ball,
     linear_views,
 )
 from computronium.core.utils.activations import get_activation
@@ -149,12 +150,43 @@ def lockstep_contrasts(
         )
 
 
-def apply_contrast(contrast: LayerContrast, lr: float) -> None:
-    """Apply one layer's increase immediately, before the next layer is produced."""
+def apply_contrast(
+    contrast: LayerContrast,
+    lr: float,
+    *,
+    buffers: dict[str, Tensor] | None = None,
+    momentum: float = 0.0,
+    layer_index: int = 0,
+) -> None:
+    """Apply one layer's increase immediately, before the next layer is produced.
+
+    With ``buffers`` given, the layer's contrast accumulates heavy-ball
+    state under ``layers.<i>.weight``/``layers.<i>.bias`` keys — the same
+    names ``update_weights`` buffers under, so both FF/PEPITA paths share
+    one momentum semantics.
+    """
     with torch.no_grad():
-        contrast.layer.weight.add_(lr * contrast.weight)
+        weight = contrast.weight
+        bias_grad = contrast.bias
+        if buffers is not None:
+            weight = heavy_ball(
+                buffers,
+                f"layers.{layer_index}.weight",
+                contrast.layer.weight,
+                weight,
+                momentum,
+            )
+            if contrast.layer.bias is not None:
+                bias_grad = heavy_ball(
+                    buffers,
+                    f"layers.{layer_index}.bias",
+                    contrast.layer.bias,
+                    bias_grad,
+                    momentum,
+                )
+        contrast.layer.weight.add_(lr * weight)
         if contrast.layer.bias is not None:
-            contrast.layer.bias.add_(lr * contrast.bias)
+            contrast.layer.bias.add_(lr * bias_grad)
 
 
 class FFKernelBackend:
@@ -174,6 +206,7 @@ class FFKernelBackend:
         True  # measured flat in depth on the lockstep ladder (docs/BENCHMARKS.md)
     )
     locality_level = LocalityLevel.FORWARD_ONLY
+    supports_momentum = True
 
     def __init__(self) -> None:
         self._config: KernelConfig | None = None
@@ -185,6 +218,8 @@ class FFKernelBackend:
         self._device: torch.device = torch.device("cpu")
         self._dtype: torch.dtype = torch.float32
         self._activation: torch.nn.Module = torch.nn.ReLU()
+        self._momentum: float = 0.0
+        self._velocity: dict[str, Tensor] = {}
 
     def initialize(self, config: KernelConfig) -> None:
         """Initialize backend with configuration."""
@@ -198,6 +233,8 @@ class FFKernelBackend:
         self._input_dim = _cfg_int(config, "input_dim", 784)
         self._output_dim = _cfg_int(config, "output_dim", 10)
         self._activation = get_activation(_cfg_str(config, "activation", "relu"))
+        self._momentum = _cfg_float(config, "momentum", 0.0)
+        self._velocity = {}
 
     def set_model_ref(
         self,
@@ -273,10 +310,16 @@ class FFKernelBackend:
         y = y.to(device=self._device)
         chain_a, chain_b = self._labelled_inputs(x, y)
         last: LayerContrast | None = None
-        for contrast in lockstep_contrasts(
-            self._layers, chain_a, chain_b, self._activation
+        for index, contrast in enumerate(
+            lockstep_contrasts(self._layers, chain_a, chain_b, self._activation)
         ):
-            apply_contrast(contrast, lr)
+            apply_contrast(
+                contrast,
+                lr,
+                buffers=self._velocity,
+                momentum=self._momentum,
+                layer_index=index,
+            )
             last = contrast
         if last is None:
             raise ValueError("the Forward-Forward stack binds no layers")
@@ -356,12 +399,21 @@ class FFKernelBackend:
             for name, grad in gradients.items():
                 if "weight" in name:
                     layer_idx = int(name.split(".")[1])
-                    self._layers[layer_idx].weight.add_(lr * grad)
+                    param = self._layers[layer_idx].weight
+                    param.add_(
+                        lr
+                        * heavy_ball(self._velocity, name, param, grad, self._momentum)
+                    )
                 elif "bias" in name:
                     layer_idx = int(name.split(".")[1])
                     bias = self._layers[layer_idx].bias
                     if bias is not None:
-                        bias.add_(lr * grad)
+                        bias.add_(
+                            lr
+                            * heavy_ball(
+                                self._velocity, name, bias, grad, self._momentum
+                            )
+                        )
 
     def get_memory_stats(self) -> dict[str, float | None]:
         total_params = sum(
@@ -427,10 +479,18 @@ class FFKernelBackend:
         goodness: list[float] = []
         last: LayerContrast | None = None
         with torch.no_grad():
-            for contrast in lockstep_contrasts(
-                self._layers, *self._labelled_inputs(x, y), self._activation
+            for index, contrast in enumerate(
+                lockstep_contrasts(
+                    self._layers, *self._labelled_inputs(x, y), self._activation
+                )
             ):
-                apply_contrast(contrast, lr)
+                apply_contrast(
+                    contrast,
+                    lr,
+                    buffers=self._velocity,
+                    momentum=self._momentum,
+                    layer_index=index,
+                )
                 goodness.append(
                     float(
                         (
@@ -470,6 +530,7 @@ class PEPITAKernelBackend:
         True  # measured flat in depth on the lockstep ladder (docs/BENCHMARKS.md)
     )
     locality_level = LocalityLevel.FORWARD_ONLY
+    supports_momentum = True
 
     def __init__(self) -> None:
         self._config: KernelConfig | None = None
@@ -479,6 +540,8 @@ class PEPITAKernelBackend:
         self._device: torch.device = torch.device("cpu")
         self._dtype: torch.dtype = torch.float32
         self._activation: torch.nn.Module = torch.nn.ReLU()
+        self._momentum: float = 0.0
+        self._velocity: dict[str, Tensor] = {}
         self._output_dim: int = 10
 
     def initialize(self, config: KernelConfig) -> None:
@@ -490,6 +553,8 @@ class PEPITAKernelBackend:
 
         self._scale = _cfg_float(config, "feedback_matrix_scale", 1.0)
         self._activation = get_activation(_cfg_str(config, "activation", "relu"))
+        self._momentum = _cfg_float(config, "momentum", 0.0)
+        self._velocity = {}
         self._output_dim = _cfg_int(config, "output_dim", 10)
 
         # Create fixed random feedback matrix
@@ -565,14 +630,22 @@ class PEPITAKernelBackend:
     ) -> LayerContrast:
         """Run the standard and modulated chains layer-by-layer, updating in place."""
         last: LayerContrast | None = None
-        for contrast in lockstep_contrasts(
-            self._layers,
-            x,
-            self._modulated_input(x, error),
-            self._activation,
-            final_activation=final_activation,
+        for index, contrast in enumerate(
+            lockstep_contrasts(
+                self._layers,
+                x,
+                self._modulated_input(x, error),
+                self._activation,
+                final_activation=final_activation,
+            )
         ):
-            apply_contrast(contrast, lr)
+            apply_contrast(
+                contrast,
+                lr,
+                buffers=self._velocity,
+                momentum=self._momentum,
+                layer_index=index,
+            )
             last = contrast
         if last is None:
             raise ValueError("the PEPITA stack binds no layers")
@@ -700,12 +773,21 @@ class PEPITAKernelBackend:
             for name, grad in gradients.items():
                 if "weight" in name:
                     layer_idx = int(name.split(".")[1])
-                    self._layers[layer_idx].weight.add_(lr * grad)
+                    param = self._layers[layer_idx].weight
+                    param.add_(
+                        lr
+                        * heavy_ball(self._velocity, name, param, grad, self._momentum)
+                    )
                 elif "bias" in name:
                     layer_idx = int(name.split(".")[1])
                     bias = self._layers[layer_idx].bias
                     if bias is not None:
-                        bias.add_(lr * grad)
+                        bias.add_(
+                            lr
+                            * heavy_ball(
+                                self._velocity, name, bias, grad, self._momentum
+                            )
+                        )
 
     def get_memory_stats(self) -> dict[str, float | None]:
         total_params = sum(

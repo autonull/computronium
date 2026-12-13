@@ -78,6 +78,9 @@ class _BoundSystemBackend:
     available = True
     complexity_verified = False
     locality_level = LocalityLevel.LAYERWISE
+    # The bound step runs the composed system's own update rule — momentum
+    # buffers included — so heavy ball is carried by construction (TODO137).
+    supports_momentum = True
     _plastic = False
 
     def __init__(self) -> None:
