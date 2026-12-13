@@ -231,7 +231,6 @@ try:  # ruff: ignore[too-many-statements, too-many-statements-in-try-clause]
     import triton.language as tl
 
     from computronium.acceleration import grid
-    from computronium.acceleration.grid import grid_2d
 
     @triton.jit
     def _fa_feedback_projection_kernel(
@@ -365,30 +364,7 @@ def fa_batched_outer_triton(
     if not _HAS_TRITON or not pre.is_cuda:
         return (post.T @ pre) / pre.shape[0]
 
-    pre = pre.contiguous()
-    post = post.contiguous()
-    B, D_in = pre.shape
-    D_out = post.shape[1]
-    if post.shape[0] != B:
-        raise ValueError(f"post-activation must have B={B} rows, got {post.shape[0]}")
-
-    out = torch.empty(D_out, D_in, device=pre.device, dtype=pre.dtype)
-
-    BLOCK_IN = 64
-    BLOCK_OUT = 64
-    grid = grid_2d(D_out, D_in, BLOCK_OUT, BLOCK_IN)
-
-    _fa_batched_outer_kernel[grid](
-        pre,
-        post,
-        out,
-        B,
-        D_in,
-        D_out,
-        BLOCK_IN=BLOCK_IN,  # type: ignore[arg-type]
-        BLOCK_OUT=BLOCK_OUT,  # type: ignore[arg-type]
-    )
-    return out
+    return grid.launch_batched_outer(pre, post)
 
 
 __all__ = [

@@ -8,5 +8,4 @@ from computronium.core.presets import (
 create_diffusion_eqprop_mlp = make_factory(
     _create_diffusion_eqprop_mlp,
     "algorithm.diffusion_eqprop",
-    extra_params=(),
 )

@@ -61,8 +61,6 @@ class TPKernelBackend(_LinearBoundBackend):
         self._beta: float = 0.1
         self._max_steps: int = 10
         self._step_size: float = 0.1
-        self._convergence_threshold: float = 1e-4
-        self._convergence_start: int = 5
         self._momentum: float = 0.0
         self._velocity: dict[str, Tensor] = {}
         self._grad_clip: float = 0.0
@@ -81,8 +79,6 @@ class TPKernelBackend(_LinearBoundBackend):
         self._beta = cfg_float(config, "beta", 0.1)
         self._max_steps = cfg_int(config, "max_steps", 10)
         self._step_size = cfg_float(config, "step_size", 0.1)
-        self._convergence_threshold = cfg_float(config, "convergence_threshold", 1e-4)
-        self._convergence_start = cfg_int(config, "convergence_start", 5)
         self._momentum = cfg_float(config, "momentum", 0.0)
         self._velocity = {}
         self._feedback_scale = 1.0
@@ -132,8 +128,6 @@ class TPKernelBackend(_LinearBoundBackend):
         beta: float = 0.5,
         max_steps: int = 10,
         step_size: float = 0.1,
-        convergence_threshold: float = 1e-4,
-        convergence_start: int = 5,
     ) -> list[Tensor]:
         """Layer-wise predictive coding settle over the forward network layers.
 
@@ -154,8 +148,6 @@ class TPKernelBackend(_LinearBoundBackend):
             beta: Nudge strength for output layer
             max_steps: Maximum settling iterations (all steps executed)
             step_size: Learning rate for state updates
-            convergence_threshold: Unused (kept for API compatibility)
-            convergence_start: Unused (kept for API compatibility)
 
         Returns:
             List of activations [x, h1, h2, ..., output] after settling
@@ -203,8 +195,6 @@ class TPKernelBackend(_LinearBoundBackend):
             "beta": self._beta,
             "max_steps": self._max_steps,
             "step_size": self._step_size,
-            "convergence_threshold": self._convergence_threshold,
-            "convergence_start": self._convergence_start,
         }
 
     def _settle(self, x: Tensor, target: Tensor | None = None) -> list[Tensor]:
@@ -386,7 +376,6 @@ try:  # ruff: ignore[too-many-statements, too-many-statements-in-try-clause]
     import triton.language as tl
 
     from computronium.acceleration import grid
-    from computronium.acceleration.grid import grid_2d
 
     @triton.jit
     def _tp_transpose_feedback_kernel(
@@ -507,30 +496,7 @@ def tp_batched_outer_triton(
     if not _HAS_TRITON or not pre.is_cuda:
         return (post.T @ pre) / pre.shape[0]
 
-    pre = pre.contiguous()
-    post = post.contiguous()
-    B, D_in = pre.shape
-    D_out = post.shape[1]
-    if post.shape[0] != B:
-        raise ValueError(f"post-activation must have B={B} rows, got {post.shape[0]}")
-
-    out = torch.empty(D_out, D_in, device=pre.device, dtype=pre.dtype)
-
-    BLOCK_IN = 64
-    BLOCK_OUT = 64
-    grid = grid_2d(D_out, D_in, BLOCK_OUT, BLOCK_IN)
-
-    _tp_batched_outer_kernel[grid](
-        pre,
-        post,
-        out,
-        B,
-        D_in,
-        D_out,
-        BLOCK_IN=64,  # type: ignore[arg-type]
-        BLOCK_OUT=64,  # type: ignore[arg-type]
-    )
-    return out
+    return grid.launch_batched_outer(pre, post)
 
 
 __all__ += [

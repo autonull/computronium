@@ -26,10 +26,19 @@ module: there is no second axis to confuse.
 
 from __future__ import annotations
 
+import torch
 import triton
 import triton.language as tl
+from torch import Tensor
 
-__all__ = ["batched_outer_kernel", "cdiv", "grid_2d", "store_2d", "tile_2d"]
+__all__ = [
+    "batched_outer_kernel",
+    "cdiv",
+    "grid_2d",
+    "launch_batched_outer",
+    "store_2d",
+    "tile_2d",
+]
 
 
 def cdiv(n: int, block: int) -> int:
@@ -125,3 +134,31 @@ def batched_outer_kernel(
 
     acc /= B
     store_2d(grad_ptr, acc, D_in, offs_out, offs_in, mask_out, mask_in)
+
+
+def launch_batched_outer(pre: Tensor, post: Tensor) -> Tensor:
+    """Launch `batched_outer_kernel` over a batch outer product.
+
+    The caller has already established that Triton is importable and the
+    inputs are CUDA tensors (the eager fallback lives there); this helper
+    owns only the launch geometry shared by the FA and TP rungs.
+    """
+    pre = pre.contiguous()
+    post = post.contiguous()
+    B, D_in = pre.shape
+    D_out = post.shape[1]
+    if post.shape[0] != B:
+        raise ValueError(f"post-activation must have B={B} rows, got {post.shape[0]}")
+
+    out = torch.empty(D_out, D_in, device=pre.device, dtype=pre.dtype)
+    batched_outer_kernel[grid_2d(D_out, D_in, 64, 64)](
+        pre,
+        post,
+        out,
+        B,
+        D_in,
+        D_out,
+        BLOCK_IN=64,  # type: ignore[arg-type]
+        BLOCK_OUT=64,  # type: ignore[arg-type]
+    )
+    return out

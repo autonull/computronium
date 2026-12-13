@@ -317,8 +317,6 @@ def _backend_aligned(backend: object) -> bool:
 def make_factory(
     preset_builder: Callable[..., Any],
     spec_id: str,
-    *,
-    extra_params: tuple[str, ...] = (),
 ) -> Callable[..., _DispatchableSystem]:
     """Create a public factory that wraps a preset builder with backend dispatch.
 
@@ -326,10 +324,6 @@ def make_factory(
         preset_builder: A function like `create_fa_mlp` that builds the base system.
         spec_id: The registry key for the algorithm's ImplementationSpec
             (e.g. "algorithm.fa").
-        extra_params: Additional parameter names the preset builder accepts beyond
-            the standard (input_dim, hidden_dims, output_dim, lr, device).
-            The factory will accept these as keyword-only arguments and pass them
-            through to the preset builder.
 
     Returns:
         A factory function with signature:

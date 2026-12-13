@@ -53,5 +53,4 @@ def _build_pc_alm(
 create_pc_alm_mlp = make_factory(
     _build_pc_alm,
     "algorithm.pcalm",
-    extra_params=(),
 )

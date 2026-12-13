@@ -8,5 +8,4 @@ from computronium.core.presets import (
 create_sparse_eqprop_mlp = make_factory(
     _create_sparse_eqprop_mlp,
     "algorithm.sparse_eqprop",
-    extra_params=(),
 )

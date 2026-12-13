@@ -6,5 +6,4 @@ from computronium.core.presets import create_spiking_snn_mlp as _create_spiking_
 create_spiking_snn_mlp = make_factory(
     _create_spiking_snn_mlp,
     "algorithm.spiking_snn",
-    extra_params=("max_steps", "beta", "threshold"),
 )

@@ -8,5 +8,4 @@ from computronium.core.presets import (
 create_momentum_eqprop_mlp = make_factory(
     _create_momentum_eqprop_mlp,
     "algorithm.momentum_eqprop",
-    extra_params=(),
 )

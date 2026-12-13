@@ -1309,6 +1309,37 @@ only dead one).
   locks 153 passed. Ruff/pyright clean. Diag after: each idiom survives
   only inside its shared helper (1 site each).
 
+## Phase 40 (2026-12-13) — twin launchers unified; dead parameter plumbing deleted
+
+Three findings (diag: `scripts/probes/todo137_phase40_purge_diag.py`):
+
+- `fa_batched_outer_triton` / `tp_batched_outer_triton` were byte-identical
+  launchers modulo the (P36-deduped) kernel alias. Shared
+  `launch_batched_outer` in `grid.py` (caller-guarded eager fallback stays
+  in the wrappers); both public wrappers keep their names — parity locks
+  monkeypatch them per module. Orphaned `grid_2d` imports in fa/tp died
+  with the copies.
+- TP's convergence plumbing was dead end-to-end: `initialize` read
+  `convergence_threshold`/`convergence_start` into attrs, `_settle_cfg`
+  passed them into `_settle_layered` params documented "Unused (kept for
+  API compatibility)" on an internal method with one caller. Params, cfg
+  keys, config reads, and attrs all deleted.
+- `make_factory(extra_params=...)` was accepted and documented but never
+  read (the inner factory forwards `**extra` unfiltered). Parameter,
+  docstring block, and all 20 algorithm-factory call-site lines deleted;
+  forwarding behavior unchanged.
+
+Kept: the feedback-projection kernels/launchers (FA vs TP bodies differ —
+loop structure and messages), `_init_acts` EqProp/PC (activation
+application differs: module call vs Triton launcher).
+
+- Locks: momentum+truth+reach+rung/attach parity+undefined+triton
+  availability/defect audit+FA dispatch+grid convention+all nine parity
+  locks 153 passed; targeted FA/TP/reach re-run after import cleanup 29
+  passed. Ruff/pyright clean on touched files (1 pre-existing algorithms
+  pyright error verified at base). Diag after: `extra_params` 0 refs;
+  one `launch_batched_outer`.
+
 ## Progress
 
 | date | marker | evidence |
@@ -1353,3 +1384,4 @@ only dead one).
 | 2026-12-13 | Phase 37: config-extraction dedup + privatized constants | `credit_config`/`dynamics_config` helpers replace ×7 copied extraction pairs; `device_dtype_of` replaces ×10 initialize preambles (3 spellings, 2 ruff-ignores died); 7 Triton flags (`TRITON_IMPORTED_*`/`HAS_TRITON_*`) → module-local `_HAS_TRITON`, `PROMOTED_STATUSES`/`BASELINE_PATH` → `_`-prefixed, all dropped from `__all__` (0 external refs). Locks 153 passed; ruff/pyright clean. |
 | 2026-12-13 | Phase 38: extra-access migration + flatten dedup + dead field | 12 raw `extra.get` sites (backprop/hebbian/snn, 12 type-ignores) → `cfg_str`/`extra_float`/`extra_bool` shared helpers; flatten idiom ×14 sites → `flatten_batch`; dead `ImplementationSpec.evidence_ids` field deleted (sole occurrence was its declaration). Locks 153 passed; ruff/pyright clean. |
 | 2026-12-13 | Phase 39: fragment helpers consolidated | `geometry_activation_name` (×5 scan copies), `credit_type_is` (×6 guards), `class_target` (×4), `accuracy_of` (×10) → shared `kernel_backend` helpers; device+flatten pair considered and kept. Locks 153 passed; ruff/pyright clean. |
+| 2026-12-13 | Phase 40: twin launchers + dead plumbing | FA/TP batched-outer launchers → shared `grid.launch_batched_outer` (wrappers/guards/monkeypatch surfaces kept); TP convergence config plumbing deleted end-to-end (params were documented unused); `make_factory(extra_params)` dead parameter + 20 call-site lines deleted. Locks 153 passed; ruff/pyright clean (1 pre-existing algorithms error at base). |
