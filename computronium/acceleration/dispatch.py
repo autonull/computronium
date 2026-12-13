@@ -95,15 +95,12 @@ class SelectedRung:
     Attributes:
         rung: which rung was selected.
         technology: what that rung is implemented in.
-        entrypoint: the callable's dotted path, or ``None`` for the reference rung
-            when the spec declares none.
         status: the spec's promotion status.
         promoted: whether ``"auto"`` would select this rung.
     """
 
     rung: Backend
     technology: KernelTechnology | None
-    entrypoint: str | None
     status: str
     promoted: bool
 
@@ -112,7 +109,6 @@ def _reference(spec: ImplementationSpec) -> SelectedRung:
     return SelectedRung(
         rung="reference",
         technology="torch",
-        entrypoint=spec.reference_entrypoint,
         status=spec.status,
         promoted=True,
     )
@@ -122,7 +118,6 @@ def _kernel(spec: ImplementationSpec) -> SelectedRung:
     return SelectedRung(
         rung="kernel",
         technology=spec.kernel_technology,
-        entrypoint=spec.kernel_entrypoint,
         status=spec.status,
         promoted=spec.status in PROMOTED_STATUSES,
     )

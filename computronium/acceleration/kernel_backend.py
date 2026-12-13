@@ -67,7 +67,6 @@ class KernelConfig:
         hardware: Target hardware backend.
         dtype: Computation dtype (default float32).
         settle_steps: Number of settling steps for algorithms with settling dynamics.
-        beta: Nudge strength (EqProp, MEP, Contrastive).
         **kwargs: Algorithm-specific extra parameters.
     """
 
@@ -75,7 +74,6 @@ class KernelConfig:
     hardware: HardwareTarget
     dtype: torch.dtype = torch.float32
     settle_steps: int = 0
-    beta: float = 0.0
     # Algorithm-specific extras (validated at backend construction)
     # FA: dropout_prob, feedback_mode
     # Hebbian: use_oja, learning_rate

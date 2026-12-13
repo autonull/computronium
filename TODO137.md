@@ -1004,6 +1004,33 @@ Phase 26).
 - Locks: truth+momentum+reach+mep-parity+equivalence+attach+
   undefined+rung-parity 81 passed. Ruff/pyright clean.
 
+## Phase 28 (2026-12-13) — dead dual-threaded fields KernelConfig.beta / SelectedRung.entrypoint deleted
+
+Dataclass-field audit (diag: `scripts/probes/todo137_phase28_purge_diag.py`):
+`ImplementationSpec` and `ParityTolerance` fields all have readers;
+two fields elsewhere are written-but-never-read in production:
+
+- `KernelConfig.beta`: `kernel_config_of` set both the field and
+  `extra["beta"]` (the field arrived in Phase 6's NaN fix), but
+  backends now read beta from `extra` (TP's `_cfg_float`) or from
+  the bound system's dynamics/credit configs at bind — zero
+  `config.beta` reads in the package. Deleted the field and the
+  kwarg; beta threads via `extra` only. The MEP lock's threading
+  test now asserts the extra key (its docstring records the
+  field's history).
+- `SelectedRung.entrypoint`: a pure mirror of the spec's
+  reference/kernel entrypoint fields, set by both builders and
+  read by one ladder-status assert. Deleted field + builder
+  assignments + the assert (technology/resolution asserts stay).
+
+Unused-parameter scan over the package found only protocol/API
+signature parameters (`update_weights(lr)`, `make_factory` extra,
+a triton constexpr) — kept, they are the declared surface, not
+dead stores.
+
+- Locks: mep-parity+ladder+truth+momentum+reach+equivalence+
+  undefined+tp-parity+attach 82 passed. Ruff/pyright clean.
+
 ## Progress
 
 | date | marker | evidence |
@@ -1036,3 +1063,4 @@ Phase 26).
 | 2026-12-13 | Phase 25: zero-reader protocol fields deleted | Attribute audit: `supported_dtypes`/`supports_autograd`/`requires_settle`/`memory_complexity`/`complexity_verified`/`available`/`unavailable_reason`/`locality_level` had 0 prod readers (qualified + string/getattr scans; backend `available` truth-lock-only, spec `available` untouched); deleted from protocol + all backends, `LocalityLevel` enum with them, truth-lock capabilities test deleted. Protocol now `name` + `supports_momentum`. Docs/BENCHMARKS corrected. Suites 94 passed; ruff/pyright clean. |
 | 2026-12-13 | Phase 26: dead config fields/stores deleted | `KernelConfig.gamma`/`spectral_norm`/`use_autograd` (never constructed/read), dead `self._config` stores in 9 backends (backprop's live store kept), SNN `_num_steps`, `LinearView.in_features`/`out_features` deleted. Near-miss restored pre-commit: `LinearView.source` is live via FA bind `getattr` (parity lock caught it). Suites 114 passed; ruff/pyright clean. |
 | 2026-12-13 | Phase 27: dead extra writes deleted | Key-flow audit: 8 of 14 `kernel_config_of` extra keys (`input_dim`/`output_dim`/`hidden_dim`/`num_layers`/`neurons_per_tile`/`tiles_per_layer`/`world_size`/`rank`) had 0 acceleration readers; deleted keys + unused geometry locals. Private-method/class-attr/constant/store audits clean. Suites 81 passed; ruff/pyright clean. |
+| 2026-12-13 | Phase 28: dead dual-threaded fields deleted | `KernelConfig.beta` (0 accel readers; beta lives in `extra`/bound configs) and `SelectedRung.entrypoint` (pure spec mirror, 0 prod readers) deleted with builder/test residue; beta threading lock now asserts extra. `ImplementationSpec`/`ParityTolerance` fields all live; unused-param scan = protocol signatures only. Suites 82 passed; ruff/pyright clean. |

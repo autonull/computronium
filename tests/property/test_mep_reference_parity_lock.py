@@ -8,11 +8,11 @@ bias gradients (``train_biases`` only) unclipped, and heavy-balls both.
 A bound ``MEPKernelBackend`` adopts those semantics at ``bind_system``
 and must land on the same parameters step for step, momentum included.
 
-Also pinned here: ``kernel_config_of`` threads the credit ``beta`` onto
-the ``KernelConfig.beta`` field — the field defaulted to 0.0 while beta
-rode only in ``extra``, so beta-dividing backends (MEP/O1/Tile/
-contrastive) read 0.0 on every composed attach and the legacy MEP step
-produced NaN (Phase 6 diag).
+Also pinned here: ``kernel_config_of`` threads the credit ``beta`` into
+``extra`` — the Phase 6 NaN came from beta defaulting to 0.0 on the
+composed attach. (A ``KernelConfig.beta`` field briefly carried it too;
+deleted in Phase 28 when the audit showed backends read ``extra`` or
+the bound dynamics/credit configs, never the field.)
 Expected values are manual autograd arithmetic, not kernel calls.
 """
 
@@ -156,10 +156,9 @@ def test_bound_mep_kernel_reproduces_reference_gradient_step() -> None:
             torch.testing.assert_close(params[name].detach(), expected[name])
 
 
-def test_kernel_config_of_threads_beta_field() -> None:
+def test_kernel_config_of_threads_beta_extra() -> None:
     _params, system, _x, _y = _cell()
     config = kernel_config_of(system, MEPKernelBackend)  # type: ignore[arg-type]
-    assert config.beta == 0.5
     assert config.extra["beta"] == 0.5
 
 

@@ -243,6 +243,5 @@ def kernel_config_of(system: _DispatchableSystem, backend_cls: type) -> KernelCo
         hardware=HardwareTarget.CUDA if on_cuda else HardwareTarget.CPU,
         dtype=parameter.dtype if parameter is not None else torch.float32,
         settle_steps=settle_steps,
-        beta=float(getattr(credit, "beta", 0.0) or 0.0),
         extra=extra,
     )

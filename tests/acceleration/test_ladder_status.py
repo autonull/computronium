@@ -33,7 +33,6 @@ def test_a_technology_is_a_selectable_request() -> None:
     spec = get("algorithm.pcalm")
     assert select_backend(spec, "triton") == "kernel"
     assert resolve_rung(spec, "triton").technology == "triton"
-    assert resolve_rung(spec, "triton").entrypoint == spec.kernel_entrypoint
 
 
 def test_selecting_an_unused_technology_names_what_exists() -> None:
