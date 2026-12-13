@@ -292,6 +292,46 @@ biases through the same transform unclipped).
   close; disposition is a documentation/cleanup decision, not a parity
   mirror.
 
+## Phase 9 (2026-12-13) — residual disposition: Tile seam honest, refusals locked
+
+- Tile legacy (`tile_kernels.py` `TileKernelBackend`): `_tile_algo` is
+  now initialized in `__init__` (unset before — an unbound `train_step`
+  raised `AttributeError`). Unbound `train_step`/`update_weights` raise
+  `RuntimeError` (the bound-backend precedent; no fabricated zero step).
+  Bound `update_weights` no longer delegates to the nonexistent
+  `apply_weight_updates`: it applies the raw `lr·g` step by bound
+  parameter name, validating every name first (unknown name → `KeyError`,
+  nothing applied). No heavy ball and no declaration — composed tile
+  cells train through the bound TileMesh arm. Diag
+  (`scripts/probes/todo137_residual_disposition_diag.py`): before, both
+  unbound `train_step` and bound `update_weights` raised `AttributeError`;
+  after, bound step moves `W_in.weight` by exactly `lr·g` (0.0250 at
+  lr 0.1, g 0.25) and the unknown-name refusal is atomic.
+- Contrastive variants: measured and locked, not mirrored. All ten
+  classes expose no `bind_system`/`train_step` and declare no momentum;
+  `variant="contrastive"` resolves op-level only (FA arm →
+  `FAContrastiveKernel`, refused by `_attachable`; tile_mesh arm → `None`,
+  because sibling derivation is by backend class name and
+  `TileMeshContrastiveKernel` does not exist — consequence nil, since no
+  contrastive class can attach either way).
+- DFA/O1: arm enumeration over the 13 armed coordinates is locked in —
+  no arm selects `DFAKernelBackend`, `O1MemoryEPv2KernelBackend`, or
+  `TileKernelBackend`. DFA's composed coordinate is the FA arm's
+  coordinate (identical preset + credit in `algorithms/dfa/reference.py`
+  and `algorithms/fa/reference.py`); O1 has no ontology coordinate. Their
+  seam-true momentum declarations stay: standalone harnesses feed them,
+  the attach gate simply never sees them.
+- Locks: Phase 9 disposition tests in `test_kernel_momentum_lock.py`
+  (Tile seam by-name/atomic refusal, contrastive surface, arm
+  enumeration, variant resolution); momentum+attach 28 passed;
+  backend-reach + kernel-truth + defect-audit + all-implementations
+  235 passed, 75 skipped; triton-availability 14 passed; ruff/pyright
+  clean on changed source files.
+- Disposition closed: every family either attaches at momentum 0.9 on
+  its bench cell (Phases 1–8, bound arms by construction) or is locked
+  unreachable-by-design here. No reachable cell remains open under
+  TODO137.
+
 ## Progress
 
 | date | marker | evidence |
@@ -305,3 +345,4 @@ biases through the same transform unclipped).
 | 2026-12-13 | Phase 6: MEP beta fix + bound mirror with routing | `kernel_config_of` threads credit beta onto the `KernelConfig.beta` field (was extra-only; field default 0.0 made beta-dividing backends NaN on composed attaches). Bound MEP kernel mirrors nudged-output autograd (weights clipped, biases per `train_biases` unclipped, heavy ball) and adopts the routing law (ψ step + modulate); attach gate's reference step now engages plasticity for joint systems. Diag bitwise exact (was NaN; beta-fix-only legacy cosine 0.125). Families bench: mep/digits rung=kernel 0.38s vs 0.62s reference; val_acc 0.3722 vs 0.3639 ep2 (batch-order RNG from gate probe + Gumbel draws; step parity bitwise on identical batches). Locks: new `test_mep_reference_parity_lock` (gradient step, routing step by manual seeded arithmetic, beta threading); mep+momentum+attach 25 passed, backend-reach/attach/triton 39 passed, ruff/pyright clean. |
 | 2026-12-13 | Phase 7: EqProp bound mirror, declares momentum | Bound EqProp kernel mirrors the substrate-kernel settle (bottom-up + top-down relaxation, per-step output nudge) under the bound dynamics' driver (chunked-compiled boundary checks / eager per-step + energy clamp), then the contrast `(free − nudged)/β/batch` weights-only with global clip + heavy ball; `supports_momentum = True` (refusal set now Tile only), spec note corrected. Alignment refused for recurrent geometry, settle momentum, `credit_norm ≠ none`, non-digital substrates (legacy Adam path). Diag: forward cosine 0.340 → max_abs 3e-08, step cosine 0.031 → 1.0 (max_abs 7.5e-09). Families bench: eqprop/digits rung=kernel 1.39s vs 2.05s reference; val_acc 0.6222 vs 0.6194 ep2 (one-sample accumulated float divergence; probe-batch parity cosine 1.0); all other bench families still attach. Locks: new `test_eqprop_reference_parity_lock` (both drivers pinned, 2-step heavy ball); eqprop+momentum+attach+backend-reach+triton 54 passed, defect-audit+all-implementations 191 passed/75 skipped, ruff/pyright clean on changed source. Remaining: Tile legacy (delegate missing, registry-only), contrastive variants (no cell path), DFA/O1 (no arm), SNN (RNG-dependent parity). |
 | 2026-12-13 | Phase 8: SNN bound mirror + gate RNG replay | Bound SNN kernel mirrors the layerwise LIF settle and timing-asymmetric STDP (eligibility traces, Bernoulli(sigmoid(x)) first-layer draws, weights-only clip + heavy ball) and gains a `forward` (legacy had none — gate detached on sight). Gate `_rng_snapshot`/`_rng_restore`: probe snapshots ambient CPU+CUDA RNG before the reference side and restores before the kernel side, so stochastic steps compare like-for-like (factory cell: unmatched draws cosine 0.979, replayed 1.0). Diag: forward max_abs 0, step identically zero both sides on digits (zero rasters at starting gains); nonzero-spike factory mirror exact under replay. Families bench: snn/digits rung=kernel 2.86s vs 4.69s reference, val_acc identical 0.1611 ep2; all other families still attach. Locks: new `test_snn_reference_parity_lock` + gate replay lock; snn+momentum+attach+backend-reach+triton 54 passed, ruff/pyright clean. Remaining refusals have no reachable cell: Tile legacy (registry-only), contrastive variants (no caller), DFA/O1 (no arm) — disposition is cleanup/documentation, not parity. |
+| 2026-12-13 | Phase 9: residual disposition locked | Tile legacy seam made honest (`_tile_algo` initialized; unbound calls raise RuntimeError; bound `update_weights` applies raw lr·g by parameter name, unknown names refuse atomically — the fictional `apply_weight_updates` delegate is gone); contrastive variants measured non-attachable (no bind/train surface, no momentum declaration on any of the ten classes); arm enumeration over 13 coordinates locks that no arm selects DFA/O1/legacy-Tile (DFA coordinate → FA arm, tile_mesh → bound TileMesh). Locks in `test_kernel_momentum_lock.py`; momentum+attach 28 passed, backend-reach/truth/audit/all-implementations 235 passed/75 skipped, triton-availability 14 passed; ruff/pyright clean. TODO137 closed: every family attaches at momentum 0.9 or is locked unreachable-by-design. |

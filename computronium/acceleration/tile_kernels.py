@@ -18,6 +18,7 @@ from computronium.acceleration.kernel_backend import (
 )
 
 if TYPE_CHECKING:
+    from computronium.core.local_learning.builder import TileAlgorithm
     from computronium.ontology import System
 
 # ──────────────────────────────────────────────
@@ -512,6 +513,7 @@ class TileKernelBackend:
         self._dtype: torch.dtype = torch.float32
         self._last_settle_telemetry: dict[str, object] | None = None
         self._sharded: TileShardedBackend | None = None
+        self._tile_algo: TileAlgorithm | None = None
 
     def initialize(self, config: KernelConfig) -> None:
         self._config = config
@@ -538,7 +540,7 @@ class TileKernelBackend:
             if world_size > 1 and torch.distributed.is_initialized():
                 self._sharded = TileShardedBackend(world_size, rank, self._device)
 
-    def set_model_ref(self, tile_algorithm) -> None:
+    def set_model_ref(self, tile_algorithm: TileAlgorithm) -> None:
         """Set reference to TileAlgorithm instance."""
         self._tile_algo = tile_algorithm
 
@@ -551,11 +553,16 @@ class TileKernelBackend:
             self.set_model_ref(system.geometry.tile_mesh)
 
     def train_step(self, x: Tensor, y: Tensor) -> dict[str, float]:
-        """Execute one training step using Tile contrastive learning."""
-        if self._tile_algo is None:
-            return {"loss": 0.0, "accuracy": 0.0}
-        # Delegate to tile algorithm's train_step
-        return self._tile_algo.train_step(x, y)
+        """Execute one training step using Tile contrastive learning.
+
+        Raises:
+            RuntimeError: if no tile algorithm is bound. An unbound step
+                trains nothing, so it refuses instead of reporting zeros.
+        """
+        algo = self._tile_algo
+        if algo is None:
+            raise RuntimeError("TileKernelBackend is not bound to a tile algorithm")
+        return algo.train_step(x, y)
 
     def _launch_activity_update(
         self,
@@ -1015,7 +1022,7 @@ class TileKernelBackend:
                 )
 
                 weight = None
-                if hasattr(self, "_tile_algo") and self._tile_algo is not None:
+                if self._tile_algo is not None:
                     # Get weight from tile algorithm
                     src_id = (
                         layer_idx * self._tiles_per_layer
@@ -1037,9 +1044,28 @@ class TileKernelBackend:
         return weight_deltas
 
     def update_weights(self, gradients: dict[str, Tensor], lr: float = 1.0) -> None:
-        """Apply weight updates to tile algorithm."""
-        if hasattr(self, "_tile_algo") and self._tile_algo is not None:
-            self._tile_algo.apply_weight_updates(gradients, lr)
+        """Apply external gradients to the bound tile algorithm's parameters.
+
+        No heavy ball: this backend declares no momentum support (the
+        composed tile_mesh coordinate trains through the bound TileMesh
+        backend), so each call applies the raw ``lr`` step. The bound
+        algorithm's own optimizers do not see the step.
+
+        Raises:
+            RuntimeError: if no tile algorithm is bound.
+            KeyError: if a gradient names no bound parameter; nothing is
+                applied in that case.
+        """
+        algo = self._tile_algo
+        if algo is None:
+            raise RuntimeError("TileKernelBackend is not bound to a tile algorithm")
+        params = dict(algo.named_parameters())
+        missing = [name for name in gradients if name not in params]
+        if missing:
+            raise KeyError(f"no bound tile parameter named {missing}")
+        with torch.no_grad():
+            for name, grad in gradients.items():
+                params[name].add_(grad, alpha=-lr)
 
     def get_memory_stats(self) -> dict[str, float | None]:
         tile_params = self._num_tiles * self._neurons_per_tile * self._neurons_per_tile
