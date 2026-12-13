@@ -365,6 +365,7 @@ class O1MemoryEPv2KernelBackend:
         False  # declared class; measured ladder pending (docs/BENCHMARKS.md)
     )
     locality_level = LocalityLevel.EQUILIBRIUM
+    supports_momentum = True
 
     def __init__(self) -> None:
         self._config: KernelConfig | None = None
@@ -374,6 +375,8 @@ class O1MemoryEPv2KernelBackend:
         self._beta: float = 0.5
         self._settle_steps: int = 30
         self._settle_lr: float = 0.1
+        self._momentum: float = 0.0
+        self._velocity: dict[str, Tensor] = {}
         self._device: torch.device = torch.device("cpu")
         self._dtype: torch.dtype = torch.float32
         self._last_settle_telemetry: dict[str, object] | None = None
@@ -392,6 +395,8 @@ class O1MemoryEPv2KernelBackend:
         self._beta = config.beta
         self._settle_steps = config.settle_steps or _cfg_int(config, "settle_steps", 30)
         self._settle_lr = _cfg_float(config, "settle_lr", 0.1)
+        self._momentum = _cfg_float(config, "momentum", 0.0)
+        self._velocity = {}
 
     def set_model_ref(self, transition_modules: list[LinearView]) -> None:
         self._transition_modules = transition_modules
@@ -528,7 +533,10 @@ class O1MemoryEPv2KernelBackend:
         if hasattr(module, attr):
             tensor = getattr(module, attr)
             if tensor is not None:
-                tensor.add_(lr * grad)
+                name = f"transition.{idx}.{attr}"
+                tensor.add_(
+                    lr * heavy_ball(self._velocity, name, tensor, grad, self._momentum)
+                )
 
     def update_weights(self, gradients: dict[str, Tensor], lr: float = 1.0) -> None:
         with torch.no_grad():

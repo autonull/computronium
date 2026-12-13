@@ -17,6 +17,7 @@ from computronium.acceleration.kernel_backend import (
     KernelConfig,
     LinearView,
     LocalityLevel,
+    heavy_ball,
     linear_views,
 )
 from computronium.core.losses import one_hot_like
@@ -82,6 +83,7 @@ class TPKernelBackend:
         False  # declared class; measured ladder pending (docs/BENCHMARKS.md)
     )
     locality_level = LocalityLevel.LAYERWISE
+    supports_momentum = True
 
     def __init__(self) -> None:
         self._config: KernelConfig | None = None
@@ -96,6 +98,8 @@ class TPKernelBackend:
         self._convergence_threshold: float = 1e-4
         self._convergence_start: int = 5
         self._target_lr: float = 0.1
+        self._momentum: float = 0.0
+        self._velocity: dict[str, Tensor] = {}
 
     def initialize(self, config: KernelConfig) -> None:
         """Initialize backend with configuration."""
@@ -117,6 +121,8 @@ class TPKernelBackend:
         self._convergence_threshold = _cfg_float(config, "convergence_threshold", 1e-4)
         self._convergence_start = _cfg_int(config, "convergence_start", 5)
         self._target_lr = _cfg_float(config, "target_lr", 0.1)
+        self._momentum = _cfg_float(config, "momentum", 0.0)
+        self._velocity = {}
 
     def set_model_ref(
         self,
@@ -358,7 +364,16 @@ class TPKernelBackend:
         with torch.no_grad():
             for i, grad in enumerate(pseudo_grads):
                 layer = self._forward_layers[i]
-                layer.weight.sub_(lr * grad)
+                layer.weight.sub_(
+                    lr
+                    * heavy_ball(
+                        self._velocity,
+                        f"layers.{i}.weight",
+                        layer.weight,
+                        grad,
+                        self._momentum,
+                    )
+                )
                 # Biases are not updated (reference doesn't provide bias_grads)
 
     def _prepare_inputs(self, x: Tensor, y: Tensor) -> tuple[Tensor, Tensor]:

@@ -36,7 +36,10 @@ from computronium.acceleration.kernel_backend import (
     HardwareTarget,
     KernelConfig,
 )
-from computronium.acceleration.mep_kernels import MEPKernelBackend
+from computronium.acceleration.mep_kernels import (
+    MEPKernelBackend,
+    O1MemoryEPv2KernelBackend,
+)
 from computronium.acceleration.pc_kernels import PCKernelBackend
 from computronium.acceleration.snn_kernels import SNNKernelBackend
 from computronium.acceleration.tile_kernels import TileKernelBackend
@@ -54,7 +57,7 @@ def _layer() -> SimpleNamespace:
 
 def _backend(cls: type, layer: SimpleNamespace):
     backend = cls()
-    if cls is MEPKernelBackend:
+    if cls in {MEPKernelBackend, O1MemoryEPv2KernelBackend}:
         backend._transition_modules = [layer]
         names = ("transition.0.weight", "transition.0.bias")
     else:
@@ -90,6 +93,8 @@ _CASES = [
     (FFKernelBackend, "add_lr", 0.1, True),
     (PEPITAKernelBackend, "add_lr", 0.1, True),
     (MEPKernelBackend, "add_lr", 0.1, True),
+    (DFAKernelBackend, "sub", 0.1, True),
+    (O1MemoryEPv2KernelBackend, "add_lr", 0.1, True),
 ]
 
 
@@ -151,6 +156,33 @@ def test_apply_contrast_buffers_under_layer_names() -> None:
     assert set(buffers) == {"layers.2.weight", "layers.2.bias"}
 
 
+def test_tp_apply_updates_buffers_weights_only() -> None:
+    """TP declares at ``_apply_updates``: weights buffered, biases untouched."""
+    layer = _layer()
+    weight0 = layer.weight.detach().clone()
+    bias0 = layer.bias.detach().clone()
+    backend = TPKernelBackend()
+    backend._forward_layers = [layer]  # type: ignore[assignment]
+    backend.initialize(
+        KernelConfig(
+            algorithm=TPKernelBackend.name,
+            hardware=HardwareTarget.CPU,
+            dtype=torch.float32,
+            extra={"momentum": MOMENTUM},
+        )
+    )
+    grads = [
+        torch.tensor([[0.2, -0.1], [0.05, 0.3]]),
+        torch.tensor([[-0.15, 0.25], [0.1, -0.05]]),
+    ]
+    for grad in grads:
+        backend._apply_updates([grad], 0.1)
+    torch.testing.assert_close(
+        layer.weight.detach(), _expected(weight0, grads, "sub", 0.1)
+    )
+    torch.testing.assert_close(layer.bias.detach(), bias0)
+
+
 def test_bound_backends_declare_by_construction() -> None:
     """Bound rungs run the composed step itself — its update carries momentum."""
     for cls in (FastWeightKernelBackend, PCALMKernelBackend, TileMeshKernelBackend):
@@ -159,11 +191,12 @@ def test_bound_backends_declare_by_construction() -> None:
 
 def test_undeclared_families_still_refuse_momentum() -> None:
     """No declaration, no rung: the gate's refusal set stays honest."""
-    for cls in (
-        DFAKernelBackend,
-        EqPropKernelBackend,
-        TileKernelBackend,
-        TPKernelBackend,
-    ):
+    for cls in (EqPropKernelBackend, TileKernelBackend):
         assert not getattr(cls, "supports_momentum", False)
-    assert BackpropKernelBackend.supports_momentum is True
+    for cls in (
+        BackpropKernelBackend,
+        DFAKernelBackend,
+        TPKernelBackend,
+        O1MemoryEPv2KernelBackend,
+    ):
+        assert cls.supports_momentum is True
