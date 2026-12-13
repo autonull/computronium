@@ -209,6 +209,10 @@ def fused_dual_primal_update(
     """
     kernel = _FUSED_UPDATE_KERNEL
     if kernel is not None and _triton_available(h.device):
+        h = h.contiguous()
+        c = c.contiguous()
+        lam = lam.contiguous()
+        topdown = topdown.contiguous()
         lam_out = torch.empty_like(lam)
         h_out = torch.empty_like(h)
         n = h.numel()

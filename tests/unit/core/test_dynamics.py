@@ -517,6 +517,48 @@ class TestPCALMDynamics:
             1 for p in params if p.grad is not None and p.grad.abs().sum() > 0
         ) == len(params)
 
+    def test_eager_settle_launches_fused_update_when_clips_disabled(
+        self, device, monkeypatch
+    ):
+        """TODO137 P12: with compiled=False and both clips at 0, the eager
+        PCALM relaxation routes dual+primal updates through
+        ``fused_dual_primal_update`` (once per layer per step)."""
+        import computronium.acceleration.pcalm_kernels as pcalm_module
+
+        torch.manual_seed(42)
+        substrate = substrate_from_config(SubstrateConfig.digital(device=str(device)))
+        geometry = geometry_from_config(
+            GeometryConfig.feedforward(
+                input_dim=16, output_dim=4, hidden_dims=(8,), init_scale=0.1
+            )
+        )
+        geometry.to(device)
+        dynamics = dynamics_from_config(
+            StateDynamicsConfig.pc_alm(
+                max_steps=3,
+                step_size=0.01,
+                compiled=False,
+                dual_clip=0.0,
+                primal_clip=0.0,
+                convergence_threshold=0.0,
+            )
+        )
+        calls = 0
+        real = pcalm_module.fused_dual_primal_update
+
+        def counting(*args, **kwargs):
+            nonlocal calls
+            calls += 1
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(pcalm_module, "fused_dual_primal_update", counting)
+        x = torch.randn(2, 16, device=device)
+        state = dynamics.settle(SystemState(x=x), geometry, substrate, target=None)
+        assert state.activations is not None
+        assert all(torch.isfinite(a).all() for a in state.activations)
+        # 2 layers x 3 steps, free phase only.
+        assert calls == 6
+
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v", "--tb=short"])

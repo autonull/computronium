@@ -2625,6 +2625,23 @@ class PCALMDynamics(_SettleTelemetry):
         ) -> tuple[list[Tensor], list[Tensor], list[Tensor]]:
             """Single relaxation step: compute constraints, update duals, update primals."""
             constraints = self._compute_constraints(acts_step, layered, op, num_layers)
+            if (
+                self.config.dual_clip == 0
+                and self.config.primal_clip == 0
+                and not use_checkpointing
+            ):
+                return self._fused_relaxation_step(
+                    acts_step,
+                    dual_vars_step,
+                    constraints,
+                    layered,
+                    op,
+                    current_rho,
+                    step_size,
+                    alpha,
+                    num_layers,
+                    target,
+                )
             dual_vars_step = self._dual_update(
                 dual_vars_step, constraints, step_size, alpha, num_layers
             )
@@ -2750,29 +2767,9 @@ class PCALMDynamics(_SettleTelemetry):
                 )
             primal_grad = constraints[i] + dual_vars[i] + current_rho * constraints[i]
 
-            if i < num_layers - 1:
-                # Top-down coupling from layer i+1
-                if constraints[i + 1].shape != dual_vars[i + 1].shape:
-                    raise RuntimeError(
-                        f"PCALM top-down layer {i + 1} shape mismatch: "
-                        f"constraints[{i + 1}].shape={constraints[i + 1].shape} "
-                        f"vs dual_vars[{i + 1}].shape={dual_vars[i + 1].shape}"
-                    )
-                v = (
-                    constraints[i + 1]
-                    + dual_vars[i + 1]
-                    + current_rho * constraints[i + 1]
-                )
-                pre = acts[i + 1]
-                weight = layered.weights[i + 1]
-                bias = layered.biases[i + 1]
-                z = op(pre, weight)
-                if bias is not None:
-                    z = z + bias
-                act_derivative = (z > 0).to(v.dtype)  # ReLU derivative
-                top_down = op(v * act_derivative, weight.T)
-            else:
-                top_down = torch.zeros_like(acts[i + 1])
+            top_down = self._top_down(
+                i, acts, constraints, dual_vars, layered, op, current_rho, num_layers
+            )
 
             total_grad = primal_grad - top_down
             if primal_clip > 0:
@@ -2781,6 +2778,89 @@ class PCALMDynamics(_SettleTelemetry):
                     total_grad = total_grad * (primal_clip / grad_norm)
             new_acts.append(acts[i + 1] - step_size * total_grad)
         return new_acts
+
+    def _top_down(
+        self,
+        i: int,
+        acts: list[Tensor],
+        constraints: list[Tensor],
+        dual_vars: list[Tensor],
+        layered: LayeredParams,
+        op: ForwardOp,
+        current_rho: float,
+        num_layers: int,
+    ) -> Tensor:
+        """Top-down coupling into layer ``i`` from layer ``i + 1``."""
+        if i >= num_layers - 1:
+            return torch.zeros_like(acts[i + 1])
+        if constraints[i + 1].shape != dual_vars[i + 1].shape:
+            raise RuntimeError(
+                f"PCALM top-down layer {i + 1} shape mismatch: "
+                f"constraints[{i + 1}].shape={constraints[i + 1].shape} "
+                f"vs dual_vars[{i + 1}].shape={dual_vars[i + 1].shape}"
+            )
+        v = constraints[i + 1] + dual_vars[i + 1] + current_rho * constraints[i + 1]
+        pre = acts[i + 1]
+        weight = layered.weights[i + 1]
+        bias = layered.biases[i + 1]
+        z = op(pre, weight)
+        if bias is not None:
+            z = z + bias
+        act_derivative = (z > 0).to(v.dtype)  # ReLU derivative
+        return op(v * act_derivative, weight.T)
+
+    def _fused_relaxation_step(  # ruff: ignore[too-many-positional-arguments]  (mirrors _primal_update's context)
+        self,
+        acts: list[Tensor],
+        dual_vars: list[Tensor],
+        constraints: list[Tensor],
+        layered: LayeredParams,
+        op: ForwardOp,
+        current_rho: float,
+        step_size: float,
+        alpha: float,
+        num_layers: int,
+        target: Tensor | None,
+    ) -> tuple[list[Tensor], list[Tensor], list[Tensor]]:
+        """One relaxation step via the fused dual+primal triton kernel.
+
+        Only entered when both update clips are disabled and checkpointing
+        is off (the kernel has no clip or autograd path). The updated duals
+        the top-down term reads are formed with the same elementwise
+        formula; the kernel then recomputes them as the authoritative
+        dual state.
+        """
+        from computronium.acceleration.pcalm_kernels import fused_dual_primal_update
+
+        lam_new = [
+            dual_vars[i] + step_size * (constraints[i] + alpha * dual_vars[i])
+            for i in range(num_layers)
+        ]
+        new_dual_vars: list[Tensor] = []
+        new_acts: list[Tensor] = [acts[0]]
+        for i in range(num_layers):
+            if dual_vars[i].shape != constraints[i].shape:
+                raise RuntimeError(
+                    f"PCALM layer {i} shape mismatch: "
+                    f"dual_vars[{i}].shape={dual_vars[i].shape} "
+                    f"vs constraints[{i}].shape={constraints[i].shape}"
+                )
+            top_down = self._top_down(
+                i, acts, constraints, lam_new, layered, op, current_rho, num_layers
+            )
+            lam_i, h_i = fused_dual_primal_update(
+                acts[i + 1],
+                constraints[i],
+                dual_vars[i],
+                top_down,
+                step_size,
+                current_rho,
+                alpha,
+            )
+            new_dual_vars.append(lam_i)
+            new_acts.append(h_i)
+        new_acts = self._apply_nudge(new_acts, target)
+        return new_acts, new_dual_vars, constraints
 
     def _apply_nudge(self, acts: list[Tensor], target: Tensor | None) -> list[Tensor]:
         """Apply target nudge to output layer in nudged phase."""
