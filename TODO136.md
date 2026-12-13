@@ -498,6 +498,39 @@ for the operator decision. No confirm batch runs on inference.
 
 Done when: the operator accepts or declines each proposal on the record.
 
+**M5 packet, drafted 2026-12-12 (plain language first).** Everything in
+TODO136 except this packet is done. The packet asks one question three
+times: *should we run a final head-to-head test that can be quoted as a
+claim?* A claim test means: both systems run at identical fixed settings
+on fresh random seeds nobody has used for these systems (10 seeds per
+system, in two groups of 5 that must both agree), and statistics decides
+whether the lead is real or noise. Early store runs only *size* these
+tests; they never count as claims.
+
+| test | plain question | early evidence (sizing only) | est. cost | packet recommendation |
+|---|---|---|---|---|
+| (a) attention vs standard network, digits (handwritten numbers) | Does the attention layout beat the standard feedforward layout? | Attention reached 95.3%/94.7% accuracy vs 80.3% for the standard network in the same batch — a wide lead, but from search-tuned settings and one seed family | ~25 s total | Run it. Cheap, and the lead is far above the 0.01 claim margin |
+| (b) pepita learning vs standard backprop learning, cifar10 (photos) | Does the pepita credit rule beat gradient credit on this task? | One single run: 43.2% vs 40.8% for the standard — a lead of 0.024 on n=1, at mismatched training lengths; on digits pepita exactly ties gradient | ~6 min total | Optional. A coin flip near the margin; run only if a cifar10 credit claim is actually wanted |
+| (c) settle learning (predictive_settling + local_goodness) vs standard, digits | Does this brain-inspired settle combo beat the standard network? | 33.1% vs 80.3% in the same batch — real learning (chance is ~10%) but nowhere near the standard | ~2 min total | Skip as a claim test. It would almost certainly only produce a formal "does not beat standard" verdict; run only if that negative proof is wanted on the record |
+
+Freeze terms if accepted (all three): treatments are the one-axis
+variants of the task reference system (c: the two-axis forced pairing
+above, at its forced-row numerics), so both arms share reference
+settings and neither arm is search-tuned; L1 fidelity, batch 32;
+epochs 4 (a, c) and 2 (b); margin 0.01 (`margin_for` on both tasks),
+alpha 0.05; seed lists frozen at run time by `fresh_seed_lists`
+(house floor: 2 lists × 5 seeds, `CONFIRM_PER_LIST`); verdicts read
+only through `evaluate_claims`. Run shape per accepted test:
+`comp measure --task <task> --kind confirm --systems <declared
+systems JSON> --seeds 5 --epochs <n> --fidelity L1` (CPU, per the
+standing device decision), treatments first and reference last in the
+declared systems.
+
+**Status 2026-12-12:** packet presented; the operator asked for this
+plain-language clarification before deciding. No candidate is accepted
+or declined yet — the DoD box below stays open until each test has an
+accept/decline on the record.
+
 ### W7 — fix-and-improve opportunities
 
 Every 2026-12-12 finding above is a work item, not a dead end. The
@@ -642,7 +675,7 @@ Patterns in the accumulated evidence, each with its plan consequence:
 | M2 | W4 pricing expansion | all tasks priced or named-blocked | done 2026-12-12 (35/35; gate fails only on 694 thin short-stage remainders) |
 | M3 | W5 search verdicts (digits -> split_mnist -> mnist finalists) | tuned conclusions recorded | done 2026-12-12: digits incl. 4-epoch run (F4), forced settle pairings (F5), pc_alm credit targeted beta sweep (best 0.2722 @ beta 0.1); no finalists for split_mnist/mnist |
 | M4 | W7 fix-and-improve (F1–F11) | each item fixed+locked, tuned, or named-deeper-cause | done 2026-12-12: F1/F2/F3/F8/F11 fixes+locks (F11 incl. closed_form_ridge addendum), F4/F5/F9 verdicts, F6 profiled+fix, F7 rung plumbing+benchmark, F10 analysis+candidates. Residual named gaps: kernel momentum support, spike default-threshold inertness, EM ~0.3 alignment ceiling |
-| M5 | W6 confirm packet | operator decision per comparison | pending, operator-gated |
+| M5 | W6 confirm packet | operator decision per comparison | packet drafted 2026-12-12 (plain-language terms + freeze terms under W6); presented same day, operator requested clarification first — no accept/decline recorded yet |
 
 ## Remaining work (2026-12-12, after F8/F10/F11)
 
@@ -670,11 +703,25 @@ Ordered by the digital-first decision; each item names its first step.
    (loop explore does not revisit unattributed). Both graph tasks:
    30 measured + 6 thin, zero unattributed; memristor: 44 measured +
    7 blocked (G2 instrument kills).
-6. **M5/W6 confirm packet** (operator-gated, last): candidates
-   (a) attention vs feedforward on digits, (b) pepita vs gradient on
-   cifar10, (c) predictive_settling+local_goodness vs reference on
-   digits — paired effects above are sizing evidence only; lists
-   frozen fixed-count via `fresh_seed_lists` at packet time.
+6. **M5/W6 confirm packet** (operator-gated, last) — **drafted
+   2026-12-12**, see the plain-language packet under W6 above.
+   Candidates: (a) attention vs standard layout on digits (run
+   recommended, ~25 s), (b) pepita vs gradient on cifar10 (optional,
+   ~6 min, evidence n=1), (c) settle combo vs standard on digits
+   (skip recommended as a claim test; expected loss). Paired effects
+   are sizing evidence only; lists freeze fixed-count via
+   `fresh_seed_lists` at run time. First step: operator records
+   accept/decline per test; nothing runs before that.
+7. **Push debt** (operator-gated): 7 commits sit ahead of
+   `origin/main` at packet drafting (plus the packet commit itself).
+   First step: operator go-ahead, then `git push origin main` and
+   re-verify `origin/main` == HEAD (W1 done-when, re-run per push).
+8. **Named residuals, not TODO136 blockers:** kernel momentum support
+   (F7 gap: kernel requests on momentum cells record rung=reference —
+   quantified, accepted, future work, not plumbing); 694 thin
+   single-seed short-stage entries behind the M2 note (priced, so the
+   Definition-of-done pricing box is met; thickening them is loop
+   work only if wanted). Neither reopens W2–W5 or W7.
 
 ## Traps (measured, do not repeat)
 
@@ -707,6 +754,10 @@ Ordered by the digital-first decision; each item names its first step.
       (2026-12-12: all eleven closed — fixes+locks F1/F2/F3/F6/F7/F8/F11,
       verdicts F4/F5/F9, analysis F10.)
 - [ ] Confirm proposals presented; operator decisions recorded either way.
+      (Packet drafted and presented 2026-12-12 in plain language under
+      W6; operator asked for clarification before deciding, so no
+      accept/decline is recorded yet — this box closes only when each
+      of the three tests has a decision on the record.)
 
 ## Progress
 
@@ -741,3 +792,4 @@ Ordered by the digital-first decision; each item names its first step.
 | 2026-12-12 | pc_alm beta sweep measured (W5 closed); loops re-measure | Digits 4ep into store: ff beta0.02 0.1194 / beta0.1 **0.2722** / beta0.3 refused (stability ceiling <0.2), recurrent beta0.1 0.0944, reference 0.8028. Graph loop 32 ok + memristor loop 88 ok (gates PASS); targeted measure of 12 unattributed graph entries all ok -> graph tasks 30 measured + 6 thin, 0 unattributed. |
 | 2026-12-12 | F11 addendum: closed_form_ridge pooled fix | Ridge plasticity died 65x570 vs 32x2 on batched graphs (same class). Pipeline pools the plastic read (`_step_psi` + geometry), `ActivationLayout` carries the pool map, ridge modulate pools before projecting. Lock `test_batched_graph_closed_form_ridge_trains`. |
 | 2026-12-12 | F7 closed: rung plumbing + benchmark | `Schedule.backend` (validated, round-trips, splits measurement_key when non-default); attach returns actual rung (reference never attaches; kernel/triton skip promoted gate, never momentum/parity; unavailable falls back recorded in row conditions via cell params); `comp measure --backend`. Benchmark: backprop kernel attaches at momentum=0, ep8 0.79s vs reference 1.61s (2.0x), val_acc 0.4194 vs 0.3972; momentum0.9 cells record rung=reference. Compiled settle parity exact, no speedup at 8-batch size after warmup control. M3/M4 + DoD updated; only M5 (operator packet) remains. |
+| 2026-12-12 | M5 packet drafted; remaining work clarified | Plain-language packet under W6: (a) attention/digits ~25s recommended, (b) pepita/cifar10 ~6min optional (n=1 evidence), (c) settle/digits ~2min skip-recommended (expected loss vs reference). Freeze terms fixed (one-axis reference variants, L1, margins 0.01, 2x5 fresh lists via `fresh_seed_lists`, verdicts via `evaluate_claims`). Presented same day; operator requested clarification before deciding — no accept/decline recorded, DoD box stays open. Remaining-work items 7-8 added: push debt (7 commits ahead of `origin/main` at drafting) and named non-blocker residuals (kernel momentum gap, 694 thin entries). |
