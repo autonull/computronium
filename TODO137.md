@@ -1051,6 +1051,28 @@ renamed `_NULL_PLASTICITY` / `_BENCH_DIR`.
   undefined 75 passed; rung-parity+attach 26 passed. Ruff/pyright
   clean.
 
+## Phase 30 (2026-12-13) — overclaimed protocol backward deleted
+
+Coverage audit (diag: `scripts/probes/todo137_phase30_purge_diag.py`):
+direct-impl counts per protocol method — initialize/bind_system 11,
+train_step 12, forward 9 backends (+autograd Function classes),
+update_weights 9, backward 1 (Backprop only; the other two direct
+impls are autograd Function classes, a different protocol).
+Polymorphic `backend.backward(...)` production calls: 0 — the sole
+caller is Backprop's own `train_step` via `self.backward`, plus the
+defect audit's concrete-method lock. Deleted `backward` from the
+`KernelBackend` protocol; Backprop's concrete implementation stays
+(live internal path + audit lock). `forward` stays declared: the
+attach gate calls it polymorphically inside its try/except, so it
+is a live gate surface even though the bound trio does not
+implement it (gate detaches them, logged — behavior unchanged).
+`ParityTolerance` fields verified live via `assert_parity`.
+
+- Docs: protocol sketches/bullets/example in
+  `docs/api/acceleration.md` and both guide copies corrected.
+- Locks: truth+backprop-parity+reach+undefined 42 passed;
+  defect-audit 33 passed. Ruff/pyright clean.
+
 ## Progress
 
 | date | marker | evidence |
@@ -1085,3 +1107,4 @@ renamed `_NULL_PLASTICITY` / `_BENCH_DIR`.
 | 2026-12-13 | Phase 27: dead extra writes deleted | Key-flow audit: 8 of 14 `kernel_config_of` extra keys (`input_dim`/`output_dim`/`hidden_dim`/`num_layers`/`neurons_per_tile`/`tiles_per_layer`/`world_size`/`rank`) had 0 acceleration readers; deleted keys + unused geometry locals. Private-method/class-attr/constant/store audits clean. Suites 81 passed; ruff/pyright clean. |
 | 2026-12-13 | Phase 28: dead dual-threaded fields deleted | `KernelConfig.beta` (0 accel readers; beta lives in `extra`/bound configs) and `SelectedRung.entrypoint` (pure spec mirror, 0 prod readers) deleted with builder/test residue; beta threading lock now asserts extra. `ImplementationSpec`/`ParityTolerance` fields all live; unused-param scan = protocol signatures only. Suites 82 passed; ruff/pyright clean. |
 | 2026-12-13 | Phase 29: export surface aligned | TP dead loop var renamed; `fixtures`/`heavy_ball`/`clip_global_norm` added to their modules' `__all__`; internal-only `NULL_PLASTICITY`/`BENCH_DIR` privatized. Unreachable/unimported/baseline-drift scans clean. Suites 75 + 26 passed; ruff/pyright clean. |
+| 2026-12-13 | Phase 30: protocol backward deleted | Coverage audit: `backward` implemented only by Backprop (sole prod caller = its own `train_step` self-call; 0 polymorphic calls); deleted protocol declaration, concrete impl kept. `forward` stays (gate calls it polymorphically). Docs sketches corrected. Suites 42 + defect-audit 33 passed; ruff/pyright clean. |

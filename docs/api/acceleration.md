@@ -38,7 +38,6 @@ class KernelBackend(Protocol):
     def initialize(self, config: KernelConfig) -> None: ...
     def bind_system(self, system) -> None: ...
     def forward(self, *args, **kwargs) -> tuple[Tensor, ...]: ...
-    def backward(self, *args, **kwargs) -> dict[str, Tensor]: ...
     def update_weights(self, *args, **kwargs) -> None: ...
 ```
 
@@ -50,7 +49,6 @@ class KernelBackend(Protocol):
 - `initialize(config)`: Initialize backend with kernel config
 - `bind_system(system)`: Bind the composed system (the only layer source; backends are bound-only)
 - `forward(...)`: Forward pass returning output tensors
-- `backward(...)`: Backward pass returning gradient dict
 - `update_weights(...)`: Apply weight updates
 
 ---
@@ -136,7 +134,7 @@ assert HardwareTarget.CUDA in targets
 
 | Backend | Hardware | Description |
 |---------|----------|-------------|
-| `FAKernelBackend` | CPU, CUDA, Triton | Fused FA forward/backward |
+| `FAKernelBackend` | CPU, CUDA, Triton | Fused FA forward + feedback projection |
 
 **Features:**
 - Fused forward + feedback projection
@@ -363,11 +361,6 @@ class MyCustomKernel:
 
     def forward(self, x: Tensor, weight: Tensor) -> tuple[Tensor, ...]:
         return (x @ weight.T,)
-
-    def backward(
-        self, grad_output: Tensor, x: Tensor, weight: Tensor
-    ) -> dict[str, Tensor]:
-        return {"weight": grad_output.T @ x, "input": grad_output @ weight}
 
     def update_weights(self, **kwargs) -> None:
         pass
