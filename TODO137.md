@@ -506,7 +506,10 @@ same-module wrappers).
   evidence; `acceleration/kernels.py:EqPropKernel` remains as a
   torch/cupy standalone trainer (test callers only, no triton kernel
   of its own after the layered deletion — `step_layered_cupy_torch`
-  kept).
+  kept). Deleted code preserved at operator request: git branch
+  `archive/todo137-phase12-deleted-launchers` @ `11a990ea` plus
+  snapshots + resurrection notes in
+  `docs/archive/todo137_phase12_deleted/`.
 
 ## Progress
 
