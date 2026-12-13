@@ -54,6 +54,8 @@ if TYPE_CHECKING:
         @property
         def context(self) -> object: ...
 
+        def forward(self, x: Tensor) -> Tensor: ...
+
 
 __all__ = [
     "FastWeightKernelBackend",
@@ -84,6 +86,12 @@ class _BoundSystemBackend:
 
     def bind_system(self, system: _JointAxes) -> None:
         self._system = system
+
+    def forward(self, x: Tensor) -> tuple[Tensor, list[Tensor]]:
+        """The bound system's own forward (the attach gate's probe surface)."""
+        if self._system is None:
+            raise RuntimeError(f"{type(self).__name__} is not bound to a system")
+        return self._system.forward(x), []
 
     def train_step(self, x: Tensor, y: Tensor) -> dict[str, float]:
         from computronium.core.pipeline import run_train_step

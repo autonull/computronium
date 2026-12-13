@@ -88,7 +88,7 @@ class TPKernelBackend:
 
     def bind_system(self, system: System) -> None:
         """Bind the kernel to a System's geometry (its only layer source)."""
-        layers = self._extract_layers(system.geometry)
+        layers = linear_views(system.geometry)
         if layers:
             self._forward_layers = layers
             self._bind_reference(system)
@@ -132,9 +132,6 @@ class TPKernelBackend:
         self._beta = float(getattr(dynamics_cfg, "beta", 0.5))
         self._feedback_scale = float(getattr(credit_cfg, "feedback_scale", 1.0))
         self._reference_aligned = True
-
-    def _extract_layers(self, geometry) -> list[LinearView]:
-        return linear_views(geometry)
 
     def _settle_layered(
         self,

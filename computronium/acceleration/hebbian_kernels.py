@@ -64,7 +64,7 @@ class HebbianKernelBackend:
 
     def bind_system(self, system: System) -> None:
         """Bind the kernel to a System's geometry (its only layer source)."""
-        layers = self._extract_layers(system.geometry)
+        layers = linear_views(system.geometry)
         if layers:
             self._layers = layers
             self._bind_reference(system)
@@ -109,9 +109,6 @@ class HebbianKernelBackend:
         self._a_minus = float(getattr(credit_cfg, "a_minus", 1.0))
         self._credit_clip = float(getattr(credit_cfg, "grad_clip", 0.0))
         self._reference_aligned = True
-
-    def _extract_layers(self, geometry) -> list[LinearView]:
-        return linear_views(geometry)
 
     def _train_step_reference(self, x: Tensor, y: Tensor) -> dict[str, float]:
         """One step of the bound credit's rate-STDP pseudo-gradients:

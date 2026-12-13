@@ -72,7 +72,7 @@ class EqPropKernelBackend:
 
     def bind_system(self, system: System) -> None:
         """Bind the kernel to a System's geometry (its only layer source)."""
-        layers = self._extract_layers(system.geometry)
+        layers = linear_views(system.geometry)
         if layers:
             self._layers = layers
             self._device = layers[0].weight.device
@@ -141,9 +141,6 @@ class EqPropKernelBackend:
             return False
         params = getattr(system.geometry, "params", None)
         return params is not None and len(params) == 2 * len(self._layers)
-
-    def _extract_layers(self, geometry) -> list[LinearView]:
-        return linear_views(geometry)
 
     def _init_acts(self, x: Tensor) -> list[Tensor]:
         """Feedforward init activations over the bound stack."""

@@ -1160,6 +1160,32 @@ availability/status checked and kept (different functions).
   Diag after: each helper defined exactly once, in
   `kernel_backend.py`; nested `_num`/`_text` defs 0.
 
+## Phase 35 (2026-12-13) — _extract_layers dedup; bound trio gains forward
+
+Two findings (diag: `scripts/probes/todo137_phase35_purge_diag.py`):
+
+- `_extract_layers` was the same one-line
+  `return linear_views(geometry)` method copied into nine backend
+  classes. Deleted all nine copies; call sites use `linear_views`
+  directly (the shared helper they all already imported).
+- The bound trio (FastWeight/PCALM/TileMesh) had no `forward`:
+  `finish_with_backend` attaches them gate-free (harness arms
+  worked), but the experiment attach gate calls
+  `backend.forward(probe_x)` polymorphically — missing method
+  meant detach-to-reference in the evaluate path, the same gap
+  Phase 8 fixed for SNN. `_BoundSystemBackend.forward` now
+  delegates to the bound system's forward, returning
+  `(logits, [])`. Probed on real tile/pcalm/fast_weight factory
+  systems: `_kernel_matches_reference` passes forward+step parity
+  for all three (their step is the composed step itself).
+
+- Locks: reach+truth+momentum+equivalence+rung/attach parity+
+  undefined+all nine parity locks 99 passed. (4 failures in a
+  tile-keyword sweep are pre-existing `test_validation_all`
+  native-tile loss assertions — verified failing at base
+  `c9285429` without these changes.) Ruff/pyright clean.
+  Diag after: `_extract_layers` copies 0; trio `forward` present.
+
 ## Progress
 
 | date | marker | evidence |
@@ -1199,3 +1225,4 @@ availability/status checked and kept (different functions).
 | 2026-12-13 | Phase 32: seam-only update_weights impls deleted | 7 impls (EqProp/PC/SNN/Hebbian/FF/PEPITA/MEP) had 0 prod callers — train_steps apply inline; momentum parity locks pin 0.9 trajectories end-to-end. Deleted impls + seam test/helpers (TP `_apply_updates` case kept). Resolves P31 remainder. Suites 62 passed; ruff/pyright clean. |
 | 2026-12-13 | Phase 33: salvage register P21-32 | Operator audit: no restore candidates in P21-32 deletions — every surface covered by live twin (inline heavy_ball, SettleTelemetry, tl.load, extra beta, spectral_normalize) or vestigial-by-construction. Archived P19-style: branch `archive/todo137-phases21-32-deleted` @ `96d69d6f` + 24 snapshots + register. Diag verifies absence/twins/snapshots; undefined-name 10 passed. |
 | 2026-12-13 | Phase 34: duplicated helpers consolidated | Byte-identical `_cfg_int`/`_cfg_float`/`_cfg_str` copies (≤4 files) + nested `_num`/`_text` closures (EqProp/PC) moved to shared `kernel_backend.cfg_*`/`extra_*` beside `heavy_ball`; 24 call sites repointed, copies deleted. Suites 63 passed; ruff/pyright clean; diag single-definition. |
+| 2026-12-13 | Phase 35: _extract_layers dedup + bound forward | 9 identical `_extract_layers` one-liners deleted (call sites use shared `linear_views`); `_BoundSystemBackend.forward` delegates to bound system — probe: gate passes forward+step parity on tile/pcalm/fast_weight factory systems (was detach-on-sight in evaluate path, cf P8 SNN). Suites 99 passed; 4 tile-keyword failures pre-existing at base. |

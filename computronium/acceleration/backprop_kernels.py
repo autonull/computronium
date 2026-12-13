@@ -72,7 +72,7 @@ class BackpropKernelBackend:
 
     def bind_system(self, system: System) -> None:
         """Bind the kernel to a System's geometry (its only layer source)."""
-        layers = self._extract_layers(system.geometry)
+        layers = linear_views(system.geometry)
         if layers:
             self._layers = layers
 
@@ -82,9 +82,6 @@ class BackpropKernelBackend:
                 "BackpropKernelBackend is not bound to a system; "
                 "call bind_system(system) first"
             )
-
-    def _extract_layers(self, geometry) -> list[LinearView]:
-        return linear_views(geometry)
 
     def train_step(self, x: Tensor, y: Tensor) -> dict[str, float]:
         """Execute one training step using backpropagation."""

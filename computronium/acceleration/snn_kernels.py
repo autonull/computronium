@@ -72,7 +72,7 @@ class SNNKernelBackend:
 
     def bind_system(self, system: System) -> None:
         """Bind the kernel to a System's geometry (its only layer source)."""
-        layers = self._extract_layers(system.geometry)
+        layers = linear_views(system.geometry)
         if layers:
             self._layers = layers
             self._bind_reference(system)
@@ -224,9 +224,6 @@ class SNNKernelBackend:
             )
         acts, _rasters = self._settle_spikes(x)
         return acts[-1], acts
-
-    def _extract_layers(self, geometry) -> list[LinearView]:
-        return linear_views(geometry)
 
     def train_step(self, x: Tensor, y: Tensor) -> dict[str, float]:
         """Execute one training step using SNN STDP."""
