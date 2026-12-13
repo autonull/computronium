@@ -291,5 +291,7 @@ __all__ = [
     "KernelConfig",
     "KernelRegistry",
     "LinearView",
+    "clip_global_norm",
+    "heavy_ball",
     "linear_views",
 ]

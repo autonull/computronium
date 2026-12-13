@@ -42,7 +42,7 @@ __all__ = [
     "technology_of",
 ]
 
-BENCH_DIR = pathlib.Path("artifacts/benchmarks")
+_BENCH_DIR = pathlib.Path("artifacts/benchmarks")
 
 _NONE = "none"
 
@@ -203,9 +203,9 @@ def technology_of(spec: ImplementationSpec) -> str:
 def gpu_rungs() -> dict[tuple[str, str], float]:
     """Best (lowest) CUDA wall time per ``(spec id, rung)`` in the benchmark rows."""
     best: dict[tuple[str, str], float] = {}
-    if not BENCH_DIR.exists():
+    if not _BENCH_DIR.exists():
         return best
-    for path in sorted(BENCH_DIR.rglob("*.jsonl")):
+    for path in sorted(_BENCH_DIR.rglob("*.jsonl")):
         for line in path.read_text(encoding="utf-8").splitlines():
             if not line.strip():
                 continue

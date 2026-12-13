@@ -196,7 +196,7 @@ class TPKernelBackend:
             acts.append(h)
 
         # Run ALL max_steps iterations (matching PredictiveSettlingDynamics._eager_layered_steps)
-        for step in range(max_steps):
+        for _step in range(max_steps):
             new_acts = [acts[0]]  # Input layer is clamped
 
             for i, layer in enumerate(self._forward_layers):

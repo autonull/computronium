@@ -57,6 +57,7 @@ __all__ = [
     "compile_report",
     "compile_state",
     "discover_kernels",
+    "fixtures",
     "main",
     "record_baseline",
     "regressions",

@@ -59,7 +59,7 @@ DISPATCH_AXES: Final[tuple[str, ...]] = (
 #: What a system with no plasticity axis reads on the plasticity slot. The
 #: ontology spells the same thing two ways — a ``NullPlasticity`` object and an
 #: absent attribute — and both mean "this algorithm's update is the whole story".
-NULL_PLASTICITY: Final[str] = "null"
+_NULL_PLASTICITY: Final[str] = "null"
 
 _CAMEL_BOUNDARY: Final = re.compile(r"(?<!^)(?=[A-Z])")
 
@@ -78,7 +78,7 @@ def _plasticity_value(system: _DispatchableSystem) -> str:
     """
     plasticity = getattr(system, "plasticity", None)
     if plasticity is None:
-        return NULL_PLASTICITY
+        return _NULL_PLASTICITY
     config = getattr(plasticity, "config", None)
     declared = getattr(config, "plasticity_type", None)
     if declared:

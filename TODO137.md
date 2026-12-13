@@ -1031,6 +1031,26 @@ dead stores.
 - Locks: mep-parity+ladder+truth+momentum+reach+equivalence+
   undefined+tp-parity+attach 82 passed. Ruff/pyright clean.
 
+## Phase 29 (2026-12-13) — export surface aligned; internal constants privatized
+
+Remainder sweep (diag: `scripts/probes/todo137_phase29_purge_diag.py`):
+unused-local scan found one dead store in the package (TP
+`_settle_layered` loop var `step`, never loaded — renamed
+`_step`); unreachable-statement, unimported-module, and
+baseline/fixture-drift scans all clean (baseline 7 = fixtures 7).
+Export audit: `availability.__all__` omitted `fixtures` (17
+external refs) and `kernel_backend.__all__` omitted `heavy_ball` /
+`clip_global_norm` (33/17 refs); added all three (sibling modules
+already list their launchers/helpers — the apparent TP/HAS_TRITON
+gaps were scanner artifacts of conditional definitions).
+`coordinate.NULL_PLASTICITY` and `status.BENCH_DIR` had zero
+external references — internal constants under public names,
+renamed `_NULL_PLASTICITY` / `_BENCH_DIR`.
+
+- Locks: tp-parity+ladder+availability+truth+momentum+reach+
+  undefined 75 passed; rung-parity+attach 26 passed. Ruff/pyright
+  clean.
+
 ## Progress
 
 | date | marker | evidence |
@@ -1064,3 +1084,4 @@ dead stores.
 | 2026-12-13 | Phase 26: dead config fields/stores deleted | `KernelConfig.gamma`/`spectral_norm`/`use_autograd` (never constructed/read), dead `self._config` stores in 9 backends (backprop's live store kept), SNN `_num_steps`, `LinearView.in_features`/`out_features` deleted. Near-miss restored pre-commit: `LinearView.source` is live via FA bind `getattr` (parity lock caught it). Suites 114 passed; ruff/pyright clean. |
 | 2026-12-13 | Phase 27: dead extra writes deleted | Key-flow audit: 8 of 14 `kernel_config_of` extra keys (`input_dim`/`output_dim`/`hidden_dim`/`num_layers`/`neurons_per_tile`/`tiles_per_layer`/`world_size`/`rank`) had 0 acceleration readers; deleted keys + unused geometry locals. Private-method/class-attr/constant/store audits clean. Suites 81 passed; ruff/pyright clean. |
 | 2026-12-13 | Phase 28: dead dual-threaded fields deleted | `KernelConfig.beta` (0 accel readers; beta lives in `extra`/bound configs) and `SelectedRung.entrypoint` (pure spec mirror, 0 prod readers) deleted with builder/test residue; beta threading lock now asserts extra. `ImplementationSpec`/`ParityTolerance` fields all live; unused-param scan = protocol signatures only. Suites 82 passed; ruff/pyright clean. |
+| 2026-12-13 | Phase 29: export surface aligned | TP dead loop var renamed; `fixtures`/`heavy_ball`/`clip_global_norm` added to their modules' `__all__`; internal-only `NULL_PLASTICITY`/`BENCH_DIR` privatized. Unreachable/unimported/baseline-drift scans clean. Suites 75 + 26 passed; ruff/pyright clean. |
