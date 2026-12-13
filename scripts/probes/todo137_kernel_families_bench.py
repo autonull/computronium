@@ -4,7 +4,10 @@ For each newly declaring family, the cell that carries its claim runs on
 CUDA at the starting euclidean momentum 0.9 under backend=reference vs
 backend=kernel (epochs 2): pepita on cifar10 (the TODO136 M5b cell), FA
 (random_projections) on digits, PC (predictive_settling +
-local_goodness) on digits, FF (local_goodness) on digits. The rung
+local_goodness) on digits, FF (local_goodness) on digits, TP
+(predictive_settling + target_inversion) on digits — TP added 2026-12-13
+(TODO137 Phase 4) once its cell composed and its bound step reproduced
+the reference step. The rung
 actually run is recorded in the evaluation params; walltime and val_acc
 comparability are the questions. SNN/Hebbian/MEP seams are locked in
 ``tests/property/test_kernel_momentum_lock.py``; their cells are inert or
@@ -85,6 +88,15 @@ def main() -> None:
                 "digits",
                 dynamics="predictive_settling",
                 credit="local_goodness",
+            ),
+            "digits",
+        ),
+        (
+            "tp/digits",
+            _coordinate(
+                "digits",
+                dynamics="predictive_settling",
+                credit="target_inversion",
             ),
             "digits",
         ),

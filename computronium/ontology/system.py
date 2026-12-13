@@ -410,6 +410,7 @@ PREDICTIVE_SETTLING_CREDITS: Final[frozenset[str]] = frozenset({
     "equilibrium",
     "local_goodness",
     "forward_only",
+    "target_inversion",
 })
 # Credits that read a dense ``Linear`` stack directly (``_stack``). The local
 # family, plus ``local_supervision`` whose name predates it. Their only legal

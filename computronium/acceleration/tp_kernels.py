@@ -17,6 +17,7 @@ from computronium.acceleration.kernel_backend import (
     KernelConfig,
     LinearView,
     LocalityLevel,
+    clip_global_norm,
     heavy_ball,
     linear_views,
 )
@@ -100,6 +101,9 @@ class TPKernelBackend:
         self._target_lr: float = 0.1
         self._momentum: float = 0.0
         self._velocity: dict[str, Tensor] = {}
+        self._grad_clip: float = 0.0
+        self._feedback_scale: float = 1.0
+        self._reference_aligned: bool = False
 
     def initialize(self, config: KernelConfig) -> None:
         """Initialize backend with configuration."""
@@ -111,7 +115,8 @@ class TPKernelBackend:
         )
         self._dtype = config.dtype
 
-        self._lr = _cfg_float(config, "lr", 1e-3)
+        self._lr = _cfg_float(config, "learning_rate", _cfg_float(config, "lr", 1e-3))
+        self._grad_clip = _cfg_float(config, "grad_clip", 0.0)
         self._activation = get_activation(
             _cfg_str(config, "activation", "tanh"), default=torch.nn.Tanh
         )
@@ -123,6 +128,8 @@ class TPKernelBackend:
         self._target_lr = _cfg_float(config, "target_lr", 0.1)
         self._momentum = _cfg_float(config, "momentum", 0.0)
         self._velocity = {}
+        self._feedback_scale = 1.0
+        self._reference_aligned = False
 
     def set_model_ref(
         self,
@@ -139,6 +146,47 @@ class TPKernelBackend:
         layers = self._extract_layers(system.geometry)
         if layers:
             self.set_model_ref(layers)
+            self._bind_reference(system)
+
+    def _bind_reference(self, system: System) -> None:
+        """Adopt the bound predictive-settling + target-inversion semantics.
+
+        The composed system's settle is the layered loop (feedforward init,
+        top-down prediction / bottom-up correction, output beta-nudged after
+        the loop) and its credit propagates one-hot targets through the
+        weight transpose (the transpose box: learned / fixed-random /
+        reconstruction inverses keep the legacy path and the parity gate
+        decides). When the bound system declares exactly that over a plain
+        dense stack, the kernel mirrors it step for step: settle step size
+        and nudge beta from the dynamics config, ``feedback_scale`` from the
+        credit config, the geometry's own activation. Anything else keeps
+        the legacy TP path and the parity gate decides.
+        """
+        credit_cfg = getattr(getattr(system, "credit", None), "config", None)
+        dynamics_cfg = getattr(getattr(system, "dynamics", None), "config", None)
+        if str(getattr(credit_cfg, "credit_type", "")) != "target_inversion":
+            return
+        if str(getattr(dynamics_cfg, "dynamics_type", "")) != "predictive_settling":
+            return
+        if (
+            getattr(credit_cfg, "learned_feedback", False)
+            or getattr(credit_cfg, "fixed_random_inverse", False)
+            or getattr(credit_cfg, "reconstruction_correction", False)
+        ):
+            return
+        params = getattr(system.geometry, "params", None)
+        if params is None or len(params) != 2 * len(self._forward_layers):
+            return
+        for module in getattr(system.geometry, "_layers", []) or []:
+            name = type(module).__name__.lower()
+            if name in {"relu", "tanh", "silu", "gelu"}:
+                self._activation = get_activation(name, default=torch.nn.Tanh)
+                break
+        self._max_steps = int(getattr(dynamics_cfg, "max_steps", 10))
+        self._step_size = min(float(getattr(dynamics_cfg, "step_size", 0.1)), 0.5)
+        self._beta = float(getattr(dynamics_cfg, "beta", 0.5))
+        self._feedback_scale = float(getattr(credit_cfg, "feedback_scale", 1.0))
+        self._reference_aligned = True
 
     def _extract_layers(self, geometry) -> list[LinearView]:
         return linear_views(geometry)
@@ -249,11 +297,55 @@ class TPKernelBackend:
             "free_accuracy": free_acc,
         }
 
+    def forward(self, x: Tensor) -> tuple[Tensor, list[Tensor]]:
+        """The bound system's forward surface: the free-phase layered settle
+        when reference-aligned (composed ``System.forward`` is
+        ``run_forward`` — settle, then read out), the plain stack otherwise."""
+        x = x.to(device=self._device, dtype=self._dtype)
+        if x.dim() > 2:
+            x = x.view(x.size(0), -1)
+        if self._reference_aligned:
+            acts = self._settle(x, target=None)
+            return acts[-1], acts
+        acts: list[Tensor] = [x]
+        h = x
+        for i, layer in enumerate(self._forward_layers):
+            h = layer(h)
+            if i < len(self._forward_layers) - 1:
+                h = self._activation(h)
+            acts.append(h)
+        return acts[-1], acts
+
+    def _train_step_reference(self, x: Tensor, y: Tensor) -> dict[str, float]:
+        """One step of the bound credit's transpose-feedback pseudo-gradients
+        over the nudged settled acts: targets walked through the weight
+        transpose, pseudo-gradients scaled by ``feedback_scale``, global-norm
+        clipped, then heavy-ball — weights only, mirroring the pipeline
+        (``TargetInversionCredit`` declares no bias pseudo-gradients)."""
+        x = x.to(device=self._device, dtype=self._dtype)
+        if x.dim() > 2:
+            x = x.view(x.size(0), -1)
+        y = y.to(device=self._device)
+        nudged_activations = self._settle(x, target=y)
+        nudged_output = nudged_activations[-1]
+        targets = self._propagate_targets_transpose(nudged_activations, y)
+        pseudo_grads = self._compute_pseudo_gradients(nudged_activations, targets)
+        scaled = {
+            f"layers.{i}.weight": grad * self._feedback_scale
+            for i, grad in enumerate(pseudo_grads)
+        }
+        clipped = clip_global_norm(scaled, self._grad_clip)
+        self._apply_updates(list(clipped.values()), self._lr)
+        post_activations = self._settle(x, target=None)
+        return self._metrics(nudged_output, post_activations[-1], y)
+
     def train_step(self, x: Tensor, y: Tensor) -> dict[str, float]:
         """Execute one training step using Target Propagation with transpose feedback.
 
         Matches the reference pipeline: PredictiveSettlingDynamics + TargetInversionCredit + EuclideanUpdate
         """
+        if self._reference_aligned:
+            return self._train_step_reference(x, y)
         # Move inputs to device
         x = x.to(device=self._device, dtype=self._dtype)
         if x.dim() > 2:

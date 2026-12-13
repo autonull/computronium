@@ -92,6 +92,43 @@ biases through the same transform unclipped).
     builds `KernelConfig`). Buffering `apply_updates` alone would
     declare a seam no caller can feed.
 
+## Phase 4 (2026-12-13) — TP cell composes, bound step attaches at momentum 0.9
+
+- Legality (single source): `target_inversion` joins
+  `PREDICTIVE_SETTLING_CREDITS` in `ontology/system.py` (the seed registry
+  imports the same table). The TP spec, reference, preset and dispatch arm
+  all declare predictive_settling + target_inversion; the table excluding
+  it made the coordinate void, so Phase 3's TP declaration had no reachable
+  cell. error_predictive_coding + target_inversion becomes legal with it.
+- Bound alignment (the PC recipe in `tp_kernels.py`): at `bind_system` the
+  kernel adopts the dynamics settle knobs (max_steps, step_size, nudge
+  beta), the credit's `feedback_scale`, and the geometry's own activation —
+  transpose box only; learned/fixed/reconstruction boxes keep the legacy
+  path and the parity gate decides. `lr` now reads the threaded
+  `learning_rate` (legacy `lr` extra remains the fallback for the
+  algorithm.tp kernel step); pseudo-gradients are scaled, global-norm
+  clipped, then heavy-balled weights-only. `forward()` is the free settle.
+  Before: diag cosine 0.896, kernel norm 12.8x reference (missing
+  feedback_scale 0.01 vs legacy lr 0.001, tanh vs composed relu, no
+  `forward`). After: cosine 1.0, max_abs 1.8e-12, forward 3e-08
+  (`scripts/probes/tp_digits_parity_diag.py`).
+- Real cell: families bench `tp/digits` rung=kernel at momentum 0.9,
+  1.05s vs reference 1.25s, val_acc identical 0.0806 (ep2). FA/FF/PC/PEPITA
+  still attach in the same run. Locks: new
+  `test_tp_reference_parity_lock.py` (manual settle + transpose walk,
+  2-step heavy ball, biases untouched); momentum+attach+TP locks 22
+  passed; legality/search-space/backend-reach/audit/triton/system-spec
+  suites 67+46+34 passed; pyright clean on changed source files.
+- Still refusing / unreachable, with first steps (diag measured
+  2026-12-13): EqProp (inner kernel is Adam; its bound step diverges,
+  cosine 0.03 — declare only if mirrored onto the euclidean update), Tile
+  (delegate method missing tree-wide), contrastive variants (no
+  KernelConfig path). Declared but cell-off: DFA/O1 (no dispatch arm —
+  FA's arm claims DFA's coordinate), SNN/Hebbian (reference first-step
+  delta is zero on digits; kernels move — parity cannot hold until the
+  stateful trace step is mirrored), MEP (kernel step produces NaN on the
+  routing cell — diagnose `contrastive_update` before any parity claim).
+
 ## Progress
 
 | date | marker | evidence |
@@ -100,3 +137,4 @@ biases through the same transform unclipped).
 | 2026-12-12 | implemented + benchmarked | `2f35bab6`: `supports_momentum` declared on `KernelBackend` protocol (default False) + backprop backend; heavy-ball buffers mirror `EuclideanUpdate` (weights clipped in `train_step`, buffer accumulates, biases same buffer unclipped, zero re-init on shape/device divergence); `kernel_config_of` threads `momentum` euclidean-only; attach gate refuses non-euclidean outright and detaches momentum on incapable backends. Locks: 5-step momentum trajectory parity (`test_backprop_step_parity_lock`), gate detach/attach/refuse (`test_attach_parity_lock`); acceleration+lock suites 407 passed. Benchmark (`scripts/probes/todo137_kernel_momentum_bench.py`, digits CUDA): momentum0.9 kernel attaches explicit and auto; ep8 kernel 1.01s vs reference 1.90s, val_acc identical 0.9139; momentum0 kernel anchor unchanged. Residual: other kernel families still refuse momentum until each declares support. |
 | 2026-12-12 | Phase 2: remaining families declare at seams | `b69f13ce`: shared `heavy_ball` helper; FA/PC/SNN/Hebbian/FF/PEPITA/MEP buffer their existing update seams and declare `supports_momentum`; bound backends declare by construction. Seam locks `test_kernel_momentum_lock.py` 10/10 (manual heavy-ball arithmetic per family + `apply_contrast` buffer names + refusal set); acceleration suites 417 passed. Benchmark honesty: pepita/FA/FF/PC real cells still fall back at step parity — verified pre-existing at momentum=0, so attach there waits on step parity (TODO38), not momentum. EqProp/TP/Tile/DFA/O1/contrastive variants still refuse. |
 | 2026-12-13 | Phase 3: DFA/TP/O1 declare at seams | `6123d198`: DFA `update_weights`, TP `_apply_updates` (weights only), O1MemoryEPv2 `_apply_gradient` buffer via shared `heavy_ball` and declare `supports_momentum`; refusal lock now EqProp+Tile only. Reasons recorded in Phase 3 (EqProp inner kernel is Adam; Tile delegate missing tree-wide; contrastive variants have no KernelConfig path). Momentum+attach locks 21 passed, regression suites 54 passed, pyright clean on changed files. |
+| 2026-12-13 | Phase 4: TP composes + attaches at momentum 0.9 | Legality: `target_inversion` added to `PREDICTIVE_SETTLING_CREDITS` (single source) — TP's declared composition was void, so the Phase 3 declaration had no cell. Bound TP kernel mirrors the reference settle + transpose credit (dynamics knobs, `feedback_scale`, geometry activation, `learning_rate`, global clip, free-settle `forward`); legacy path/fallbacks unchanged. Diag: cosine 0.896 → 1.0, max_abs 1.8e-12. Families bench: tp/digits rung=kernel 1.05s vs 1.25s reference, val_acc identical 0.0806 ep2; FA/FF/PC/PEPITA still attach. Locks: new `test_tp_reference_parity_lock`; momentum+attach+TP 22 passed, legality/search-space/backend-reach/audit/triton/system-spec 67+46+34 passed, pyright clean. Remaining refusals/unreachable named with first steps in Phase 4 (EqProp/Tile/contrastive refuse; DFA/O1 no arm; SNN/Hebbian zero reference step; MEP kernel NaN). |
