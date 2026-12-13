@@ -42,9 +42,33 @@ biases through the same transform unclipped).
       accuracy comparable to reference (probe under `scripts/probes/`).
 - [x] `TODO136.md` residual reclassified as closed-by-TODO137.
 
+## Phase 2 (2026-12-12, same day) — remaining families declare at their seams
+
+- Shared `heavy_ball` helper in `kernel_backend.py` (backprop refactored
+  onto it): per-name buffer, zero re-init on shape/device divergence,
+  raw gradient at momentum 0.
+- Declared + buffered: FA, PC, SNN, Hebbian (+ThreeFactor by
+  inheritance), FF and PEPITA (both the `update_weights` seam and the
+  `apply_contrast` lockstep path), MEP (via `_apply_gradient`).
+  Bound backends (FastWeight/PC-ALM/TileMesh) declare by construction:
+  their step runs the composed system's own update rule.
+- Still refusing (no declaration): EqProp (updates live inside its
+  contrastive step, no seam), TP, Tile (delegates to its tile algorithm),
+  DFA (no dispatch arm), O1MemoryEPv2 (no dispatch arm), and every
+  contrastive variant.
+- **Real-cell outcome, honestly:** pepita/cifar10, FA, FF, PC kernel
+  requests at momentum 0.9 all still fall back to rung=reference at the
+  step-parity gate (`scripts/probes/todo137_kernel_families_bench.py`).
+  Verified momentum-independent: momentum=0 requests fall back too.
+  The blocker for these families is the pre-existing step-parity gap
+  (TODO38 backend-reach finding), not momentum — declarations are
+  seam-true and locked, and parity keeps correctness until each
+  family's step reproduces the composed step.
+
 ## Progress
 
 | date | marker | evidence |
 |---|---|---|
 | 2026-12-12 | drafted | F7 residual scoped: gate at `evaluate.py:128`, plain-SGD `update_weights` in `backprop_kernels.py:195`, euclidean semantics in `ontology/update/__init__.py:900`. |
 | 2026-12-12 | implemented + benchmarked | `2f35bab6`: `supports_momentum` declared on `KernelBackend` protocol (default False) + backprop backend; heavy-ball buffers mirror `EuclideanUpdate` (weights clipped in `train_step`, buffer accumulates, biases same buffer unclipped, zero re-init on shape/device divergence); `kernel_config_of` threads `momentum` euclidean-only; attach gate refuses non-euclidean outright and detaches momentum on incapable backends. Locks: 5-step momentum trajectory parity (`test_backprop_step_parity_lock`), gate detach/attach/refuse (`test_attach_parity_lock`); acceleration+lock suites 407 passed. Benchmark (`scripts/probes/todo137_kernel_momentum_bench.py`, digits CUDA): momentum0.9 kernel attaches explicit and auto; ep8 kernel 1.01s vs reference 1.90s, val_acc identical 0.9139; momentum0 kernel anchor unchanged. Residual: other kernel families still refuse momentum until each declares support. |
+| 2026-12-12 | Phase 2: remaining families declare at seams | `b69f13ce`: shared `heavy_ball` helper; FA/PC/SNN/Hebbian/FF/PEPITA/MEP buffer their existing update seams and declare `supports_momentum`; bound backends declare by construction. Seam locks `test_kernel_momentum_lock.py` 10/10 (manual heavy-ball arithmetic per family + `apply_contrast` buffer names + refusal set); acceleration suites 417 passed. Benchmark honesty: pepita/FA/FF/PC real cells still fall back at step parity — verified pre-existing at momentum=0, so attach there waits on step parity (TODO38), not momentum. EqProp/TP/Tile/DFA/O1/contrastive variants still refuse. |
