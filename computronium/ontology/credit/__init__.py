@@ -3485,6 +3485,7 @@ class PepitaCredit:
     def __init__(self, config: CreditAssignmentConfig | None = None):
         self.config = config or CreditAssignmentConfig.pepita()
         self._substrate: Substrate | None = None
+        self._feedback_matrix: Tensor | None = None
 
     def _clip_grads(self, grads: list[Tensor]) -> list[Tensor]:
         """Per-parameter gradient clipping."""
@@ -3520,7 +3521,21 @@ class PepitaCredit:
     def _modulated_input(self, x: Tensor, delta: Tensor) -> Tensor:
         b = self.config.feedback_matrix
         if b is None:
-            b = torch.randn(delta.shape[1], x.shape[1], device=x.device, dtype=x.dtype)
+            # One fixed B per credit instance, drawn lazily from the global
+            # RNG on first use (the documented contract above): redrawn only
+            # when the cached draw cannot serve this call's shape/device.
+            cached = self._feedback_matrix
+            if (
+                cached is None
+                or cached.shape != (delta.shape[1], x.shape[1])
+                or cached.device != x.device
+                or cached.dtype != x.dtype
+            ):
+                cached = torch.randn(
+                    delta.shape[1], x.shape[1], device=x.device, dtype=x.dtype
+                )
+                self._feedback_matrix = cached
+            b = cached
         elif b.shape != (delta.shape[1], x.shape[1]):
             msg = (
                 f"PepitaCredit: feedback_matrix shape {tuple(b.shape)} does not "
