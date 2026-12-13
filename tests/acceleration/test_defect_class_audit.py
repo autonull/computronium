@@ -116,7 +116,7 @@ def test_the_transposed_grid_class_is_closed_in_one_place() -> None:
     from test_grid_convention import TILED_KERNELS, test_the_census_is_not_empty
 
     test_the_census_is_not_empty()
-    assert len(TILED_KERNELS) == 13
+    assert len(TILED_KERNELS) == 11
 
 
 # ── class 2: a rank-1 product written as a contraction ──────────────────────
@@ -154,10 +154,7 @@ def _batched_two_sample_runs() -> list[tuple[str, Callable[..., torch.Tensor]]]:
     def contrastive(rung: Rung, pre: torch.Tensor, post: torch.Tensor):
         return run_contrastive(rung, pre, post, pre + 1.0, post + 1.0)
 
-    from test_hebbian_spec import (
-        _run_hebbian,
-        _run_three_factor,
-    )
+    from test_hebbian_spec import _run_hebbian
     from test_pepita_spec import _run as run_pepita
     from test_snn_stdp_spec import _run_contrastive_stdp, _run_stdp
 
@@ -166,13 +163,7 @@ def _batched_two_sample_runs() -> list[tuple[str, Callable[..., torch.Tensor]]]:
     return [
         (
             "hebbian",
-            lambda pre, post: _run_hebbian(
-                pre, post, torch.zeros(D_OUT, D_IN, device=pre.device), 0.1, False
-            ),
-        ),
-        (
-            "three_factor",
-            lambda pre, post: _run_three_factor(pre, post, torch.ones_like(post), 0.1),
+            lambda pre, post: _run_hebbian(pre, post, 0.1),
         ),
         ("pepita_error_modulation", lambda err, fb: run_pepita(err, fb, 0.1)),
         ("stdp", lambda pre, post: _run_stdp(pre, post, 0.01, 0.02)),

@@ -1,6 +1,7 @@
-"""Hebbian / 3-Factor Kernel Backend.
+"""Hebbian kernel backend.
 
-Batched outer product kernels for Hebbian and 3-factor learning rules.
+Bound mirror of the temporal-trace credit's rate-STDP pseudo-gradients;
+the correlation outer product launches as a standalone triton kernel.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ if TYPE_CHECKING:
 
 
 class HebbianKernelBackend:
-    """Hebbian kernel backend with Oja's rule and 3-factor modulation."""
+    """Bound Hebbian backend mirroring the temporal-trace credit."""
 
     name = AlgorithmFamily.HEBBIAN
     supported_dtypes = (torch.float32, torch.float16, torch.bfloat16)
@@ -135,9 +136,9 @@ class HebbianKernelBackend:
         for i, layer in enumerate(self._layers):
             pre = activations[i]
             post = activations[i + 1]
-            causal = post.T @ pre / pre.shape[0]
-            anticausal_w = (pre.T @ post / pre.shape[0]).T
-            grad = -(self._a_plus * causal - self._a_minus * anticausal_w)
+            # causal and anti-causal correlations are the same outer product;
+            # the bound credit combines them with gains a_plus/a_minus.
+            grad = hebbian_update_triton(pre, post, -(self._a_plus - self._a_minus))
             if self._credit_clip > 0:
                 norm = grad.norm()
                 if norm > self._credit_clip:
@@ -237,17 +238,15 @@ try:  # ruff: ignore[too-many-statements-in-try-clause]
     def _hebbian_update_kernel(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
         pre_ptr,
         post_ptr,
-        weight_ptr,
         delta_ptr,
         B,
         D_in,
         D_out,
         lr,
-        use_oja,
         BLOCK_IN: tl.constexpr,
         BLOCK_OUT: tl.constexpr,
     ):
-        """Hebbian weight update with Oja's rule: Delta W = lr * (post.T @ pre / B - post^2 @ W)"""
+        """Plain Hebbian outer product: delta = lr * (post.T @ pre / B)."""
         offs_out, offs_in, mask_out, mask_in = grid.tile_2d(
             D_out, D_in, BLOCK_OUT, BLOCK_IN
         )
@@ -267,121 +266,7 @@ try:  # ruff: ignore[too-many-statements-in-try-clause]
 
         acc /= B
 
-        if use_oja:
-            # Oja's subtraction term: post^2 @ W
-            post_sq = tl.zeros((BLOCK_OUT, 1), dtype=tl.float32)
-            for b in range(B):
-                post = tl.load(
-                    post_ptr + b * D_out + offs_out[:, None],
-                    mask=mask_out[:, None],
-                    other=0.0,
-                )
-                post_sq += post * post
-            post_sq /= B
-
-            weight = grid.load_2d(
-                weight_ptr, D_in, offs_out, offs_in, mask_out, mask_in
-            )
-            acc -= post_sq * weight
-
         delta = lr * acc
-
-        grid.store_2d(delta_ptr, delta, D_in, offs_out, offs_in, mask_out, mask_in)
-
-    @triton.jit
-    def _three_factor_hebbian_kernel(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
-        pre_ptr,
-        post_ptr,
-        modulator_ptr,
-        delta_ptr,
-        B,
-        D_in,
-        D_out,
-        lr,
-        BLOCK_IN: tl.constexpr,
-        BLOCK_OUT: tl.constexpr,
-    ):
-        """Three-factor Hebbian: Delta W = lr * modulator * (post.T @ pre / B)"""
-        offs_out, offs_in, mask_out, mask_in = grid.tile_2d(
-            D_out, D_in, BLOCK_OUT, BLOCK_IN
-        )
-
-        acc = tl.zeros((BLOCK_OUT, BLOCK_IN), dtype=tl.float32)
-
-        for b in range(B):
-            pre = tl.load(
-                pre_ptr + b * D_in + offs_in[None, :], mask=mask_in[None, :], other=0.0
-            )
-            post = tl.load(
-                post_ptr + b * D_out + offs_out[:, None],
-                mask=mask_out[:, None],
-                other=0.0,
-            )
-            mod = tl.load(
-                modulator_ptr + b * D_out + offs_out[:, None],
-                mask=mask_out[:, None],
-                other=0.0,
-            )
-            post_mod = post * mod
-            acc += post_mod * pre
-
-        acc /= B
-        delta = lr * acc
-
-        grid.store_2d(delta_ptr, delta, D_in, offs_out, offs_in, mask_out, mask_in)
-
-    @triton.jit
-    def _contrastive_hebbian_kernel(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
-        pre_free_ptr,
-        post_free_ptr,
-        pre_nudged_ptr,
-        post_nudged_ptr,
-        delta_ptr,
-        B,
-        D_in,
-        D_out,
-        lr,
-        beta,
-        BLOCK_IN: tl.constexpr,
-        BLOCK_OUT: tl.constexpr,
-    ):
-        """Contrastive Hebbian update."""
-        offs_out, offs_in, mask_out, mask_in = grid.tile_2d(
-            D_out, D_in, BLOCK_OUT, BLOCK_IN
-        )
-
-        acc_free = tl.zeros((BLOCK_OUT, BLOCK_IN), dtype=tl.float32)
-        acc_nudged = tl.zeros((BLOCK_OUT, BLOCK_IN), dtype=tl.float32)
-
-        for b in range(B):
-            pre_f = tl.load(
-                pre_free_ptr + b * D_in + offs_in[None, :],
-                mask=mask_in[None, :],
-                other=0.0,
-            )
-            post_f = tl.load(
-                post_free_ptr + b * D_out + offs_out[:, None],
-                mask=mask_out[:, None],
-                other=0.0,
-            )
-            acc_free += post_f * pre_f
-
-            pre_n = tl.load(
-                pre_nudged_ptr + b * D_in + offs_in[None, :],
-                mask=mask_in[None, :],
-                other=0.0,
-            )
-            post_n = tl.load(
-                post_nudged_ptr + b * D_out + offs_out[:, None],
-                mask=mask_out[:, None],
-                other=0.0,
-            )
-            acc_nudged += post_n * pre_n
-
-        acc_free /= B
-        acc_nudged /= B
-
-        delta = lr * (acc_nudged - acc_free) / beta
 
         grid.store_2d(delta_ptr, delta, D_in, offs_out, offs_in, mask_out, mask_in)
 
@@ -390,4 +275,41 @@ except ImportError:
     HAS_TRITON_HEBBIAN = False
 
 
-__all__ = ["HAS_TRITON_HEBBIAN", "HebbianKernelBackend"]
+def hebbian_update_triton(pre: Tensor, post: Tensor, lr: float) -> Tensor:
+    """Compute ``lr * (post.T @ pre / B)`` — the bound credit's correlation.
+
+    Args:
+        pre: ``[B, D_in]`` layer input.
+        post: ``[B, D_out]`` layer output.
+        lr: scalar gain folded into the delta.
+
+    Returns:
+        ``[D_out, D_in]`` weight delta.
+    """
+    if not HAS_TRITON_HEBBIAN or not pre.is_cuda:
+        return lr * (post.T @ pre) / pre.shape[0]
+
+    pre = pre.contiguous()
+    post = post.contiguous()
+    B, D_in = pre.shape
+    D_out = post.shape[1]
+    if post.shape[0] != B:
+        raise ValueError(f"post-activation must have B={B} rows, got {post.shape[0]}")
+
+    out = torch.empty(D_out, D_in, device=pre.device, dtype=pre.dtype)
+    BLOCK_IN = BLOCK_OUT = 16
+    _hebbian_update_kernel[grid.grid_2d(D_out, D_in, BLOCK_OUT, BLOCK_IN)](
+        pre,
+        post,
+        out,
+        B,
+        D_in,
+        D_out,
+        lr,
+        BLOCK_IN=BLOCK_IN,  # type: ignore[arg-type]
+        BLOCK_OUT=BLOCK_OUT,  # type: ignore[arg-type]
+    )
+    return out
+
+
+__all__ = ["HAS_TRITON_HEBBIAN", "HebbianKernelBackend", "hebbian_update_triton"]

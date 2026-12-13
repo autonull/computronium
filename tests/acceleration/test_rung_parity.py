@@ -222,104 +222,16 @@ def test_hebbian_update_matches_the_torch_expression_it_replaces(device: str) ->
 
     B, D_in, D_out = 8, 16, 32
     lr = 0.01
-    use_oja = True
     pre = torch.randn(B, D_in, device="cuda")
     post = torch.randn(B, D_out, device="cuda")
-    weight = torch.randn(D_out, D_in, device="cuda")
 
-    # Reference: Hebbian + Oja's rule
-    hebbian = (post.T @ pre) / B
-    if use_oja:
-        post_sq = post.pow(2).mean(dim=0, keepdim=True).T  # [D_out, 1]
-        delta_ref = lr * (hebbian - post_sq * weight)
-    else:
-        delta_ref = lr * hebbian
+    delta_ref = lr * (post.T @ pre) / B
 
-    # Triton kernel launch
     BLOCK_IN, BLOCK_OUT = 16, 16
     delta_triton = torch.empty(D_out, D_in, device="cuda")
     _hebbian_update_kernel[
         (D_out + BLOCK_OUT - 1) // BLOCK_OUT, (D_in + BLOCK_IN - 1) // BLOCK_IN
-    ](pre, post, weight, delta_triton, B, D_in, D_out, lr, use_oja, BLOCK_IN, BLOCK_OUT)
-
-    assert_parity(
-        delta_triton,
-        delta_ref,
-        _spec_parity("algorithm.hebbian"),
-    )
-
-
-@requires_cuda
-@requires_hebbian
-def test_three_factor_hebbian_matches_the_torch_expression_it_replaces(
-    device: str,
-) -> None:
-    from computronium.acceleration.hebbian_kernels import _three_factor_hebbian_kernel
-
-    B, D_in, D_out = 8, 16, 32
-    lr = 0.01
-    pre = torch.randn(B, D_in, device="cuda")
-    post = torch.randn(B, D_out, device="cuda")
-    modulator = torch.randn(B, D_out, device="cuda")
-
-    # Reference: Three-factor Hebbian
-    post_mod = post * modulator
-    hebbian = (post_mod.T @ pre) / B
-    delta_ref = lr * hebbian
-
-    # Triton kernel launch
-    BLOCK_IN, BLOCK_OUT = 16, 16
-    delta_triton = torch.empty(D_out, D_in, device="cuda")
-    _three_factor_hebbian_kernel[
-        (D_out + BLOCK_OUT - 1) // BLOCK_OUT, (D_in + BLOCK_IN - 1) // BLOCK_IN
-    ](pre, post, modulator, delta_triton, B, D_in, D_out, lr, BLOCK_IN, BLOCK_OUT)
-
-    assert_parity(
-        delta_triton,
-        delta_ref,
-        _spec_parity("algorithm.hebbian"),
-    )
-
-
-@requires_cuda
-@requires_hebbian
-def test_contrastive_hebbian_matches_the_torch_expression_it_replaces(
-    device: str,
-) -> None:
-    from computronium.acceleration.hebbian_kernels import _contrastive_hebbian_kernel
-
-    B, D_in, D_out = 8, 16, 32
-    lr = 0.01
-    beta = 0.5
-    pre_free = torch.randn(B, D_in, device="cuda")
-    post_free = torch.randn(B, D_out, device="cuda")
-    pre_nudged = torch.randn(B, D_in, device="cuda")
-    post_nudged = torch.randn(B, D_out, device="cuda")
-
-    # Reference: Contrastive Hebbian
-    free = (post_free.T @ pre_free) / B
-    nudged = (post_nudged.T @ pre_nudged) / B
-    delta_ref = lr * (nudged - free) / beta
-
-    # Triton kernel launch
-    BLOCK_IN, BLOCK_OUT = 16, 16
-    delta_triton = torch.empty(D_out, D_in, device="cuda")
-    _contrastive_hebbian_kernel[
-        (D_out + BLOCK_OUT - 1) // BLOCK_OUT, (D_in + BLOCK_IN - 1) // BLOCK_IN
-    ](
-        pre_free,
-        post_free,
-        pre_nudged,
-        post_nudged,
-        delta_triton,
-        B,
-        D_in,
-        D_out,
-        lr,
-        beta,
-        BLOCK_IN,
-        BLOCK_OUT,
-    )
+    ](pre, post, delta_triton, B, D_in, D_out, lr, BLOCK_IN, BLOCK_OUT)
 
     assert_parity(
         delta_triton,

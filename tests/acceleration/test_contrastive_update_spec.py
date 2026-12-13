@@ -253,14 +253,6 @@ RUNGS = (
         ("beta", "lr"),
         False,
     ),
-    Rung(
-        "hebbian",
-        "hebbian_kernels",
-        "_contrastive_hebbian_kernel",
-        "algorithm.hebbian",
-        ("lr", "beta"),
-        False,
-    ),
 )
 _SCALARS = {"lr": LR, "beta": BETA}
 

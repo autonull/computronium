@@ -91,7 +91,7 @@ TILED_KERNELS = [
 
 def test_the_census_is_not_empty() -> None:
     """A census that finds nothing would pass every assertion below."""
-    assert len(TILED_KERNELS) == 13, [n.name for _, n in TILED_KERNELS]
+    assert len(TILED_KERNELS) == 11, [n.name for _, n in TILED_KERNELS]
 
 
 def test_grid_2d_is_row_major_over_the_output() -> None:
@@ -145,20 +145,17 @@ def test_a_transposed_grid_is_detected_not_tolerated() -> None:
     b, d_in, d_out, block = 4, 20, 40, 16
     pre = torch.randn(b, d_in, device="cuda")
     post = torch.randn(b, d_out, device="cuda")
-    weight = torch.randn(d_out, d_in, device="cuda")
 
     def launch(grid: tuple[int, int]) -> torch.Tensor:
         delta = torch.empty(d_out, d_in, device="cuda")
         _hebbian_update_kernel[grid](
             pre,
             post,
-            weight,
             delta,
             b,
             d_in,
             d_out,
             0.01,
-            False,
             BLOCK_IN=block,
             BLOCK_OUT=block,
         )

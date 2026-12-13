@@ -131,3 +131,32 @@ def test_bound_hebbian_kernel_reproduces_reference_rate_stdp_step() -> None:
             torch.testing.assert_close(params[name].detach(), expected[name])
     for name, before in biases0.items():
         torch.testing.assert_close(params[name].detach(), before)
+
+
+def test_bound_hebbian_step_calls_outer_triton(monkeypatch) -> None:
+    """TODO137 P12: the bound step routes each layer's correlation through
+    ``hebbian_update_triton`` (one call per layer)."""
+    import computronium.acceleration.hebbian_kernels as heb_module
+
+    _params, system, x, y = _cell()
+    calls = 0
+    real = heb_module.hebbian_update_triton
+
+    def counting(pre, post, lr):
+        nonlocal calls
+        calls += 1
+        return real(pre, post, lr)
+
+    monkeypatch.setattr(heb_module, "hebbian_update_triton", counting)
+    backend = HebbianKernelBackend()
+    backend.initialize(
+        KernelConfig(
+            algorithm=HebbianKernelBackend.name,
+            hardware=HardwareTarget.CPU,
+            dtype=torch.float32,
+            extra={"momentum": MOMENTUM, "learning_rate": LR, "grad_clip": 0.0},
+        )
+    )
+    backend.bind_system(system)  # type: ignore[arg-type]
+    backend.train_step(x, y)
+    assert calls == 2
