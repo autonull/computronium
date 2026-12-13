@@ -81,11 +81,16 @@ class MemristorSimulationTask(DomainTask):
             noise = torch.randn_like(images) * self.conductance_variability
             images = (images + noise).clamp(0, 1)
 
-            # Simulate stuck-at faults (random pixels stuck at 0 or 1)
+            # Simulate stuck-at faults (random pixels stuck at 0 or 1).
+            # Values are drawn only at fault positions: a full-shape
+            # randint over 47M pixels cost ~0.4 s of setup to serve the
+            # ~1% of sites the mask selects (TODO136 F6 profile).
             if self.stuck_at_fault_rate > 0:
                 fault_mask = torch.rand_like(images) < self.stuck_at_fault_rate
-                stuck_values = torch.randint(0, 2, images.shape, dtype=images.dtype)
-                images = torch.where(fault_mask, stuck_values.float(), images)
+                stuck_values = torch.randint(
+                    0, 2, (int(fault_mask.sum()),), device=images.device
+                )
+                images[fault_mask] = stuck_values.to(images.dtype)
 
             # Simulate non-linear I-V characteristic
             if self.non_linearity > 0:
