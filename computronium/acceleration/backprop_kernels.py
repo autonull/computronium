@@ -54,6 +54,7 @@ class BackpropKernelBackend:
         False  # declared class; measured ladder pending (docs/BENCHMARKS.md)
     )
     locality_level = LocalityLevel.GLOBAL
+    supports_momentum = True
 
     def __init__(self) -> None:
         self._config: KernelConfig | None = None
@@ -63,6 +64,8 @@ class BackpropKernelBackend:
         self._dtype: torch.dtype = torch.float32
         self._train_biases: bool = False
         self._grad_clip: float = 0.0
+        self._momentum: float = 0.0
+        self._velocity: dict[str, Tensor] = {}
 
     def initialize(self, config: KernelConfig) -> None:
         """Initialize backend with configuration."""
@@ -73,6 +76,8 @@ class BackpropKernelBackend:
         self._activation_name = str(config.extra.get("activation", "relu"))
         self._train_biases = bool(config.extra.get("train_biases", False))
         self._grad_clip = float(config.extra.get("grad_clip", 0.0))  # type: ignore[arg-type]
+        self._momentum = float(config.extra.get("momentum", 0.0) or 0.0)  # type: ignore[arg-type]
+        self._velocity = {}
 
     def set_model_ref(self, layers: list[LinearView]) -> None:
         """Set reference to the model's linear layer stack."""
@@ -193,16 +198,38 @@ class BackpropKernelBackend:
         }
 
     def update_weights(self, gradients: dict[str, Tensor], lr: float) -> None:
-        """Apply weight updates in-place."""
+        """Apply weight updates in-place, heavy-ball when momentum is set.
+
+        Mirrors ``EuclideanUpdate`` order: gradients arrive already
+        clipped (``train_step`` clips weights only), the buffer accumulates
+        the clipped gradient, and the step applies ``lr · buffer``.
+        Buffers re-init zero on shape/device divergence, lossless because
+        momentum state is zero-warm-started.
+        """
         with torch.no_grad():
             for name, grad in gradients.items():
                 layer_idx = int(name.split(".")[1])
                 if "weight" in name:
-                    self._layers[layer_idx].weight.sub_(lr * grad)
+                    param = self._layers[layer_idx].weight
                 elif "bias" in name:
-                    bias = self._layers[layer_idx].bias
-                    if bias is not None:
-                        bias.sub_(lr * grad)
+                    param = self._layers[layer_idx].bias
+                    if param is None:
+                        continue
+                else:
+                    continue
+                if self._momentum > 0.0:
+                    buf = self._velocity.get(name)
+                    if (
+                        buf is None
+                        or buf.shape != param.shape
+                        or buf.device != param.device
+                    ):
+                        buf = torch.zeros_like(param)
+                        self._velocity[name] = buf
+                    buf.mul_(self._momentum).add_(grad)
+                    param.sub_(lr * buf)
+                else:
+                    param.sub_(lr * grad)
 
     def get_memory_stats(self) -> dict[str, float | None]:
         """Return memory usage stats (activations stored per layer: O(L))."""

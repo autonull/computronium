@@ -151,6 +151,10 @@ class KernelBackend(Protocol):
     # detector).
     available: bool = True
     unavailable_reason: str | None = None
+    # Declared euclidean heavy-ball support: the attach gate refuses a
+    # momentum update unless the backend declares it carries the buffer
+    # (TODO137). Declared, never inferred from the class shape.
+    supports_momentum: bool = False
     locality_level: LocalityLevel
 
     def initialize(self, config: KernelConfig) -> None: ...

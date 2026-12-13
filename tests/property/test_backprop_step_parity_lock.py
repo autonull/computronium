@@ -43,7 +43,7 @@ def _geometry() -> FeedforwardGeometry:
 
 
 def _backend(
-    geometry: FeedforwardGeometry, *, train_biases: bool
+    geometry: FeedforwardGeometry, *, train_biases: bool, momentum: float = 0.0
 ) -> BackpropKernelBackend:
     backend = BackpropKernelBackend()
     backend.set_model_ref(linear_views(geometry))
@@ -57,6 +57,7 @@ def _backend(
                 "learning_rate": 0.1,
                 "train_biases": train_biases,
                 "grad_clip": 1e-3,
+                "momentum": momentum,
             },
         )
     )
@@ -69,6 +70,8 @@ def _reference_step(
     y: torch.Tensor,
     *,
     train_biases: bool,
+    momentum: float = 0.0,
+    buffers: dict[str, torch.Tensor] | None = None,
 ) -> None:
     weight_names = [name for name in geometry.params if ".weight" in name]
     bias_names = [name for name in geometry.params if ".bias" in name]
@@ -79,12 +82,22 @@ def _reference_step(
     weight_grads = grads[: len(weight_names)]
     total_norm = torch.linalg.vector_norm(torch.stack([g.norm() for g in weight_grads]))
     scale = 1e-3 / (total_norm + 1e-8) if total_norm > 1e-3 else 1.0
+
+    def apply(name: str, grad: torch.Tensor) -> None:
+        if momentum > 0.0:
+            assert buffers is not None
+            buf = buffers.setdefault(name, torch.zeros_like(geometry.params[name]))
+            buf.mul_(momentum).add_(grad)
+            geometry.params[name] -= 0.1 * buf
+        else:
+            geometry.params[name] -= 0.1 * grad
+
     with torch.no_grad():
         for name, grad in zip(weight_names, weight_grads, strict=True):
-            geometry.params[name] -= 0.1 * scale * grad
+            apply(name, scale * grad)
         if train_biases:
             for name, grad in zip(bias_names, grads[len(weight_names) :], strict=True):
-                geometry.params[name] -= 0.1 * grad
+                apply(name, grad)
 
 
 @pytest.mark.parametrize("train_biases", [False, True])
@@ -103,6 +116,42 @@ def test_backprop_step_reproduces_autograd_descent(train_biases: bool) -> None:
         for name, value in before.items():
             geometry.params[name].copy_(value)
     _reference_step(geometry, x, y, train_biases=train_biases)
+
+    for name in before:
+        torch.testing.assert_close(
+            rung[name], geometry.params[name], rtol=1e-5, atol=1e-6
+        )
+
+
+@pytest.mark.parametrize("train_biases", [False, True])
+def test_backprop_momentum_reproduces_euclidean_trajectory(train_biases: bool) -> None:
+    """Five heavy-ball steps equal the composed euclidean trajectory (TODO137).
+
+    The one-step probe cannot see the accumulating buffer, so the lock runs
+    the sequence: clipped gradients into ``buf ← 0.9·buf + g``, biases
+    through the same buffer unclipped, weights-only when biases are frozen.
+    """
+    geometry = _geometry()
+    before = {name: p.detach().clone() for name, p in geometry.params.items()}
+    torch.manual_seed(7)
+    batches = [
+        (torch.randn(BATCH, INPUT_DIM), torch.randint(0, OUTPUT_DIM, (BATCH,)))
+        for _ in range(5)
+    ]
+
+    backend = _backend(geometry, train_biases=train_biases, momentum=0.9)
+    for x, y in batches:
+        backend.train_step(x, y)
+    rung = {name: p.detach().clone() for name, p in geometry.params.items()}
+
+    with torch.no_grad():
+        for name, value in before.items():
+            geometry.params[name].copy_(value)
+    buffers: dict[str, torch.Tensor] = {}
+    for x, y in batches:
+        _reference_step(
+            geometry, x, y, train_biases=train_biases, momentum=0.9, buffers=buffers
+        )
 
     for name in before:
         torch.testing.assert_close(

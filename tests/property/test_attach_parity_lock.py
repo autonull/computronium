@@ -10,6 +10,8 @@ network than the one it reports (TODO107 D5).
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import torch
 
 from computronium.experiment.kernel import evaluate
@@ -35,9 +37,10 @@ class _AlgorithmSpec:
 
 
 class _System:
-    def __init__(self) -> None:
+    def __init__(self, update_config: object = None) -> None:
         self._kernel_backend: object | None = None
         self.detached = 0
+        self.update = SimpleNamespace(config=update_config)
 
     def detach_kernel_backend(self) -> None:
         self.detached += 1
@@ -174,3 +177,59 @@ def test_unavailable_kernel_request_falls_back_to_reference(monkeypatch) -> None
     )
     assert rung == "reference"
     assert system._kernel_backend is None
+
+
+class _MomentumBackend:
+    supports_momentum = True
+
+
+def _euclidean_momentum_system() -> _System:
+    return _System(SimpleNamespace(momentum=0.9, update_type="euclidean"))
+
+
+def test_momentum_detaches_a_backend_without_the_buffer(monkeypatch) -> None:
+    """Euclidean momentum on a plain-SGD backend detaches to reference (TODO137)."""
+
+    def fake_finish(system: _System, _spec: object, _rung: str) -> None:
+        system._kernel_backend = object()
+
+    _patch_spec(monkeypatch, fake_finish)
+    system = _euclidean_momentum_system()
+    rung = evaluate._attach_algorithm_kernel_backend(
+        system, _Coordinate("mom-incapable"), _Task(), "cpu", {}
+    )
+    assert rung == "reference"
+    assert system.detached == 1
+    assert system._kernel_backend is None
+
+
+def test_momentum_attaches_a_declaring_backend(monkeypatch) -> None:
+    """A backend declaring heavy-ball support keeps the rung under momentum."""
+
+    def fake_finish(system: _System, _spec: object, _rung: str) -> None:
+        system._kernel_backend = _MomentumBackend()
+
+    _patch_spec(monkeypatch, fake_finish)
+    system = _euclidean_momentum_system()
+    rung = evaluate._attach_algorithm_kernel_backend(
+        system, _Coordinate("mom-capable"), _Task(), "cpu", {}
+    )
+    assert rung == "kernel"
+    assert system.detached == 0
+
+
+def test_non_euclidean_update_refuses_before_dispatch(monkeypatch) -> None:
+    """Adam-family step semantics never match the kernel's plain SGD (TODO137)."""
+    calls: list[str] = []
+
+    def fake_finish(system: _System, _spec: object, rung: str) -> None:
+        calls.append(rung)
+        system._kernel_backend = _MomentumBackend()
+
+    _patch_spec(monkeypatch, fake_finish)
+    system = _System(SimpleNamespace(momentum=0.9, update_type="adam"))
+    rung = evaluate._attach_algorithm_kernel_backend(
+        system, _Coordinate("adam-cell"), _Task(), "cpu", {}
+    )
+    assert rung == "reference"
+    assert calls == []

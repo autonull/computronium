@@ -76,6 +76,55 @@ if TYPE_CHECKING:
     from computronium.experiment.schema.record import Record, Status
 
 
+def _update_momentum_gate(system: Any) -> tuple[float, bool]:
+    """(declared momentum, refuse-before-dispatch) read from the update rule.
+
+    The kernel rung is plain SGD at the system's ``step_size``: only the
+    euclidean rule (gradient-relative, optional heavy ball) matches those
+    semantics, so any other declared rule refuses outright, and momentum
+    on an undeclared rule refuses too (TODO137).
+    """
+    config = getattr(getattr(system, "update", None), "config", None)
+    momentum = float(getattr(config, "momentum", 0.0) or 0.0)
+    update_type = str(getattr(config, "update_type", "") or "")
+    refused = update_type not in {"euclidean", ""} or (
+        momentum != 0.0 and not update_type
+    )
+    return momentum, refused
+
+
+def _backend_gate(backend: Any, momentum: float) -> tuple[bool, bool]:
+    """(keep, detach) for an attached backend under the momentum declaration."""
+    if backend is None:
+        return False, False
+    if momentum != 0.0 and not getattr(backend, "supports_momentum", False):
+        return False, True
+    return True, False
+
+
+def _parity_keeps(
+    system: Any,
+    coordinate: Any,
+    geometry: Mapping[str, Any] | None,
+    task: Any,
+    device: str,
+    backend: Any,
+    alg_spec: Any,
+) -> bool:
+    """Parity tail: keep the rung only when the probe reproduces the cell."""
+    if task is None:
+        return True
+    probe_input = _parity_probe(system, task, device)
+    if probe_input is None:
+        return True
+    if _kernel_matches_cell(
+        coordinate, geometry, task, system, backend, alg_spec, probe_input
+    ):
+        return True
+    system.detach_kernel_backend()
+    return False
+
+
 def _attach_algorithm_kernel_backend(
     system: Any,
     coordinate: Any,
@@ -95,12 +144,13 @@ def _attach_algorithm_kernel_backend(
     moves the system's weights through a different network, so its training
     accuracy rises while the system's forward stays at chance.
 
-    Momentum refuses the rung outright: the kernel's ``update_weights`` is
-    plain SGD, so its first step matches the composed update and every later
-    one does not. Measured 2026-12-07, digits/feedforward/L1, lr 0.05, 20
-    epochs: with the kernel 0.0778 val_acc, with it detached 0.9639 — the
-    one-step parity probe cannot see the accumulating buffer, so the gate
-    reads the update's declaration instead.
+    Momentum is the one accumulating state the one-step parity probe
+    cannot see (measured 2026-12-07: kernel with momentum 0.0778 vs
+    detached 0.9639), so the gate reads declarations instead: a euclidean
+    momentum update attaches only to a backend declaring
+    ``supports_momentum`` and carrying the heavy-ball buffer; every other
+    backend detaches, and non-euclidean updates refuse outright because
+    their step_size semantics are not the kernel's plain SGD (TODO137).
 
     Args:
         system: The composed system to potentially attach a kernel backend to.
@@ -124,8 +174,8 @@ def _attach_algorithm_kernel_backend(
     from computronium.acceleration.dispatch import finish_with_backend
     from computronium.acceleration.registry import find_algorithm_for_coordinate
 
-    update_config = getattr(getattr(system, "update", None), "config", None)
-    if float(getattr(update_config, "momentum", 0.0) or 0.0) != 0.0:
+    momentum, refused = _update_momentum_gate(system)
+    if refused:
         return "reference"
 
     # Find matching algorithm spec for this coordinate
@@ -147,17 +197,12 @@ def _attach_algorithm_kernel_backend(
     except ValueError:
         return "reference"
     backend = getattr(system, "_kernel_backend", None)
-    if backend is None:
-        return "reference"
-    if task is None:
-        return "kernel"
-    probe_input = _parity_probe(system, task, device)
-    if probe_input is None:
-        return "kernel"
-    if not _kernel_matches_cell(
-        coordinate, geometry, task, system, backend, alg_spec, probe_input
-    ):
+    keep, detach = _backend_gate(backend, momentum)
+    if detach:
         system.detach_kernel_backend()
+    if not keep:
+        return "reference"
+    if not _parity_keeps(system, coordinate, geometry, task, device, backend, alg_spec):
         return "reference"
     return "kernel"
 

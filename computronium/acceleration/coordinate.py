@@ -251,6 +251,11 @@ def kernel_config_of(system: _DispatchableSystem, backend_cls: type) -> KernelCo
         "hidden_dim": hidden[0] if hidden else geometry.output_dim,
         "num_layers": int(getattr(geometry, "num_layers", 0) or len(hidden) or 1),
         "learning_rate": update.step_size,
+        "momentum": (
+            float(getattr(update, "momentum", 0.0) or 0.0)
+            if getattr(update, "update_type", "") == "euclidean"
+            else 0.0
+        ),
         "beta": credit.beta,
         "max_steps": settle_steps,
         "neurons_per_tile": getattr(geometry, "neurons_per_tile", 8),
