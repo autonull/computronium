@@ -191,11 +191,12 @@ def test_bound_backends_declare_by_construction() -> None:
 
 def test_undeclared_families_still_refuse_momentum() -> None:
     """No declaration, no rung: the gate's refusal set stays honest."""
-    for cls in (EqPropKernelBackend, TileKernelBackend):
+    for cls in (TileKernelBackend,):
         assert not getattr(cls, "supports_momentum", False)
     for cls in (
         BackpropKernelBackend,
         DFAKernelBackend,
+        EqPropKernelBackend,
         TPKernelBackend,
         O1MemoryEPv2KernelBackend,
     ):

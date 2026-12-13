@@ -12,7 +12,9 @@ the reference step; Hebbian (temporal_trace) on digits added 2026-12-13
 the parity gate's zero-vs-zero agreement keeps the rung; MEP (routing +
 gradient) on digits added 2026-12-13 (TODO137 Phase 6) once its NaN
 (beta threading) was fixed and its bound step reproduced the reference
-step. The rung
+step; EqProp (energy_minimization + thermodynamic_contrast) on digits
+added 2026-12-13 (TODO137 Phase 7) once its bound step reproduced the
+reference settle + contrast step. The rung
 actually run is recorded in the evaluation params; walltime and val_acc
 comparability are the questions. SNN seam is locked in
 ``tests/property/test_kernel_momentum_lock.py``; its cell is inert at
@@ -113,6 +115,15 @@ def main() -> None:
         (
             "mep/digits",
             _coordinate("digits", plasticity="routing"),
+            "digits",
+        ),
+        (
+            "eqprop/digits",
+            _coordinate(
+                "digits",
+                dynamics="energy_minimization",
+                credit="thermodynamic_contrast",
+            ),
             "digits",
         ),
     ]

@@ -3,9 +3,10 @@
 The guard answers a per-cell question — does this rung reproduce the composed
 system's forward? — but it used to pay one forward plus one kernel equilibrium
 per seed, because the decision was not cached (TODO107 D6). It also must keep
-the reference rung when the rung disagrees; the eqprop kernel is reference-only
-on a composed relu cell, and a guard that attaches anyway trains a different
-network than the one it reports (TODO107 D5).
+the reference rung when the rung disagrees; the legacy eqprop kernel was
+reference-only on a composed relu cell (TODO107 D5; bound mirror TODO137
+Phase 7), and a guard that attaches anyway trains a different network than
+the one it reports.
 """
 
 from __future__ import annotations

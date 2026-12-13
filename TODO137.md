@@ -200,6 +200,53 @@ biases through the same transform unclipped).
   arm ever dispatch), DFA/O1 (no dispatch arm), SNN (spike settle
   mirror + Bernoulli rate-encoded spikes make parity RNG-dependent).
 
+## Phase 7 (2026-12-13) — EqProp bound mirror; legacy Adam kernel bypassed on bound cells
+
+- Bound alignment (PC/TP recipe in `eqprop_kernel_backend.py`): at
+  `bind_system` the kernel adopts the dynamics settle knobs
+  (`max_steps`, `step_size`, nudge `beta`, convergence start/threshold,
+  compiled flag + chunk size, `max_energy`), the credit `beta`
+  (contrast divisor, distinct from the nudge beta), the geometry's
+  activation and residual flag. The aligned settle mirrors the
+  substrate-kernel relaxation (bottom-up + top-down, per-step output
+  nudge) under the bound dynamics' own driver — chunked-compiled permits
+  stopping only at chunk boundaries on the last-step delta, eager
+  checks per step (first check at step index `convergence_start`) with
+  the energy clamp. Contrast `(free − nudged)/β/batch`, weights only
+  (the credit declares no bias gradients), global-norm clipped, heavy
+  ball. `forward()` is the free settle. Alignment is refused (legacy
+  Adam path retained, parity gate decides) for recurrent geometry,
+  settle momentum ≠ 0, `credit_norm ≠ none`, and non-digital substrates.
+- Declaration: `EqPropKernelBackend.supports_momentum = True`; the
+  momentum-lock refusal set is now Tile only. The eqprop spec note no
+  longer claims reference-only on a relu cell (TODO107 D5 discharged
+  for bound feedforward cells).
+- Measured: diag before — forward cosine 0.340, step cosine 0.031
+  (Adam over the kernel's private tanh stack; only the head was synced
+  back, hidden layers moved nothing). After — forward max_abs_diff
+  3e-08, step cosine 1.0, max_abs_diff 7.5e-09
+  (`scripts/probes/eqprop_digits_parity_diag.py`). Families bench:
+  `eqprop/digits` rung=kernel, 1.39s vs reference 2.05s; val_acc
+  0.6222 vs 0.6194 ep2 — a one-sample gap from accumulated
+  eager-vs-compiled float divergence over training (probe-batch parity
+  is cosine 1.0 at 7.5e-09), recorded honestly. PEPITA/FA/FF/PC/TP/
+  Hebbian/MEP still attach in the same run.
+- Locks: new `test_eqprop_reference_parity_lock.py` (manual settle +
+  contrast arithmetic; compiled chunk driver stops after the first
+  5-step chunk, eager after step index 5 — both pinned; 2-step heavy
+  ball; biases untouched). Suites: eqprop+momentum+attach+
+  backend-reach+triton-availability 54 passed; defect-audit +
+  all-implementations 191 passed, 75 skipped; ruff/pyright clean on
+  changed source files (probes exempt per pyright config, as with
+  prior phases' diags).
+- Still refusing / unreachable: Tile legacy backend (delegate method
+  missing tree-wide; the bound TileMesh arm already attaches by
+  construction, so the refusal is registry-only), contrastive variants
+  (no cell path — `variant="contrastive"` has no caller in the tree),
+  DFA/O1 (no dispatch arm: the FA arm serves the `random_projections`
+  coordinate; O1 has no ontology coordinate), SNN (spike settle mirror
+  + Bernoulli rate-encoded spikes make one-step parity RNG-dependent).
+
 ## Progress
 
 | date | marker | evidence |
@@ -211,3 +258,4 @@ biases through the same transform unclipped).
 | 2026-12-13 | Phase 4: TP composes + attaches at momentum 0.9 | Legality: `target_inversion` added to `PREDICTIVE_SETTLING_CREDITS` (single source) — TP's declared composition was void, so the Phase 3 declaration had no cell. Bound TP kernel mirrors the reference settle + transpose credit (dynamics knobs, `feedback_scale`, geometry activation, `learning_rate`, global clip, free-settle `forward`); legacy path/fallbacks unchanged. Diag: cosine 0.896 → 1.0, max_abs 1.8e-12. Families bench: tp/digits rung=kernel 1.05s vs 1.25s reference, val_acc identical 0.0806 ep2; FA/FF/PC/PEPITA still attach. Locks: new `test_tp_reference_parity_lock`; momentum+attach+TP 22 passed, legality/search-space/backend-reach/audit/triton/system-spec 67+46+34 passed, pyright clean. Remaining refusals/unreachable named with first steps in Phase 4 (EqProp/Tile/contrastive refuse; DFA/O1 no arm; SNN/Hebbian zero reference step; MEP kernel NaN). |
 | 2026-12-13 | Phase 5: Hebbian bound mirror + gate zero-step fix | Bound Hebbian kernel adopts geometry activation + `a_plus`/`a_minus`/credit clip; rate-STDP step mirrored weights-only (equal starting gains → both steps identically zero, forward exact). `_compare_deltas` now passes identical zero steps (cosine undefined at zero norm read as mismatch); zero-vs-nonzero still refuses, locked. Diag forward cosine 0.8008 → 1.0. Families bench: hebbian/digits rung=kernel 0.53s vs 0.66s reference, val_acc identical 0.1056 ep2; FA/FF/PC/TP/PEPITA still attach. Locks: new `test_hebbian_reference_parity_lock` + gate zero-step lock; momentum+hebbian+attach 23 passed, backend-reach green, pyright clean. Refusals sharpened in Phase 5 (SNN RNG-dependent parity; MEP NaN bisect first). |
 | 2026-12-13 | Phase 6: MEP beta fix + bound mirror with routing | `kernel_config_of` threads credit beta onto the `KernelConfig.beta` field (was extra-only; field default 0.0 made beta-dividing backends NaN on composed attaches). Bound MEP kernel mirrors nudged-output autograd (weights clipped, biases per `train_biases` unclipped, heavy ball) and adopts the routing law (ψ step + modulate); attach gate's reference step now engages plasticity for joint systems. Diag bitwise exact (was NaN; beta-fix-only legacy cosine 0.125). Families bench: mep/digits rung=kernel 0.38s vs 0.62s reference; val_acc 0.3722 vs 0.3639 ep2 (batch-order RNG from gate probe + Gumbel draws; step parity bitwise on identical batches). Locks: new `test_mep_reference_parity_lock` (gradient step, routing step by manual seeded arithmetic, beta threading); mep+momentum+attach 25 passed, backend-reach/attach/triton 39 passed, ruff/pyright clean. |
+| 2026-12-13 | Phase 7: EqProp bound mirror, declares momentum | Bound EqProp kernel mirrors the substrate-kernel settle (bottom-up + top-down relaxation, per-step output nudge) under the bound dynamics' driver (chunked-compiled boundary checks / eager per-step + energy clamp), then the contrast `(free − nudged)/β/batch` weights-only with global clip + heavy ball; `supports_momentum = True` (refusal set now Tile only), spec note corrected. Alignment refused for recurrent geometry, settle momentum, `credit_norm ≠ none`, non-digital substrates (legacy Adam path). Diag: forward cosine 0.340 → max_abs 3e-08, step cosine 0.031 → 1.0 (max_abs 7.5e-09). Families bench: eqprop/digits rung=kernel 1.39s vs 2.05s reference; val_acc 0.6222 vs 0.6194 ep2 (one-sample accumulated float divergence; probe-batch parity cosine 1.0); all other bench families still attach. Locks: new `test_eqprop_reference_parity_lock` (both drivers pinned, 2-step heavy ball); eqprop+momentum+attach+backend-reach+triton 54 passed, defect-audit+all-implementations 191 passed/75 skipped, ruff/pyright clean on changed source. Remaining: Tile legacy (delegate missing, registry-only), contrastive variants (no cell path), DFA/O1 (no arm), SNN (RNG-dependent parity). |

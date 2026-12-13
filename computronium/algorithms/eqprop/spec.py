@@ -33,9 +33,9 @@ SPEC = ImplementationSpec(
     ),
     notes=(
         "Kernel may accelerate the energy minimization settling dynamics. "
-        "Reference-only on a composed relu cell: the tanh kernel cannot reproduce "
-        "a relu geometry, and the attach guard detaches to the reference "
-        "(TODO107 D5)."
+        "Bound on a composed feedforward cell the kernel mirrors the settle "
+        "and the thermodynamic contrast step for step (TODO137 Phase 7; the "
+        "legacy tanh/Adam kernel attached to nothing, TODO107 D5)."
     ),
     tags=("equilibrium_propagation", "energy_based", "local_learning", "contrastive"),
 )
