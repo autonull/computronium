@@ -775,7 +775,9 @@ Ordered by the digital-first decision; each item names its first step.
 ## Definition of done
 
 - [x] All commits pushed; tree clean. (2026-12-12, `b826342e`
-      pushed; later commits pushed same day under "Proceed".)
+      pushed; later commits pushed same day under "Proceed"; final M5 push
+      verified 2026-12-12 on operator go, `origin/main` == `db0040b7`
+      at verification, tree clean.)
 - [x] Every refusal class in the store has a locked verdict (C1/C4 done
       in TODO135 row 16; C5 here, 2026-12-12).
 - [x] Every settle dynamics measured under a legal pairing (C6,
@@ -833,3 +835,4 @@ Ordered by the digital-first decision; each item names its first step.
 | 2026-12-12 | M5 packet drafted; remaining work clarified | Plain-language packet under W6: (a) attention/digits ~25s recommended, (b) pepita/cifar10 ~6min optional (n=1 evidence), (c) settle/digits ~2min skip-recommended (expected loss vs reference). Freeze terms fixed (one-axis reference variants, L1, margins 0.01, 2x5 fresh lists via `fresh_seed_lists`, verdicts via `evaluate_claims`). Presented same day; operator requested clarification before deciding — no accept/decline recorded, DoD box stays open. Remaining-work items 7-8 added: push debt (7 commits ahead of `origin/main` at drafting) and named non-blocker residuals (kernel momentum gap, 694 thin entries). |
 | 2026-12-12 | M5(a) executed: first claim in store history | Operator direction: envision/achieve the largest correct-functioning + experiment-process contribution. Audit found 46 store batches, 0 confirm — the claim path never ran on real cells, and `_tuning_check` required both tuning amounts > 0, making every untuned comparison unclaimable (synthetic [10,10] test masked it; loop reference count is 0 by construction). Fix `b627314e`: equal declared amounts matched incl. 0 vs 0, one-sided still defeats; 2 locks added, 7/7 tests pass. Confirm (a) run as drafted (one-axis attention vs reference, L1 ep4, batch `digits-confirm-20261213T012304`, 20/20 ok): effect +0.2169 CI [0.1919, 0.2450] p=0.0020 n=10, all 8 checks pass, verdict claim — first claim ever produced by `evaluate_claims` on real rows. (b)/(c) remain pending operator decisions. |
 | 2026-12-12 | M5(b) run descriptive; (c) declined; M5 complete | Operator go: (b) run as drafted (one-axis pepita vs reference, L1 ep2, batch `cifar10-confirm-20261213T013137`, 20/20 ok): pepita 0.4296 vs gradient 0.4226, effect +0.0070 CI [0.0038, 0.0105] p=0.0039, all 8 checks pass but CI straddles the 0.01 margin (lower below, upper above) — verdict descriptive, no claim and no powered null. (c) declined without running: preflight `_direction_check` fails for the exact forced-pairing hash (all earlier paired seeds favor reference), so no claim verdict was reachable. M5 packet closed; DoD confirm box checked. |
+| 2026-12-12 | Push landed on operator go | `git push origin main`: `33dfee06..db0040b7`; `origin/main` verified == `db0040b7`, tree clean. This verification commit pushed same day. TODO136 Definition of done now fully checked. |
