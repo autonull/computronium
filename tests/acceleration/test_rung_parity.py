@@ -127,6 +127,19 @@ def test_muon_orthogonalize_matches_the_torch_newton_schulz(device: str) -> None
 
 
 @requires_cuda
+def test_newton_schulz5_cuda_delegates_to_triton_gemms() -> None:
+    """TODO137 P12: ``newton_schulz5`` on CUDA runs the standalone NS5
+    triton GEMMs; the result matches its own CPU torch iteration."""
+    from computronium.core.optimization.strategies.update import newton_schulz5
+
+    torch.manual_seed(4)
+    matrix_cpu = torch.randn(64, 48)
+    expected = newton_schulz5(matrix_cpu, 5)
+    actual = newton_schulz5(matrix_cpu.cuda(), 5).cpu()
+    assert_parity(actual, expected, _spec_parity("primitive.parameter_update.muon"))
+
+
+@requires_cuda
 @pytest.mark.parametrize("device", DEVICES)
 def test_eqprop_step_matches_the_euler_tanh_it_replaces(device: str) -> None:
     from computronium.acceleration.triton_kernels import TritonEqPropOps

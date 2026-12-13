@@ -30,6 +30,13 @@ def newton_schulz5(G: torch.Tensor, steps: int = 5, eps: float = 1e-7) -> torch.
 
     Returns the update direction as ``float32``.
     """
+    if G.is_cuda and min(G.shape) >= 16:
+        # GPU fast path: the standalone NS5 triton GEMMs (lazily imported
+        # so the core stays dependency-free). Off-CUDA / small shapes run
+        # the torch iteration below.
+        from computronium.acceleration.triton_kernels import MEP_TritonOps
+
+        return MEP_TritonOps.muon_orthogonalize(G.float(), ns_steps=steps)
     a, b, c = 3.4445, -4.7750, 2.0315
     # float32 everywhere: bfloat16 is Muon's GPU speed choice but is
     # catastrophically slow on CPU (no wide AMX path) — and fp32 keeps
