@@ -136,7 +136,18 @@ class ClosedFormRidgePlasticity(PlasticityPrimitive):
         if m is None or not isinstance(activations, list) or len(activations) < 2:
             return activations
         out = list(activations)
-        corr = out[-2] @ m.to(out[-1].dtype)
+        pre = out[-2]
+        # Pooled readout: the correction is defined on the pooled node
+        # stack the forward fed the head; reduce before projecting so
+        # rows match the graph-rowed logits (TODO136 F11).
+        pool = layout.pool if layout is not None else None
+        if (
+            pool is not None
+            and pre.shape[0] == pool.index.numel()
+            and out[-1].shape[0] == pool.counts.numel()
+        ):
+            pre = pool.pool(pre)
+        corr = pre @ m.to(out[-1].dtype)
         bias = psi.get("readout_b")
         if isinstance(bias, Tensor):
             corr += bias.to(out[-1].dtype)

@@ -157,6 +157,10 @@ KNOWN_LONG: tuple[tuple[str, int], ...] = (
         300,
     ),
     (
+        "tests/property/test_graph_pipeline_lock.py::test_batched_graph_closed_form_ridge_trains",
+        120,
+    ),
+    (
         "tests/property/test_graph_pipeline_lock.py::test_batched_graph_estimator_credits_and_settles_train",
         120,
     ),

@@ -29,7 +29,7 @@ from computronium.ontology import (
     Substrate,
     SystemState,
 )
-from computronium.ontology._utils import _align_target_rows
+from computronium.ontology._utils import _align_target_rows, pool_context_of
 from computronium.ontology.dynamics import (
     SettableState,
     set_state_field,
@@ -256,6 +256,7 @@ def _step_psi(
     phase: Phase,
     credit: CreditAssignment,
     context: object | None,
+    geometry: Geometry | None = None,
 ) -> dict[str, Tensor]:
     """One P-axis step (see ``run_train_step`` — the ψ contract)."""
     psi_phase = getattr(plasticity, "psi_phase", None)
@@ -276,7 +277,14 @@ def _step_psi(
     if post is not None:
         activity["y"] = post
     if act_list is not None and len(act_list) >= 2:
-        activity["h"] = act_list[-2]
+        h = act_list[-2]
+        # Pooled readout: the plastic read of the pre-readout stream must
+        # reduce nodes to graphs exactly as the forward did, or rows
+        # disagree with the per-graph target/logits (TODO136 F11).
+        pool = pool_context_of(geometry) if geometry is not None else None
+        if pool is not None and h.shape[0] == pool.index.numel():
+            h = pool.pool(h)
+        activity["h"] = h
     if phase is Phase.NUDGED:
         activity["target"] = y
     # Carry substrate state (σ) in the joint state so plasticity laws
@@ -403,6 +411,7 @@ def _run_phases(ctx: _PhaseContext) -> dict[Phase, SettableState]:
                     phase,
                     ctx.credit,
                     ctx.context,
+                    ctx.geometry,
                 )
                 modulate = getattr(ctx.plasticity, "modulate", None)
                 if modulate is not None:

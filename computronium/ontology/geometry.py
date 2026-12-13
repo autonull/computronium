@@ -88,11 +88,16 @@ class ActivationLayout:
         layers: Ordered list of layer layouts from input to output
         batch_size: The batch size (B) for sample-mode layers
         spatial_dims: (H, W) for cell-mode geometries, None otherwise
+        pool: Node→graph map when the readout pools nodes before the head
+            (graph classification); ``None`` for every unpooled layout.
+            Carried so plasticity modulation can reduce node-rowed
+            activations the same way the forward did (TODO136 F11).
     """
 
     layers: tuple[LayerLayout, ...]
     batch_size: int
     spatial_dims: tuple[int, int] | None = None
+    pool: PoolContext | None = None
 
     def get_layer(self, name: str) -> LayerLayout | None:
         """Get layer layout by name."""
@@ -3227,7 +3232,9 @@ class GraphGeometry(nn.Module):
                 is_readout=True,
             )
         )
-        return ActivationLayout(layers=tuple(layers), batch_size=batch_size)
+        return ActivationLayout(
+            layers=tuple(layers), batch_size=batch_size, pool=self._pool_context
+        )
 
 
 class _AttentionBlock(nn.Module):

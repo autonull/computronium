@@ -507,3 +507,49 @@ def test_batched_graph_estimator_credits_and_settles_train() -> None:
     ):
         delta = _batched_graph_step(CreditAssignmentConfig.gradient(), dynamics)
         assert delta.norm() > 0
+
+
+@pytest.mark.timeout(120)
+def test_batched_graph_closed_form_ridge_trains() -> None:
+    """Closed-form ridge plasticity pools node acts before its solve (F11).
+
+    Measured 2026-12-12: graph x closed_form_ridge died in the ridge
+    step (65x570 vs 32x2) — the pipeline handed it node-rowed hidden
+    acts against per-graph targets, and modulation would have hit the
+    same mismatch adding a node-rowed correction to graph logits.
+    The pipeline now pools the plastic read, and the layout carries
+    the pool map for modulation. The lock: the cell trains.
+    """
+    from computronium.experiment.kernel.evaluate import evaluate_cell
+    from computronium.experiment.schema.coordinate import Schedule
+    from computronium.measure.systems import coordinate_for
+
+    coordinate = coordinate_for(
+        {
+            "substrate": "digital",
+            "geometry": "graph",
+            "dynamics": "instantaneous",
+            "plasticity": "closed_form_ridge",
+            "credit": "gradient",
+            "update": "euclidean",
+        },
+        "graph_classification",
+        device="cpu",
+    )
+    evaluation = evaluate_cell(
+        coordinate,
+        Schedule(
+            fidelity="L0",
+            seed=0,
+            n_seeds=1,
+            epochs=1,
+            batch_limit=2,
+            budget_id="f11_ridge_lock",
+            task_id="graph_classification",
+            batch_size=32,
+            device="cpu",
+            deterministic=True,
+        ),
+    )
+    assert evaluation.metrics["val_loss"] == evaluation.metrics["val_loss"]
+    assert 0.0 <= evaluation.metrics["val_acc"] <= 1.0
