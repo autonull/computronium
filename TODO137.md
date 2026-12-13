@@ -1,0 +1,50 @@
+# TODO137 — kernel rung carries euclidean momentum (TODO136 F7 residual)
+
+## Why
+
+TODO136 F7 left one named gap: kernel requests on momentum cells record
+rung=reference, because every kernel backend's `update_weights` is plain
+SGD while the composed euclidean update carries a heavy-ball buffer.
+Measured consequence (TODO136 F7): the best digits search config uses
+momentum 0.9; momentum=0 kernel-eligible cells train far worse at epoch 2
+(0.17–0.18 vs 0.46) — so competitive configs cannot use the accelerated
+rung at all. The attach guard refuses momentum outright
+(`experiment/kernel/evaluate.py`): its first step matches, later steps
+diverge, and the one-batch parity probe cannot see the buffer.
+
+## Design (one source of truth)
+
+Momentum is update-rule state, declared in exactly one place:
+`EuclideanUpdate` semantics (`buf ← μ·buf + clipped g; p −= lr·buf`,
+biases through the same transform unclipped).
+
+- `kernel_config_of` already threads `learning_rate`/`grad_clip` from the
+  update config into `KernelConfig.extra`; add `momentum` the same way,
+  euclidean only (0.0 otherwise).
+- `BackpropKernelBackend` declares `supports_momentum = True` (capability
+  flags are declared, never inferred) and applies heavy-ball buffers in
+  `update_weights`, mirroring the reference order: clip (existing
+  weights-only `_clip` in `train_step`) → buffer → step.
+- The attach gate refuses momentum unless the update is euclidean **and**
+  the attached backend declares `supports_momentum`; non-euclidean
+  updates never match the kernel's plain-SGD lr semantics and refuse the
+  rung outright. Other backend families keep refusing momentum until
+  each declares support — no inferred coverage.
+
+## Done when
+
+- [x] Backprop kernel with momentum 0.9 attaches under parity and matches
+      the composed euclidean trajectory over multiple steps (lock).
+- [x] Gate locks: incapable backend + momentum detaches; non-euclidean
+      update refuses; momentum=0 behavior unchanged.
+- [x] Benchmark on digits ff+gradient, momentum 0.9, CUDA: kernel rung
+      attaches, walltime at/above the momentum=0 kernel speedup class,
+      accuracy comparable to reference (probe under `scripts/probes/`).
+- [x] `TODO136.md` residual reclassified as closed-by-TODO137.
+
+## Progress
+
+| date | marker | evidence |
+|---|---|---|
+| 2026-12-12 | drafted | F7 residual scoped: gate at `evaluate.py:128`, plain-SGD `update_weights` in `backprop_kernels.py:195`, euclidean semantics in `ontology/update/__init__.py:900`. |
+| 2026-12-12 | implemented + benchmarked | `2f35bab6`: `supports_momentum` declared on `KernelBackend` protocol (default False) + backprop backend; heavy-ball buffers mirror `EuclideanUpdate` (weights clipped in `train_step`, buffer accumulates, biases same buffer unclipped, zero re-init on shape/device divergence); `kernel_config_of` threads `momentum` euclidean-only; attach gate refuses non-euclidean outright and detaches momentum on incapable backends. Locks: 5-step momentum trajectory parity (`test_backprop_step_parity_lock`), gate detach/attach/refuse (`test_attach_parity_lock`); acceleration+lock suites 407 passed. Benchmark (`scripts/probes/todo137_kernel_momentum_bench.py`, digits CUDA): momentum0.9 kernel attaches explicit and auto; ep8 kernel 1.01s vs reference 1.90s, val_acc identical 0.9139; momentum0 kernel anchor unchanged. Residual: other kernel families still refuse momentum until each declares support. |

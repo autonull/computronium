@@ -748,13 +748,15 @@ Ordered by the digital-first decision; each item names its first step.
    `cifar10-confirm-20261213T013137`); (c) declined on operator go
    (direction preflight fails). Decisions on the record either way;
    see W6 status.
-7. **Push debt** (operator-gated): push executed 2026-12-12 on
-   operator go; remote verification recorded in Progress below.
-   First step: operator go-ahead, then `git push origin main` and
-   re-verify `origin/main` == HEAD (W1 done-when, re-run per push).
+7. **Push debt** (operator-gated): TODO136 pushes executed and
+   verified 2026-12-12 on operator go (Progress). TODO137 feat commit
+   + this docs commit await the next push. First step: operator
+   go-ahead, then `git push origin main` and re-verify
+   `origin/main` == HEAD (W1 done-when, re-run per push).
 8. **Named residuals, not TODO136 blockers:** kernel momentum support
-   (F7 gap: kernel requests on momentum cells record rung=reference —
-   quantified, accepted, future work, not plumbing); 694 thin
+   — **closed by TODO137** (`2f35bab6`: backprop kernel carries
+   euclidean heavy-ball, gate lifts only for declared-capable backends;
+   other families refuse until they declare); 694 thin
    single-seed short-stage entries behind the M2 note (priced, so the
    Definition-of-done pricing box is met; thickening them is loop
    work only if wanted). Neither reopens W2–W5 or W7.
@@ -836,3 +838,4 @@ Ordered by the digital-first decision; each item names its first step.
 | 2026-12-12 | M5(a) executed: first claim in store history | Operator direction: envision/achieve the largest correct-functioning + experiment-process contribution. Audit found 46 store batches, 0 confirm — the claim path never ran on real cells, and `_tuning_check` required both tuning amounts > 0, making every untuned comparison unclaimable (synthetic [10,10] test masked it; loop reference count is 0 by construction). Fix `b627314e`: equal declared amounts matched incl. 0 vs 0, one-sided still defeats; 2 locks added, 7/7 tests pass. Confirm (a) run as drafted (one-axis attention vs reference, L1 ep4, batch `digits-confirm-20261213T012304`, 20/20 ok): effect +0.2169 CI [0.1919, 0.2450] p=0.0020 n=10, all 8 checks pass, verdict claim — first claim ever produced by `evaluate_claims` on real rows. (b)/(c) remain pending operator decisions. |
 | 2026-12-12 | M5(b) run descriptive; (c) declined; M5 complete | Operator go: (b) run as drafted (one-axis pepita vs reference, L1 ep2, batch `cifar10-confirm-20261213T013137`, 20/20 ok): pepita 0.4296 vs gradient 0.4226, effect +0.0070 CI [0.0038, 0.0105] p=0.0039, all 8 checks pass but CI straddles the 0.01 margin (lower below, upper above) — verdict descriptive, no claim and no powered null. (c) declined without running: preflight `_direction_check` fails for the exact forced-pairing hash (all earlier paired seeds favor reference), so no claim verdict was reachable. M5 packet closed; DoD confirm box checked. |
 | 2026-12-12 | Push landed on operator go | `git push origin main`: `33dfee06..db0040b7`; `origin/main` verified == `db0040b7`, tree clean. This verification commit pushed same day. TODO136 Definition of done now fully checked. |
+| 2026-12-12 | F7 kernel-momentum residual closed by TODO137 | `2f35bab6` + `TODO137.md`: backprop kernel declares `supports_momentum`, heavy-ball buffers mirror `EuclideanUpdate`; attach gate refuses non-euclidean outright, detaches momentum on incapable backends. Multi-step parity locks pass; CUDA benchmark digits momentum0.9 ep8 kernel 1.01s vs reference 1.90s at identical val_acc 0.9139, auto attaches. Remaining kernel families refuse momentum until each declares support (named residual, moved to TODO137). |
