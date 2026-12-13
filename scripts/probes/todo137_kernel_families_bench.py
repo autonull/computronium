@@ -7,11 +7,14 @@ backend=kernel (epochs 2): pepita on cifar10 (the TODO136 M5b cell), FA
 local_goodness) on digits, FF (local_goodness) on digits, TP
 (predictive_settling + target_inversion) on digits — TP added 2026-12-13
 (TODO137 Phase 4) once its cell composed and its bound step reproduced
-the reference step. The rung
+the reference step; Hebbian (temporal_trace) on digits added 2026-12-13
+(TODO137 Phase 5) — at the starting equal gains both steps are zero and
+the parity gate's zero-vs-zero agreement keeps the rung. The rung
 actually run is recorded in the evaluation params; walltime and val_acc
-comparability are the questions. SNN/Hebbian/MEP seams are locked in
-``tests/property/test_kernel_momentum_lock.py``; their cells are inert or
-unreachable at starting settings on digits (TODO136 F9/F10).
+comparability are the questions. SNN/MEP seams are locked in
+``tests/property/test_kernel_momentum_lock.py``; their cells are inert,
+unreachable, or NaN at starting settings on digits (TODO136 F9/F10,
+TODO137 Phase 5 diag).
 
 Run: uv run python scripts/probes/todo137_kernel_families_bench.py
 """
@@ -98,6 +101,11 @@ def main() -> None:
                 dynamics="predictive_settling",
                 credit="target_inversion",
             ),
+            "digits",
+        ),
+        (
+            "hebbian/digits",
+            _coordinate("digits", credit="temporal_trace"),
             "digits",
         ),
     ]

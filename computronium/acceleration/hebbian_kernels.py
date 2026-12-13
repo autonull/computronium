@@ -21,9 +21,11 @@ from computronium.acceleration.kernel_backend import (
     KernelConfig,
     LinearView,
     LocalityLevel,
+    clip_global_norm,
     heavy_ball,
     linear_views,
 )
+from computronium.core.utils.activations import get_activation
 
 if TYPE_CHECKING:
     from computronium.ontology import System
@@ -54,6 +56,11 @@ class HebbianKernelBackend:
         self._activation: torch.nn.Module = torch.nn.Identity()
         self._momentum: float = 0.0
         self._velocity: dict[str, Tensor] = {}
+        self._grad_clip: float = 0.0
+        self._credit_clip: float = 0.0
+        self._a_plus: float = 1.0
+        self._a_minus: float = 1.0
+        self._reference_aligned: bool = False
 
     def initialize(self, config: KernelConfig) -> None:
         """Initialize backend with configuration."""
@@ -70,6 +77,8 @@ class HebbianKernelBackend:
         self._learning_rate = float(extra.get("learning_rate", 0.01))  # type: ignore[arg-type]
         self._momentum = float(extra.get("momentum", 0.0) or 0.0)  # type: ignore[arg-type]
         self._velocity = {}
+        self._grad_clip = float(extra.get("grad_clip", 0.0) or 0.0)  # type: ignore[arg-type]
+        self._reference_aligned = False
 
     def set_model_ref(self, layers: list[LinearView]) -> None:
         """Set reference to model layers."""
@@ -80,12 +89,93 @@ class HebbianKernelBackend:
         layers = self._extract_layers(system.geometry)
         if layers:
             self.set_model_ref(layers)
+            self._bind_reference(system)
+
+    def _bind_reference(self, system: System) -> None:
+        """Adopt the bound instantaneous + temporal-trace semantics.
+
+        The composed system's credit is the rate-coded STDP fallback
+        (instantaneous dynamics carry no spike rasters): per layer
+        ``grad = -(a_plus * post^T@pre/B - a_minus * pre^T@post/B transposed)``,
+        per-parameter clipped at the credit's ``grad_clip``, weights only.
+        At ``a_plus == a_minus`` the two correlations coincide and the
+        reference step is identically zero — the kernel must land there
+        too. When the bound system declares exactly that over a plain
+        feedforward stack, the kernel mirrors it step for step (the
+        geometry's own activation, ``a_plus``/``a_minus`` and credit clip
+        from the credit config); anything else keeps the legacy Hebbian
+        path and the parity gate decides.
+        """
+        credit_cfg = getattr(getattr(system, "credit", None), "config", None)
+        dynamics_cfg = getattr(getattr(system, "dynamics", None), "config", None)
+        if str(getattr(credit_cfg, "credit_type", "")) != "temporal_trace":
+            return
+        if str(getattr(dynamics_cfg, "dynamics_type", "")) != "instantaneous":
+            return
+        if getattr(credit_cfg, "homeostatic_scaling", False):
+            return
+        topology = str(
+            getattr(getattr(system.geometry, "config", None), "topology_type", "") or ""
+        )
+        if topology not in {"feedforward", ""}:
+            return
+        params = getattr(system.geometry, "params", None)
+        if params is None or len(params) != 2 * len(self._layers):
+            return
+        for module in getattr(system.geometry, "_layers", []) or []:
+            name = type(module).__name__.lower()
+            if name in {"relu", "tanh", "silu", "gelu"}:
+                self._activation = get_activation(name, default=torch.nn.Identity)
+                break
+        self._a_plus = float(getattr(credit_cfg, "a_plus", 1.0))
+        self._a_minus = float(getattr(credit_cfg, "a_minus", 1.0))
+        self._credit_clip = float(getattr(credit_cfg, "grad_clip", 0.0))
+        self._reference_aligned = True
 
     def _extract_layers(self, geometry) -> list[LinearView]:
         return linear_views(geometry)
 
+    def _train_step_reference(self, x: Tensor, y: Tensor) -> dict[str, float]:
+        """One step of the bound credit's rate-STDP pseudo-gradients:
+        causal/anti-causal correlations per layer, per-parameter credit
+        clip, global-norm update clip, then heavy ball — weights only,
+        mirroring the pipeline (``TemporalTraceCredit`` declares no bias
+        pseudo-gradients)."""
+        output, activations = self.forward(x)
+        gradients: dict[str, Tensor] = {}
+        for i, layer in enumerate(self._layers):
+            pre = activations[i]
+            post = activations[i + 1]
+            causal = post.T @ pre / pre.shape[0]
+            anticausal_w = (pre.T @ post / pre.shape[0]).T
+            grad = -(self._a_plus * causal - self._a_minus * anticausal_w)
+            if self._credit_clip > 0:
+                norm = grad.norm()
+                if norm > self._credit_clip:
+                    grad *= self._credit_clip / (norm + 1e-8)
+            gradients[f"layers.{i}.weight"] = grad
+        clipped = clip_global_norm(gradients, self._grad_clip)
+        with torch.no_grad():
+            for i, layer in enumerate(self._layers):
+                name = f"layers.{i}.weight"
+                layer.weight.sub_(
+                    self._learning_rate
+                    * heavy_ball(
+                        self._velocity,
+                        name,
+                        layer.weight,
+                        clipped[name],
+                        self._momentum,
+                    )
+                )
+            loss = torch.nn.functional.cross_entropy(output, y).item()
+            acc = (output.argmax(-1) == y).float().mean().item()
+        return {"loss": loss, "accuracy": acc}
+
     def train_step(self, x: Tensor, y: Tensor) -> dict[str, float]:
         """Execute one training step using Hebbian learning."""
+        if self._reference_aligned:
+            return self._train_step_reference(x, y)
         output, activations = self.forward(x)
         # Hebbian update for each layer
         gradients: dict[str, Tensor] = {}

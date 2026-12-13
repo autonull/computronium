@@ -439,6 +439,12 @@ def _compare_deltas(
         )
         return False
 
+    # Identical zero steps agree exactly (cosine is undefined at zero norm):
+    # a rule whose gradient vanishes at the cell's gains (rate STDP at
+    # a_plus == a_minus, TODO137 Phase 5) must not read as a mismatch.
+    if ref_delta.norm() == 0 and kernel_delta.norm() == 0:
+        return True
+
     # Cosine similarity check (direction of update)
     cos_sim = torch.nn.functional.cosine_similarity(
         ref_delta.unsqueeze(0), kernel_delta.unsqueeze(0), dim=1

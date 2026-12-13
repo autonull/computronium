@@ -233,3 +233,13 @@ def test_non_euclidean_update_refuses_before_dispatch(monkeypatch) -> None:
     )
     assert rung == "reference"
     assert calls == []
+
+
+def test_identical_zero_steps_pass_the_parity_compare() -> None:
+    """Zero-vs-zero agrees exactly; zero-vs-nonzero still refuses (TODO137)."""
+    spec = _AlgorithmSpec()
+    zeros = torch.zeros(4)
+    moved = torch.tensor([0.1, 0.0, 0.0, 0.0])
+    assert evaluate._compare_deltas(spec, zeros, zeros.clone())
+    assert not evaluate._compare_deltas(spec, zeros, moved)
+    assert not evaluate._compare_deltas(spec, moved, zeros.clone())
