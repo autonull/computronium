@@ -80,21 +80,25 @@ class BackpropKernelBackend:
         self._momentum = float(config.extra.get("momentum", 0.0) or 0.0)  # type: ignore[arg-type]
         self._velocity = {}
 
-    def set_model_ref(self, layers: list[LinearView]) -> None:
-        """Set reference to the model's linear layer stack."""
-        self._layers = layers
-
     def bind_system(self, system: System) -> None:
-        """Bind the kernel to a System's geometry."""
+        """Bind the kernel to a System's geometry (its only layer source)."""
         layers = self._extract_layers(system.geometry)
         if layers:
-            self.set_model_ref(layers)
+            self._layers = layers
+
+    def _require_bound(self) -> None:
+        if not self._layers:
+            raise RuntimeError(
+                "BackpropKernelBackend is not bound to a system; "
+                "call bind_system(system) first"
+            )
 
     def _extract_layers(self, geometry) -> list[LinearView]:
         return linear_views(geometry)
 
     def train_step(self, x: Tensor, y: Tensor) -> dict[str, float]:
         """Execute one training step using backpropagation."""
+        self._require_bound()
         # Forward pass
         output, activations = self.forward(x)
         # dL/dlogits for softmax cross-entropy: p - target
@@ -127,6 +131,7 @@ class BackpropKernelBackend:
             - ``post_activations[i]`` is the post-activation output of layer i
             - ``post_activations[0] == x`` (input)
         """
+        self._require_bound()
         x = x.to(device=self._device, dtype=self._dtype)
         if x.dim() > 2:
             x = x.view(x.size(0), -1)

@@ -114,40 +114,6 @@ def test_the_reference_matches_an_explicit_loop(hebbian_inputs) -> None:
     )
 
 
-def test_the_hebbian_reference_is_the_torch_path_it_replaces(hebbian_inputs) -> None:
-    """The reference must not drift from ``HebbianKernelBackend.hebbian_update``."""
-    from computronium.acceleration.hebbian_kernels import HebbianKernelBackend
-    from computronium.acceleration.kernel_backend import (
-        AlgorithmFamily,
-        HardwareTarget,
-        KernelConfig,
-    )
-
-    pre, post, weight, _ = hebbian_inputs
-    backend = HebbianKernelBackend()
-    backend.initialize(
-        KernelConfig(
-            algorithm=AlgorithmFamily.HEBBIAN,
-            hardware=HardwareTarget.CPU,
-            extra={"use_oja": True, "learning_rate": LR},
-        )
-    )
-    backend.set_model_ref([torch.nn.Linear(D_IN, D_OUT)])
-    backend._layers[0].weight.data.copy_(weight)  # ruff: ignore[private-member-access]
-    got = backend.hebbian_update(pre, post, 0)["layers.0.weight"]
-    assert torch.allclose(hebbian_delta_ref(pre, post, weight, LR), got, atol=1e-6)
-    backend.initialize(
-        KernelConfig(
-            algorithm=AlgorithmFamily.HEBBIAN,
-            hardware=HardwareTarget.CPU,
-            extra={"use_oja": False, "learning_rate": LR},
-        )
-    )
-    backend.set_model_ref([torch.nn.Linear(D_IN, D_OUT)])
-    plain = backend.hebbian_update(pre, post, 0)["layers.0.weight"]
-    assert torch.allclose(plain, LR * (post.T @ pre) / B, atol=1e-6)
-
-
 def test_the_references_agree_with_each_other(hebbian_inputs) -> None:
     """A unit modulator is the two-factor rule; that is what ties this pair together.
 

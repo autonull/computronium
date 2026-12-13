@@ -24,7 +24,6 @@ from computronium.acceleration.kernel_backend import (
     AlgorithmFamily,
     HardwareTarget,
     KernelConfig,
-    linear_views,
 )
 from computronium.experiment.kernel.evaluate import _parity_probe
 from computronium.ontology.geometry import FeedforwardGeometry, GeometryConfig
@@ -46,7 +45,6 @@ def _backend(
     geometry: FeedforwardGeometry, *, train_biases: bool, momentum: float = 0.0
 ) -> BackpropKernelBackend:
     backend = BackpropKernelBackend()
-    backend.set_model_ref(linear_views(geometry))
     backend.initialize(
         KernelConfig(
             algorithm=AlgorithmFamily.BACKPROP,
@@ -61,6 +59,7 @@ def _backend(
             },
         )
     )
+    backend.bind_system(SimpleNamespace(geometry=geometry))  # type: ignore[arg-type]
     return backend
 
 

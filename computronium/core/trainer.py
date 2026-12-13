@@ -16,7 +16,7 @@ from computronium.core.ebm import EBMTrainer
 from computronium.core.losses import compute_loss
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable
 
     from computronium.core.protocols import TrainableModel
 
@@ -108,8 +108,9 @@ def dispatch_train_step(  # ruff: ignore[complex-structure, too-many-return-stat
     """Dispatch one training step to the active learning rule.
 
     The single canonical ``train_step`` dispatcher. Routes through, in order:
-    the energy-model path, an explicit learning-rule propagator, a kernel backend,
-    a model-side ``train_step``, a learning-rule optimizer, then plain BPTT.
+    the energy-model path, an explicit learning-rule propagator, a model-side
+    ``train_step`` (composed systems consult their attached kernel backend
+    there), a learning-rule optimizer, then plain BPTT.
     """
     x = adapt_input(x)
 
@@ -125,25 +126,9 @@ def dispatch_train_step(  # ruff: ignore[complex-structure, too-many-return-stat
         if record_path is not None:
             record_path(path)
 
-    # Kernel backend path - consumes the attached backend directly
-    kernel_backend = getattr(model, "_kernel_backend", None)
-    if config is not None and kernel_backend is not None:
-        _record("kernel")
-        backend = kernel_backend
-        bespoke_step = getattr(backend, "kernel_train_step", None)
-        contrastive_step = getattr(backend, "contrastive_step", None)
-        if callable(bespoke_step):
-            kernel_metrics: dict[str, object] | None = cast(
-                "dict[str, object] | None",
-                bespoke_step(model, config, x, y, optimizer),
-            )
-        elif callable(contrastive_step):
-            kernel_metrics = dict(cast("Mapping[str, float]", contrastive_step(x, y)))
-        else:
-            kernel_metrics = None
-        if kernel_metrics is not None:
-            return kernel_metrics
-
+    # Attached kernel backends are consumed by the composed system's own
+    # ``train_step`` (the model-side hook below); there is no bespoke
+    # kernel step in this dispatcher.
     from computronium.core.ebm import EnergyModel
 
     match model:

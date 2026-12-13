@@ -56,25 +56,8 @@ _KERNEL_TECHNOLOGY_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"import cupy\b|from cupy\b"), "cupy"),
     # Import from acceleration kernel modules (which use triton)
     (re.compile(r"from computronium\.acceleration\.\w+_kernels import"), "triton"),
-    # Import from availability (triton_rung_available)
-    (
-        re.compile(
-            r"from computronium\.acceleration\.availability import.*\btriton_rung_available\b"
-        ),
-        "triton",
-    ),
-    # Import from backends with kernel_available("triton") usage
-    (re.compile(r'kernel_available\s*\(\s*["\']triton["\']'), "triton"),
-    (
-        re.compile(
-            r"from computronium\.acceleration\.backends import.*\bkernel_available\b.*KERNEL_TECHNOLOGY"
-        ),
-        "triton",
-    ),
     # Import from compile module -> torch_compile
     (re.compile(r"from computronium\.acceleration\.compile import"), "torch_compile"),
-    # kernel_available with torch_compile
-    (re.compile(r'kernel_available\s*\(\s*["\']torch_compile["\']'), "torch_compile"),
 )
 
 

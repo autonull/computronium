@@ -14,10 +14,6 @@ from typing import TYPE_CHECKING
 import torch
 from torch import Tensor
 
-from computronium.acceleration.contrastive_primitives import (
-    batched_outer_product,
-    contrastive_delta,
-)
 from computronium.acceleration.kernel_backend import (
     AlgorithmFamily,
     HardwareTarget,
@@ -29,10 +25,7 @@ from computronium.acceleration.kernel_backend import (
     linear_views,
 )
 from computronium.core.losses import compute_loss, one_hot_like
-from computronium.core.utils.activations import (
-    apply_activation_derivative,
-    get_activation,
-)
+from computronium.core.utils.activations import get_activation
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -81,11 +74,8 @@ class FAKernelBackend:
         self._layers: list[LinearView] = []
         self._feedback_weights: list[Tensor] = []
         self._activation: torch.nn.Module = torch.nn.ReLU()
-        self._dropout_prob: float = 0.0
-        self._num_layers: int = 0
         self._device: torch.device = torch.device("cpu")
         self._dtype: torch.dtype = torch.float32
-        self._pre_activations: list[Tensor] = []
         self._momentum: float = 0.0
         self._velocity: dict[str, Tensor] = {}
         self._grad_clip: float = 0.0
@@ -103,69 +93,19 @@ class FAKernelBackend:
         self._dtype = config.dtype
 
         # Extract algorithm-specific config
-        self._num_layers = _cfg_int(config, "num_layers", 3)
-        self._dropout_prob = _cfg_float(config, "dropout_prob", 0.0)
         self._activation = get_activation(_cfg_str(config, "activation", "relu"))
         self._lr = _cfg_float(config, "learning_rate", 0.01)
         self._momentum = _cfg_float(config, "momentum", 0.0)
         self._velocity = {}
         self._grad_clip = _cfg_float(config, "grad_clip", 0.0)
         self._reference_aligned = False
-
-        # Initialize feedback weights (fixed random)
-        hidden_dim = _cfg_int(config, "hidden_dim", 256)
-        input_dim = _cfg_int(config, "input_dim", 784)
-        output_dim = _cfg_int(config, "output_dim", 10)
-
-        # Flatten input_dim if it's a tuple (spatial format like (C, H, W))
-        if isinstance(input_dim, tuple):
-            import math
-
-            input_dim = math.prod(input_dim)
-
-        dims = [input_dim] + [hidden_dim] * (self._num_layers - 1) + [output_dim]
         self._feedback_weights = []
-        for i in range(len(dims) - 1):
-            B = (
-                torch.randn(
-                    dims[i + 1], dims[i], device=self._device, dtype=self._dtype
-                )
-                * 0.1
-            )
-            self._feedback_weights.append(B)
-
-    def set_model_ref(
-        self,
-        layers: list[LinearView],
-        activation: torch.nn.Module | None = None,
-    ) -> None:
-        """Set reference to model layers for weight updates.
-
-        Feedback weights are (re)built from the bound layers' actual shapes so
-        the backend stays consistent with the real model depth regardless of
-        the ``num_layers`` hint in the kernel config. They are built **once**
-        (only when empty) — FA's feedback weights are fixed across steps, so a
-        per-step rebuild would inject fresh randomness into every update.
-        """
-        self._layers = layers
-        if activation is not None:
-            self._activation = activation
-        if self._layers and len(self._feedback_weights) != len(self._layers):
-            device = self._layers[0].weight.device
-            dtype = self._layers[0].weight.dtype
-            self._feedback_weights = [
-                torch.randn(
-                    layer.out_features, layer.in_features, device=device, dtype=dtype
-                )
-                * 0.1
-                for layer in self._layers
-            ]
 
     def bind_system(self, system: System) -> None:
-        """Bind the kernel to a System's geometry."""
+        """Bind the kernel to a System's geometry (its only layer source)."""
         layers = self._extract_layers(system.geometry)
         if layers:
-            self.set_model_ref(layers)
+            self._layers = layers
             self._bind_reference(system)
 
     def _bind_reference(self, system: System) -> None:
@@ -175,8 +115,9 @@ class FAKernelBackend:
         feedback matrices (seeded per weight name, scaled by the credit
         config) carry ``dL/dlogits`` down the stack. Cloning them here —
         rather than drawing fresh random feedback — makes the bound kernel
-        reproduce that credit's layered path; an unbound backend keeps the
-        legacy standalone FA step.
+        reproduce that credit's layered path. Without them the backend
+        stays unaligned and ``train_step`` refuses (the attach gate then
+        keeps the reference rung).
         """
         credit = getattr(system, "credit", None)
         init_feedback = getattr(credit, "_init_feedback_weights", None)
@@ -205,26 +146,15 @@ class FAKernelBackend:
 
     def train_step(self, x: Tensor, y: Tensor) -> dict[str, float]:
         """Execute one training step using contrastive FA."""
+        if not self._reference_aligned:
+            raise RuntimeError(
+                "FAKernelBackend is not bound to an aligned system; "
+                "call bind_system(system) first"
+            )
         # Run forward to get activations
         _, activations = self.forward(x)
         output = activations[-1]
-        if self._reference_aligned:
-            return self._train_step_reference(output, activations, y)
-        # Compute error
-        target_vec = one_hot_like(y, output)
-        error = target_vec - output
-        # FA backward: the fixed feedback pathways carry the output error
-        # down the stack. The contrastive pass compares the free phase with
-        # itself, so every delta is zero and the rung trains nothing — the
-        # defect ``test_an_arm_trains_the_system_it_is_bound_to`` found.
-        gradients = self.backward(activations, error)
-        # Apply updates
-        self.update_weights(gradients, self._lr if hasattr(self, "_lr") else 0.01)
-        # Return metrics
-        with torch.no_grad():
-            loss = error.pow(2).mean().item()
-            acc = (output.argmax(-1) == y).float().mean().item()
-        return {"loss": loss, "accuracy": acc}
+        return self._train_step_reference(output, activations, y)
 
     def _train_step_reference(
         self, output: Tensor, activations: list[Tensor], y: Tensor
@@ -290,144 +220,21 @@ class FAKernelBackend:
         if x.dim() > 2:
             x = x.view(x.size(0), -1)
 
+        if not self._layers:
+            raise RuntimeError(
+                "FAKernelBackend is not bound to a system; "
+                "call bind_system(system) first"
+            )
         activations: list[Tensor] = [x]
-        pre_activations: list[Tensor] = []
         h = x
 
         for i, layer in enumerate(self._layers):
             h = layer(h)
-            pre_activations.append(h)
             if i < len(self._layers) - 1:
                 h = self._activation(h)
             activations.append(h)
 
-        self._pre_activations = pre_activations
-
         return activations[-1], activations
-
-    def backward(
-        self,
-        activations: list[Tensor],
-        error: Tensor,
-    ) -> dict[str, Tensor]:
-        """FA backward loop: compute weight and bias gradients.
-
-        Args:
-            activations: [x, h1, h2, ..., output] from forward
-            error: Output error (output - target) [B, D_out]
-
-        Returns:
-            Dict mapping parameter names to gradients
-        """
-        num_layers = len(self._layers)
-        propagated_error = error
-
-        weight_grads: dict[str, Tensor] = {}
-        bias_grads: dict[str, Tensor] = {}
-
-        for i in reversed(range(num_layers)):
-            h_prev = activations[i]
-
-            if i < num_layers - 1:
-                B = self._feedback_weights[i + 1]
-
-                use_dropout = (
-                    self._dropout_prob > 0.0
-                    and self._config is not None
-                    and self._config.use_autograd
-                )
-                if use_dropout:
-                    mask = (torch.rand_like(B) > self._dropout_prob).float()
-                    B_eff = B * mask * (1.0 / (1.0 - self._dropout_prob))
-                else:
-                    B_eff = B
-
-                # Feedback weight B maps output-of-layer-(i+1) back to layer i:
-                # B = feedback_weights[i+1] is shaped [D_{i+1}, D_i].
-                grad_h = propagated_error @ B_eff
-
-                grad_h = apply_activation_derivative(
-                    grad_h, self._pre_activation(i), self._activation
-                )
-            else:
-                grad_h = propagated_error
-
-            # Weight gradient: grad_h.T @ h_prev / batch_size
-            wgrad = batched_outer_product(h_prev, grad_h)
-            weight_grads[f"layers.{i}.weight"] = wgrad
-
-            # Bias gradient: mean over batch
-            bgrad = grad_h.mean(dim=0)
-            if self._layers[i].bias is not None:
-                bias_grads[f"layers.{i}.bias"] = bgrad
-
-            propagated_error = grad_h
-
-        # Combine
-        result = {}
-        result.update(weight_grads)
-        result.update(bias_grads)
-        return result
-
-    def _pre_activation(self, layer_index: int) -> Tensor:
-        """Pre-activation of ``layer_index``, as recorded by :meth:`forward`.
-
-        The activation derivative is a function of the pre-activation, and for
-        SiLU and GELU it is not recoverable from the post-activation value the
-        activations list carries (for ReLU and Tanh it is: sign(h) and
-        ``1 - h**2`` respectively). The backward pass therefore depends on
-        ``forward`` having run on this backend.
-        """
-        if len(self._pre_activations) != len(self._layers):
-            raise RuntimeError(
-                "FA backward requires the pre-activations recorded by forward(); "
-                f"got {len(self._pre_activations)} for {len(self._layers)} layers"
-            )
-        return self._pre_activations[layer_index]
-
-    def backward_contrastive(
-        self,
-        free_activations: list[Tensor],
-        nudged_activations: list[Tensor],
-        beta: float,
-    ) -> dict[str, Tensor]:
-        """Contrastive FA backward: free vs nudged phases.
-
-        Args:
-            free_activations: Activations from free phase
-            nudged_activations: Activations from nudged phase (with target)
-            beta: Nudge strength
-
-        Returns:
-            Contrastive weight deltas
-        """
-        weight_deltas: dict[str, Tensor] = {}
-        bias_deltas: dict[str, Tensor] = {}
-
-        num_layers = len(self._layers)
-        for i in range(num_layers):
-            free_in = free_activations[i]
-            free_out = free_activations[i + 1]
-            nudged_in = nudged_activations[i]
-            nudged_out = nudged_activations[i + 1]
-
-            free_wgrad = batched_outer_product(free_in, free_out)
-            nudged_wgrad = batched_outer_product(nudged_in, nudged_out)
-            weight_deltas[f"layers.{i}.weight"] = contrastive_delta(
-                free_wgrad, nudged_wgrad, beta
-            )
-
-            free_bgrad = free_out.mean(dim=0)
-            nudged_bgrad = nudged_out.mean(dim=0)
-            if self._layers[i].bias is not None:
-                bias_deltas[f"layers.{i}.bias"] = contrastive_delta(
-                    free_bgrad, nudged_bgrad, beta
-                )
-
-        result = {}
-        result.update(weight_deltas)
-        result.update(bias_deltas)
-        return result
 
     def update_weights(self, gradients: dict[str, Tensor], lr: float) -> None:
         """Apply weight updates in-place."""

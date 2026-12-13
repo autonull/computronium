@@ -365,7 +365,86 @@ removes them instead (Phase 9's Tile-seam polish is deleted with the class).
   dual-use backends' unbound modes (`set_model_ref` private stacks)
   still serve the rung-parity/lockstep tests, and availability gating
   still probes standalone launchers. Deleting those is the next purge
-  phase.
+  phase. (Deleted in Phase 11 below.)
+
+## Phase 11 (2026-12-13) — purge: unbound modes + launcher-gated availability
+
+Operator direction unchanged (no backwards compatibility). This is the
+purge Phase 10 named. Before (`scripts/probes/todo137_phase11_purge_diag.py`):
+all eleven dual-use classes exposed `set_model_ref`, six unbound
+`train_step`s trained private stacks (the rest raised incidental errors),
+and `resolve_available_rung` compile-probed standalone launchers. After:
+no `set_model_ref` anywhere, every unbound/unaligned `train_step` raises
+`RuntimeError` ("not bound"), and rung selection is spec-declared.
+
+- Backends bound-only: `set_model_ref` deleted from all eleven classes;
+  `bind_system` is the only layer source. `initialize` no longer builds
+  private stacks (dims/feedback draws deleted). Legacy standalone
+  branches deleted per family: FA `backward`/`backward_contrastive`, PC
+  settle cluster (`settle`/`init_states`/`compute_energy`/`backward`),
+  Hebbian Oja cluster (`hebbian_update`/`backward*`), SNN
+  `simulate`/`stdp_update`/`backward_contrastive`, FF/PEPITA lockstep
+  rung (`lockstep_contrasts`/`apply_contrast`/`LayerContrast` +
+  store-all helpers + bespoke `kernel_train_step`), TP bespoke DTP
+  cluster, MEP legacy EP cluster + Muon/Dion/Fisher wrappers (ops remain
+  in `triton_kernels.MEP_TritonOps`), EqProp numpy-Adam cluster
+  (`EqPropKernel` sync paths, `contrastive_step`, `predict`). Unregistered
+  `ThreeFactorKernelBackend` deleted with the Hebbian legacy cluster.
+  EqProp gains a real name-based `update_weights`; its placeholder
+  `backward` is deleted.
+- Attach-time honesty: `finish_with_backend` now detaches a backend
+  whose bound mirror refused the cell at bind (`_reference_aligned`
+  False), logs it, and keeps the reference rung (explicit requests
+  raise ``ValueError``). This surfaced two factories composing recurrent
+  geometries (`recurrent_weight` moves under the reference step) whose
+  plain-stack PC/EqProp mirrors correctly refuse: `test_backend_reach`
+  records pc/eqprop as the named unaligned factories instead of masking
+  them with legacy partial-stack steps.
+- Trainer: `dispatch_train_step`'s bespoke/contrastive kernel branch
+  deleted; composed systems consume the attached backend in their own
+  `train_step`. No production caller used the bespoke surface (no model
+  in the tree exposes the `kernel_train_step` contracts).
+- Availability gating deleted: `resolve_available_rung` +
+  `_availability_family_from_spec` + `RungResolution` removed from
+  dispatch (selection is `resolve_rung`; runtime fallback is the
+  alignment detach above and the parity gate, both logged);
+  `is_available()` probes removed from all 21 `algorithms/*/kernel.py`
+  (3 bound harness steps run unconditionally, 18 delegate to reference
+  as both branches did); `primitives._common.kernel_availability`
+  deleted (no callers); `backends.kernel_available` + `CupyChecker`/
+  `TritonChecker` compat section deleted with their exports.
+  `availability.py` remains as the reporting census (status/regressions)
+  — it measures, it no longer gates.
+- Lockstep claim withdrawn: `test_lockstep_parity.py` and
+  `test_fa_activation_contract.py` deleted with their surfaces;
+  FF/PEPITA `complexity_verified` True → False and `docs/BENCHMARKS.md`
+  §2.2 + rows marked withdrawn (the HybridCredit lockstep trunk §2.3 is
+  a different mechanism, untouched). Tests migrated to bound fakes
+  where the surface was bound-path (defect-audit backprop leg, truth
+  lock, backprop parity lock); new truth-lock census: no registered
+  backend exposes `set_model_ref`, unbound `train_step` raises.
+- Measured: diag before/after (`todo137_phase11_purge_diag.py`: all
+  eleven `set_model_ref=False`, unbound raises, bound spot-check steps).
+  Families bench at momentum 0.9, digits/cifar10 CUDA ep2: all nine
+  families rung=kernel — pepita/cifar10 9.01s vs 40.25s reference
+  (val_acc 0.3094 vs 0.3129), fa 0.32 vs 2.43 (0.1028 =), ff 0.55 vs
+  0.78 (=), pc 2.56 vs 6.35 (=), tp 1.04 vs 1.17 (=), hebbian 0.35 vs
+  0.47 (=), mep 0.42 vs 0.64 (0.3722 vs 0.3639, batch-order RNG as
+  recorded in Phase 6), eqprop 1.34 vs 1.98 (0.6222 vs 0.6194, Phase 7
+  float divergence), snn 2.48 vs 3.90 (=).
+- Locks: parity locks (9 families) 13 passed; momentum+truth+backprop+
+  trainer-dispatch 40 passed; attach+hebbian-spec 16 passed;
+  ladder+triton-availability+attach+momentum+truth 68 passed;
+  backend-reach+rung-parity+all-implementations+fa-triton 199
+  passed/75 skipped; acceleration suite (minus audit) 291 passed/75
+  skipped; audit census + root-exports + undefined-name 13 passed;
+  hybrid/trainer batch 24 passed on rerun (first run: 3 CUDA-peak/async
+  flakes under xdist, each green standalone and on rerun). Ruff clean,
+  pyright clean on changed source. Net ≈ −3,600 lines.
+- Remaining named surface: the unwired standalone `@triton.jit`
+  launchers in `*_kernels.py` remain as the availability census's
+  compile surface (TODO36 §2/§4.5 owns their wiring or deletion; they
+  are measured ops with GPU spec tests, not a dispatch gate any more).
 
 ## Progress
 
@@ -382,3 +461,4 @@ removes them instead (Phase 9's Tile-seam polish is deleted with the class).
 | 2026-12-13 | Phase 8: SNN bound mirror + gate RNG replay | Bound SNN kernel mirrors the layerwise LIF settle and timing-asymmetric STDP (eligibility traces, Bernoulli(sigmoid(x)) first-layer draws, weights-only clip + heavy ball) and gains a `forward` (legacy had none — gate detached on sight). Gate `_rng_snapshot`/`_rng_restore`: probe snapshots ambient CPU+CUDA RNG before the reference side and restores before the kernel side, so stochastic steps compare like-for-like (factory cell: unmatched draws cosine 0.979, replayed 1.0). Diag: forward max_abs 0, step identically zero both sides on digits (zero rasters at starting gains); nonzero-spike factory mirror exact under replay. Families bench: snn/digits rung=kernel 2.86s vs 4.69s reference, val_acc identical 0.1611 ep2; all other families still attach. Locks: new `test_snn_reference_parity_lock` + gate replay lock; snn+momentum+attach+backend-reach+triton 54 passed, ruff/pyright clean. Remaining refusals have no reachable cell: Tile legacy (registry-only), contrastive variants (no caller), DFA/O1 (no arm) — disposition is cleanup/documentation, not parity. |
 | 2026-12-13 | Phase 9: residual disposition locked | Tile legacy seam made honest (`_tile_algo` initialized; unbound calls raise RuntimeError; bound `update_weights` applies raw lr·g by parameter name, unknown names refuse atomically — the fictional `apply_weight_updates` delegate is gone); contrastive variants measured non-attachable (no bind/train surface, no momentum declaration on any of the ten classes); arm enumeration over 13 coordinates locks that no arm selects DFA/O1/legacy-Tile (DFA coordinate → FA arm, tile_mesh → bound TileMesh). Locks in `test_kernel_momentum_lock.py`; momentum+attach 28 passed, backend-reach/truth/audit/all-implementations 235 passed/75 skipped, triton-availability 14 passed; ruff/pyright clean. TODO137 closed: every family attaches at momentum 0.9 or is locked unreachable-by-design. |
 | 2026-12-13 | Phase 10: purge — wire in or delete | Deleted TileKernelBackend/TileShardedBackend, O1MemoryEPv2KernelBackend, contrastive_kernels + variant plumbing, dfa_kernels/DFAKernelBackend, O1MEMORY/*_CONTRASTIVE families, get_algorithm_kernels shim (~3,600 lines); dfa/tp/tile harness kernels rewired to bound finish_with_backend (tp/tile steps dict-exact vs reference). Suites: momentum+attach+truth+triton 48 passed, backend-reach+rung-parity 41 passed, audit+all-implementations 190 passed/75 skipped; ruff/pyright clean on changed source. Remaining named surface: dual-use unbound modes + launcher-gated availability (next purge phase). |
+| 2026-12-13 | Phase 11: purge — unbound modes + launcher-gated availability | Deleted `set_model_ref` + every legacy standalone branch on all eleven dual-use backends (layers only via `bind_system`; unbound/unaligned `train_step` raises RuntimeError), ThreeFactorKernelBackend (unregistered), FF/PEPITA lockstep rung + bespoke kernel_train_step surfaces (trainer branch deleted), EqProp numpy-Adam cluster, TP bespoke DTP cluster, MEP legacy EP cluster; `finish_with_backend` detaches unaligned mirrors at attach (pc/eqprop factories compose recurrent geometries — recorded in backend-reach); deleted `resolve_available_rung` compile probe, all 21 harness `is_available()` probes, `kernel_availability`, `kernel_available`/Checker compat (availability remains reporting census). Diag before/after clean; families bench all nine rung=kernel at momentum 0.9 (pepita/cifar10 9.01s vs 40.25s, val_acc 0.3094 vs 0.3129; digits families at/above Phase 8 class). Suites: parity locks 13, momentum/truth/backprop/trainer 40, acceleration 291 passed/75 skipped, backend-reach/rung/all-impl 199 passed; ruff/pyright clean. Net ≈ −3,600 lines. Remaining: unwired triton launchers as census compile surface (TODO36). |

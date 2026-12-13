@@ -100,6 +100,17 @@ def test_no_two_distinct_coordinates_reach_one_backend() -> None:
         )
 
 
+#: Factories whose composed cell the bound mirror cannot serve: both compose
+#: a recurrent geometry (``recurrent_weight`` moves under the reference
+#: step), which the plain-stack PC/EqProp settles refuse at bind. The arm
+#: therefore detaches at attach and the reference rung runs — recorded
+#: here, not masked by a legacy partial-stack step (TODO137 P11).
+UNALIGNED_FACTORIES = {
+    "pc": "recurrent geometry; bound PC settle mirrors a plain stack only",
+    "eqprop": "recurrent geometry; bound EqProp settle mirrors a plain stack only",
+}
+
+
 @pytest.mark.parametrize("name", sorted(FACTORIES))
 def test_an_arm_trains_the_system_it_is_bound_to(name: str) -> None:
     """An attached kernel rung must move the system's own parameters.
@@ -109,10 +120,16 @@ def test_an_arm_trains_the_system_it_is_bound_to(name: str) -> None:
     """
     system = build(name, backend="auto")
     backend = getattr(system, "_kernel_backend", None)
-    assert backend is not None, (
-        f"{name} has no arm: a backend class that binds this factory's "
-        "system and moves its own parameters"
-    )
+    if name in UNALIGNED_FACTORIES:
+        assert backend is None, (
+            f"{name} attached {type(backend).__name__} on a cell its bound "
+            f"mirror cannot serve ({UNALIGNED_FACTORIES[name]})"
+        )
+    else:
+        assert backend is not None, (
+            f"{name} has no arm: a backend class that binds this factory's "
+            "system and moves its own parameters"
+        )
 
     torch.manual_seed(0)
     before = {key: value.clone() for key, value in system.geometry.params.items()}

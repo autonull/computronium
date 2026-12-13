@@ -10,11 +10,6 @@ from typing import TYPE_CHECKING
 import torch
 from torch import Tensor
 
-from computronium.acceleration.contrastive_primitives import (
-    batched_outer_product,
-    contrastive_delta,
-    predictive_coding_inference_step,
-)
 from computronium.acceleration.kernel_backend import (
     AlgorithmFamily,
     HardwareTarget,
@@ -25,7 +20,6 @@ from computronium.acceleration.kernel_backend import (
     heavy_ball,
     linear_views,
 )
-from computronium.core.losses import one_hot_like
 
 if TYPE_CHECKING:
     from computronium.ontology import System
@@ -55,13 +49,9 @@ class PCKernelBackend:
     def __init__(self) -> None:
         self._config: KernelConfig | None = None
         self._layers: list[LinearView] = []
-        self._infer_steps: int = 10
-        self._eta_infer: float = 0.1
-        self._eta_weight: float = 0.01
         self._device: torch.device = torch.device("cpu")
         self._dtype: torch.dtype = torch.float32
         self._activation: str = "tanh"
-        self._mu: list[Tensor] | None = None  # State estimates
         self._momentum: float = 0.0
         self._velocity: dict[str, Tensor] = {}
         self._lr: float = 0.01
@@ -93,9 +83,6 @@ class PCKernelBackend:
             value = extra.get(key, default)
             return value if isinstance(value, str) else default
 
-        self._infer_steps = int(_num("infer_steps", 10))
-        self._eta_infer = _num("eta_infer", 0.1)
-        self._eta_weight = _num("eta_weight", 0.01)
         self._momentum = _num("momentum", 0.0)
         self._velocity = {}
         self._activation = _text("activation", "tanh")
@@ -103,20 +90,11 @@ class PCKernelBackend:
         self._grad_clip = _num("grad_clip", 0.0)
         self._reference_aligned = False
 
-    def set_model_ref(
-        self,
-        layers: list[LinearView],
-        activation: str | None = None,
-    ) -> None:
-        self._layers = layers
-        if activation is not None:
-            self._activation = activation
-
     def bind_system(self, system: System) -> None:
-        """Bind the kernel to a System's geometry."""
+        """Bind the kernel to a System's geometry (its only layer source)."""
         layers = self._extract_layers(system.geometry)
         if layers:
-            self.set_model_ref(layers)
+            self._layers = layers
             self._bind_reference(system)
 
     def _bind_reference(self, system: System) -> None:
@@ -127,8 +105,8 @@ class PCKernelBackend:
         loop) and its credit differentiates the layer-local goodness
         contrast over the settled acts. When the bound system declares
         exactly that over a plain dense stack, the kernel mirrors it step
-        for step; anything else keeps the legacy PCN path and the parity
-        gate decides.
+        for step; anything else stays unaligned and the parity gate
+        keeps the reference rung.
         """
         credit_cfg = getattr(getattr(system, "credit", None), "config", None)
         dynamics_cfg = getattr(getattr(system, "dynamics", None), "config", None)
@@ -170,14 +148,25 @@ class PCKernelBackend:
         return acts
 
     def forward(self, x: Tensor) -> tuple[Tensor, list[Tensor]]:
-        """The bound system's forward surface: plain stack when unbound,
-        the free-phase settle when reference-aligned (composed
-        ``System.forward`` is ``run_forward`` — settle, then read out)."""
-        if self._reference_aligned:
-            acts = self._settle_acts(x, None)
-            return acts[-1], acts
-        acts = self._init_acts(x)
+        """The bound system's forward surface: the free-phase settle
+        (composed ``System.forward`` is ``run_forward`` — settle, then
+        read out)."""
+        if not self._reference_aligned:
+            raise RuntimeError(
+                "PCKernelBackend is not bound to an aligned system; "
+                "call bind_system(system) first"
+            )
+        acts = self._settle_acts(x, None)
         return acts[-1], acts
+
+    def train_step(self, x: Tensor, y: Tensor) -> dict[str, float]:
+        """Execute one training step over the settled goodness contrast."""
+        if not self._reference_aligned:
+            raise RuntimeError(
+                "PCKernelBackend is not bound to an aligned system; "
+                "call bind_system(system) first"
+            )
+        return self._train_step_reference(x, y)
 
     def _settle_acts(self, x: Tensor, target: Tensor | None) -> list[Tensor]:
         """Layered predictive settle, mirroring the reference dynamics:
@@ -243,172 +232,6 @@ class PCKernelBackend:
             acc = (free_acts[-1].argmax(-1) == y).float().mean().item()
         return {"loss": total.item(), "accuracy": acc}
 
-    def train_step(self, x: Tensor, y: Tensor) -> dict[str, float]:
-        """Execute one training step using PC contrastive learning."""
-        if self._reference_aligned:
-            return self._train_step_reference(x, y)
-        # Free phase
-        free_mu, _ = self.settle(x, y=None)
-        # Nudged phase
-        nudged_mu, telemetry = self.settle(x, y=y)
-        # Compute weight updates
-        gradients = self.backward(x, free_mu, nudged_mu)
-        # Apply updates
-        self.update_weights(gradients, self._eta_weight)
-        # Return metrics
-        with torch.no_grad():
-            output = nudged_mu[-1]
-            loss = telemetry.get("final_error", 0.0)
-            acc = (
-                (output.argmax(-1) == y).float().mean().item() if y is not None else 0.0
-            )
-        return {"loss": loss, "accuracy": acc}
-
-    def init_states(self, x: Tensor) -> list[Tensor]:
-        """Initialize state estimates (mu) for all layers."""
-        x = x.to(device=self._device, dtype=self._dtype)
-        if x.dim() > 2:
-            x = x.view(x.size(0), -1)
-
-        mu = [x]
-        h = x
-
-        for i, layer in enumerate(self._layers):
-            h = layer(h)
-            if i < len(self._layers) - 1:
-                h = _apply_activation(h, self._activation)
-            mu.append(h)
-
-        self._mu = mu
-        return mu
-
-    def settle(
-        self,
-        x: Tensor,
-        y: Tensor | None = None,
-        steps: int | None = None,
-    ) -> tuple[list[Tensor], dict[str, float]]:
-        """Run inference to settle states (minimize prediction error).
-
-        Args:
-            x: Input
-            y: Target (for clamped phase)
-            steps: Number of inference steps
-
-        Returns:
-            (settled_states, telemetry)
-        """
-        if self._mu is None:
-            self.init_states(x)
-        mu = self._mu if self._mu is not None else []
-
-        # Clamp output to target if provided
-        if y is not None:
-            mu[-1] = one_hot_like(y, mu[-1])
-
-        infer_steps = steps or self._infer_steps
-        W = [layer.weight.data for layer in self._layers]
-        b = [
-            layer.bias.data if layer.bias is not None else None
-            for layer in self._layers
-        ]
-
-        telemetry = {"steps": infer_steps, "converged": False, "final_error": 0.0}
-        prev_energy = float("inf")
-
-        for step in range(infer_steps):
-            mu = predictive_coding_inference_step(
-                mu, x, W, b, self._eta_infer, activation=self._activation
-            )
-            self._mu = mu
-
-            # Check convergence via energy
-            if step % 5 == 0:
-                energy = self.compute_energy(x)
-                if step > 0 and abs(energy - prev_energy) < 1e-6:
-                    telemetry["converged"] = True
-                    telemetry["steps"] = step + 1
-                    break
-
-        telemetry["final_error"] = self.compute_energy(x)
-        self._last_settle_telemetry = telemetry
-        return mu, telemetry
-
-    def compute_energy(self, x: Tensor) -> float:
-        """Compute total prediction error (energy).
-
-        Standard PCN energy: each non-input state is compared to its prediction
-        from the layer below, ``E = sum_i 0.5 * ||mu_i - f(mu_{i-1} W_{i-1})||^2``.
-        """
-        if self._mu is None:
-            return 0.0
-
-        energy = 0.0
-        mu = self._mu
-        W = [layer.weight.data for layer in self._layers]
-
-        for i in range(1, len(mu)):
-            layer = self._layers[i - 1]
-            pred = _apply_activation(mu[i - 1] @ W[i - 1].T, self._activation)
-            if layer.bias is not None:
-                pred += layer.bias.data
-            energy += 0.5 * (mu[i] - pred).pow(2).sum().item()
-
-        return energy
-
-    def backward(
-        self,
-        x: Tensor,
-        free_mu: list[Tensor],
-        nudged_mu: list[Tensor],
-    ) -> dict[str, Tensor]:
-        """Compute weight updates from free and nudged phases.
-
-        Contrastive update: each weight W_{l-1} is driven by the prediction
-        error at layer l (``mu_l - f(mu_{l-1} W_{l-1} + b)``); the free and
-        nudged errors are contrasted. Matches the inference primitive's
-        convention (predict layer i from layer i-1 via ``W[i-1]``).
-
-        Returns:
-            Weight deltas for all layers
-        """
-        weight_deltas: dict[str, Tensor] = {}
-        L = len(self._layers)
-
-        for layer_idx in range(1, L + 1):
-            layer = self._layers[layer_idx - 1]
-            # Error at layer l predicts mu_l from mu_{l-1} via W[l-1].
-            free_pre = free_mu[layer_idx - 1]
-            free_pred = _apply_activation(
-                free_pre @ layer.weight.data.T, self._activation
-            )
-            if layer.bias is not None:
-                free_pred += layer.bias.data
-            free_error = free_mu[layer_idx] - free_pred
-
-            nudged_pre = nudged_mu[layer_idx - 1]
-            nudged_pred = _apply_activation(
-                nudged_pre @ layer.weight.data.T, self._activation
-            )
-            if layer.bias is not None:
-                nudged_pred += layer.bias.data
-            nudged_error = nudged_mu[layer_idx] - nudged_pred
-
-            # Weight delta for W[l-1] [D_l, D_{l-1}]
-            free_grad = batched_outer_product(free_pre, free_error)
-            nudged_grad = batched_outer_product(nudged_pre, nudged_error)
-            delta = self._eta_weight * contrastive_delta(
-                free_grad, nudged_grad, beta=1.0
-            )
-            weight_deltas[f"layers.{layer_idx - 1}.weight"] = delta
-
-            if layer.bias is not None:
-                weight_deltas[f"layers.{layer_idx - 1}.bias"] = self._eta_weight * (
-                    nudged_error.mean(dim=0) - free_error.mean(dim=0)
-                )
-
-        return weight_deltas
-
     def update_weights(self, gradients: dict[str, Tensor], lr: float = 1.0) -> None:
         with torch.no_grad():
             for name, grad in gradients.items():
@@ -430,12 +253,11 @@ class PCKernelBackend:
         total_params = sum(
             p.numel() for layer in self._layers for p in layer.parameters()
         )
-        mu_mb = 0.0
-        if self._mu is not None:
-            mu_mb = sum(m.numel() for m in self._mu) * 4 / 1e6
+        # No state is retained between steps: the settled acts are local
+        # to ``train_step``.
         return {
             "params_mb": total_params * 4 / 1e6,
-            "states_mb": mu_mb,
+            "states_mb": 0.0,
             "activations_mb": None,
         }
 

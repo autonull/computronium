@@ -32,9 +32,7 @@ from computronium.acceleration.eqprop_kernel_backend import EqPropKernelBackend
 from computronium.acceleration.fa_kernels import FAKernelBackend
 from computronium.acceleration.ff_kernels import (
     FFKernelBackend,
-    LayerContrast,
     PEPITAKernelBackend,
-    apply_contrast,
 )
 from computronium.acceleration.hebbian_kernels import HebbianKernelBackend
 from computronium.acceleration.kernel_backend import (
@@ -121,38 +119,6 @@ def test_declaring_family_buffers_its_update_seam(cls, mode, lr, trains_biases) 
     )
     expected_bias = _expected(bias0, bias_grads, mode, lr) if trains_biases else bias0
     torch.testing.assert_close(layer.bias.detach(), expected_bias)
-
-
-def test_apply_contrast_buffers_under_layer_names() -> None:
-    """The FF/PEPITA lockstep seam buffers weight and bias contrasts alike."""
-    src = _layer()
-    linear = torch.nn.Linear(2, 2)
-    with torch.no_grad():
-        linear.weight.copy_(src.weight)
-        bias = linear.bias
-        assert bias is not None
-        bias.copy_(src.bias)
-    weight0 = linear.weight.detach().clone()
-    bias0 = bias.detach().clone()
-    buffers: dict[str, torch.Tensor] = {}
-    weight_grads = [torch.tensor([[0.2, 0.1], [-0.1, 0.05]])] * 2
-    bias_grads = [torch.tensor([0.3, -0.1])] * 2
-    for wg, bg in zip(weight_grads, bias_grads, strict=True):
-        contrast = LayerContrast(
-            layer=linear,
-            post_a=torch.zeros(1, 2),
-            post_b=torch.zeros(1, 2),
-            weight=wg,
-            bias=bg,
-        )
-        apply_contrast(contrast, 0.1, buffers=buffers, momentum=MOMENTUM, layer_index=2)
-    torch.testing.assert_close(
-        linear.weight.detach(), _expected(weight0, weight_grads, "add_lr", 0.1)
-    )
-    torch.testing.assert_close(
-        bias.detach(), _expected(bias0, bias_grads, "add_lr", 0.1)
-    )
-    assert set(buffers) == {"layers.2.weight", "layers.2.bias"}
 
 
 def test_tp_apply_updates_buffers_weights_only() -> None:

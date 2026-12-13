@@ -427,20 +427,3 @@ def make_estimator_reference_step(
         case_to_states_fn=states,
         loss_fn=lambda case: cross_entropy(case.activations[-1], case.config["target"]),
     )
-
-
-def kernel_availability(family: str) -> Callable[[], bool]:
-    """Create an is_available function for a kernel module.
-
-    Args:
-        family: The availability family name (e.g., "fa", "pc", "ff").
-
-    Returns:
-        An is_available() function that checks if the Triton rung compiles.
-    """
-    from computronium.acceleration.availability import triton_rung_available
-
-    def is_available() -> bool:
-        return triton_rung_available(family)
-
-    return is_available

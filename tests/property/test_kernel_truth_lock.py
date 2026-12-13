@@ -76,8 +76,21 @@ def test_no_backend_hands_back_a_fabricated_activation_measurement() -> None:
     )
 
 
-def test_an_unbound_reading_of_a_verified_backend_is_none() -> None:
+def test_a_bound_reading_of_a_verified_backend_is_none() -> None:
     """The dynamic half: an unmeasured term travels as ``None``, not zero."""
+    from types import SimpleNamespace
+
+    layers = [torch.nn.Linear(8, 6), torch.nn.Linear(6, 3)]
+    geometry = SimpleNamespace(
+        params={
+            key: param
+            for index, layer in enumerate(layers)
+            for key, param in (
+                (f"{index}.weight", layer.weight),
+                (f"{index}.bias", layer.bias),
+            )
+        }
+    )
     kernel = BackpropKernelBackend()
     kernel.initialize(
         KernelConfig(
@@ -86,8 +99,22 @@ def test_an_unbound_reading_of_a_verified_backend_is_none() -> None:
             extra={"input_dim": 8, "output_dim": 3},
         )
     )
-    kernel.set_model_ref([torch.nn.Linear(8, 6), torch.nn.Linear(6, 3)])
+    kernel.bind_system(SimpleNamespace(geometry=geometry))  # type: ignore[arg-type]
     stats = kernel.get_memory_stats()
     assert stats["activations_mb"] is None
     params_mb = stats["params_mb"]
     assert params_mb is not None and params_mb > 0.0
+
+
+@pytest.mark.parametrize(("name", "cls"), _all_backend_classes())
+def test_no_backend_exposes_an_unbound_mode(name: str, cls: type) -> None:
+    """TODO137 P11: layers come only from ``bind_system``; unbound refuses.
+
+    ``set_model_ref`` (the private-stack injection seam) is gone from
+    every registered backend, and an unbound ``train_step`` raises
+    ``RuntimeError`` instead of training a stack the system never reads.
+    """
+    assert not hasattr(cls, "set_model_ref"), f"{name} still exposes set_model_ref"
+    instance = _instantiate(cls)
+    with pytest.raises(RuntimeError, match="not bound"):
+        instance.train_step(torch.randn(2, 4), torch.randint(0, 2, (2,)))  # type: ignore[attr-defined]

@@ -27,7 +27,7 @@ from computronium.acceleration.availability import (
     triton_stack_available,
     unfixtured_kernels,
 )
-from computronium.acceleration.backends import TRITON_IMPORTED, kernel_available
+from computronium.acceleration.backends import TRITON_IMPORTED
 
 requires_triton = pytest.mark.skipif(
     not TRITON_IMPORTED, reason="triton is not installed"
@@ -54,25 +54,6 @@ GPU_TESTED = frozenset({
     "tp_kernels._tp_transpose_feedback_kernel",
     "tp_kernels._tp_batched_outer_kernel",
 })
-
-
-def test_kernel_available_triton_is_measured_not_inferred(monkeypatch) -> None:
-    """`kernel_available("triton")` is a compilation, not a CUDA check."""
-    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
-    monkeypatch.setattr(availability, "_triton", lambda: None)
-    assert kernel_available("triton") is False
-    assert triton_stack_available() is False
-
-
-def test_kernel_available_cupy_is_not_assumed() -> None:
-    """`kernel_available("cupy")` used to return True from an empty try block."""
-    from computronium.acceleration.backends import HAS_CUPY
-
-    assert kernel_available("cupy") is HAS_CUPY
-
-
-def test_unknown_technology_is_unavailable() -> None:
-    assert kernel_available("quantum") is False
 
 
 @requires_triton

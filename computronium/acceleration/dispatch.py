@@ -14,12 +14,12 @@ may name either.
 :func:`select_backend` is its ``rung`` field, so there is one implementation of
 the policy rather than two that can disagree.
 
-Both answer what the *spec* has. :func:`resolve_available_rung` answers what
-this machine can run — the triton rung compiles per coordinate, so the same
-request is satisfiable for one coordinate and not the next, which no field on the
-spec can express. It returns the fallback alongside the rung rather than
-performing it quietly, because a fallback nobody sees trains at a different speed
-and reports the same number.
+Both answer what the *spec* has. Runtime availability is arbitrated
+downstream, loudly: :func:`finish_with_backend` detaches a backend whose
+bound mirror cannot serve the cell, and the experiment attach gate keeps
+a rung only when its step reproduces the composed step. There is no
+compile probe of standalone launchers at dispatch (TODO137 P11); the
+availability module remains a measurement census for status reporting.
 
 :func:`finish_with_backend` is the decision *acted on*: every public factory ends
 there, so the ``backend`` argument a caller passes reaches the system instead of
@@ -54,6 +54,7 @@ class _DispatchableSystem(Protocol):
     def device(self) -> Any: ...
     def to(self, device: Any) -> Any: ...
     def attach_kernel_backend(self, backend: Any) -> None: ...
+    def detach_kernel_backend(self) -> None: ...
     @property
     def geometry(self) -> Any: ...
     @property
@@ -68,11 +69,9 @@ logger = get_logger()
 
 __all__ = [
     "PROMOTED_STATUSES",
-    "RungResolution",
     "SelectedRung",
     "finish_with_backend",
     "make_factory",
-    "resolve_available_rung",
     "resolve_rung",
     "select_backend",
 ]
@@ -197,142 +196,6 @@ def select_backend(spec: ImplementationSpec, requested: str = "auto") -> str:
     return resolve_rung(spec, requested).rung
 
 
-@dataclass(frozen=True, slots=True)
-class RungResolution:
-    """A rung decision together with whether the request was honoured.
-
-    The fallback is a field rather than a branch at the call site because a
-    silent fallback is the defect this tree keeps finding: a spec whose triton
-    rung does not compile on this box dispatches to the reference rung, trains
-    at a different speed, and reports the same number. Carrying the reason
-    means the caller can log it, the status CLI can print it, and a test can
-    assert on it — none of which a bare ``SelectedRung`` allows.
-
-    Attributes:
-        selected: the rung that will run.
-        requested: what the caller asked for, verbatim.
-        fell_back: whether ``selected`` is a lower rung than ``requested``.
-        reason: why the fallback happened, or ``None`` when it did not.
-    """
-
-    selected: SelectedRung
-    requested: str
-    fell_back: bool = False
-    reason: str | None = None
-
-
-def _availability_family_from_spec(spec: ImplementationSpec) -> str | None:
-    """Derive the availability family from the spec's kernel entrypoint module.
-
-    The availability fixtures are keyed by family names like "fa", "pc", "snn",
-    "ff", "pepita", "hebbian", "pcalm", "complex_substrate". These correspond
-    to the kernel module names.
-    """
-    if spec.kernel_entrypoint is None:
-        return None
-    module = spec.kernel_entrypoint.rsplit(".", 1)[0]
-    # The module is like "computronium.algorithms.fa.kernel" or "computronium.primitives.credit_assignment.random_projections.kernel"
-    # We need the algorithm/primitive name (the parent of "kernel")
-    parts = module.split(".")
-    if "algorithms" in parts:
-        # Algorithm spec: ...algorithms.<name>.kernel
-        idx = parts.index("algorithms")
-        if idx + 1 < len(parts):
-            algo_name = parts[idx + 1]
-    elif "primitives" in parts:
-        # Primitive spec: ...primitives.<axis>.<name>.kernel
-        idx = parts.index("primitives")
-        if idx + 2 < len(parts):
-            algo_name = parts[idx + 2]
-        else:
-            algo_name = parts[idx + 1] if idx + 1 < len(parts) else None
-    else:
-        algo_name = parts[-2] if len(parts) >= 2 else None
-
-    # Map algorithm/primitive names to availability family keys
-    name_to_family = {
-        "fa": "fa",
-        "dfa": "fa",
-        "eqprop": "pc",  # EqProp shares pc fixtures
-        "pcalm": "pcalm",
-        "pc": "pc",
-        "tile": "tile",
-        "hebbian": "hebbian",
-        "fast_weight": "hebbian",
-        "fast_weights": "hebbian",  # fast_weights uses hebbian kernels
-        "routing": "hebbian",  # routing uses hebbian kernels
-        "ff": "ff",
-        "pepita": "ff",  # pepita uses ff kernels
-        "tp": "tp",
-        "spiking_snn": "snn",
-        "local_goodness": "ff",
-        "pc_alm": "pc",
-        "random_projections": "fa",
-        "temporal_trace": "hebbian",
-        "target_inversion": "tp",
-        "thermodynamic_contrast": "pc",
-        "gradient": "fa",  # backprop uses gradient (reverse-mode) kernels
-        "complex": "complex_substrate",
-    }
-    return name_to_family.get(algo_name or "")
-
-
-def resolve_available_rung(
-    spec: ImplementationSpec, requested: str = "auto"
-) -> RungResolution:
-    """Resolve which rung will actually run here, falling back when it cannot.
-
-    :func:`resolve_rung` answers what the spec *has*; this answers what this
-    machine can *run*, which is a different question and was a second call at
-    every dispatch site. The triton rung is the case that matters: it compiles
-    per-coordinate (TODO36 §4.2), so ``"triton"`` is satisfiable for one
-    coordinate on a box and unsatisfiable for the next, and the spec cannot say
-    which.
-
-    A request for a rung the spec does not have still raises — that is a
-    programming error, not a property of the machine. Only the *runtime*
-    availability of an existing rung falls back, and always says so.
-
-    Args:
-        spec: the implementation to dispatch.
-        requested: as :func:`resolve_rung`.
-
-    Returns:
-        The rung that will run, and whether the request was honoured.
-
-    Raises:
-        ValueError: if ``spec`` has no such rung; see :func:`resolve_rung`.
-    """
-    selected = resolve_rung(spec, requested)
-    if selected.technology != "triton" or selected.rung != "kernel":
-        return RungResolution(selected=selected, requested=requested)
-
-    family = _availability_family_from_spec(spec)
-    if family is None:
-        return RungResolution(
-            selected=_reference(spec),
-            requested=requested,
-            fell_back=True,
-            reason=(
-                f"{spec.id} declares a triton rung with no availability family, "
-                "so there is nothing to compile-test it against; ran the reference rung"
-            ),
-        )
-    from computronium.acceleration.availability import triton_rung_available
-
-    if triton_rung_available(family):
-        return RungResolution(selected=selected, requested=requested)
-    return RungResolution(
-        selected=_reference(spec),
-        requested=requested,
-        fell_back=True,
-        reason=(
-            f"{spec.id}'s triton rung does not compile here for availability family "
-            f"{family}; ran the reference rung"
-        ),
-    )
-
-
 def _attachable(system: _DispatchableSystem, backend_cls: type) -> bool:
     """Whether ``backend_cls`` can serve ``system`` as a *training* run.
 
@@ -393,17 +256,17 @@ def finish_with_backend(
         select_backend_class,
     )
 
-    resolution = resolve_available_rung(spec, requested)
+    # Spec-declared selection only: runtime availability is arbitrated
+    # downstream, loudly — the alignment detach below and the attach
+    # parity gate in the experiment path. There is no compile probe of
+    # standalone launchers here (TODO137 P11).
+    selected = resolve_rung(spec, requested)
     coordinate = key_of(system)
     named = dict(zip(DISPATCH_AXES, coordinate, strict=True))
     context = {"spec": spec.id, "requested": requested, "coordinate": named}
 
-    if resolution.fell_back:
-        reason = resolution.reason
-        logger.warning(t"{reason}", extra={"reason": reason, **context})
-
     backend_cls: type | None = None
-    if resolution.selected.rung == "kernel":
+    if selected.rung == "kernel":
         backend_cls = select_backend_class(coordinate)
         if backend_cls is not None and not _attachable(system, backend_cls):
             kernel = backend_cls.__name__
@@ -415,7 +278,7 @@ def finish_with_backend(
             backend_cls = None
 
     if backend_cls is None:
-        if resolution.selected.rung == "kernel" and requested != "auto":
+        if selected.rung == "kernel" and requested != "auto":
             raise ValueError(
                 f"{spec.id} resolves to the kernel rung on request {requested!r} "
                 f"but no arm of the dispatch names this coordinate: {named}"
@@ -425,9 +288,36 @@ def finish_with_backend(
     attached = backend_cls()
     attached.initialize(kernel_config_of(system, backend_cls))
     system.attach_kernel_backend(attached)
+    if not _backend_aligned(attached):
+        # The bound mirror refused this cell at bind (e.g. a recurrent
+        # geometry its plain-stack settle cannot mirror): detach here so
+        # the reference rung runs, instead of raising mid-training.
+        system.detach_kernel_backend()
+        kernel = backend_cls.__name__
+        logger.warning(
+            t"{kernel} cannot mirror this cell; the reference rung is kept",
+            extra={"kernel": kernel, **context},
+        )
+        if requested != "auto":
+            raise ValueError(
+                f"{spec.id} resolves to the kernel rung on request {requested!r} "
+                f"but {kernel} cannot mirror this cell: {named}"
+            )
+        return system
     kernel = backend_cls.__name__
     logger.info(t"attached {kernel}", extra={"kernel": kernel, **context})
     return system
+
+
+def _backend_aligned(backend: object) -> bool:
+    """Whether a freshly bound backend's mirror covers this cell.
+
+    Dual-use backends declare per-cell alignment with the
+    ``_reference_aligned`` flag, set only when ``_bind_reference``
+    adopts the bound system's semantics. Bound-by-construction backends
+    carry no flag and always align — their step is the composed step.
+    """
+    return bool(getattr(backend, "_reference_aligned", True))
 
 
 def make_factory(

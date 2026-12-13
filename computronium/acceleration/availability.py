@@ -1,11 +1,13 @@
-"""One meaning for "the triton rung is available here, now".
+"""Measured compile census for the standalone triton launchers.
 
-Four names in this tree used to answer that question — ``kernel_available("triton")``
-(a CUDA check), the ``HAS_TRITON_*`` flags (an import check), ``KERNEL_TECHNOLOGY``
-(a string), and a spec's ``supported_backends`` (does a torch implementation exist) —
-and none of them meant it. TODO36 §4.2 replaces them with one function whose answer
-is measured: *the kernel imports and compiles*. Triton's ``.warmup()`` compiles
-without launching, so this is a real compilation, not a presence check.
+TODO36 §4.2 replaced the presence-check flags (``HAS_TRITON_*``, a CUDA
+check, a technology string) with measured answers: *the kernel imports
+and compiles*. Triton's ``.warmup()`` compiles without launching, so this
+is a real compilation, not a presence check. Since TODO137 P11 this
+module reports — it no longer gates dispatch: rung selection is
+spec-declared and runtime availability is arbitrated by the attach
+alignment detach and the parity gate. ``status`` and the regression
+check below are the consumers.
 
 Three things live here, in this order:
 
@@ -179,8 +181,8 @@ def _fixtures() -> tuple[KernelFixture, ...]:
 
     * the **unwired** rungs of TODO36 §2 — no test in the tree reaches them, so a
       fixture is the only compile evidence they have;
-    * the **wired** rungs of the two families a dispatch site actually asks
-      about (``fa`` and ``pcalm``) — a fixture is what makes
+    * the **wired** rungs of the two families whose launchers production
+      code calls (``fa`` and ``pcalm``) — a fixture is what makes
       :func:`triton_rung_available` an answer rather than an assumption.
 
     Kernels a GPU test already compiles are not listed; a fixture for them would
@@ -523,8 +525,7 @@ def triton_stack_available() -> bool:
 
     The strongest honest *global* claim: a known-good kernel — one that compiles
     in the recorded baseline — is compiled here, now. A triton import and a CUDA
-    device are necessary and not sufficient; this is the check that says so, and
-    it is what ``kernel_available("triton")`` now reports.
+    device are necessary and not sufficient; this is the check that says so.
     """
     canary = next((f for f in fixtures() if f.name == _CANARY), None)
     if canary is None or _triton() is None or not torch.cuda.is_available():

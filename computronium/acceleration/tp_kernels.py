@@ -46,22 +46,6 @@ def _cfg_str(config: KernelConfig, key: str, default: str) -> str:
     return str(val)  # type: ignore[return-value]
 
 
-def _transposed_inverse(layers: list[LinearView]) -> list[torch.nn.Linear]:
-    """The inverse network: each forward layer transposed, in reverse order.
-
-    A copy, deliberately. Target propagation updates the forward network *and* the
-    inverse network by different learning rates, and sharing storage would make
-    the two updates land on the same tensor.
-    """
-    inverse = []
-    for layer in reversed(layers):
-        mirror = torch.nn.Linear(layer.out_features, layer.in_features, bias=False)
-        with torch.no_grad():
-            mirror.weight.copy_(layer.weight.T)
-        inverse.append(mirror)
-    return inverse
-
-
 class TPKernelBackend:
     """Target Propagation kernel backend with transpose feedback.
 
@@ -98,7 +82,6 @@ class TPKernelBackend:
         self._step_size: float = 0.1
         self._convergence_threshold: float = 1e-4
         self._convergence_start: int = 5
-        self._target_lr: float = 0.1
         self._momentum: float = 0.0
         self._velocity: dict[str, Tensor] = {}
         self._grad_clip: float = 0.0
@@ -125,27 +108,16 @@ class TPKernelBackend:
         self._step_size = _cfg_float(config, "step_size", 0.1)
         self._convergence_threshold = _cfg_float(config, "convergence_threshold", 1e-4)
         self._convergence_start = _cfg_int(config, "convergence_start", 5)
-        self._target_lr = _cfg_float(config, "target_lr", 0.1)
         self._momentum = _cfg_float(config, "momentum", 0.0)
         self._velocity = {}
         self._feedback_scale = 1.0
         self._reference_aligned = False
 
-    def set_model_ref(
-        self,
-        forward_layers: list[LinearView],
-        activation: torch.nn.Module | None = None,
-    ) -> None:
-        """Set reference to forward network layers."""
-        self._forward_layers = forward_layers
-        if activation is not None:
-            self._activation = activation
-
     def bind_system(self, system: System) -> None:
-        """Bind the kernel to a System's geometry."""
+        """Bind the kernel to a System's geometry (its only layer source)."""
         layers = self._extract_layers(system.geometry)
         if layers:
-            self.set_model_ref(layers)
+            self._forward_layers = layers
             self._bind_reference(system)
 
     def _bind_reference(self, system: System) -> None:
@@ -155,12 +127,12 @@ class TPKernelBackend:
         top-down prediction / bottom-up correction, output beta-nudged after
         the loop) and its credit propagates one-hot targets through the
         weight transpose (the transpose box: learned / fixed-random /
-        reconstruction inverses keep the legacy path and the parity gate
-        decides). When the bound system declares exactly that over a plain
-        dense stack, the kernel mirrors it step for step: settle step size
-        and nudge beta from the dynamics config, ``feedback_scale`` from the
-        credit config, the geometry's own activation. Anything else keeps
-        the legacy TP path and the parity gate decides.
+        reconstruction inverses stay unaligned and the parity gate keeps
+        the reference rung). When the bound system declares exactly that
+        over a plain dense stack, the kernel mirrors it step for step:
+        settle step size and nudge beta from the dynamics config,
+        ``feedback_scale`` from the credit config, the geometry's own
+        activation.
         """
         credit_cfg = getattr(getattr(system, "credit", None), "config", None)
         dynamics_cfg = getattr(getattr(system, "dynamics", None), "config", None)
@@ -298,22 +270,18 @@ class TPKernelBackend:
         }
 
     def forward(self, x: Tensor) -> tuple[Tensor, list[Tensor]]:
-        """The bound system's forward surface: the free-phase layered settle
-        when reference-aligned (composed ``System.forward`` is
-        ``run_forward`` — settle, then read out), the plain stack otherwise."""
+        """The bound system's forward surface: the free-phase layered
+        settle (composed ``System.forward`` is ``run_forward`` — settle,
+        then read out)."""
+        if not self._reference_aligned:
+            raise RuntimeError(
+                "TPKernelBackend is not bound to an aligned system; "
+                "call bind_system(system) first"
+            )
         x = x.to(device=self._device, dtype=self._dtype)
         if x.dim() > 2:
             x = x.view(x.size(0), -1)
-        if self._reference_aligned:
-            acts = self._settle(x, target=None)
-            return acts[-1], acts
-        acts: list[Tensor] = [x]
-        h = x
-        for i, layer in enumerate(self._forward_layers):
-            h = layer(h)
-            if i < len(self._forward_layers) - 1:
-                h = self._activation(h)
-            acts.append(h)
+        acts = self._settle(x, target=None)
         return acts[-1], acts
 
     def _train_step_reference(self, x: Tensor, y: Tensor) -> dict[str, float]:
@@ -344,35 +312,12 @@ class TPKernelBackend:
 
         Matches the reference pipeline: PredictiveSettlingDynamics + TargetInversionCredit + EuclideanUpdate
         """
-        if self._reference_aligned:
-            return self._train_step_reference(x, y)
-        # Move inputs to device
-        x = x.to(device=self._device, dtype=self._dtype)
-        if x.dim() > 2:
-            x = x.view(x.size(0), -1)
-        y = y.to(device=self._device)
-
-        # Phase 1: FREE phase (no target) - settling
-        self._settle(x, target=None)
-
-        # Phase 2: NUDGED phase (with target) - settling with beta nudge
-        nudged_activations = self._settle(x, target=y)
-        nudged_output = nudged_activations[-1]
-
-        # Compute transpose feedback targets from nudged activations
-        targets = self._propagate_targets_transpose(nudged_activations, y)
-
-        # Compute pseudo-gradients (transpose feedback TP)
-        pseudo_grads = self._compute_pseudo_gradients(nudged_activations, targets)
-
-        # Apply Euclidean (SGD) updates
-        self._apply_updates(pseudo_grads, self._lr)
-
-        # Post-update: FREE phase for honest metrics
-        post_activations = self._settle(x, target=None)
-        post_output = post_activations[-1]
-
-        return self._metrics(nudged_output, post_output, y)
+        if not self._reference_aligned:
+            raise RuntimeError(
+                "TPKernelBackend is not bound to an aligned system; "
+                "call bind_system(system) first"
+            )
+        return self._train_step_reference(x, y)
 
     def _propagate_targets_transpose(
         self,
@@ -467,150 +412,6 @@ class TPKernelBackend:
                     )
                 )
                 # Biases are not updated (reference doesn't provide bias_grads)
-
-    def _prepare_inputs(self, x: Tensor, y: Tensor) -> tuple[Tensor, Tensor]:
-        """Prepare and move inputs to device."""
-        if x.dim() > 2:
-            x = x.view(x.size(0), -1)
-        return (
-            x.to(device=self._device, dtype=self._dtype),
-            y.to(device=self._device),
-        )
-
-    def _get_dtp_config(self, model) -> tuple:
-        """Extract DTP-specific config from model."""
-        layers = getattr(model, "layers", None)
-        out_layer = getattr(model, "out_layer", None)
-        out_opt = getattr(model, "out_opt", None)
-        criterion = getattr(model, "criterion", None) or torch.nn.CrossEntropyLoss()
-        target_lr = float(getattr(model, "target_lr", self._target_lr))
-        return layers, out_layer, out_opt, criterion, target_lr
-
-    def _forward_pass(self, layers, x: Tensor) -> tuple[list[Tensor], Tensor]:
-        """Run forward pass and collect hidden states."""
-        hs: list[Tensor] = [x]
-        h = x
-        for layer in layers:
-            h = layer.forward_net(h)
-            hs.append(h)
-        return hs, h
-
-    def _update_output_layer(self, out_layer, h: Tensor, y: Tensor, out_opt, criterion):
-        """Update output layer via its own optimizer."""
-        out = out_layer(h)
-        loss = criterion(out, y)
-        if out_opt is not None:
-            out_opt.zero_grad()
-            loss.backward()
-            out_opt.step()
-        return out, loss
-
-    def _compute_target(
-        self, h: Tensor, out_layer, y: Tensor, criterion, target_lr: float
-    ) -> Tensor:
-        """Compute difference target for output layer."""
-        t = h.clone().detach().requires_grad_(True)
-        with torch.enable_grad():
-            out_t = out_layer(t)
-            loss_t = criterion(out_t, y)
-            grad_t = torch.autograd.grad(loss_t, t)[0]
-        with torch.no_grad():
-            return h - target_lr * grad_t
-
-    def _propagate_targets(
-        self, layers, hs: list[Tensor], t_target: Tensor
-    ) -> list[Tensor]:
-        """Propagate targets backward through inverse nets."""
-        targets: list[Tensor] = [t_target]
-        for i in reversed(range(len(layers))):
-            layer = layers[i]
-            if i > 0:
-                h_prev = hs[i].detach()
-                h_curr = hs[i + 1].detach()
-                t_curr = targets[-1]
-                with torch.no_grad():
-                    t_prev = (
-                        h_prev - layer.inverse_net(h_curr) + layer.inverse_net(t_curr)
-                    )
-                    targets.append(t_prev)
-        return targets
-
-    def _fit_forward_inverse(self, layers, hs: list[Tensor], targets: list[Tensor]):
-        """Fit forward and inverse networks."""
-        for i in reversed(range(len(layers))):
-            layer = layers[i]
-            t_curr = targets[-len(targets)]
-            h_prev_det = hs[i].detach()
-            layer.opt_f.zero_grad()
-            pred_h = layer.forward_net(h_prev_det)
-            loss_f = torch.nn.functional.mse_loss(pred_h, t_curr)
-            loss_f.backward()
-
-            if i > 0:
-                layer.opt_g.zero_grad()
-                inv_out = layer.inverse_net(pred_h.detach())
-                loss_g = torch.nn.functional.mse_loss(inv_out, h_prev_det)
-                loss_g.backward()
-                layer.opt_g.step()
-
-            layer.opt_f.step()
-
-    def kernel_train_step(
-        self,
-        model: torch.nn.Module,
-        config: KernelConfig | None,
-        x: Tensor,
-        y: Tensor,
-        optimizer: object | None = None,
-    ) -> dict[str, object] | None:
-        """Bespoke Difference-Target-Propagation step (REFACTOR7 bespoke seam).
-
-        DTP's dynamics (per-layer output-layer autograd update, target
-        propagation through the trained inverse nets, then forward/inverse
-        net fitting) don't fit the uniform ``forward → backward(acts, error)
-        → update_weights`` contract, so the dispatch seam delegates here when
-        present. It mirrors the reference ``DifferenceTargetProp.train_step``
-        exactly: the output layer is updated first via its own Adam, a
-        difference target ``h - target_lr * dL/dh`` is built from the output
-        layer, then propagated backward through the inverse nets while each
-        forward (and inverse, for cycle consistency) net is fitted with its
-        own Adam.
-
-        Args:
-            model: The bound ``DifferenceTargetProp`` model (``layers``
-                ModuleList of ``DTPLayer`` with ``forward_net``/``inverse_net``
-                Sequentials + per-net ``opt_f``/``opt_g``, plus ``out_layer``,
-                ``out_opt``, ``criterion``, ``target_lr``).
-            config: KernelConfig (kept for seam parity with other bespoke
-                backends; the reference dynamics read the model).
-            x: Input batch.
-            y: Target labels.
-            optimizer: Ignored — DTP owns per-layer optimizers on the model.
-
-        Returns:
-            ``{"loss", "accuracy", "logits"}`` or ``None`` when the model does
-            not expose the DTP surface (caller falls through to ``train_step``).
-        """
-        layers, out_layer, out_opt, criterion, target_lr = self._get_dtp_config(model)
-        if not layers or out_layer is None:
-            return None
-
-        self._forward_layers = [layer.forward_net[0] for layer in layers]
-        self._inverse_layers = [layer.inverse_net[0] for layer in layers]
-
-        x, y = self._prepare_inputs(x, y)
-        hs, h = self._forward_pass(layers, x)
-        out, loss = self._update_output_layer(out_layer, h, y, out_opt, criterion)
-        t_target = self._compute_target(h, out_layer, y, criterion, target_lr)
-        targets = self._propagate_targets(layers, hs, t_target)
-        self._fit_forward_inverse(layers, hs, targets)
-
-        accuracy = (out.argmax(dim=1) == y).float().mean().item()
-        return {
-            "loss": loss.item(),
-            "accuracy": accuracy,
-            "logits": out.detach(),
-        }
 
     def get_memory_stats(self) -> dict[str, float | None]:
         fwd_params = sum(

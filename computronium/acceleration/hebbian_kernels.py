@@ -10,11 +10,6 @@ from typing import TYPE_CHECKING
 import torch
 from torch import Tensor
 
-from computronium.acceleration.contrastive_primitives import (
-    batched_outer_product,
-    contrastive_delta,
-    contrastive_hebbian_update,
-)
 from computronium.acceleration.kernel_backend import (
     AlgorithmFamily,
     HardwareTarget,
@@ -49,7 +44,6 @@ class HebbianKernelBackend:
     def __init__(self) -> None:
         self._config: KernelConfig | None = None
         self._layers: list[LinearView] = []
-        self._use_oja: bool = True
         self._learning_rate: float = 0.01
         self._device: torch.device = torch.device("cpu")
         self._dtype: torch.dtype = torch.float32
@@ -73,22 +67,17 @@ class HebbianKernelBackend:
         self._dtype = config.dtype
 
         extra = config.extra
-        self._use_oja = bool(extra.get("use_oja", True))  # type: ignore[arg-type]
         self._learning_rate = float(extra.get("learning_rate", 0.01))  # type: ignore[arg-type]
         self._momentum = float(extra.get("momentum", 0.0) or 0.0)  # type: ignore[arg-type]
         self._velocity = {}
         self._grad_clip = float(extra.get("grad_clip", 0.0) or 0.0)  # type: ignore[arg-type]
         self._reference_aligned = False
 
-    def set_model_ref(self, layers: list[LinearView]) -> None:
-        """Set reference to model layers."""
-        self._layers = layers
-
     def bind_system(self, system: System) -> None:
-        """Bind the kernel to a System's geometry."""
+        """Bind the kernel to a System's geometry (its only layer source)."""
         layers = self._extract_layers(system.geometry)
         if layers:
-            self.set_model_ref(layers)
+            self._layers = layers
             self._bind_reference(system)
 
     def _bind_reference(self, system: System) -> None:
@@ -103,8 +92,8 @@ class HebbianKernelBackend:
         too. When the bound system declares exactly that over a plain
         feedforward stack, the kernel mirrors it step for step (the
         geometry's own activation, ``a_plus``/``a_minus`` and credit clip
-        from the credit config); anything else keeps the legacy Hebbian
-        path and the parity gate decides.
+        from the credit config); anything else stays unaligned and the
+        parity gate keeps the reference rung.
         """
         credit_cfg = getattr(getattr(system, "credit", None), "config", None)
         dynamics_cfg = getattr(getattr(system, "dynamics", None), "config", None)
@@ -174,26 +163,20 @@ class HebbianKernelBackend:
 
     def train_step(self, x: Tensor, y: Tensor) -> dict[str, float]:
         """Execute one training step using Hebbian learning."""
-        if self._reference_aligned:
-            return self._train_step_reference(x, y)
-        output, activations = self.forward(x)
-        # Hebbian update for each layer
-        gradients: dict[str, Tensor] = {}
-        for i in range(len(self._layers)):
-            pre = activations[i]
-            post = activations[i + 1]
-            layer_grads = self.hebbian_update(pre, post, i)
-            gradients.update(layer_grads)
-        # Apply updates
-        self.update_weights(gradients, self._learning_rate)
-        # Return metrics
-        with torch.no_grad():
-            loss = torch.nn.functional.cross_entropy(output, y).item()
-            acc = (output.argmax(-1) == y).float().mean().item()
-        return {"loss": loss, "accuracy": acc}
+        if not self._reference_aligned:
+            raise RuntimeError(
+                "HebbianKernelBackend is not bound to an aligned system; "
+                "call bind_system(system) first"
+            )
+        return self._train_step_reference(x, y)
 
     def forward(self, x: Tensor) -> tuple[Tensor, list[Tensor]]:
         """Forward pass returning output and activations."""
+        if not self._layers:
+            raise RuntimeError(
+                "HebbianKernelBackend is not bound to a system; "
+                "call bind_system(system) first"
+            )
         x = x.to(device=self._device, dtype=self._dtype)
         if x.dim() > 2:
             x = x.view(x.size(0), -1)
@@ -208,114 +191,6 @@ class HebbianKernelBackend:
             activations.append(h)
 
         return activations[-1], activations
-
-    def hebbian_update(
-        self,
-        pre: Tensor,
-        post: Tensor,
-        layer_idx: int,
-    ) -> dict[str, Tensor]:
-        """Single Hebbian update with Oja's rule.
-
-        Delta W = lr * (post.T @ pre / B - post^2 @ W)
-
-        Args:
-            pre: Pre-synaptic activations [B, D_in]
-            post: Post-synaptic activations [B, D_out]
-            layer_idx: Layer index
-
-        Returns:
-            Dict with weight and bias gradients
-        """
-        layer = self._layers[layer_idx]
-
-        # Hebbian term: post.T @ pre / B
-        hebbian = batched_outer_product(pre, post)
-
-        # Oja's subtraction term
-        if self._use_oja:
-            post_sq = post.pow(2).mean(dim=0, keepdim=True).T  # [D_out, 1]
-            weight = layer.weight.data
-            oja_term = post_sq * weight
-            delta = self._learning_rate * (hebbian - oja_term)
-        else:
-            delta = self._learning_rate * hebbian
-
-        result = {f"layers.{layer_idx}.weight": delta}
-
-        if layer.bias is not None:
-            bias_delta = self._learning_rate * post.mean(dim=0)
-            result[f"layers.{layer_idx}.bias"] = bias_delta
-
-        return result
-
-    def backward(
-        self,
-        activations: list[Tensor],
-        modulator: Tensor | None = None,
-    ) -> dict[str, Tensor]:
-        """Full backward pass through all layers.
-
-        Args:
-            activations: [x, h1, h2, ..., output]
-            modulator: Optional 3rd factor modulator [B, D_out] (for 3-factor)
-
-        Returns:
-            Dict mapping parameter names to gradients
-        """
-        all_grads: dict[str, Tensor] = {}
-
-        for i in range(len(self._layers)):
-            pre = activations[i]
-            post = activations[i + 1]
-
-            # Apply 3-factor modulation if provided
-            if modulator is not None and i == len(self._layers) - 1:
-                # Modulate output layer by error signal
-                post_mod = post * modulator
-                grads = self.hebbian_update(pre, post_mod, i)
-            else:
-                grads = self.hebbian_update(pre, post, i)
-
-            all_grads.update(grads)
-
-        return all_grads
-
-    def backward_contrastive(
-        self,
-        free_activations: list[Tensor],
-        nudged_activations: list[Tensor],
-        beta: float,
-        modulator: Tensor | None = None,
-    ) -> dict[str, Tensor]:
-        """Contrastive Hebbian update for all layers."""
-        all_deltas: dict[str, Tensor] = {}
-
-        for i in range(len(self._layers)):
-            src_free = free_activations[i]
-            dst_free = free_activations[i + 1]
-            src_nudged = nudged_activations[i]
-            dst_nudged = nudged_activations[i + 1]
-
-            # Apply modulator to nudged phase if provided (3-factor)
-            if modulator is not None and i == len(self._layers) - 1:
-                dst_nudged *= modulator
-
-            delta = contrastive_hebbian_update(
-                src_free, dst_free, src_nudged, dst_nudged, self._learning_rate, beta
-            )
-            all_deltas[f"layers.{i}.weight"] = delta
-
-            # Bias
-            if self._layers[i].bias is not None:
-                free_bias = dst_free.mean(dim=0)
-                nudged_bias = dst_nudged.mean(dim=0)
-                all_deltas[f"layers.{i}.bias"] = (
-                    contrastive_delta(free_bias, nudged_bias, beta)
-                    * self._learning_rate
-                )
-
-        return all_deltas
 
     def update_weights(self, gradients: dict[str, Tensor], lr: float = 1.0) -> None:
         """Apply weight updates in-place (lr already baked into gradients)."""
@@ -346,110 +221,6 @@ class HebbianKernelBackend:
 
     def get_settle_telemetry(self) -> dict[str, object] | None:
         return None
-
-
-class ThreeFactorKernelBackend(HebbianKernelBackend):
-    """Three-Factor Hebbian kernel backend.
-
-    Delta W = lr * M * pre * post
-    where M is a neuromodulatory signal.
-    """
-
-    name = AlgorithmFamily.HEBBIAN  # Same family, different implementation
-    supported_dtypes = (torch.float32, torch.float16, torch.bfloat16)
-    supports_autograd = False
-    requires_settle = False
-    memory_complexity = "O(1)"
-    available = True
-    complexity_verified = (
-        False  # declared class; measured ladder pending (docs/BENCHMARKS.md)
-    )
-    locality_level = LocalityLevel.LOCAL
-
-    def __init__(self) -> None:
-        super().__init__()
-        self._out_layer: LinearView | None = None
-
-    def set_model_ref(
-        self,
-        layers: list[LinearView],
-        out_layer: LinearView | None,
-    ) -> None:
-        self._layers = layers
-        self._out_layer = out_layer
-
-    def bind_system(self, system: System) -> None:
-        """Bind the kernel to a System's geometry."""
-        layers = self._extract_layers(system.geometry)
-        if layers:
-            # For ThreeFactor, we need the output layer separately
-            out_layer = layers[-1] if layers else None
-            hidden_layers = layers[:-1] if len(layers) > 1 else layers
-            self.set_model_ref(hidden_layers, out_layer)
-
-    def train_step(self, x: Tensor, y: Tensor) -> dict[str, float]:
-        """Execute one training step using 3-factor Hebbian learning."""
-        output, activations = self.forward(x)
-        # Compute output modulator (error signal)
-        output_modulator = torch.nn.functional.one_hot(
-            y, num_classes=output.shape[1]
-        ).float() - torch.softmax(output, dim=-1)
-        # Backward pass
-        gradients = self.backward(activations, output_modulator)
-        # Apply updates
-        self.update_weights(gradients, self._learning_rate)
-        # Return metrics
-        with torch.no_grad():
-            loss = torch.nn.functional.cross_entropy(output, y).item()
-            acc = (output.argmax(-1) == y).float().mean().item()
-        return {"loss": loss, "accuracy": acc}
-
-    def backward(
-        self,
-        activations: list[Tensor],
-        output_modulator: Tensor,
-    ) -> dict[str, Tensor]:
-        """3-factor backward: backproject output modulator to hidden layers.
-
-        Args:
-            activations: [x, h1, h2, ..., output]
-            output_modulator: Error signal at output [B, D_out] (continuous)
-
-        Returns:
-            Weight deltas for all layers
-        """
-        all_grads: dict[str, Tensor] = {}
-
-        # Backproject modulator through output weights
-        if self._out_layer is None:
-            return all_grads
-        hidden_modulator = output_modulator @ self._out_layer.weight.data
-        hidden_modulator /= max(hidden_modulator.abs().max().item(), 1.0)
-
-        # Hidden layers
-        for i in range(len(self._layers)):
-            pre = activations[i]
-            post = activations[i + 1]
-
-            if i == len(self._layers) - 1:
-                # Last hidden layer gets backprojected modulator
-                post_mod = post * hidden_modulator
-                grads = self.hebbian_update(pre, post_mod, i)
-            else:
-                grads = self.hebbian_update(pre, post, i)
-
-            all_grads.update(grads)
-
-        # Output layer: direct error modulation
-        if self._out_layer is not None:
-            pre = activations[-2]
-            error = output_modulator
-            delta = self._learning_rate * batched_outer_product(pre, error)
-            all_grads["out_layer.weight"] = delta
-            if self._out_layer.bias is not None:
-                all_grads["out_layer.bias"] = self._learning_rate * error.mean(dim=0)
-
-        return all_grads
 
 
 # Register backends for all HardwareTargets
@@ -619,4 +390,4 @@ except ImportError:
     HAS_TRITON_HEBBIAN = False
 
 
-__all__ = ["HAS_TRITON_HEBBIAN", "HebbianKernelBackend", "ThreeFactorKernelBackend"]
+__all__ = ["HAS_TRITON_HEBBIAN", "HebbianKernelBackend"]

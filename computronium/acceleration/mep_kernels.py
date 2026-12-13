@@ -10,10 +10,6 @@ from typing import TYPE_CHECKING
 import torch
 from torch import Tensor
 
-from computronium.acceleration.contrastive_primitives import (
-    contrastive_delta,
-    contrastive_hebbian_update,
-)
 from computronium.acceleration.kernel_backend import (
     AlgorithmFamily,
     HardwareTarget,
@@ -24,8 +20,7 @@ from computronium.acceleration.kernel_backend import (
     heavy_ball,
     linear_views,
 )
-from computronium.acceleration.triton_kernels import MEP_TritonOps
-from computronium.core.losses import compute_loss, one_hot_like
+from computronium.core.losses import compute_loss
 from computronium.core.utils.activations import get_activation
 
 if TYPE_CHECKING:
@@ -34,22 +29,10 @@ if TYPE_CHECKING:
     from computronium.ontology import System
 
 
-def _cfg_int(config: KernelConfig, key: str, default: int) -> int:
-    """Extract int from config.extra with default."""
-    val = config.extra.get(key, default)
-    return int(val)  # type: ignore[return-value]
-
-
 def _cfg_float(config: KernelConfig, key: str, default: float) -> float:
     """Extract float from config.extra with default."""
     val = config.extra.get(key, default)
     return float(val)  # type: ignore[return-value]
-
-
-def _cfg_str(config: KernelConfig, key: str, default: str) -> str:
-    """Extract str from config.extra with default."""
-    val = config.extra.get(key, default)
-    return str(val)  # type: ignore[return-value]
 
 
 class MEPKernelBackend:
@@ -70,20 +53,11 @@ class MEPKernelBackend:
     def __init__(self) -> None:
         self._config: KernelConfig | None = None
         self._transition_modules: list[LinearView] = []
-        self._ns_steps: int = 5
-        self._rank_frac: float = 0.25
-        self._fisher_damping: float = 1e-3
-        self._loss_type: str = "mse"
-        self._beta: float = 0.5
-        self._gamma: float = 1.0
-        self._settle_steps: int = 30
-        self._settle_lr: float = 0.1
         self._lr: float = 0.01
         self._momentum: float = 0.0
         self._velocity: dict[str, Tensor] = {}
         self._device: torch.device = torch.device("cpu")
         self._dtype: torch.dtype = torch.float32
-        self._last_settle_telemetry: dict[str, object] | None = None
         self._activation: torch.nn.Module = torch.nn.Identity()
         self._grad_clip: float = 0.0
         self._nudge_beta: float = 0.0
@@ -102,22 +76,11 @@ class MEPKernelBackend:
         )
         self._dtype = config.dtype
 
-        self._ns_steps = _cfg_int(config, "ns_steps", 5)
-        self._rank_frac = _cfg_float(config, "rank_frac", 0.25)
-        self._fisher_damping = _cfg_float(config, "fisher_damping", 1e-3)
-        self._loss_type = _cfg_str(config, "loss_type", "mse")
-        self._beta = config.beta
-        self._gamma = config.gamma
-        self._settle_steps = config.settle_steps or _cfg_int(config, "settle_steps", 30)
-        self._settle_lr = _cfg_float(config, "settle_lr", 0.1)
         self._lr = _cfg_float(config, "learning_rate", 0.01)
         self._momentum = _cfg_float(config, "momentum", 0.0)
         self._velocity = {}
         self._grad_clip = _cfg_float(config, "grad_clip", 0.0)
         self._reference_aligned = False
-
-    def set_model_ref(self, transition_modules: list[LinearView]) -> None:
-        self._transition_modules = transition_modules
 
     def bind_system(self, system: System) -> None:
         """Bind the kernel to a System's geometry.
@@ -129,7 +92,7 @@ class MEPKernelBackend:
         """
         layers = linear_views(system.geometry)
         if layers:
-            self.set_model_ref(layers)
+            self._transition_modules = layers
             self._bind_reference(system)
 
     def _bind_reference(self, system: System) -> None:
@@ -139,9 +102,9 @@ class MEPKernelBackend:
         stack (``GradientCredit``: task-loss autograd, biases only under
         ``train_biases``). When the bound system declares exactly that
         over a dense stack, the kernel mirrors it step for step — the
-        geometry's own activation and the system's task loss — and the
-        legacy EP contrastive path keeps serving unbound presets.
-        Anything else keeps the legacy path and the parity gate decides.
+        geometry's own activation and the system's task loss.
+        Anything else stays unaligned and the parity gate keeps the
+        reference rung.
         """
         credit_cfg = getattr(getattr(system, "credit", None), "config", None)
         dynamics_cfg = getattr(getattr(system, "dynamics", None), "config", None)
@@ -180,13 +143,15 @@ class MEPKernelBackend:
 
     def forward(self, x: Tensor) -> tuple[Tensor, list[Tensor]]:
         """The bound stack's forward surface: plain chain with the bound
-        activation when reference-aligned, the legacy bare chain otherwise."""
+        activation."""
+        if not self._reference_aligned:
+            raise RuntimeError(
+                "MEPKernelBackend is not bound to an aligned system; "
+                "call bind_system(system) first"
+            )
         x = x.to(device=self._device, dtype=self._dtype)
         if x.dim() > 2:
             x = x.view(x.size(0), -1)
-        if not self._reference_aligned:
-            acts = self._forward_chain(x)
-            return acts[-1], acts
         acts: list[Tensor] = [x]
         h = x
         for i, module in enumerate(self._transition_modules):
@@ -294,195 +259,12 @@ class MEPKernelBackend:
 
     def train_step(self, x: Tensor, y: Tensor) -> dict[str, float]:
         """Execute one training step using MEP contrastive learning."""
-        if self._reference_aligned:
-            return self._train_step_reference(x, y)
-        if not self._transition_modules:
-            return {"loss": 0.0, "accuracy": 0.0}
-        # Free phase: forward pass through transition modules
-        free_states = self._forward_chain(x)
-        # Nudged phase: forward pass with output nudging
-        nudged_states = self._forward_chain(x)
-        # Nudge output toward target
-        target_vec = one_hot_like(y, nudged_states[-1])
-        nudged_states[-1] += self._beta * (target_vec - nudged_states[-1])
-        # Contrastive update
-        gradients = self.contrastive_update(free_states, nudged_states)
-        self.update_weights(gradients, 1.0)
-        # Return metrics
-        with torch.no_grad():
-            loss = (nudged_states[-1] - target_vec).pow(2).mean().item()
-            acc = (nudged_states[-1].argmax(-1) == y).float().mean().item()
-        return {"loss": loss, "accuracy": acc}
-
-    def _forward_chain(self, x: Tensor) -> list[Tensor]:
-        """Forward pass through chain of modules, returning per-layer activations."""
-        acts = [x]
-        h = x
-        for module in self._transition_modules:
-            h = module(h)
-            acts.append(h)
-        return acts
-
-    # ============================================================
-    # Muon: Newton-Schulz Orthogonalization
-    # ============================================================
-
-    def muon_orthogonalize(self, W: Tensor) -> Tensor:
-        """Newton-Schulz iteration for orthogonalization.
-
-        W_{k+1} = W_k @ (3I - W_k^T @ W_k) / 2
-        """
-        return MEP_TritonOps.muon_orthogonalize(W, ns_steps=self._ns_steps)
-
-    # ============================================================
-    # Dion: Low-Rank SVD via Randomized Subspace Iteration
-    # ============================================================
-
-    def dion_update(self, W: Tensor, rank: int | None = None) -> Tensor:
-        """Low-rank update via randomized SVD.
-
-        Returns low-rank approximation of gradient.
-        """
-        return MEP_TritonOps.dion_update(W, rank=rank, rank_frac=self._rank_frac)
-
-    # ============================================================
-    # Fisher: Diagonal Fisher Whitening
-    # ============================================================
-
-    def fisher_whiten(self, grad: Tensor, fisher_diag: Tensor) -> Tensor:
-        """Diagonal Fisher preconditioning.
-
-        grad_whitened = grad / sqrt(fisher_diag + damping)
-        """
-        return MEP_TritonOps.fisher_whiten(grad, fisher_diag, self._fisher_damping)
-
-    def update_fisher_diag(
-        self, fisher_diag: Tensor, grad: Tensor, decay: float = 0.95
-    ) -> Tensor:
-        """Exponential moving average of squared gradients."""
-        return decay * fisher_diag + (1 - decay) * grad.pow(2)
-
-    # ============================================================
-    # EP Settling: Fused EP Settle Loop
-    # ============================================================
-
-    def ep_settle(
-        self,
-        h: Tensor,
-        x_emb: Tensor,
-        W1: Tensor,
-        b1: Tensor,
-        W2: Tensor,
-        b2: Tensor,
-        steps: int | None = None,
-    ) -> tuple[Tensor, dict[str, float]]:
-        """Fused EP settle: LayerNorm -> W1 -> tanh -> W2 -> residual.
-
-        h_{t+1} = (1-gamma) * h_t + gamma *
-            (W2(tanh(LayerNorm(h_t) @ W1 + b1)) + b2 + x_emb)
-        """
-        steps = steps or self._settle_steps
-        h = MEP_TritonOps.ep_settle(h, x_emb, W1, b1, W2, b2, self._gamma, steps)
-
-        # For telemetry, we need to run again or compute delta
-        # Simplified: return basic telemetry
-        telemetry = {"steps": steps, "converged": True, "final_delta": 0.0}
-        self._last_settle_telemetry = telemetry
-        return h, telemetry
-
-    # ============================================================
-    # O1Memory: Analytic State Gradients
-    # ============================================================
-
-    def analytic_state_grad(
-        self,
-        states: list[Tensor],
-        target: Tensor,
-        loss_type: str | None = None,
-    ) -> list[Tensor]:
-        """Analytic dE/dstate for O(1) memory EP.
-
-        For MSE: dE/dh = h - target (at output), backpropagated
-        For CE: dE/dh = softmax(h) - target (at output), backpropagated
-        """
-        loss_type = loss_type or self._loss_type
-        target = target.to(device=self._device, dtype=self._dtype)
-
-        grads: list[Tensor] = []
-
-        # Output layer gradient
-        output_state = states[-1]
-        if loss_type == "mse":
-            grad_out = output_state - target
-        elif loss_type == "ce":
-            probs = torch.softmax(output_state, dim=-1)
-            grad_out = probs - target
-        else:
-            grad_out = output_state - target
-
-        grads.append(grad_out)
-
-        # Backpropagate through transition modules (in reverse)
-        for i in range(len(self._transition_modules) - 1, -1, -1):
-            module = self._transition_modules[i]
-            state = states[i]
-
-            # Linear approximation: grad_state = grad_next @ W
-            if hasattr(module, "weight"):
-                weight = module.weight  # type: ignore[attr-defined]
-                if weight is not None:
-                    grad_state = grads[-1] @ weight.data  # type: ignore[operator]
-                else:
-                    grad_state = grads[-1]
-            else:
-                # Approximate
-                grad_state = grads[-1]
-
-            # Apply activation derivative if needed
-            if hasattr(module, "activation"):
-                act = module.activation  # type: ignore[attr-defined]
-                if act is not None:
-                    grad_state *= _activation_deriv(state, act)  # type: ignore[arg-type]
-
-            grads.append(grad_state)
-
-        return list(reversed(grads))
-
-    # ============================================================
-    # Contrastive Hebbian Update (shared)
-    # ============================================================
-
-    def contrastive_update(
-        self,
-        free_states: list[Tensor],
-        nudged_states: list[Tensor],
-    ) -> dict[str, Tensor]:
-        """Contrastive Hebbian update for all transition modules."""
-        weight_deltas: dict[str, Tensor] = {}
-
-        for i, (free_s, nudged_s) in enumerate(
-            zip(free_states[:-1], nudged_states[:-1])
-        ):
-            free_post = free_states[i + 1]
-            nudged_post = nudged_states[i + 1]
-
-            delta = contrastive_hebbian_update(
-                free_s, free_post, nudged_s, nudged_post, self._lr, self._beta
+        if not self._reference_aligned:
+            raise RuntimeError(
+                "MEPKernelBackend is not bound to an aligned system; "
+                "call bind_system(system) first"
             )
-            weight_deltas[f"transition.{i}.weight"] = delta
-
-            if (
-                hasattr(self._transition_modules[i], "bias")
-                and self._transition_modules[i].bias is not None
-            ):
-                weight_deltas[f"transition.{i}.bias"] = (
-                    contrastive_delta(
-                        free_post.mean(dim=0), nudged_post.mean(dim=0), self._beta
-                    )
-                    * self._lr
-                )
-
-        return weight_deltas
+        return self._train_step_reference(x, y)
 
     def _apply_gradient(self, idx: int, attr: str, grad: Tensor, lr: float) -> None:
         """Apply gradient to module weight or bias."""
@@ -520,23 +302,8 @@ class MEPKernelBackend:
         }
 
     def get_settle_telemetry(self) -> dict[str, object] | None:
-        """Return the most recent EP settle loop's telemetry, if any."""
-        return self._last_settle_telemetry
-
-
-def _activation_deriv(state: Tensor, activation: str) -> Tensor:
-    if activation == "relu":
-        return (state > 0).float()
-    if activation == "silu":
-        sig = torch.sigmoid(state)
-        return sig * (1 + state * (1 - sig))
-    if activation == "tanh":
-        return 1 - torch.tanh(state) ** 2
-    if activation == "gelu":
-        cdf = 0.5 * (1 + torch.erf(state / 1.4142))
-        pdf = torch.exp(-(state**2) / 2) / 2.5066
-        return cdf + state * pdf
-    return (state > 0).float()
+        """The bound MEP step is instantaneous autograd; no settle loop runs."""
+        return None
 
 
 # Register backends for all HardwareTargets

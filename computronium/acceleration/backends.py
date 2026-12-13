@@ -19,7 +19,6 @@ try:
 except ImportError:
     cp = None
 
-from computronium.acceleration.availability import triton_stack_available
 from computronium.acceleration.kernel_backend import (
     AlgorithmFamily,
     HardwareTarget,
@@ -42,7 +41,6 @@ __all__ = [
     "dispatch_kernel",
     "enable_tf32",
     "get_optimal_backend",
-    "kernel_available",
     "profile_kernel",
 ]
 
@@ -438,62 +436,3 @@ _DEFAULT_DISPATCHER = AutoDispatcher()
 def get_dispatcher() -> AutoDispatcher:
     """Get the default auto-dispatcher."""
     return _DEFAULT_DISPATCHER
-
-
-# Backwards compatibility
-class CupyChecker:
-    """Helper class to check CuPy availability."""
-
-    @staticmethod
-    def check_availability() -> tuple[bool, str]:
-        """Check if CuPy is available with proper CUDA configuration."""
-        if cp is None:
-            return False, "CuPy not installed. Install with: pip install cupy-cuda12x"
-        try:
-            _ = cp.zeros(10)
-        except (RuntimeError, ValueError, TypeError) as e:
-            return False, f"CuPy installed but CUDA failed: {e}"
-        else:
-            return True, "CuPy available with CUDA"
-
-
-def kernel_available(technology: str) -> bool:
-    """Whether ``technology`` is usable in the current environment.
-
-    Every rung this returns ``True`` for has been *measured* on this box, not
-    inferred from a presence check (TODO36 §4.2). "triton" compiles a known-good
-    kernel; "cupy" allocates on the device. The per-family question — "can *this*
-    family's triton rung compile?" — is
-    :func:`~computronium.acceleration.availability.triton_rung_available`, which
-    a ``kernel.py`` should call when it knows its family.
-
-    Args:
-        technology: One of "triton", "cuda", "torch_compile", "cupy", "numpy".
-
-    Returns:
-        Whether the technology can run here.
-    """
-    if technology == "triton":
-        return triton_stack_available()
-
-    if technology == "cuda":
-        return torch.cuda.is_available()
-
-    if technology == "torch_compile":
-        return hasattr(torch, "compile")
-
-    if technology == "cupy":
-        return HAS_CUPY
-
-    return technology == "numpy"
-
-
-class TritonChecker:
-    """Helper class to check Triton availability."""
-
-    @staticmethod
-    def check_availability() -> tuple[bool, str]:
-        """Check if Triton is available for custom kernels."""
-        if TRITON_IMPORTED:
-            return True, "Triton available"
-        return False, "Triton not installed. Install with: pip install triton"

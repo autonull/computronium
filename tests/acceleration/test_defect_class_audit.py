@@ -399,20 +399,19 @@ def _exported_twins() -> dict[str, Path]:
 
 
 UNCALLED = {
-    # Deliberately unbound: registering it would displace the bound backend
-    # for the whole family (TODO36 §4.3).
-    "ThreeFactorKernelBackend": "a Hebbian variant; registering it replaces the family's backend",
     # No consumer anywhere in the tree. Each is a torch twin, so each is a rule
     # that nothing has ever checked against a kernel (§4.5's class 4).
     "EqPropKernelBPTT": "a BPTT rung with no consumer",
     "compare_memory_autograd_vs_kernel": "a measurement helper with no caller",
     "conductance_matmul": "a contrastive twin nothing calls",
     "forward_forward_goodness": "a contrastive twin nothing calls",
+    "lif_step": "torch twin of _lif_step_kernel; its SNN simulate caller was deleted (TODO137 P11)",
     "phase_encode": "a contrastive twin nothing calls",
+    "predictive_coding_inference_step": "torch twin of the pc kernels; its PC settle caller was deleted (TODO137 P11)",
     "target_propagation_target": "a contrastive twin nothing calls",
     # Triton helper functions exported for direct use but not launched as kernels.
-    "tp_transpose_feedback_triton": "Triton helper for TP transpose feedback; launched via TPKernelBackend",
-    "tp_batched_outer_triton": "Triton helper for TP batched outer product; launched via TPKernelBackend",
+    "tp_transpose_feedback_triton": "Triton helper for TP transpose feedback; bound TP step is torch",
+    "tp_batched_outer_triton": "Triton helper for TP batched outer product; bound TP step is torch",
     # §4.6: Tile tensor launchers exported from tile_kernels.py — the tile
     # family's compile surface (GPU_TESTED in test_triton_availability);
     # composed tile cells train through the bound TileMesh backend.
@@ -656,7 +655,19 @@ def test_the_backprop_rung_matches_autograd(activation: str) -> None:
     )
     backend = BackpropKernelBackend()
     backend.initialize(config)
-    backend.set_model_ref(layers)
+    from types import SimpleNamespace
+
+    geometry = SimpleNamespace(
+        params={
+            key: param
+            for index, layer in enumerate(layers)
+            for key, param in (
+                (f"{index}.weight", layer.weight),
+                (f"{index}.bias", layer.bias),
+            )
+        }
+    )
+    backend.bind_system(SimpleNamespace(geometry=geometry))  # type: ignore[arg-type]
 
     x = torch.randn(5, 16, device="cuda")
     out, _ = backend.forward(x)
