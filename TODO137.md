@@ -738,6 +738,41 @@ truth lock, audit census, conftest).
   checked and kept (live: registry/dispatch/status/primitives/
   algorithm specs).
 
+## Phase 19 (2026-12-13) — salvage register for the Phase 18 deletions
+
+Operator audit: is anything in the Phase 18 deletions significant
+enough not to lose? Every deleted surface was re-examined against
+what is live now (full register with per-item evidence:
+`docs/archive/todo137_phase18_deleted/README.md`; snapshots +
+branch `archive/todo137-phase18-deleted-machinery` @ `746aac7b`
+preserve the code itself, mirroring the P12 launcher archive).
+
+- **Restore candidate (one): `enable_tf32`** — a 6-line global TF32
+  setter (`torch.backends.cuda.matmul.allow_tf32`,
+  `set_float32_matmul_precision`). Verified not covered elsewhere:
+  no global precision setter exists in the tree (the audit census
+  instead requires each reference module to set precision locally).
+  Tracked here rather than restored blind: it had zero callers, and
+  restoring without a call site recreates dead code. First step
+  when picked up: land it in `core/utils/device.py` beside the live
+  `get_optimal_backend`, with an explicit call-site decision
+  (experiment entrypoint vs opt-in util) and a test.
+- **Archive-only, covered elsewhere:** EqProp autograd functions
+  (maths = bound backend, parity-locked; shape untested + protocol
+  mismatch + in-place backward — resurrection is new work, first
+  step recorded in the archive README); torch.compile wrappers
+  (generic); profiler/benchmark/dispatcher/autotune selection
+  (superseded by spec-declared dispatch P11 + compile census);
+  detector/checks (live twins/flags retained); registry instance
+  cache + `available` guard (no backend declares unavailable;
+  declaration still truth-lock asserted).
+- Earlier phases' posture, for completeness: P12 launchers already
+  archived (branch + snapshots); P13 standalone EqProp trainer is
+  semantics-superseded (Adam trainer vs bound euclidean mirror —
+  not salvageable as-is); P14 twins' maths lives in bound steps;
+  P15 shell was empty; P16 re-exports had zero consumers; P17 was
+  a docs rewrite. All remain git-recoverable.
+
 ## Progress
 
 | date | marker | evidence |
@@ -761,3 +796,4 @@ truth lock, audit census, conftest).
 | 2026-12-13 | Phase 16: root re-exports deleted; doc inventories aligned | AST scan: zero package-root name consumers tree-wide. `acceleration/__init__.py` → registration-only (34-name re-export layer deleted; registry 10 families/80 entries unchanged). Doc inventories fixed at source: readme table (kernels/contrastive/tile rows out, bound_backends in) + README regenerated (build lock green), api tree + Tile/Contrastive sections rewritten, both kernel_backend_guide copies updated. Suites: backend-reach/attach/momentum/undefined/ratchet 49, twin census 1 (empty), readme+root-exports 3; ruff/pyright clean. Remaining named: kernel_backend_guide protocol prose (pre-P11 surface) + api feature prose — own pass. |
 | 2026-12-13 | Phase 17: kernel docs rewritten to bound-only protocol | `kernel_backend_guide.md` rewritten (both copies identical): current protocol fields, explicit registration + dispatch arms, bind→finish_with_backend→parity/momentum gates, real parity-lock set, MEP reduced to Muon NS5. `docs/api/acceleration.md` corrected: AlgorithmFamily (12 actual), KernelRegistry signatures, submodule imports, Hebbian/SNN/MEP/EqProp sections, Export section deletion note, CoreTrainer sections replaced with finish_with_backend path. Readme rows aligned + README regenerated; mep docstring fixed. Diag 23→0 stale hits (deletion-context aware); readme-lock + MEP parity 4 passed. No named remainder in these docs. |
 | 2026-12-13 | Phase 18: dead dispatcher/compile/registry machinery deleted | `backends.py` → flags-only (HAS_CUPY/TRITON_IMPORTED probes verbatim; AutoDispatcher/KernelProfiler/benchmark/dispatch cluster had zero consumers); `compile.py` deleted whole (zero importers); KernelRegistry → registration table (get/get_best/get_best_for_shape + autotune/benchmark caches deleted, kept register/has/list_for/list_all); autotune test deleted with API; readme row + API registry sketch corrected, README regenerated. Suites 67 passed (equivalence/truth/reach/momentum/readme/undefined/ratchet); ruff/pyright clean. Diag zero refs to deleted names. spec.py audited live, kept. |
+| 2026-12-13 | Phase 19: salvage register + P18 archive | Operator audit of P18 deletions: one restore candidate (`enable_tf32`, not covered elsewhere — tracked in plan with first step, needs a call-site decision before restoring dead-code-free), all else archive-only with covered-elsewhere evidence (EqProp autograd shape untested/protocol-mismatched, maths in bound backend; profiler/autotune superseded by declared dispatch + census). Preserved P12-style: branch `archive/todo137-phase18-deleted-machinery` @ `746aac7b` + snapshots/resurrection register in `docs/archive/todo137_phase18_deleted/`. Docs-only; no code change. |
