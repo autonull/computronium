@@ -445,6 +445,68 @@ no `set_model_ref` anywhere, every unbound/unaligned `train_step` raises
   launchers in `*_kernels.py` remain as the availability census's
   compile surface (TODO36 §2/§4.5 owns their wiring or deletion; they
   are measured ops with GPU spec tests, not a dispatch gate any more).
+  (Disposed of in Phase 12 below.)
+
+## Phase 12 (2026-12-13) — wire the launchers in, delete the counterpart-free
+
+Operator choice (#2 wire, over delete-all / keep-census): every
+standalone launcher is wired into a production bound step where its
+maths matches that step, and deleted where it does not. Diag before
+(`scripts/probes/todo137_phase12_launcher_diag.py`): 32 kernels,
+~1,698 body lines, zero production-reachable. After: 533 body lines,
+every remaining kernel launched by a production path (counting locks
+below prove the calls; the diag's external-ref method undercounts
+same-module wrappers).
+
+- Wired: FA (outer + feedback projection), TP (transpose — fallback
+  bug `target @ W.T` fixed — + outer), Hebbian plain outer (new
+  `hebbian_update_triton`; Oja branch deleted), PC prediction
+  (autograd.Function wrapper, analytic backward, `none` activation
+  variant; init + settle), FF goodness (autograd wrapper, analytic
+  backward), PEPITA `delta@B` (via the FA projection launcher), SNN
+  LIF (constant-current kernel variant into the settle loop), PCALM
+  fused dual+primal (eager settle branch, clips=0/no-checkpointing
+  only; dual list mutated in place for warm-start persistence —
+  regression caught by the PCALM energy test), EqProp step (tanh
+  hidden layers), Muon NS5 GEMMs (via core `newton_schulz5`, the
+  single source for all Muon callers).
+- Deleted (no bound-step counterpart; they encode superseded local
+  rules the composed references no longer implement, so wiring them
+  would change the trained algorithm and fail step parity): PC
+  error/contrastive, FF contrastive, PEPITA modulation/contrastive,
+  Hebbian three-factor/contrastive, SNN STDP pair + phase helper,
+  tile (7 kernels + 3 wrappers; bound tile step is autograd backprop,
+  two launchers buggy — module shell kept as the tile_mesh rung's
+  declared acceleration module), complex tanh/matmul (never launched;
+  matmul slower than cuBLAS, batch-guard bug), triton_kernels
+  layered/ep_settle/fisher (sqrt(F+λ) ≠ reference sqrt(F)+ε)/dion.
+  Spec files deleted with their kernels (pepita, contrastive-update,
+  snn-stdp); census fixtures 17 → 7, baseline regenerated,
+  `GPU_TESTED` = TP pair only, tiled-grid census 13 → 3.
+- Locks: per-family counting/dispatch tests in the nine parity-lock
+  files (FA CUDA calls outer=2/feedback=1; TP transpose=2/outer=2;
+  Hebbian outer per layer; PC wrapper grads CPU+CUDA; FF goodness
+  grads CPU+CUDA; PEPITA projection calls=1; SNN LIF multi-step
+  dispatch; EqProp tanh settle call; PCALM fused counting +
+  warm-start persistence). Suites: parity/momentum/truth/attach
+  locks 71 passed; acceleration (minus audit) 233 passed/75 skipped;
+  audit + all-implementations + trainer + kernel-equivalence 194
+  passed/79 skipped; PCALM dynamics + energy tracking green (3
+  pre-existing `test_pc_alm_validation` config failures verified at
+  the pre-Phase-12 base, untouched). Ruff/pyright clean.
+- Measured (`todo137_kernel_families_bench.py`, momentum cells, CUDA
+  ep2): all nine families rung=kernel, val_acc identical/comparable
+  (pepita/cifar10 11.85s vs 42.01s, 0.3228 vs 0.3129 — float divergence
+  class as Phase 11). Focused re-bench
+  (`todo137_phase12_bench.py`, warm compile cache): pc 4.79s vs 5.57s
+  reference (analytic backward + per-settle W.T cache; 11.59s before
+  that fix), fa 1.61 vs 2.92, tp 1.18 vs 1.20. First-launch Triton
+  compile time lands in short-cell walls; it amortizes over training.
+- Remaining: none for launchers. The census is now wired-only compile
+  evidence; `acceleration/kernels.py:EqPropKernel` remains as a
+  torch/cupy standalone trainer (test callers only, no triton kernel
+  of its own after the layered deletion — `step_layered_cupy_torch`
+  kept).
 
 ## Progress
 
@@ -462,3 +524,4 @@ no `set_model_ref` anywhere, every unbound/unaligned `train_step` raises
 | 2026-12-13 | Phase 9: residual disposition locked | Tile legacy seam made honest (`_tile_algo` initialized; unbound calls raise RuntimeError; bound `update_weights` applies raw lr·g by parameter name, unknown names refuse atomically — the fictional `apply_weight_updates` delegate is gone); contrastive variants measured non-attachable (no bind/train surface, no momentum declaration on any of the ten classes); arm enumeration over 13 coordinates locks that no arm selects DFA/O1/legacy-Tile (DFA coordinate → FA arm, tile_mesh → bound TileMesh). Locks in `test_kernel_momentum_lock.py`; momentum+attach 28 passed, backend-reach/truth/audit/all-implementations 235 passed/75 skipped, triton-availability 14 passed; ruff/pyright clean. TODO137 closed: every family attaches at momentum 0.9 or is locked unreachable-by-design. |
 | 2026-12-13 | Phase 10: purge — wire in or delete | Deleted TileKernelBackend/TileShardedBackend, O1MemoryEPv2KernelBackend, contrastive_kernels + variant plumbing, dfa_kernels/DFAKernelBackend, O1MEMORY/*_CONTRASTIVE families, get_algorithm_kernels shim (~3,600 lines); dfa/tp/tile harness kernels rewired to bound finish_with_backend (tp/tile steps dict-exact vs reference). Suites: momentum+attach+truth+triton 48 passed, backend-reach+rung-parity 41 passed, audit+all-implementations 190 passed/75 skipped; ruff/pyright clean on changed source. Remaining named surface: dual-use unbound modes + launcher-gated availability (next purge phase). |
 | 2026-12-13 | Phase 11: purge — unbound modes + launcher-gated availability | Deleted `set_model_ref` + every legacy standalone branch on all eleven dual-use backends (layers only via `bind_system`; unbound/unaligned `train_step` raises RuntimeError), ThreeFactorKernelBackend (unregistered), FF/PEPITA lockstep rung + bespoke kernel_train_step surfaces (trainer branch deleted), EqProp numpy-Adam cluster, TP bespoke DTP cluster, MEP legacy EP cluster; `finish_with_backend` detaches unaligned mirrors at attach (pc/eqprop factories compose recurrent geometries — recorded in backend-reach); deleted `resolve_available_rung` compile probe, all 21 harness `is_available()` probes, `kernel_availability`, `kernel_available`/Checker compat (availability remains reporting census). Diag before/after clean; families bench all nine rung=kernel at momentum 0.9 (pepita/cifar10 9.01s vs 40.25s, val_acc 0.3094 vs 0.3129; digits families at/above Phase 8 class). Suites: parity locks 13, momentum/truth/backprop/trainer 40, acceleration 291 passed/75 skipped, backend-reach/rung/all-impl 199 passed; ruff/pyright clean. Net ≈ −3,600 lines. Remaining: unwired triton launchers as census compile surface (TODO36). |
+| 2026-12-13 | Phase 12: launchers wired in or deleted | Operator choice wire (#2): FA/TP/Hebbian-plain/PC-prediction (autograd wrapper)/FF-goodness (autograd wrapper)/PEPITA-delta@B (FA launcher)/SNN-LIF (constant-current variant)/PCALM-fused (eager branch, in-place dual persistence)/EqProp-tanh-step/Muon-NS5 (via newton_schulz5) launched by production bound steps, counting locks per family; deleted PC error+contrastive, FF contrastive, PEPITA modulation+contrastive, Hebbian 3-factor+contrastive+Oja branch, SNN STDP pair, tile 7+3 launchers (module shell kept), complex 2 kernels, layered/fisher/ep-settle/dion ops — no bound-step counterpart. Census 17→7 fixtures, tiled census 13→3, spec files deleted with kernels. Diag 32 kernels/1,698 lines → 533, zero→all production-launched. Suites: locks 71, acceleration 233/75 skipped, audit+all-impl+trainer+equiv 194/79 skipped, PCALM dynamics green (3 pre-existing config failures verified at base). Bench all nine rung=kernel (pepita/cifar10 11.85 vs 42.01s); focused pc 4.79 vs 5.57 (analytic backward). TODO137 closed: no remaining named surface. |
