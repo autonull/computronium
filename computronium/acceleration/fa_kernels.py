@@ -27,13 +27,15 @@ from computronium.acceleration.kernel_backend import (
     heavy_ball,
     linear_views,
 )
-from computronium.core.losses import one_hot_like
+from computronium.core.losses import compute_loss, one_hot_like
 from computronium.core.utils.activations import (
     apply_activation_derivative,
     get_activation,
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from computronium.ontology import System
 
 
@@ -85,6 +87,12 @@ class FAKernelBackend:
         self._pre_activations: list[Tensor] = []
         self._momentum: float = 0.0
         self._velocity: dict[str, Tensor] = {}
+        self._grad_clip: float = 0.0
+        self._loss_fn: Callable[..., Tensor] | None = None
+        self._credit_norm: str = "none"
+        self._adaptive_feedback: bool = False
+        self._feedback_lr: float = 0.05
+        self._reference_aligned: bool = False
 
     def initialize(self, config: KernelConfig) -> None:
         """Initialize backend with configuration."""
@@ -100,6 +108,8 @@ class FAKernelBackend:
         self._lr = _cfg_float(config, "learning_rate", 0.01)
         self._momentum = _cfg_float(config, "momentum", 0.0)
         self._velocity = {}
+        self._grad_clip = _cfg_float(config, "grad_clip", 0.0)
+        self._reference_aligned = False
 
         # Initialize feedback weights (fixed random)
         hidden_dim = _cfg_int(config, "hidden_dim", 256)
@@ -155,6 +165,39 @@ class FAKernelBackend:
         layers = self._extract_layers(system.geometry)
         if layers:
             self.set_model_ref(layers)
+            self._bind_reference(system)
+
+    def _bind_reference(self, system: System) -> None:
+        """Capture the bound credit's feedback matrices and task loss.
+
+        Step parity is against the composed system's credit: its fixed
+        feedback matrices (seeded per weight name, scaled by the credit
+        config) carry ``dL/dlogits`` down the stack. Cloning them here —
+        rather than drawing fresh random feedback — makes the bound kernel
+        reproduce that credit's layered path; an unbound backend keeps the
+        legacy standalone FA step.
+        """
+        credit = getattr(system, "credit", None)
+        init_feedback = getattr(credit, "_init_feedback_weights", None)
+        if callable(init_feedback):
+            init_feedback(system.geometry)
+        weights = getattr(credit, "_feedback_weights", None)
+        if not weights:
+            return
+        captured: list[Tensor] = []
+        for layer in self._layers:
+            source = getattr(layer, "source", None)
+            tensor = weights.get(source[0]) if source else None
+            if tensor is None:
+                return
+            captured.append(tensor.detach().clone())
+        config = getattr(credit, "config", None)
+        self._feedback_weights = captured
+        self._loss_fn = getattr(system, "loss_fn", None)
+        self._credit_norm = str(getattr(config, "credit_norm", "none"))
+        self._adaptive_feedback = bool(getattr(config, "adaptive_feedback", False))
+        self._feedback_lr = float(getattr(config, "feedback_lr", 0.05))
+        self._reference_aligned = True
 
     def _extract_layers(self, geometry) -> list[LinearView]:
         return linear_views(geometry)
@@ -163,8 +206,10 @@ class FAKernelBackend:
         """Execute one training step using contrastive FA."""
         # Run forward to get activations
         _, activations = self.forward(x)
-        # Compute error
         output = activations[-1]
+        if self._reference_aligned:
+            return self._train_step_reference(output, activations, y)
+        # Compute error
         target_vec = one_hot_like(y, output)
         error = target_vec - output
         # FA backward: the fixed feedback pathways carry the output error
@@ -179,6 +224,69 @@ class FAKernelBackend:
             loss = error.pow(2).mean().item()
             acc = (output.argmax(-1) == y).float().mean().item()
         return {"loss": loss, "accuracy": acc}
+
+    def _train_step_reference(
+        self, output: Tensor, activations: list[Tensor], y: Tensor
+    ) -> dict[str, float]:
+        """One step of the bound credit's layered path (step-parity shape)."""
+        loss = compute_loss(self._loss_fn, output, y)
+        if output.requires_grad:
+            delta_out = torch.autograd.grad(loss, output)[0].detach()
+        else:
+            # No graph (frozen params): the analytic mean-CE delta. The
+            # parity gate still guards cells whose task loss is not CE.
+            probs = torch.softmax(output.detach(), dim=-1)
+            delta_out = (probs - one_hot_like(y, output)) / output.shape[0]
+        gradients = self._clip_weight_grads(
+            self._backward_reference(activations, delta_out)
+        )
+        self.update_weights(gradients, self._lr if hasattr(self, "_lr") else 0.01)
+        target = y.argmax(-1) if y.dim() > 1 else y
+        with torch.no_grad():
+            acc = (output.argmax(-1) == target).float().mean().item()
+        return {"loss": loss.item(), "accuracy": acc}
+
+    def _backward_reference(
+        self, activations: list[Tensor], delta_out: Tensor
+    ) -> dict[str, Tensor]:
+        """``RandomProjectionsCredit._layered_path``, mirrored: ``dL/dlogits``
+        walked through the bound feedback matrices with no activation
+        derivative, ``err.T @ a / batch`` per layer, weights only."""
+        batch = activations[0].shape[0]
+        err = self._norm([delta_out])[0]
+        gradients: dict[str, Tensor] = {}
+        for i in reversed(range(len(self._layers))):
+            gradients[f"layers.{i}.weight"] = err.T @ activations[i] / batch
+            if self._adaptive_feedback:
+                with torch.no_grad():
+                    self._feedback_weights[i].add_(
+                        self._feedback_lr * err.T @ activations[i].detach() / batch
+                    )
+            if i:
+                err = self._norm([err @ self._feedback_weights[i]], [activations[i]])[0]
+        return gradients
+
+    def _norm(
+        self, grads: list[Tensor], refs: list[Tensor] | None = None
+    ) -> list[Tensor]:
+        """The bound credit's ``credit_norm`` (identity at ``"none"``)."""
+        if self._credit_norm == "none":
+            return grads
+        from computronium.ontology._utils import apply_norm
+
+        return apply_norm(grads, self._credit_norm, refs)
+
+    def _clip_weight_grads(self, gradients: dict[str, Tensor]) -> dict[str, Tensor]:
+        """Global-norm clip over weight grads (``ClippingMixin`` semantics)."""
+        if self._grad_clip <= 0 or not gradients:
+            return gradients
+        total = torch.linalg.vector_norm(
+            torch.stack([g.norm() for g in gradients.values()])
+        )
+        if total > self._grad_clip:
+            scale = self._grad_clip / (total + 1e-8)
+            return {name: grad * scale for name, grad in gradients.items()}
+        return gradients
 
     def forward(self, x: Tensor) -> tuple[Tensor, list[Tensor]]:
         """Forward pass returning output and per-layer activations.
