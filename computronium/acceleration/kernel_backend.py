@@ -42,19 +42,7 @@ class AlgorithmFamily(StrEnum):
     TILE = "tile"
     MEP = "mep"
     PCALM = "pcalm"
-    O1MEMORY = "o1memory"
     BACKPROP = "backprop"
-    # Contrastive kernel families (distinct from standard backends for coexistence)
-    FA_CONTRASTIVE = "fa_contrastive"
-    HEBBIAN_CONTRASTIVE = "hebbian_contrastive"
-    FF_CONTRASTIVE = "ff_contrastive"
-    PEPITA_CONTRASTIVE = "pepita_contrastive"
-    TP_CONTRASTIVE = "tp_contrastive"
-    PC_CONTRASTIVE = "pc_contrastive"
-    SNN_CONTRASTIVE = "snn_contrastive"
-    TILE_CONTRASTIVE = "tile_contrastive"
-    MEP_CONTRASTIVE = "mep_contrastive"
-    O1MEMORY_CONTRASTIVE = "o1memory_contrastive"
 
 
 class HardwareTarget(StrEnum):
@@ -114,17 +102,13 @@ class KernelConfig:
     # SNN: num_steps, spike_grad, tau_mem, tau_syn
     # Tile: neurons_per_tile, tiles_per_layer, num_hidden_layers
     # MEP: ns_steps, rank_frac, fisher_damping, loss_type
-    # O1Memory: loss_type, softmax_temperature
     # Backprop: grad_clip, accumulation_steps
     extra: dict[str, object] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if self.algorithm == AlgorithmFamily.EQPROP and self.settle_steps == 0:
             object.__setattr__(self, "settle_steps", 30)
-        if (
-            self.algorithm in {AlgorithmFamily.MEP, AlgorithmFamily.O1MEMORY}
-            and self.settle_steps == 0
-        ):
+        if self.algorithm == AlgorithmFamily.MEP and self.settle_steps == 0:
             object.__setattr__(self, "settle_steps", 30)
 
 

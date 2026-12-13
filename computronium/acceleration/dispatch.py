@@ -338,9 +338,8 @@ def _attachable(system: _DispatchableSystem, backend_cls: type) -> bool:
 
     Two independent requirements, and both are ordinary rather than exceptional.
 
-    A backend must have a ``train_step``: the contrastive kernels are op-level
-    and expose a fused update only, so they are reachable from a parity test via
-    ``variant=`` and not from a factory.
+    A backend must have a ``train_step`` and a ``bind_system``: op-level
+    kernels expose a fused update only and cannot serve a composed system.
 
     The system must be able to *take* a backend, i.e. its ``train_step`` must
     consult one. A preset that owns a private layer stack and copies the
@@ -360,8 +359,6 @@ def finish_with_backend(
     system: _DispatchableSystem,
     spec: ImplementationSpec,
     requested: str = "auto",
-    *,
-    variant: str | None = None,
 ) -> _DispatchableSystem:
     """Resolve the rung, attach the backend it names, and return ``system``.
 
@@ -381,7 +378,6 @@ def finish_with_backend(
         system: the composed system to attach to.
         spec: the algorithm spec whose rung is being resolved.
         requested: ``"auto"``, ``"reference"``, ``"kernel"``, or a technology.
-        variant: an orthogonal variant choice, e.g. ``"contrastive"``.
 
     Returns:
         ``system``, with the resolved backend attached when there is one.
@@ -408,7 +404,7 @@ def finish_with_backend(
 
     backend_cls: type | None = None
     if resolution.selected.rung == "kernel":
-        backend_cls = select_backend_class(coordinate, variant)
+        backend_cls = select_backend_class(coordinate)
         if backend_cls is not None and not _attachable(system, backend_cls):
             kernel = backend_cls.__name__
             served = type(system).__name__

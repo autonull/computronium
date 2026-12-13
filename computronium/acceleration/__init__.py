@@ -3,7 +3,7 @@ Acceleration Module for Bioplausible
 
 Provides multiple acceleration backends for Equilibrium Propagation and
 all bio-plausible algorithm families:
-EqProp, FA, Hebbian, FF, PEPITA, TP, PC, SNN, Tile, MEP, O1Memory, Backprop.
+EqProp, FA, Hebbian, FF, PEPITA, TP, PC, SNN, Tile, MEP, Backprop.
 
 Backends (in order of priority for speed):
     1. Triton Kernels: Custom GPU kernels for fused operations (fastest)
@@ -63,7 +63,6 @@ from computronium.acceleration.compile import (
     compile_settling_loop,
     get_compile_config,
 )
-from computronium.acceleration.contrastive_kernels import register_contrastive_kernels
 from computronium.acceleration.contrastive_primitives import (
     conductance_matmul,
     forward_forward_goodness,
@@ -126,71 +125,15 @@ def _register_standard_kernels() -> None:  # ruff: ignore[non-empty-init-module]
             "SNNKernelBackend",
         ),
         (
-            AlgorithmFamily.TILE,
-            "computronium.acceleration.tile_kernels",
-            "TileKernelBackend",
-        ),
-        (
             AlgorithmFamily.MEP,
             "computronium.acceleration.mep_kernels",
             "MEPKernelBackend",
-        ),
-        (
-            AlgorithmFamily.O1MEMORY,
-            "computronium.acceleration.mep_kernels",
-            "O1MemoryEPv2KernelBackend",
         ),
     )
     for family, module_path, class_name in standard_kernels:
         backend_cls = getattr(importlib.import_module(module_path), class_name)
         for hardware in HardwareTarget:
             KernelRegistry.register(family, hardware, backend_cls)
-    # Also register contrastive kernels under their distinct family keys
-    register_contrastive_kernels()
-
-
-def get_algorithm_kernels() -> dict[str, type[object]]:  # ruff: ignore[non-empty-init-module]
-    """Bind every family and return its backend class, keyed by family value."""
-    # This function is kept for backwards compatibility but the dispatch layer
-    # now uses coordinate matching (select_backend_class) instead of family lookups.
-    standard_kernels: tuple[tuple[str, str, str], ...] = (
-        (
-            "eqprop",
-            "computronium.acceleration.eqprop_kernel_backend",
-            "EqPropKernelBackend",
-        ),
-        (
-            "backprop",
-            "computronium.acceleration.backprop_kernels",
-            "BackpropKernelBackend",
-        ),
-        ("fa", "computronium.acceleration.fa_kernels", "FAKernelBackend"),
-        (
-            "hebbian",
-            "computronium.acceleration.hebbian_kernels",
-            "HebbianKernelBackend",
-        ),
-        ("ff", "computronium.acceleration.ff_kernels", "FFKernelBackend"),
-        ("pepita", "computronium.acceleration.ff_kernels", "PEPITAKernelBackend"),
-        ("tp", "computronium.acceleration.tp_kernels", "TPKernelBackend"),
-        ("pc", "computronium.acceleration.pc_kernels", "PCKernelBackend"),
-        ("snn", "computronium.acceleration.snn_kernels", "SNNKernelBackend"),
-        ("tile", "computronium.acceleration.tile_kernels", "TileKernelBackend"),
-        ("mep", "computronium.acceleration.mep_kernels", "MEPKernelBackend"),
-        (
-            "o1memory",
-            "computronium.acceleration.mep_kernels",
-            "O1MemoryEPv2KernelBackend",
-        ),
-    )
-    out: dict[str, type] = {}
-    for name, module_path, class_name in standard_kernels:
-        out[name] = getattr(importlib.import_module(module_path), class_name)
-    # Also include contrastive kernels
-    from computronium.acceleration.contrastive_kernels import get_contrastive_kernels
-
-    out.update(get_contrastive_kernels())
-    return out
 
 
 # The one stated call site for the binding layer (TODO36 §4.3). Every family is
@@ -226,7 +169,6 @@ __all__ = [
     "dispatch_kernel",
     "enable_tf32",
     "forward_forward_goodness",
-    "get_algorithm_kernels",
     "get_backend",
     "get_compile_config",
     "get_dispatcher",

@@ -119,7 +119,7 @@ def _backend(module: str, name: str) -> type:
 
 
 def select_backend_class(  # ruff: ignore[too-many-return-statements, complex-structure] - the dispatch arms are the table
-    key: DispatchKey, variant: str | None = None
+    key: DispatchKey,
 ) -> type | None:
     """The backend class that serves ``key``, or ``None`` if none does.
 
@@ -132,8 +132,6 @@ def select_backend_class(  # ruff: ignore[too-many-return-statements, complex-st
 
     Args:
         key: a coordinate from :func:`key_of`.
-        variant: an orthogonal variant choice (``"contrastive"``), not an
-            algorithm identity. ``None`` selects the standard backend.
 
     Returns:
         The backend class, or ``None`` when the coordinate has no arm. A
@@ -143,43 +141,43 @@ def select_backend_class(  # ruff: ignore[too-many-return-statements, complex-st
     _geometry, _dynamics, credit, _update, plasticity = key
     match key:
         case (_, "energy_minimization", "thermodynamic_contrast", _, _):
-            return _variant(variant, "eqprop_kernel_backend", "EqPropKernelBackend")
+            return _backend("eqprop_kernel_backend", "EqPropKernelBackend")
         case (_, "predictive_settling", "local_goodness", _, _):
-            return _variant(variant, "pc_kernels", "PCKernelBackend")
+            return _backend("pc_kernels", "PCKernelBackend")
         case (_, "instantaneous", "random_projections", _, _):
-            return _variant(variant, "fa_kernels", "FAKernelBackend")
+            return _backend("fa_kernels", "FAKernelBackend")
         case (_, "spike_integration", "temporal_trace", _, _):
-            return _variant(variant, "snn_kernels", "SNNKernelBackend")
+            return _backend("snn_kernels", "SNNKernelBackend")
         case (_, "instantaneous", "local_goodness", _, _):
-            return _variant(variant, "ff_kernels", "FFKernelBackend")
+            return _backend("ff_kernels", "FFKernelBackend")
         case (_, "instantaneous", "pepita", _, _):
-            return _variant(variant, "ff_kernels", "PEPITAKernelBackend")
+            return _backend("ff_kernels", "PEPITAKernelBackend")
         case (_, "predictive_settling", "target_inversion", _, _):
-            return _variant(variant, "tp_kernels", "TPKernelBackend")
+            return _backend("tp_kernels", "TPKernelBackend")
         case (_, "pc_alm", "pc_alm", _, _):
-            return _variant(variant, "bound_backends", "PCALMKernelBackend")
+            return _backend("bound_backends", "PCALMKernelBackend")
         case ("tile_mesh", "instantaneous", _, _, _):
-            return _variant(variant, "bound_backends", "TileMeshKernelBackend")
+            return _backend("bound_backends", "TileMeshKernelBackend")
         case (_, _, _, _, "fast_weights"):
-            return _variant(variant, "bound_backends", "FastWeightKernelBackend")
+            return _backend("bound_backends", "FastWeightKernelBackend")
         case ("feedforward", "instantaneous", _, _, _):
-            return _instantaneous(variant, credit, plasticity)
+            return _instantaneous(credit, plasticity)
         case _:
             return None
 
 
-def _instantaneous(variant: str | None, credit: str, plasticity: str) -> type | None:
+def _instantaneous(credit: str, plasticity: str) -> type | None:
     """The single-pass coordinates, which are told apart by credit alone."""
     match credit:
         case "gradient":
-            return _gradient_rung(variant, plasticity)
+            return _gradient_rung(plasticity)
         case "temporal_trace":
-            return _variant(variant, "hebbian_kernels", "HebbianKernelBackend")
+            return _backend("hebbian_kernels", "HebbianKernelBackend")
         case _:
             return None
 
 
-def _gradient_rung(variant: str | None, plasticity: str) -> type | None:
+def _gradient_rung(plasticity: str) -> type | None:
     """``gradient`` credit is shared by four algorithms, so plasticity decides.
 
     Backprop and routing (MEP) differ *only* in plasticity, which is why
@@ -188,26 +186,11 @@ def _gradient_rung(variant: str | None, plasticity: str) -> type | None:
     """
     match plasticity:
         case "null":
-            return _variant(variant, "backprop_kernels", "BackpropKernelBackend")
+            return _backend("backprop_kernels", "BackpropKernelBackend")
         case "routing":
-            return _variant(variant, "mep_kernels", "MEPKernelBackend")
+            return _backend("mep_kernels", "MEPKernelBackend")
         case _:
             return None
-
-
-def _variant(variant: str | None, module: str, standard: str) -> type | None:
-    """The standard backend, or its contrastive sibling when ``variant`` asks.
-
-    ``None`` when the coordinate has no such variant: backprop and EqProp were
-    never given one, and a variant that silently resolved to the standard kernel
-    would report a contrastive run that never happened.
-    """
-    if variant != "contrastive":
-        return _backend(module, standard)
-    from computronium.acceleration import contrastive_kernels
-
-    sibling = standard.removesuffix("KernelBackend") + "ContrastiveKernel"
-    return getattr(contrastive_kernels, sibling, None)
 
 
 def _parameter(system: _DispatchableSystem) -> Tensor | None:

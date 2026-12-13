@@ -1,6 +1,6 @@
-"""MEP Kernel Suite: Muon/Dion/Fisher + EP Settle + O1Memory Analytic.
+"""MEP Kernel Suite: Muon/Dion/Fisher + EP Settle.
 
-Triton-accelerated kernels for MEP presets and O1MemoryEPv2.
+Triton-accelerated kernels for MEP presets.
 """
 
 from __future__ import annotations
@@ -53,7 +53,7 @@ def _cfg_str(config: KernelConfig, key: str, default: str) -> str:
 
 
 class MEPKernelBackend:
-    """MEP kernel backend for Muon, Dion, Fisher, EP settling, and O1Memory."""
+    """MEP kernel backend for Muon, Dion, Fisher, and EP settling."""
 
     name = AlgorithmFamily.MEP
     supported_dtypes = (torch.float32, torch.float16, torch.bfloat16)
@@ -524,225 +524,6 @@ class MEPKernelBackend:
         return self._last_settle_telemetry
 
 
-# ============================================================
-# O1Memory EPv2 Kernel Backend (specialized)
-# ============================================================
-
-
-class O1MemoryEPv2KernelBackend:
-    """O1MemoryEPv2 kernel backend: analytic gradients + manual settle."""
-
-    name = AlgorithmFamily.O1MEMORY
-    supported_dtypes = (torch.float32, torch.float16, torch.bfloat16)
-    supports_autograd = False
-    requires_settle = True
-    memory_complexity = "O(1)"
-    available = True
-    complexity_verified = (
-        False  # declared class; measured ladder pending (docs/BENCHMARKS.md)
-    )
-    locality_level = LocalityLevel.EQUILIBRIUM
-    supports_momentum = True
-
-    def __init__(self) -> None:
-        self._config: KernelConfig | None = None
-        self._transition_modules: list[LinearView] = []
-        self._loss_type: str = "mse"
-        self._softmax_temp: float = 1.0
-        self._beta: float = 0.5
-        self._settle_steps: int = 30
-        self._settle_lr: float = 0.1
-        self._momentum: float = 0.0
-        self._velocity: dict[str, Tensor] = {}
-        self._device: torch.device = torch.device("cpu")
-        self._dtype: torch.dtype = torch.float32
-        self._last_settle_telemetry: dict[str, object] | None = None
-
-    def initialize(self, config: KernelConfig) -> None:
-        self._config = config
-        self._device = torch.device(
-            "cuda"
-            if config.hardware in {HardwareTarget.CUDA, HardwareTarget.TRITON}
-            else "cpu"
-        )
-        self._dtype = config.dtype
-
-        self._loss_type = _cfg_str(config, "loss_type", "mse")
-        self._softmax_temp = _cfg_float(config, "softmax_temperature", 1.0)
-        self._beta = config.beta
-        self._settle_steps = config.settle_steps or _cfg_int(config, "settle_steps", 30)
-        self._settle_lr = _cfg_float(config, "settle_lr", 0.1)
-        self._momentum = _cfg_float(config, "momentum", 0.0)
-        self._velocity = {}
-
-    def set_model_ref(self, transition_modules: list[LinearView]) -> None:
-        self._transition_modules = transition_modules
-
-    def bind_system(self, system: System) -> None:
-        """Bind the kernel to a System's geometry. See :meth:`MEPKernelBackend.bind_system`."""
-        layers = linear_views(system.geometry)
-        if layers:
-            self.set_model_ref(layers)
-
-    def train_step(self, x: Tensor, y: Tensor) -> dict[str, float]:
-        """Execute one training step using O1Memory contrastive learning."""
-        if not self._transition_modules:
-            return {"loss": 0.0, "accuracy": 0.0}
-        # Free phase: forward pass through transition modules
-        free_states = self._forward_chain(x)
-        # Nudged phase: forward pass with output nudging
-        nudged_states = self._forward_chain(x)
-        # Nudge output toward target
-        target_vec = one_hot_like(y, nudged_states[-1])
-        nudged_states[-1] += self._beta * (target_vec - nudged_states[-1])
-        # Contrastive update
-        gradients = self.backward_contrastive(free_states, nudged_states)
-        self.update_weights(gradients, 1.0)
-        # Return metrics
-        with torch.no_grad():
-            loss = (nudged_states[-1] - target_vec).pow(2).mean().item()
-            acc = (nudged_states[-1].argmax(-1) == y).float().mean().item()
-        return {"loss": loss, "accuracy": acc}
-
-    def _forward_chain(self, x: Tensor) -> list[Tensor]:
-        """Forward pass through chain of modules, returning per-layer activations."""
-        acts = [x]
-        h = x
-        for module in self._transition_modules:
-            h = module(h)
-            acts.append(h)
-        return acts
-
-    def settle_manual_o1(
-        self,
-        states: list[Tensor],
-        x: Tensor,
-        steps: int | None = None,
-    ) -> tuple[list[Tensor], dict[str, float]]:
-        """Manual O(1) memory settle using energy gradient descent."""
-        steps = steps or self._settle_steps
-
-        telemetry = {"steps": steps, "converged": False, "final_delta": 0.0}
-
-        for step in range(steps):
-            # Compute energy gradient analytically
-            grads = self.analytic_state_grad(states, x)
-
-            # Update states
-            max_delta = 0.0
-            for i, (state, grad) in enumerate(zip(states, grads)):
-                new_state = state - self._settle_lr * grad
-                delta = (new_state - state).abs().max().item()
-                max_delta = max(max_delta, delta)
-                states[i] = new_state
-
-            if step > 5 and max_delta < 1e-4:
-                telemetry["converged"] = True
-                telemetry["steps"] = step + 1
-                telemetry["final_delta"] = max_delta
-                break
-
-        telemetry["final_delta"] = max_delta
-        self._last_settle_telemetry = telemetry
-        return states, telemetry
-
-    def analytic_state_grad(
-        self,
-        states: list[Tensor],
-        target: Tensor,
-    ) -> list[Tensor]:
-        """Analytic gradient of energy w.r.t states."""
-        target = target.to(device=self._device, dtype=self._dtype)
-        grads: list[Tensor] = []
-
-        # Output gradient
-        output_state = states[-1]
-        if self._loss_type == "mse":
-            grad = output_state - target
-        elif self._loss_type == "ce":
-            probs = torch.softmax(output_state / self._softmax_temp, dim=-1)
-            grad = probs - target
-        else:
-            grad = output_state - target
-        grads.append(grad)
-
-        # Backprop through transitions
-        for i in range(len(self._transition_modules) - 1, -1, -1):
-            module = self._transition_modules[i]
-            state = states[i]
-
-            if hasattr(module, "weight"):
-                weight = module.weight  # type: ignore[attr-defined]
-                grad = grads[-1] @ weight.data if weight is not None else grads[-1]  # type: ignore[operator]
-            else:
-                grad = grads[-1]
-
-            # Activation derivative
-            if hasattr(module, "activation"):
-                act = module.activation  # type: ignore[attr-defined]
-                if act is not None:
-                    grad *= _activation_deriv(state, act)  # type: ignore[arg-type]
-
-            grads.append(grad)
-
-        return list(reversed(grads))
-
-    def backward_contrastive(
-        self,
-        free_states: list[Tensor],
-        nudged_states: list[Tensor],
-    ) -> dict[str, Tensor]:
-        """Contrastive update from free and nudged states."""
-        # Simplified: only update the first transition module
-        delta = contrastive_hebbian_update(
-            free_states[0],
-            free_states[1],
-            nudged_states[0],
-            nudged_states[1],
-            0.01,
-            self._beta,  # lr, beta
-        )
-        return {"transition.0.weight": delta}
-
-    def _apply_gradient(self, idx: int, attr: str, grad: Tensor, lr: float) -> None:
-        """Apply gradient to module weight or bias."""
-        module = self._transition_modules[idx]
-        if hasattr(module, attr):
-            tensor = getattr(module, attr)
-            if tensor is not None:
-                name = f"transition.{idx}.{attr}"
-                tensor.add_(
-                    lr * heavy_ball(self._velocity, name, tensor, grad, self._momentum)
-                )
-
-    def update_weights(self, gradients: dict[str, Tensor], lr: float = 1.0) -> None:
-        with torch.no_grad():
-            for name, grad in gradients.items():
-                if "weight" in name:
-                    parts = name.split(".")
-                    if parts[0] == "transition":
-                        idx = int(parts[1])
-                        self._apply_gradient(idx, "weight", grad, lr)
-                elif "bias" in name:
-                    parts = name.split(".")
-                    if parts[0] == "transition":
-                        idx = int(parts[1])
-                        self._apply_gradient(idx, "bias", grad, lr)
-
-    def get_memory_stats(self) -> dict[str, float | None]:
-        total_params = sum(
-            p.numel() for m in self._transition_modules for p in m.parameters()
-        )
-        return {
-            "params_mb": total_params * 4 / 1e6,
-            "states_mb": 0.0,
-        }
-
-    def get_settle_telemetry(self) -> dict[str, object] | None:
-        """Return the most recent O(1) settle loop's telemetry, if any."""
-        return self._last_settle_telemetry
-
-
 def _activation_deriv(state: Tensor, activation: str) -> Tensor:
     if activation == "relu":
         return (state > 0).float()
@@ -761,4 +542,4 @@ def _activation_deriv(state: Tensor, activation: str) -> Tensor:
 # Register backends for all HardwareTargets
 
 
-__all__ = ["MEPKernelBackend", "O1MemoryEPv2KernelBackend"]
+__all__ = ["MEPKernelBackend"]

@@ -116,7 +116,7 @@ def test_the_transposed_grid_class_is_closed_in_one_place() -> None:
     from test_grid_convention import TILED_KERNELS, test_the_census_is_not_empty
 
     test_the_census_is_not_empty()
-    assert len(TILED_KERNELS) == 14
+    assert len(TILED_KERNELS) == 13
 
 
 # ── class 2: a rank-1 product written as a contraction ──────────────────────
@@ -399,10 +399,9 @@ def _exported_twins() -> dict[str, Path]:
 
 
 UNCALLED = {
-    # Deliberately unbound: two rows would displace a bound backend for the whole
-    # family, and the contrastive ten share (family, hardware) keys (TODO36 §4.3).
+    # Deliberately unbound: registering it would displace the bound backend
+    # for the whole family (TODO36 §4.3).
     "ThreeFactorKernelBackend": "a Hebbian variant; registering it replaces the family's backend",
-    "ContrastiveKernel": "one of the ten contrastive classes, same keys as the standard backends",
     # No consumer anywhere in the tree. Each is a torch twin, so each is a rule
     # that nothing has ever checked against a kernel (§4.5's class 4).
     "EqPropKernelBPTT": "a BPTT rung with no consumer",
@@ -412,16 +411,14 @@ UNCALLED = {
     "phase_encode": "a contrastive twin nothing calls",
     "target_propagation_target": "a contrastive twin nothing calls",
     # Triton helper functions exported for direct use but not launched as kernels.
-    "dfa_feedback_projection_triton": "Triton helper for DFA feedback projection; launched via DFAKernelBackend",
-    "dfa_batched_outer_triton": "Triton helper for DFA batched outer product; launched via DFAKernelBackend",
     "tp_transpose_feedback_triton": "Triton helper for TP transpose feedback; launched via TPKernelBackend",
     "tp_batched_outer_triton": "Triton helper for TP batched outer product; launched via TPKernelBackend",
-    # §4.6: Tile tensor launchers exported from tile_kernels.py — launchers are
-    # the artifact other work should use (§36 §8.20); they are reachable from
-    # TileKernelBackend but not directly imported by tests.
-    "tile_activity_update": "tile launcher; used via TileKernelBackend",
-    "tile_contrastive_update": "tile launcher; used via TileKernelBackend",
-    "tile_prediction": "tile launcher; used via TileKernelBackend",
+    # §4.6: Tile tensor launchers exported from tile_kernels.py — the tile
+    # family's compile surface (GPU_TESTED in test_triton_availability);
+    # composed tile cells train through the bound TileMesh backend.
+    "tile_activity_update": "tile launcher; tile family compile surface",
+    "tile_contrastive_update": "tile launcher; tile family compile surface",
+    "tile_prediction": "tile launcher; tile family compile surface",
 }
 
 
@@ -474,9 +471,9 @@ REF_UNCALLED = {
 
 def _compute_ref_uncalled_twins() -> set[str]:
     """Compute uncalled twins in reference modules (session-scoped)."""
-    from computronium.acceleration import get_algorithm_kernels
+    from computronium.acceleration.kernel_backend import KernelRegistry
 
-    bound = set(get_algorithm_kernels().keys())
+    bound = {family.value for family in KernelRegistry._backends}
     twins = _exported_ref_twins()
     used: set[str] = set()
     skip_dirs = {".venv", "build", "__pycache__", ".pytest_cache", ".git"}

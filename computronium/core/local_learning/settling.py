@@ -283,7 +283,6 @@ class SettleProtocol(Protocol):
     - Family A: single-hidden-state (EqProp, LoopedMLP)
     - Family B: activations-list (StandardEqProp, DirectedEP)
     - Energy-based: PCN, Tile, Hopfield
-    - O(1) Memory: O1MemoryEPv2 analytic
     - EP: MEP EP settling
 
     Implementations provide algorithm-specific dynamics; the shared

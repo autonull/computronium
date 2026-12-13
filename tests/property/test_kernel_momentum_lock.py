@@ -8,11 +8,10 @@ known gradients and compare against manual heavy-ball arithmetic; the
 refusal set asserts the remaining families declare nothing, so the attach
 gate keeps refusing momentum there.
 
-Phase 9 (TODO137 residual disposition): the three refusals with no reachable
-cell — legacy Tile, the contrastive variants, and armless DFA/O1 — are
-pinned here rather than left as prose: the Tile seam applies by name and
-refuses what it cannot apply, contrastive kernels expose no attach surface,
-and no dispatch arm selects DFA, O1MemoryEPv2, or the legacy Tile backend.
+Phase 10 (TODO137 purge): the classes that used to refuse momentum with no
+reachable cell — legacy TileKernelBackend, the contrastive variants,
+DFAKernelBackend, O1MemoryEPv2KernelBackend — are deleted, not refused:
+they had no dispatch arm and no production caller. What remains declares.
 """
 
 from __future__ import annotations
@@ -28,12 +27,7 @@ from computronium.acceleration.bound_backends import (
     PCALMKernelBackend,
     TileMeshKernelBackend,
 )
-from computronium.acceleration.contrastive_kernels import (
-    FAContrastiveKernel,
-    get_contrastive_kernels,
-)
 from computronium.acceleration.coordinate import DispatchKey, select_backend_class
-from computronium.acceleration.dfa_kernels import DFAKernelBackend
 from computronium.acceleration.eqprop_kernel_backend import EqPropKernelBackend
 from computronium.acceleration.fa_kernels import FAKernelBackend
 from computronium.acceleration.ff_kernels import (
@@ -47,15 +41,10 @@ from computronium.acceleration.kernel_backend import (
     HardwareTarget,
     KernelConfig,
 )
-from computronium.acceleration.mep_kernels import (
-    MEPKernelBackend,
-    O1MemoryEPv2KernelBackend,
-)
+from computronium.acceleration.mep_kernels import MEPKernelBackend
 from computronium.acceleration.pc_kernels import PCKernelBackend
 from computronium.acceleration.snn_kernels import SNNKernelBackend
-from computronium.acceleration.tile_kernels import TileKernelBackend
 from computronium.acceleration.tp_kernels import TPKernelBackend
-from computronium.core.local_learning.builder import TileAlgorithm, TileAlgorithmConfig
 
 MOMENTUM = 0.9
 
@@ -69,7 +58,7 @@ def _layer() -> SimpleNamespace:
 
 def _backend(cls: type, layer: SimpleNamespace):
     backend = cls()
-    if cls in {MEPKernelBackend, O1MemoryEPv2KernelBackend}:
+    if cls is MEPKernelBackend:
         backend._transition_modules = [layer]
         names = ("transition.0.weight", "transition.0.bias")
     else:
@@ -105,8 +94,6 @@ _CASES = [
     (FFKernelBackend, "add_lr", 0.1, True),
     (PEPITAKernelBackend, "add_lr", 0.1, True),
     (MEPKernelBackend, "add_lr", 0.1, True),
-    (DFAKernelBackend, "sub", 0.1, True),
-    (O1MemoryEPv2KernelBackend, "add_lr", 0.1, True),
 ]
 
 
@@ -201,80 +188,14 @@ def test_bound_backends_declare_by_construction() -> None:
         assert cls.supports_momentum is True
 
 
-def test_undeclared_families_still_refuse_momentum() -> None:
-    """No declaration, no rung: the gate's refusal set stays honest."""
-    for cls in (TileKernelBackend,):
-        assert not getattr(cls, "supports_momentum", False)
+def test_all_remaining_families_declare_momentum() -> None:
+    """The refusal set is empty (TODO137 P10): non-declaring classes were deleted."""
     for cls in (
         BackpropKernelBackend,
-        DFAKernelBackend,
         EqPropKernelBackend,
         TPKernelBackend,
-        O1MemoryEPv2KernelBackend,
     ):
         assert cls.supports_momentum is True
-
-
-def _tile_algorithm() -> TileAlgorithm:
-    return TileAlgorithm(
-        TileAlgorithmConfig(
-            input_dim=4,
-            output_dim=2,
-            neurons_per_tile=2,
-            tiles_per_layer=1,
-            num_hidden_layers=1,
-        )
-    )
-
-
-def test_tile_legacy_seam_applies_by_name_and_buffers_nothing() -> None:
-    """Tile legacy: raw by-name step; a momentum extra stays inert (TODO137 P9)."""
-    algo = _tile_algorithm()
-    weight0 = algo.W_in.weight.detach().clone()
-    grad = torch.full_like(weight0, 0.25)
-    backend = TileKernelBackend()
-    backend.initialize(
-        KernelConfig(
-            algorithm=TileKernelBackend.name,
-            hardware=HardwareTarget.CPU,
-            dtype=torch.float32,
-            extra={"momentum": MOMENTUM},
-        )
-    )
-    backend.set_model_ref(algo)
-    backend.update_weights({"W_in.weight": grad}, 0.1)
-    backend.update_weights({"W_in.weight": grad}, 0.1)
-    torch.testing.assert_close(algo.W_in.weight.detach(), weight0 - 0.2 * grad)
-
-
-def test_tile_legacy_seam_refuses_unbound_and_unknown_names() -> None:
-    """No silent drops: unbound raises, unknown names apply nothing (TODO137 P9)."""
-    backend = TileKernelBackend()
-    with pytest.raises(RuntimeError, match="not bound"):
-        backend.train_step(torch.zeros(2, 4), torch.zeros(2, dtype=torch.long))
-    with pytest.raises(RuntimeError, match="not bound"):
-        backend.update_weights({"W_in.weight": torch.zeros(1)}, 0.1)
-
-    algo = _tile_algorithm()
-    before = algo.W_in.weight.detach().clone()
-    backend.set_model_ref(algo)
-    with pytest.raises(KeyError, match=r"tiles\.layer0"):
-        backend.update_weights(
-            {
-                "W_in.weight": torch.full_like(before, 0.25),
-                "tiles.layer0.tile0.weight": torch.zeros(1),
-            },
-            0.1,
-        )
-    torch.testing.assert_close(algo.W_in.weight.detach(), before)
-
-
-def test_contrastive_variants_declare_no_momentum_and_no_attach_surface() -> None:
-    """Contrastive kernels are op-level: no bind/train surface, no buffer."""
-    for name, cls in get_contrastive_kernels().items():
-        assert not getattr(cls, "supports_momentum", False), name
-        assert not hasattr(cls, "bind_system"), name
-        assert not hasattr(cls, "train_step"), name
 
 
 def _key(
@@ -305,28 +226,9 @@ _ARMED_KEYS: dict[str, DispatchKey] = {
 }
 
 
-def test_dispatch_arms_never_select_the_unreachable_backends() -> None:
-    """DFA/O1/legacy-Tile have no arm; FA and bound TileMesh serve their cells.
-
-    DFA's composed coordinate is the FA arm's coordinate (same preset, same
-    credit); O1 has no ontology coordinate; composed tile cells train
-    through the bound TileMesh arm. A future arm for any of them fails
-    here first (TODO137 P9).
-    """
+def test_every_armed_coordinate_resolves_to_a_backend() -> None:
+    """Every armed coordinate resolves; FA and bound TileMesh serve theirs."""
     served = {select_backend_class(key) for key in _ARMED_KEYS.values()}
     assert None not in served
-    for cls in (DFAKernelBackend, O1MemoryEPv2KernelBackend, TileKernelBackend):
-        assert cls not in served
     assert select_backend_class(_ARMED_KEYS["fa"]) is FAKernelBackend
     assert select_backend_class(_ARMED_KEYS["tile"]) is TileMeshKernelBackend
-
-
-def test_contrastive_variant_never_selects_an_attachable_backend() -> None:
-    """``variant="contrastive"`` resolves op-level only; the gate refuses it."""
-    sibling = select_backend_class(_ARMED_KEYS["fa"], variant="contrastive")
-    assert sibling is FAContrastiveKernel
-    assert not hasattr(sibling, "bind_system")
-    assert not hasattr(sibling, "train_step")
-    # Sibling derivation is by backend class name; TileMesh has no such name.
-    # The consequence is nil today: no contrastive class can attach either way.
-    assert select_backend_class(_ARMED_KEYS["tile"], variant="contrastive") is None
