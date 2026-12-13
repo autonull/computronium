@@ -111,7 +111,7 @@ class TestBackendNumericalParity:
         )
 
         alg_family = AlgorithmFamily(algorithm)
-        hw_list = KernelRegistry.list_for(alg_family)
+        hw_list = list(KernelRegistry._backends.get(alg_family, {}))
         assert HardwareTarget.CPU in hw_list, (
             f"{alg_family} has no CPU backend registered: {hw_list}"
         )

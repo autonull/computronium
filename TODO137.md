@@ -841,6 +841,32 @@ production/internal/test consumer remain in the package.
   `computronium/` + `tests/`. Net ≈ −200 lines. All eight are
   git-recoverable at this commit's parent.
 
+## Phase 22 (2026-12-13) — KernelRegistry readers deleted; register-only table
+
+Method-level consumer audit over every public method in the
+acceleration package (107 methods; diag:
+`scripts/probes/todo137_phase22_purge_diag.py`): all live except
+the three `KernelRegistry` readers Phase 18 kept
+(`has`/`list_for`/`list_all`). Qualified-reference counts: `has` 0
+callers, `list_all` 0, `list_for` exactly 1 (a test). The actual
+consumers already read `_backends` directly (truth lock, defect
+audit, conftest) and `register` is the sole production call, so the
+readers were a second surface over the same table. Deleted all
+three; the one test caller (`test_kernel_equivalence.py`) now
+enumerates `KernelRegistry._backends.get(family, {})` like the
+other three sites. `KernelRegistry` is now exactly what its
+docstring claims: `register` over `_backends`.
+
+- Docs: `docs/api/acceleration.md` registry sketch rewritten to the
+  register-only surface; its stale `KernelRegistry.get(...)`
+  example (dead since Phase 18) now enumerates `_backends` too.
+  Both kernel guides already carried no reader references.
+- Locks: kernel-equivalence+truth+reach+momentum+undefined-name+
+  ratchet 66 passed; defect-audit+all-implementations 183
+  passed/75 skipped. Ruff/pyright clean on changed source. Diag
+  after: zero refs to the three readers; `_backends` readers 4
+  (the migrated test joins the existing three).
+
 ## Progress
 
 | date | marker | evidence |
@@ -867,3 +893,4 @@ production/internal/test consumer remain in the package.
 | 2026-12-13 | Phase 19: salvage register + P18 archive | Operator audit of P18 deletions: one restore candidate (`enable_tf32`, not covered elsewhere — tracked in plan with first step, needs a call-site decision before restoring dead-code-free), all else archive-only with covered-elsewhere evidence (EqProp autograd shape untested/protocol-mismatched, maths in bound backend; profiler/autotune superseded by declared dispatch + census). Preserved P12-style: branch `archive/todo137-phase18-deleted-machinery` @ `746aac7b` + snapshots/resurrection register in `docs/archive/todo137_phase18_deleted/`. Docs-only; no code change. |
 | 2026-12-13 | Phase 20: enable_tf32 restored opt-in | Salvaged `enable_tf32` → `core/utils/device.py` (+ `core.utils` export, hermetic test). Unconditional `evaluate_cell` wiring tried and rejected on bench evidence (pepita val_acc drifted both rungs: ref 0.3129→0.3011, kernel 0.3228→0.2840; digits unchanged) — reverted, baseline numerics re-confirmed. Util is opt-in; callers own the precision change. Archive register updated. |
 | 2026-12-13 | Phase 21: isolated dead functions deleted | AST audit over `computronium/acceleration/`: 8 definitions with zero prod/test/internal callers (`contrastive_delta`/`contrastive_hebbian_update`/`stdp_update`, `grid.load_2d`, `infer_algorithm_family`, `registry.list_by_axis`, `triton_kernel_regime`, `status._compile_states`) deleted with their `__all__`/import residue; readme Registry sketch corrected + README regenerated. Re-audit: zero isolated definitions remain (P12 launchers, `activation_name`, `pcalm_settle_loop`, CLI chains verified live). Suites 128 + 209 passed/75 skipped + snippet 1; ruff/pyright clean; diag zero refs. |
+| 2026-12-13 | Phase 22: KernelRegistry readers deleted | Method-level audit (107 public methods): every method live except `KernelRegistry.has`/`list_for`/`list_all` (0/1/0 qualified callers; consumers already enumerate `_backends`). Deleted all three; sole test caller migrated to `_backends.get(...)`; API sketch + stale `KernelRegistry.get` example corrected. Suites 66 + 183 passed/75 skipped; ruff/pyright clean; diag zero refs. |

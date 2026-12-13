@@ -122,18 +122,14 @@ class HardwareTarget(StrEnum):
 
 ```python
 class KernelRegistry:
-    """Global registry for kernel backends."""
+    """Global registry for kernel backends: a registration table."""
+
+    _backends: ClassVar[dict[AlgorithmFamily, dict[HardwareTarget, type]]] = {}
 
     @classmethod
     def register(
         cls, algorithm: AlgorithmFamily, hardware: HardwareTarget, backend_cls: type
     ) -> None: ...
-    @classmethod
-    def has(cls, algorithm: AlgorithmFamily, hardware: HardwareTarget) -> bool: ...
-    @classmethod
-    def list_for(cls, algorithm: AlgorithmFamily) -> list[HardwareTarget]: ...
-    @classmethod
-    def list_all(cls) -> dict[AlgorithmFamily, list[HardwareTarget]]: ...
 ```
 
 **Usage:**
@@ -144,9 +140,9 @@ from computronium.acceleration.kernel_backend import (
     KernelRegistry,
 )
 
-# List hardware targets registered for a family, or check one target
-targets = KernelRegistry.list_for(AlgorithmFamily.MEP)
-assert KernelRegistry.has(AlgorithmFamily.MEP, HardwareTarget.CUDA)
+# Registration is the only write; readers enumerate the table directly
+targets = list(KernelRegistry._backends[AlgorithmFamily.MEP])
+assert HardwareTarget.CUDA in targets
 ```
 
 ---
@@ -297,8 +293,8 @@ from computronium.acceleration.kernel_backend import (
     KernelRegistry,
 )
 
-# Register (done automatically on import)
-backend = KernelRegistry.get(AlgorithmFamily.EQPROP, HardwareTarget.CPU)
+# Register (done automatically on import); readers enumerate the table
+backend = KernelRegistry._backends[AlgorithmFamily.EQPROP][HardwareTarget.CPU]
 ```
 
 ---

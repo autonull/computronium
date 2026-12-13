@@ -158,7 +158,10 @@ class KernelRegistry:
     standard families at import); selection at runtime is spec-declared
     via `acceleration/dispatch.py`, never probed here. The former
     auto-tune/benchmark selection machinery had no production caller
-    and was deleted in TODO137 P18.
+    and was deleted in TODO137 P18; the reader helpers kept then
+    (`has`/`list_for`/`list_all`) had no production caller either and
+    were deleted in TODO137 P22 — readers enumerate `_backends`
+    directly.
     """
 
     _backends: ClassVar[dict[AlgorithmFamily, dict[HardwareTarget, type]]] = {}
@@ -174,21 +177,6 @@ class KernelRegistry:
         if algorithm not in cls._backends:
             cls._backends[algorithm] = {}
         cls._backends[algorithm][hardware] = backend_cls
-
-    @classmethod
-    def has(cls, algorithm: AlgorithmFamily, hardware: HardwareTarget) -> bool:
-        """Check if a backend is registered."""
-        return algorithm in cls._backends and hardware in cls._backends[algorithm]
-
-    @classmethod
-    def list_for(cls, algorithm: AlgorithmFamily) -> list[HardwareTarget]:
-        """List registered hardware targets for an algorithm."""
-        return list(cls._backends.get(algorithm, {}).keys())
-
-    @classmethod
-    def list_all(cls) -> dict[AlgorithmFamily, list[HardwareTarget]]:
-        """List all registered backends."""
-        return {alg: list(hw.keys()) for alg, hw in cls._backends.items()}
 
 
 class LinearView:
