@@ -14,11 +14,14 @@ gradient) on digits added 2026-12-13 (TODO137 Phase 6) once its NaN
 (beta threading) was fixed and its bound step reproduced the reference
 step; EqProp (energy_minimization + thermodynamic_contrast) on digits
 added 2026-12-13 (TODO137 Phase 7) once its bound step reproduced the
-reference settle + contrast step. The rung
+reference settle + contrast step; SNN (spike_integration +
+temporal_trace) on digits added 2026-12-13 (TODO137 Phase 8) once its
+bound settle + timing-STDP step reproduced the reference (both inert
+at starting gains on digits — zero spikes, zero step). The rung
 actually run is recorded in the evaluation params; walltime and val_acc
-comparability are the questions. SNN seam is locked in
-``tests/property/test_kernel_momentum_lock.py``; its cell is inert at
-starting settings on digits (TODO136 F9/F10, TODO137 Phase 5 diag).
+comparability are the questions. The SNN cell is inert at starting
+settings on digits (TODO136 F9/F10, TODO137 Phase 8 diag: zero spikes
+at init scale, identical zero step both rungs).
 
 Run: uv run python scripts/probes/todo137_kernel_families_bench.py
 """
@@ -123,6 +126,15 @@ def main() -> None:
                 "digits",
                 dynamics="energy_minimization",
                 credit="thermodynamic_contrast",
+            ),
+            "digits",
+        ),
+        (
+            "snn/digits",
+            _coordinate(
+                "digits",
+                dynamics="spike_integration",
+                credit="temporal_trace",
             ),
             "digits",
         ),

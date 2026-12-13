@@ -247,6 +247,51 @@ biases through the same transform unclipped).
   coordinate; O1 has no ontology coordinate), SNN (spike settle mirror
   + Bernoulli rate-encoded spikes make one-step parity RNG-dependent).
 
+## Phase 8 (2026-12-13) — SNN bound mirror; gate replays RNG snapshot per side
+
+- Bound alignment (PC/TP recipe in `snn_kernels.py`): at `bind_system`
+  the kernel adopts the spike dynamics knobs (`max_steps`, `step_size`,
+  `threshold`) and the credit's STDP gains (`a_plus`/`a_minus`,
+  `tau_pre`/`tau_post`, per-parameter `grad_clip`). The aligned settle
+  mirrors the layerwise LIF loop (constant per-layer current,
+  spike-and-reset, per-step rasters); the timing credit is mirrored
+  step for step — eligibility traces per layer, first-layer
+  pre-synaptic rasters Bernoulli(sigmoid(x)) draws in raster order —
+  weights only, global-norm clipped, heavy ball. `forward()` is the
+  settled membrane output (the legacy backend exposed no `forward` at
+  all, so the gate detached it on sight). Alignment is refused
+  (legacy simulation retained) for recurrent geometry, homeostatic
+  scaling, and non-digital substrates.
+- Gate fix (`experiment/kernel/evaluate.py` `_rng_snapshot`/`_rng_restore`):
+  the parity probe snapshots the ambient (CPU+CUDA) RNG state before
+  the reference forward/step and restores it before the kernel side.
+  A stochastic step draws from the ambient stream; without replay the
+  kernel side samples the next stream position and the probe compares
+  two different steps (factory-shape cell measured: unmatched draws
+  cosine 0.979 vs replayed 1.0). Locked in
+  `test_step_parity_replays_the_rng_snapshot_for_the_kernel_side`.
+- Measured: diag before — no `forward`, kernel delta norms
+  5.26/5.47/0.28 against an identically zero reference step (zero
+  spike rasters at starting gains). After — forward max_abs_diff 0,
+  step identically zero on the digits cell. On a nonzero-spike factory
+  cell the mirror delta is exact under replay (cosine 1.0, max_abs 0).
+  Families bench: `snn/digits` rung=kernel, 2.86s vs reference 4.69s,
+  val_acc identical 0.1611 ep2 (both inert at starting gains); all
+  other bench families still attach in the same run.
+- Locks: new `test_snn_reference_parity_lock.py` (manual LIF settle +
+  trace arithmetic, seeded Bernoulli draws matched per side, 2-step
+  heavy ball, biases untouched) + gate replay lock above. Suites:
+  snn+momentum+attach+backend-reach+triton-availability 54 passed;
+  ruff/pyright clean on changed source files.
+- Still refusing / unreachable: Tile legacy backend (delegate method
+  missing tree-wide; bound TileMesh arm attaches by construction —
+  registry-only refusal), contrastive variants (no cell path; the
+  `variant="contrastive"` argument has no caller), DFA/O1 (no dispatch
+  arm: FA serves the `random_projections` coordinate, O1 has no
+  ontology coordinate). These three have no reachable cell left to
+  close; disposition is a documentation/cleanup decision, not a parity
+  mirror.
+
 ## Progress
 
 | date | marker | evidence |
@@ -259,3 +304,4 @@ biases through the same transform unclipped).
 | 2026-12-13 | Phase 5: Hebbian bound mirror + gate zero-step fix | Bound Hebbian kernel adopts geometry activation + `a_plus`/`a_minus`/credit clip; rate-STDP step mirrored weights-only (equal starting gains → both steps identically zero, forward exact). `_compare_deltas` now passes identical zero steps (cosine undefined at zero norm read as mismatch); zero-vs-nonzero still refuses, locked. Diag forward cosine 0.8008 → 1.0. Families bench: hebbian/digits rung=kernel 0.53s vs 0.66s reference, val_acc identical 0.1056 ep2; FA/FF/PC/TP/PEPITA still attach. Locks: new `test_hebbian_reference_parity_lock` + gate zero-step lock; momentum+hebbian+attach 23 passed, backend-reach green, pyright clean. Refusals sharpened in Phase 5 (SNN RNG-dependent parity; MEP NaN bisect first). |
 | 2026-12-13 | Phase 6: MEP beta fix + bound mirror with routing | `kernel_config_of` threads credit beta onto the `KernelConfig.beta` field (was extra-only; field default 0.0 made beta-dividing backends NaN on composed attaches). Bound MEP kernel mirrors nudged-output autograd (weights clipped, biases per `train_biases` unclipped, heavy ball) and adopts the routing law (ψ step + modulate); attach gate's reference step now engages plasticity for joint systems. Diag bitwise exact (was NaN; beta-fix-only legacy cosine 0.125). Families bench: mep/digits rung=kernel 0.38s vs 0.62s reference; val_acc 0.3722 vs 0.3639 ep2 (batch-order RNG from gate probe + Gumbel draws; step parity bitwise on identical batches). Locks: new `test_mep_reference_parity_lock` (gradient step, routing step by manual seeded arithmetic, beta threading); mep+momentum+attach 25 passed, backend-reach/attach/triton 39 passed, ruff/pyright clean. |
 | 2026-12-13 | Phase 7: EqProp bound mirror, declares momentum | Bound EqProp kernel mirrors the substrate-kernel settle (bottom-up + top-down relaxation, per-step output nudge) under the bound dynamics' driver (chunked-compiled boundary checks / eager per-step + energy clamp), then the contrast `(free − nudged)/β/batch` weights-only with global clip + heavy ball; `supports_momentum = True` (refusal set now Tile only), spec note corrected. Alignment refused for recurrent geometry, settle momentum, `credit_norm ≠ none`, non-digital substrates (legacy Adam path). Diag: forward cosine 0.340 → max_abs 3e-08, step cosine 0.031 → 1.0 (max_abs 7.5e-09). Families bench: eqprop/digits rung=kernel 1.39s vs 2.05s reference; val_acc 0.6222 vs 0.6194 ep2 (one-sample accumulated float divergence; probe-batch parity cosine 1.0); all other bench families still attach. Locks: new `test_eqprop_reference_parity_lock` (both drivers pinned, 2-step heavy ball); eqprop+momentum+attach+backend-reach+triton 54 passed, defect-audit+all-implementations 191 passed/75 skipped, ruff/pyright clean on changed source. Remaining: Tile legacy (delegate missing, registry-only), contrastive variants (no cell path), DFA/O1 (no arm), SNN (RNG-dependent parity). |
+| 2026-12-13 | Phase 8: SNN bound mirror + gate RNG replay | Bound SNN kernel mirrors the layerwise LIF settle and timing-asymmetric STDP (eligibility traces, Bernoulli(sigmoid(x)) first-layer draws, weights-only clip + heavy ball) and gains a `forward` (legacy had none — gate detached on sight). Gate `_rng_snapshot`/`_rng_restore`: probe snapshots ambient CPU+CUDA RNG before the reference side and restores before the kernel side, so stochastic steps compare like-for-like (factory cell: unmatched draws cosine 0.979, replayed 1.0). Diag: forward max_abs 0, step identically zero both sides on digits (zero rasters at starting gains); nonzero-spike factory mirror exact under replay. Families bench: snn/digits rung=kernel 2.86s vs 4.69s reference, val_acc identical 0.1611 ep2; all other families still attach. Locks: new `test_snn_reference_parity_lock` + gate replay lock; snn+momentum+attach+backend-reach+triton 54 passed, ruff/pyright clean. Remaining refusals have no reachable cell: Tile legacy (registry-only), contrastive variants (no caller), DFA/O1 (no arm) — disposition is cleanup/documentation, not parity. |

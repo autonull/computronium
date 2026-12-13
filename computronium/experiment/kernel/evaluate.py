@@ -317,14 +317,38 @@ def _kernel_matches_reference(
     return _check_step_parity(system, backend, alg_spec, probe_x, probe_y)
 
 
+def _rng_snapshot() -> tuple[torch.Tensor, list[torch.Tensor] | None]:
+    """(CPU, CUDA) RNG states so both probe sides start from one stream.
+
+    A stochastic step (SNN Bernoulli rate encoding, TODO137 Phase 8)
+    draws from the ambient generator: without replay the kernel side
+    samples a different stream position than the reference side saw,
+    and the probe compares two different steps. Restoring the snapshot
+    before the kernel side makes the comparison like-for-like, exactly
+    as separate seeded rung runs consume it.
+    """
+    cuda_states = torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None
+    return torch.get_rng_state(), cuda_states
+
+
+def _rng_restore(snapshot: tuple[torch.Tensor, list[torch.Tensor] | None]) -> None:
+    """Restore a snapshot taken by :func:`_rng_snapshot`."""
+    cpu_state, cuda_states = snapshot
+    torch.set_rng_state(cpu_state)
+    if cuda_states is not None:
+        torch.cuda.set_rng_state_all(cuda_states)
+
+
 def _check_forward_parity(
     system: Any, backend: Any, alg_spec: Any, probe_x: torch.Tensor
 ) -> bool:
     """Check that kernel forward matches reference forward."""
     from computronium.acceleration.parity import assert_parity
 
+    snapshot = _rng_snapshot()
     try:
         reference = system.forward(probe_x)
+        _rng_restore(snapshot)
         kernel_logits, _ = backend.forward(probe_x)
         assert_parity(reference, kernel_logits, alg_spec.parity)
     except Exception as exc:  # ruff: ignore[blind-except] - any mismatch keeps the reference
@@ -357,6 +381,7 @@ def _check_step_parity(
     if kernel_backend is not None:
         system.detach_kernel_backend()
 
+    snapshot = _rng_snapshot()
     try:
         # Joint (plastic) systems train through the P-axis in their own
         # train_step; the reference step must engage it too, or the gate
@@ -410,7 +435,9 @@ def _check_step_parity(
     if kernel_backend is not None:
         system.attach_kernel_backend(kernel_backend)
 
-    # Run kernel step
+    # Run kernel step from the same RNG stream position the reference
+    # step started at (TODO137 Phase 8: stochastic steps replay).
+    _rng_restore(snapshot)
     try:
         backend.train_step(probe_x, probe_y)
     except Exception as exc:

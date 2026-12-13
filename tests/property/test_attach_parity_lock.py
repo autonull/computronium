@@ -244,3 +244,65 @@ def test_identical_zero_steps_pass_the_parity_compare() -> None:
     assert evaluate._compare_deltas(spec, zeros, zeros.clone())
     assert not evaluate._compare_deltas(spec, zeros, moved)
     assert not evaluate._compare_deltas(spec, moved, zeros.clone())
+
+
+class _DrawSystem:
+    """One-parameter composed system for the step-parity probe."""
+
+    def __init__(self) -> None:
+        self.geometry = SimpleNamespace(
+            params={"0.weight": torch.nn.Parameter(torch.zeros(2))}
+        )
+        self._kernel_backend: object | None = None
+        self.substrate = self.dynamics = self.credit = self.update = None
+
+    def detach_kernel_backend(self) -> None:
+        self._kernel_backend = None
+
+    def attach_kernel_backend(self, backend: object) -> None:
+        self._kernel_backend = backend
+
+
+class _DrawBackend:
+    """Kernel side drawing the same ambient-RNG scalar as the reference."""
+
+    def __init__(self, system: _DrawSystem) -> None:
+        self._system = system
+
+    def train_step(self, _x: torch.Tensor, _y: torch.Tensor) -> dict[str, float]:
+        with torch.no_grad():
+            self._system.geometry.params["0.weight"] += torch.rand(())
+        return {"loss": 0.0}
+
+
+def test_step_parity_replays_the_rng_snapshot_for_the_kernel_side(monkeypatch) -> None:
+    """Both probe sides start from one stream position (TODO137 Phase 8).
+
+    A stochastic step draws Bernoulli spikes from the ambient generator;
+    without replay the kernel side samples the next stream position and
+    the probe compares two different steps. The gate snapshots before
+    the reference step and restores before the kernel step, so a kernel
+    consuming draws in the reference's order matches exactly.
+    """
+    import computronium.core.pipeline as pipeline_module
+
+    def fake_reference_step(
+        _substrate, geometry, _dynamics, _credit, _update, _x, _y, **_kwargs
+    ) -> dict[str, float]:
+        with torch.no_grad():
+            geometry.params["0.weight"] += torch.rand(())
+        return {}
+
+    monkeypatch.setattr(pipeline_module, "run_train_step", fake_reference_step)
+    system = _DrawSystem()
+    backend = _DrawBackend(system)
+    system._kernel_backend = backend
+    torch.manual_seed(3)
+    matches = evaluate._check_step_parity(
+        system,
+        backend,
+        SimpleNamespace(id="algorithm.fake"),
+        torch.zeros(1, 2),
+        torch.zeros(1, dtype=torch.long),
+    )
+    assert matches

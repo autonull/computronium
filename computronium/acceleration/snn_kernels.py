@@ -21,6 +21,7 @@ from computronium.acceleration.kernel_backend import (
     KernelConfig,
     LinearView,
     LocalityLevel,
+    clip_global_norm,
     heavy_ball,
     linear_views,
 )
@@ -64,6 +65,16 @@ class SNNKernelBackend:
         self._spike_grad: str = "surrogate"
         self._momentum: float = 0.0
         self._velocity: dict[str, Tensor] = {}
+        self._grad_clip: float = 0.0
+        self._lr: float = 0.01
+        self._reference_aligned: bool = False
+        self._settle_steps: int = 30
+        self._settle_step_size: float = 0.1
+        self._a_plus: float = 1.0
+        self._a_minus: float = 0.5
+        self._tau_pre: float = 0.9
+        self._tau_post: float = 0.9
+        self._credit_clip: float = 0.0
         self._last_settle_telemetry: dict[str, object] | None = None
 
     def initialize(self, config: KernelConfig) -> None:
@@ -85,6 +96,9 @@ class SNNKernelBackend:
         self._spike_grad = str(extra.get("spike_grad", "surrogate"))  # type: ignore[arg-type]
         self._momentum = float(extra.get("momentum", 0.0) or 0.0)  # type: ignore[arg-type]
         self._velocity = {}
+        self._grad_clip = float(extra.get("grad_clip", 0.0) or 0.0)  # type: ignore[arg-type]
+        self._lr = float(extra.get("learning_rate", 0.01) or 0.01)  # type: ignore[arg-type]
+        self._reference_aligned = False
 
     def set_model_ref(self, layers: list[LinearView]) -> None:
         self._layers = layers
@@ -94,12 +108,165 @@ class SNNKernelBackend:
         layers = self._extract_layers(system.geometry)
         if layers:
             self.set_model_ref(layers)
+            self._bind_reference(system)
+
+    def _bind_reference(self, system: System) -> None:
+        """Adopt the bound spike-integration + temporal-trace semantics.
+
+        The composed system's settle integrates each layer's constant
+        membrane current (LIF, reset on spike) and its credit is the
+        timing-asymmetric STDP over the per-layer spike rasters — the
+        input layer's pre-synaptic rasters Bernoulli rate-encoded from
+        ``sigmoid(x)``. When the bound system declares exactly that
+        over a plain feedforward digital stack (no homeostatic term),
+        the kernel mirrors it step for step; anything else keeps the
+        legacy simulation path and the parity gate decides.
+        """
+        credit_cfg = getattr(getattr(system, "credit", None), "config", None)
+        dynamics_cfg = getattr(getattr(system, "dynamics", None), "config", None)
+        if str(getattr(credit_cfg, "credit_type", "")) != "temporal_trace":
+            return
+        if str(getattr(dynamics_cfg, "dynamics_type", "")) != "spike_integration":
+            return
+        if getattr(credit_cfg, "homeostatic_scaling", False):
+            return
+        if not self._plain_stack_ok(system):
+            return
+        self._settle_steps = int(getattr(dynamics_cfg, "max_steps", self._settle_steps))
+        self._settle_step_size = float(getattr(dynamics_cfg, "step_size", 0.1))
+        self._threshold = float(getattr(dynamics_cfg, "threshold", 1.0))
+        self._a_plus = float(getattr(credit_cfg, "a_plus", 1.0))
+        self._a_minus = float(getattr(credit_cfg, "a_minus", 0.5))
+        self._tau_pre = float(getattr(credit_cfg, "tau_pre", 0.9))
+        self._tau_post = float(getattr(credit_cfg, "tau_post", 0.9))
+        self._credit_clip = float(getattr(credit_cfg, "grad_clip", 0.0) or 0.0)
+        self._reference_aligned = True
+
+    def _plain_stack_ok(self, system: System) -> bool:
+        """Whether the bound geometry is a plain feedforward digital stack."""
+        topology = str(
+            getattr(getattr(system.geometry, "config", None), "topology_type", "") or ""
+        )
+        if topology not in {"feedforward", ""}:
+            return False
+        if getattr(getattr(system.geometry, "config", None), "recurrent_weight", None):
+            return False
+        substrate = getattr(system, "substrate", None)
+        if substrate is not None and type(substrate).__name__ != "DigitalSubstrate":
+            return False
+        params = getattr(system.geometry, "params", None)
+        return params is not None and len(params) == 2 * len(self._layers)
+
+    def _settle_spikes(self, x: Tensor) -> tuple[list[Tensor], list[list[Tensor]]]:
+        """Layerwise LIF settle mirroring the reference dynamics:
+        constant per-layer current, membrane integration with reset,
+        per-step spike rasters per layer."""
+        h = x.to(device=self._device, dtype=self._dtype)
+        if h.dim() > 2:
+            h = h.view(h.size(0), -1)
+        acts: list[Tensor] = [h]
+        rasters: list[list[Tensor]] = []
+        for layer in self._layers:
+            current = h @ layer.weight.T
+            if layer.bias is not None:
+                current += layer.bias
+            v = torch.zeros_like(current)
+            layer_rasters: list[Tensor] = []
+            for _ in range(self._settle_steps):
+                v += self._settle_step_size * (-v + current)
+                spikes = v > self._threshold
+                layer_rasters.append(spikes.float())
+                v = torch.where(spikes, torch.zeros_like(v), v)
+            rasters.append(layer_rasters)
+            acts.append(v)
+            h = v
+        self._last_settle_telemetry = {
+            "steps": float(self._settle_steps),
+            "spikes": float(sum(r.sum().item() for layer in rasters for r in layer)),
+        }
+        return acts, rasters
+
+    def _timing_grads(
+        self, acts: list[Tensor], rasters: list[list[Tensor]]
+    ) -> dict[str, Tensor]:
+        """Timing-asymmetric STDP pseudo-gradients per weight.
+
+        Exponential eligibility traces over the rasters; the first
+        layer's pre-synaptic rasters are Bernoulli(sigmoid(input))
+        draws — the step's only RNG consumption, in raster order.
+        """
+        batch = acts[0].shape[0]
+        gradients: dict[str, Tensor] = {}
+        for idx, layer in enumerate(self._layers):
+            post = rasters[idx]
+            if idx == 0:
+                probs = torch.sigmoid(acts[0])
+                pre = [
+                    (torch.rand_like(probs) < probs).float() for _ in range(len(post))
+                ]
+            else:
+                pre = rasters[idx - 1]
+            name = f"layers.{idx}.weight"
+            if not pre or len(pre) != len(post) or not post:
+                gradients[name] = torch.zeros_like(layer.weight)
+                continue
+            pre_trace = torch.zeros_like(pre[0])
+            for spikes in pre:
+                pre_trace = self._tau_pre * pre_trace + spikes
+            post_trace = torch.zeros_like(post[0])
+            for spikes in post:
+                post_trace = self._tau_post * post_trace + spikes
+            pot = self._a_plus * (post[-1].T @ pre_trace) / batch
+            dep = self._a_minus * (post_trace.T @ pre[-1]) / batch
+            grad = -(pot - dep)
+            if self._credit_clip > 0 and (norm := grad.norm()) > self._credit_clip:
+                grad *= self._credit_clip / (norm + 1e-8)
+            gradients[name] = grad
+        return gradients
+
+    def _train_step_reference(self, x: Tensor, y: Tensor) -> dict[str, float]:
+        """One step of the bound timing-STDP credit: per-parameter credit
+        clip inside the credit, global-norm update clip, heavy ball —
+        weights only, mirroring the pipeline (``TemporalTraceCredit``
+        declares no bias pseudo-gradients)."""
+        with torch.no_grad():
+            acts, rasters = self._settle_spikes(x)
+            gradients = self._timing_grads(acts, rasters)
+            clipped = clip_global_norm(gradients, self._grad_clip)
+            for i, layer in enumerate(self._layers):
+                name = f"layers.{i}.weight"
+                layer.weight.sub_(
+                    self._lr
+                    * heavy_ball(
+                        self._velocity,
+                        name,
+                        layer.weight,
+                        clipped[name],
+                        self._momentum,
+                    )
+                )
+            target = y.argmax(-1) if y.dim() > 1 else y
+            target_on = target.to(self._device)
+            loss = torch.nn.functional.cross_entropy(acts[-1], target_on).item()
+            acc = (acts[-1].argmax(-1) == target_on).float().mean().item()
+        return {"loss": loss, "accuracy": acc, "free_accuracy": acc}
+
+    def forward(self, x: Tensor) -> tuple[Tensor, list[Tensor]]:
+        """The bound system's forward surface: settled membrane output
+        when reference-aligned, legacy spike-rate readout otherwise."""
+        if self._reference_aligned:
+            acts, _rasters = self._settle_spikes(x)
+            return acts[-1], acts
+        spike_trains, _traces, _telemetry = self.simulate(x)
+        return spike_trains[-1].mean(dim=-1), spike_trains
 
     def _extract_layers(self, geometry) -> list[LinearView]:
         return linear_views(geometry)
 
     def train_step(self, x: Tensor, y: Tensor) -> dict[str, float]:
         """Execute one training step using SNN STDP."""
+        if self._reference_aligned:
+            return self._train_step_reference(x, y)
         # Run simulation with neuromodulator
         neuromodulator = (
             torch.nn.functional
