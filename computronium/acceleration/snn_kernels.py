@@ -237,17 +237,6 @@ class SNNKernelBackend:
             )
         return self._train_step_reference(x, y)
 
-    def update_weights(self, gradients: dict[str, Tensor], lr: float) -> None:
-        with torch.no_grad():
-            for name, grad in gradients.items():
-                if "weight" in name:
-                    layer_idx = int(name.split(".")[1])
-                    param = self._layers[layer_idx].weight
-                    param.add_(
-                        lr
-                        * heavy_ball(self._velocity, name, param, grad, self._momentum)
-                    )
-
 
 # Register backend for all HardwareTargets
 

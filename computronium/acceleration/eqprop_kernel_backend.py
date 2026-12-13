@@ -315,22 +315,6 @@ class EqPropKernelBackend:
         acts = self._settle_acts(x, None)
         return acts[-1], acts
 
-    def update_weights(self, gradients: dict[str, Tensor], lr: float) -> None:
-        """Apply named gradients in place, heavy-ball when momentum is set."""
-        with torch.no_grad():
-            for name, grad in gradients.items():
-                if "weight" in name:
-                    param = self._layers[int(name.split(".")[1])].weight
-                elif "bias" in name:
-                    param = self._layers[int(name.split(".")[1])].bias
-                    if param is None:
-                        continue
-                else:
-                    continue
-                param.sub_(
-                    lr * heavy_ball(self._velocity, name, param, grad, self._momentum)
-                )
-
 
 # Register the backend for all HardwareTargets
 

@@ -181,24 +181,6 @@ class HebbianKernelBackend:
 
         return activations[-1], activations
 
-    def update_weights(self, gradients: dict[str, Tensor], lr: float = 1.0) -> None:
-        """Apply weight updates in-place (lr already baked into gradients)."""
-        with torch.no_grad():
-            for name, grad in gradients.items():
-                if "weight" in name:
-                    layer_idx = int(name.split(".")[1])
-                    param = self._layers[layer_idx].weight
-                    param.add_(
-                        heavy_ball(self._velocity, name, param, grad, self._momentum)
-                    )
-                elif "bias" in name:
-                    layer_idx = int(name.split(".")[1])
-                    bias = self._layers[layer_idx].bias
-                    if bias is not None:
-                        bias.add_(
-                            heavy_ball(self._velocity, name, bias, grad, self._momentum)
-                        )
-
 
 # Register backends for all HardwareTargets
 

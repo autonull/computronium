@@ -225,23 +225,6 @@ class PCKernelBackend:
             acc = (free_acts[-1].argmax(-1) == y).float().mean().item()
         return {"loss": total.item(), "accuracy": acc}
 
-    def update_weights(self, gradients: dict[str, Tensor], lr: float = 1.0) -> None:
-        with torch.no_grad():
-            for name, grad in gradients.items():
-                if "weight" in name:
-                    layer_idx = int(name.split(".")[1])
-                    param = self._layers[layer_idx].weight
-                    param.add_(
-                        heavy_ball(self._velocity, name, param, grad, self._momentum)
-                    )
-                elif "bias" in name:
-                    layer_idx = int(name.split(".")[1])
-                    bias = self._layers[layer_idx].bias
-                    if bias is not None:
-                        bias.add_(
-                            heavy_ball(self._velocity, name, bias, grad, self._momentum)
-                        )
-
 
 def _apply_activation(x: Tensor, activation: str) -> Tensor:
     if activation == "relu":

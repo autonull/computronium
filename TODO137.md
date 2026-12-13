@@ -1098,6 +1098,25 @@ rather than taken inside a protocol-honesty change.
 - Locks: momentum+truth+reach+equivalence+undefined+attach 62
   passed. Ruff/pyright clean.
 
+## Phase 32 (2026-12-13) — seam-only update_weights implementations deleted
+
+Resolves the Phase 31 remainder. Caller audit (diag:
+`scripts/probes/todo137_phase32_purge_diag.py`): the seven
+retained implementations (EqProp/PC/SNN/Hebbian/FF/PEPITA/MEP)
+had zero production callers — their `train_step`s apply updates
+inline via `heavy_ball`; the only caller anywhere was the
+momentum lock's seam test. Coverage: all seven families'
+reference-parity locks pin momentum=0.9 multi-step trajectories
+against the composed reference step. Deleted the seven
+implementations and the seam test (+ `_CASES`/`_backend` helpers;
+`_layer`/`_expected` stay for TP's `_apply_updates` case, which
+is live internal logic). FA/Backprop `update_weights` stay —
+production self-calls in their own `train_step`s.
+
+- Locks: momentum (remaining cases)+seven parity locks+truth+
+  reach+equivalence+undefined 62 passed. Ruff/pyright clean.
+  Diag after: 2 `.update_weights(` call sites (FA/Backprop self).
+
 ## Progress
 
 | date | marker | evidence |
@@ -1134,3 +1153,4 @@ rather than taken inside a protocol-honesty change.
 | 2026-12-13 | Phase 29: export surface aligned | TP dead loop var renamed; `fixtures`/`heavy_ball`/`clip_global_norm` added to their modules' `__all__`; internal-only `NULL_PLASTICITY`/`BENCH_DIR` privatized. Unreachable/unimported/baseline-drift scans clean. Suites 75 + 26 passed; ruff/pyright clean. |
 | 2026-12-13 | Phase 30: protocol backward deleted | Coverage audit: `backward` implemented only by Backprop (sole prod caller = its own `train_step` self-call; 0 polymorphic calls); deleted protocol declaration, concrete impl kept. `forward` stays (gate calls it polymorphically). Docs sketches corrected. Suites 42 + defect-audit 33 passed; ruff/pyright clean. |
 | 2026-12-13 | Phase 31: protocol update_weights deleted | Coverage audit: 9/12 impls (TP/bound trio lack it), 0 polymorphic prod calls (FA/Backprop self-call; momentum lock drives concrete seams). Protocol declaration deleted; impls retained as the lock's tested seam — migration recorded as remainder. Suites 62 passed; ruff/pyright clean. |
+| 2026-12-13 | Phase 32: seam-only update_weights impls deleted | 7 impls (EqProp/PC/SNN/Hebbian/FF/PEPITA/MEP) had 0 prod callers — train_steps apply inline; momentum parity locks pin 0.9 trajectories end-to-end. Deleted impls + seam test/helpers (TP `_apply_updates` case kept). Resolves P31 remainder. Suites 62 passed; ruff/pyright clean. |
