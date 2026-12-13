@@ -291,20 +291,6 @@ class MEPKernelBackend:
                         idx = int(parts[1])
                         self._apply_gradient(idx, "bias", grad, lr)
 
-    def get_memory_stats(self) -> dict[str, float | None]:
-        total_params = sum(
-            p.numel() for m in self._transition_modules for p in m.parameters()
-        )
-        return {
-            "params_mb": total_params * 4 / 1e6,
-            "states_mb": 0.0,
-            "activations_mb": None,
-        }
-
-    def get_settle_telemetry(self) -> dict[str, object] | None:
-        """The bound MEP step is instantaneous autograd; no settle loop runs."""
-        return None
-
 
 # Register backends for all HardwareTargets
 

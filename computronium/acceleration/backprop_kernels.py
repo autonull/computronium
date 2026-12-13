@@ -226,20 +226,6 @@ class BackpropKernelBackend:
                 buffered = heavy_ball(self._velocity, name, param, grad, self._momentum)
                 param.sub_(lr * buffered)
 
-    def get_memory_stats(self) -> dict[str, float | None]:
-        """Return memory usage stats (activations stored per layer: O(L))."""
-        total_params = sum(
-            p.numel() for layer in self._layers for p in layer.parameters()
-        )
-        return {
-            "params_mb": total_params * 4 / 1e6,
-            "activations_mb": None,
-        }
-
-    def get_settle_telemetry(self) -> dict[str, object] | None:
-        """Backprop has no settling dynamics."""
-        return None
-
 
 # Register backend for all HardwareTargets
 

@@ -64,7 +64,6 @@ class EqPropKernelBackend:
         self._compiled_chunk_size: int = 5
         self._residual: bool = False
         self._max_energy: float = 0.0
-        self._last_settle_telemetry: dict[str, object] | None = None
 
     def initialize(self, config: KernelConfig) -> None:
         """Initialize backend with configuration."""
@@ -247,10 +246,6 @@ class EqPropKernelBackend:
                     acts, previous_output
                 ):
                     break
-            self._last_settle_telemetry = {
-                "steps": executed,
-                "converged": executed < self._settle_steps,
-            }
             return acts
         executed = 0
         for step in range(self._settle_steps):
@@ -263,10 +258,6 @@ class EqPropKernelBackend:
                 acts, previous_output
             ):
                 break
-        self._last_settle_telemetry = {
-            "steps": executed,
-            "converged": executed < self._settle_steps,
-        }
         return acts
 
     def _train_step_reference(self, x: Tensor, y: Tensor) -> dict[str, float]:
@@ -351,20 +342,6 @@ class EqPropKernelBackend:
                 param.sub_(
                     lr * heavy_ball(self._velocity, name, param, grad, self._momentum)
                 )
-
-    def get_memory_stats(self) -> dict[str, float | None]:
-        """Return memory usage stats."""
-        total_params = sum(
-            p.numel() for layer in self._layers for p in layer.parameters()
-        )
-        return {
-            "params_mb": total_params * 4 / 1e6,
-            "activations_mb": None,
-        }
-
-    def get_settle_telemetry(self) -> dict[str, object] | None:
-        """Return settling dynamics telemetry."""
-        return self._last_settle_telemetry
 
 
 # Register the backend for all HardwareTargets

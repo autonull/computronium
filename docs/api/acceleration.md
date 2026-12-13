@@ -42,8 +42,6 @@ class KernelBackend(Protocol):
     def forward(self, *args, **kwargs) -> tuple[Tensor, ...]: ...
     def backward(self, *args, **kwargs) -> dict[str, Tensor]: ...
     def update_weights(self, *args, **kwargs) -> None: ...
-    def get_memory_stats(self) -> dict[str, float | None]: ...
-    def get_settle_telemetry(self) -> dict[str, object] | None: ...
 ```
 
 **Required attributes:**
@@ -59,8 +57,6 @@ class KernelBackend(Protocol):
 - `forward(...)`: Forward pass returning output tensors
 - `backward(...)`: Backward pass returning gradient dict
 - `update_weights(...)`: Apply weight updates
-- `get_memory_stats()`: Return memory usage statistics
-- `get_settle_telemetry()`: Return settling telemetry (optional)
 
 ---
 
@@ -341,10 +337,13 @@ composed system's dtype/device, threaded via `kernel_config_of`.
 
 ## Settle Telemetry
 
-Backends with `requires_settle=True` expose telemetry via
-`get_settle_telemetry() -> dict[str, object] | None` (`None` when the
-family has no settling dynamics). Settling backends store the last
-loop's dict (`steps`, `converged`, …) in `self._last_settle_telemetry`.
+Settling telemetry is reported by the composed system's dynamics
+(`SettleTelemetry`), not by kernel backends. The backend
+`get_settle_telemetry`/`get_memory_stats` protocol methods were
+deleted in TODO137 P23: no production caller read them (most
+implementations returned `None`, and the EqProp/PC/SNN telemetry
+stores existed only for the getter). Memory classes stay declared
+via `memory_complexity`/`complexity_verified`.
 
 ---
 
@@ -387,9 +386,6 @@ class MyCustomKernel:
 
     def update_weights(self, **kwargs) -> None:
         pass
-
-    def get_memory_stats(self) -> dict[str, float]:
-        return {}
 
 
 KernelRegistry.register(AlgorithmFamily.EQPROP, HardwareTarget.CUDA, MyCustomKernel)

@@ -411,22 +411,6 @@ class TPKernelBackend:
                 )
                 # Biases are not updated (reference doesn't provide bias_grads)
 
-    def get_memory_stats(self) -> dict[str, float | None]:
-        fwd_params = sum(
-            p.numel() for layer in self._forward_layers for p in layer.parameters()
-        )
-        return {
-            "forward_params_mb": fwd_params * 4 / 1e6,
-            "activations_mb": None,
-        }
-
-    def get_settle_telemetry(self) -> dict[str, object] | None:
-        return {
-            "max_steps": self._max_steps,
-            "step_size": self._step_size,
-            "convergence_threshold": self._convergence_threshold,
-        }
-
 
 # Register backend for all HardwareTargets
 

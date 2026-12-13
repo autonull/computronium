@@ -856,7 +856,6 @@ three; the one test caller (`test_kernel_equivalence.py`) now
 enumerates `KernelRegistry._backends.get(family, {})` like the
 other three sites. `KernelRegistry` is now exactly what its
 docstring claims: `register` over `_backends`.
-
 - Docs: `docs/api/acceleration.md` registry sketch rewritten to the
   register-only surface; its stale `KernelRegistry.get(...)`
   example (dead since Phase 18) now enumerates `_backends` too.
@@ -866,6 +865,38 @@ docstring claims: `register` over `_backends`.
   passed/75 skipped. Ruff/pyright clean on changed source. Diag
   after: zero refs to the three readers; `_backends` readers 4
   (the migrated test joins the existing three).
+
+## Phase 23 (2026-12-13) — dead protocol methods get_memory_stats/get_settle_telemetry deleted
+
+Qualified-call audit (`.name` counts, diag:
+`scripts/probes/todo137_phase23_purge_diag.py`): the two
+lowest-traffic `KernelBackend` protocol methods had zero production
+callers. `get_memory_stats` was called once — by the truth lock's
+dynamic leg; kernel-backend `get_settle_telemetry` was called
+never (the same-named ontology-model method is a different class).
+Most implementations were `return None` stubs; EqProp/PC/SNN stored
+`_last_settle_telemetry` only for the getter. Deleted both methods
+from the protocol and all eleven implementations, the dead
+telemetry stores (EqProp ×2 assignments, SNN ×1, PC/eqprop/SNN
+inits), and the two truth-lock tests whose subject was the stats
+dict (the declarations they guarded — `memory_complexity` /
+`complexity_verified` — stay, asserted by the capabilities lock).
+
+- Docs: protocol sketches in `docs/api/acceleration.md` and both
+  `kernel_backend_guide.md` copies corrected (identical again);
+  the guide's settle/telemetry section and the API's Settle
+  Telemetry section now state telemetry is the composed dynamics'
+  `SettleTelemetry`, not a backend surface.
+- Locks: truth+equivalence+settle-protocol+momentum+reach+
+  undefined+eqprop/pc/snn parity 87 passed; rung-parity+fa/ff/
+  hebbian/tp/backprop/attach parity 41 passed. Ruff/pyright clean.
+- Remaining named, operator decision (not a purge item):
+  `HardwareTarget` declares FPGA/CROSSBAR (and NEUROMORPHIC /
+  OPTICAL / QUANTUM) with zero `.MEMBER` references, while
+  `acceleration/__init__` registers every backend under every
+  target. Trimming the declared axis to the selected
+  {CPU, CUDA, TRITON} is a declaration decision, recorded here
+  rather than taken unilaterally.
 
 ## Progress
 
@@ -894,3 +925,4 @@ docstring claims: `register` over `_backends`.
 | 2026-12-13 | Phase 20: enable_tf32 restored opt-in | Salvaged `enable_tf32` → `core/utils/device.py` (+ `core.utils` export, hermetic test). Unconditional `evaluate_cell` wiring tried and rejected on bench evidence (pepita val_acc drifted both rungs: ref 0.3129→0.3011, kernel 0.3228→0.2840; digits unchanged) — reverted, baseline numerics re-confirmed. Util is opt-in; callers own the precision change. Archive register updated. |
 | 2026-12-13 | Phase 21: isolated dead functions deleted | AST audit over `computronium/acceleration/`: 8 definitions with zero prod/test/internal callers (`contrastive_delta`/`contrastive_hebbian_update`/`stdp_update`, `grid.load_2d`, `infer_algorithm_family`, `registry.list_by_axis`, `triton_kernel_regime`, `status._compile_states`) deleted with their `__all__`/import residue; readme Registry sketch corrected + README regenerated. Re-audit: zero isolated definitions remain (P12 launchers, `activation_name`, `pcalm_settle_loop`, CLI chains verified live). Suites 128 + 209 passed/75 skipped + snippet 1; ruff/pyright clean; diag zero refs. |
 | 2026-12-13 | Phase 22: KernelRegistry readers deleted | Method-level audit (107 public methods): every method live except `KernelRegistry.has`/`list_for`/`list_all` (0/1/0 qualified callers; consumers already enumerate `_backends`). Deleted all three; sole test caller migrated to `_backends.get(...)`; API sketch + stale `KernelRegistry.get` example corrected. Suites 66 + 183 passed/75 skipped; ruff/pyright clean; diag zero refs. |
+| 2026-12-13 | Phase 23: dead protocol methods deleted | Qualified-call audit: `KernelBackend.get_memory_stats`/`get_settle_telemetry` had 0 production callers (1 test call / 0). Deleted both from protocol + all 11 implementations, EqProp/PC/SNN `_last_settle_telemetry` dead stores, and the 2 truth-lock stats tests (declarations `memory_complexity`/`complexity_verified` stay). API + both guide copies corrected. Suites 87 + 41 passed; ruff/pyright clean; diag zero refs in acceleration. Remainder recorded: `HardwareTarget` declared-but-unselected members (operator decision). |

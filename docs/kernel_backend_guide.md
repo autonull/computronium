@@ -36,8 +36,6 @@ class KernelBackend(Protocol):
     def forward(self, *args, **kwargs): ...
     def backward(self, *args, **kwargs): ...
     def update_weights(self, *args, **kwargs) -> None: ...
-    def get_memory_stats(self) -> dict[str, float | None]: ...
-    def get_settle_telemetry(self) -> dict[str, object] | None: ...
 ```
 
 `supports_momentum` is declared, never inferred: the attach gate (§2)
@@ -93,11 +91,10 @@ resolved composition and silently change the trained algorithm.
 
 ## 3. Settle/telemetry surface
 
-`get_settle_telemetry()` returns `dict[str, object] | None` — `None`
-when the family has no settling dynamics (e.g. FA). Settling backends
-store the last loop's telemetry in `self._last_settle_telemetry`
-(`steps`, `converged`, …) and return it (EqProp and PC backends are the
-pattern). Shared settle primitives live in
+Settling telemetry is reported by the composed system's dynamics
+(`SettleTelemetry`), not by kernel backends — the backend
+`get_settle_telemetry`/`get_memory_stats` protocol methods were
+deleted in TODO137 P23 (no production caller). Shared settle primitives live in
 `core/local_learning/settling.py` (`settle_state`, `settle_universal`,
 `settle_activations_list`, `energy_gradient_descent`; `SettleProtocol`
 for algorithm-side drivers). A kernel backend's settle is its bound

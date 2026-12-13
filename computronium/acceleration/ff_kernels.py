@@ -220,18 +220,6 @@ class FFKernelBackend:
                             )
                         )
 
-    def get_memory_stats(self) -> dict[str, float | None]:
-        total_params = sum(
-            p.numel() for layer in self._layers for p in layer.parameters()
-        )
-        return {
-            "params_mb": total_params * 4 / 1e6,
-            "activations_mb": None,
-        }
-
-    def get_settle_telemetry(self) -> dict[str, object] | None:
-        return None
-
 
 class PEPITAKernelBackend:
     """PEPITA kernel backend.
@@ -487,22 +475,6 @@ class PEPITAKernelBackend:
                                 self._velocity, name, bias, grad, self._momentum
                             )
                         )
-
-    def get_memory_stats(self) -> dict[str, float | None]:
-        total_params = sum(
-            p.numel() for layer in self._layers for p in layer.parameters()
-        )
-        fb_mb = 0.0
-        if self._reference_feedback is not None:
-            fb_mb = self._reference_feedback.numel() * 4 / 1e6
-        return {
-            "params_mb": total_params * 4 / 1e6,
-            "feedback_mb": fb_mb,
-            "activations_mb": None,
-        }
-
-    def get_settle_telemetry(self) -> dict[str, object] | None:
-        return None
 
 
 # Register backends for all HardwareTargets

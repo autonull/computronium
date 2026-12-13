@@ -119,12 +119,6 @@ class _BoundSystemBackend:
             loss_fn=system.loss_fn,
         )
 
-    def get_memory_stats(self) -> dict[str, float | None]:
-        return {"params_mb": None, "activations_mb": None}
-
-    def get_settle_telemetry(self) -> dict[str, object] | None:
-        return None
-
 
 class FastWeightKernelBackend(_BoundSystemBackend):
     """Fast weights: the outer-product memory steps through the P axis."""

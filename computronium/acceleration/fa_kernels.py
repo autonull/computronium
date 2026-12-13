@@ -263,22 +263,6 @@ class FAKernelBackend:
                             )
                         )
 
-    def get_memory_stats(self) -> dict[str, float | None]:
-        """Return memory usage stats."""
-        total_params = sum(
-            p.numel() for layer in self._layers for p in layer.parameters()
-        )
-        feedback_params = sum(w.numel() for w in self._feedback_weights)
-        return {
-            "params_mb": total_params * 4 / 1e6,
-            "activations_mb": None,
-            "feedback_weights_mb": feedback_params * 4 / 1e6,
-        }
-
-    def get_settle_telemetry(self) -> dict[str, object] | None:
-        """FA doesn't have settling dynamics."""
-        return None
-
 
 try:  # ruff: ignore[too-many-statements, too-many-statements-in-try-clause]
     import triton

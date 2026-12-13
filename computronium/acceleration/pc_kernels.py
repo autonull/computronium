@@ -61,7 +61,6 @@ class PCKernelBackend:
         self._settle_step_size: float = 0.1
         self._nudge_beta: float = 0.5
         self._readout_error: bool = False
-        self._last_settle_telemetry: dict[str, object] | None = None
 
     def initialize(self, config: KernelConfig) -> None:
         """Initialize backend with configuration."""
@@ -254,22 +253,6 @@ class PCKernelBackend:
                         bias.add_(
                             heavy_ball(self._velocity, name, bias, grad, self._momentum)
                         )
-
-    def get_memory_stats(self) -> dict[str, float | None]:
-        total_params = sum(
-            p.numel() for layer in self._layers for p in layer.parameters()
-        )
-        # No state is retained between steps: the settled acts are local
-        # to ``train_step``.
-        return {
-            "params_mb": total_params * 4 / 1e6,
-            "states_mb": 0.0,
-            "activations_mb": None,
-        }
-
-    def get_settle_telemetry(self) -> dict[str, object] | None:
-        """Return the most recent settle loop's telemetry, if any."""
-        return self._last_settle_telemetry
 
 
 def _apply_activation(x: Tensor, activation: str) -> Tensor:

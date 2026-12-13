@@ -65,7 +65,6 @@ class SNNKernelBackend:
         self._tau_pre: float = 0.9
         self._tau_post: float = 0.9
         self._credit_clip: float = 0.0
-        self._last_settle_telemetry: dict[str, object] | None = None
 
     def initialize(self, config: KernelConfig) -> None:
         self._config = config
@@ -162,10 +161,6 @@ class SNNKernelBackend:
             rasters.append(layer_rasters)
             acts.append(v)
             h = v
-        self._last_settle_telemetry = {
-            "steps": float(self._settle_steps),
-            "spikes": float(sum(r.sum().item() for layer in rasters for r in layer)),
-        }
         return acts, rasters
 
     def _timing_grads(
@@ -266,34 +261,6 @@ class SNNKernelBackend:
                         lr
                         * heavy_ball(self._velocity, name, param, grad, self._momentum)
                     )
-
-    def get_memory_stats(self) -> dict[str, float | None]:
-        total_params = sum(
-            p.numel() for layer in self._layers for p in layer.parameters()
-        )
-        # Spike train memory: B * N * T * 1 byte (bool) per layer
-        spike_mb = 0.0
-        if self._config is not None:
-            extra = self._config.extra
-            batch_size = int(extra.get("batch_size", 64))  # type: ignore[arg-type]
-            hidden_dim = int(extra.get("hidden_dim", 256))  # type: ignore[arg-type]
-            spike_mb = (
-                batch_size
-                * hidden_dim
-                * self._num_steps
-                * (len(self._layers) + 1)
-                / 1e6
-            )
-
-        return {
-            "params_mb": total_params * 4 / 1e6,
-            "spike_trains_mb": spike_mb,
-            "activations_mb": None,
-        }
-
-    def get_settle_telemetry(self) -> dict[str, object] | None:
-        """Return the most recent SNN simulation's telemetry, if any."""
-        return self._last_settle_telemetry
 
 
 # Register backend for all HardwareTargets
