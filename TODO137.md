@@ -982,6 +982,28 @@ Field/store audit (diag: `scripts/probes/todo137_phase26_purge_diag.py`):
   clean. Diag after: probed fields/stores 0 refs; backprop
   `self._config` loads=2 (kept).
 
+## Phase 27 (2026-12-13) — dead KernelConfig.extra writes deleted
+
+Key-flow audit (diag: `scripts/probes/todo137_phase27_purge_diag.py`):
+`kernel_config_of` threaded fourteen keys into `extra`, but literal
+reads across the acceleration package (helper call sites included,
+e.g. `_cfg_float(config, "learning_rate", ...)`) cover only six —
+`learning_rate`, `momentum`, `beta`, `max_steps`, `train_biases`,
+`grad_clip`. The geometry keys (`input_dim`, `output_dim`,
+`hidden_dim`, `num_layers`, `neurons_per_tile`, `tiles_per_layer`)
+have no reader: since the bound-only purge, dims come from the
+bound geometry, not config extras. `world_size`/`rank` had exactly
+one tree-wide hit each — the write. Deleted all eight keys plus
+the now-unused `geometry`/`hidden` locals in `kernel_config_of`;
+no test read the dead keys (`extra["beta"]` stays locked by the
+MEP parity lock). Private-method, class-attribute, module-constant,
+and dead-instance-store audits over the package also ran clean
+(the only flagged store is `LinearView.source`, live via getattr —
+Phase 26).
+
+- Locks: truth+momentum+reach+mep-parity+equivalence+attach+
+  undefined+rung-parity 81 passed. Ruff/pyright clean.
+
 ## Progress
 
 | date | marker | evidence |
@@ -1013,3 +1035,4 @@ Field/store audit (diag: `scripts/probes/todo137_phase26_purge_diag.py`):
 | 2026-12-13 | Phase 24: HardwareTarget trimmed | Audit: only CPU/CUDA/TRITON ever constructed/probed (FPGA/NEUROMORPHIC/OPTICAL/CROSSBAR/QUANTUM 0 refs, no value parsing); deleted 5 members, registry now 3 targets × 10 families; stale API sketch (CUPY/METAL/ANALOG) corrected. Suites 91 passed; ruff/pyright clean. Resolves Phase 23's recorded operator-decision remainder. |
 | 2026-12-13 | Phase 25: zero-reader protocol fields deleted | Attribute audit: `supported_dtypes`/`supports_autograd`/`requires_settle`/`memory_complexity`/`complexity_verified`/`available`/`unavailable_reason`/`locality_level` had 0 prod readers (qualified + string/getattr scans; backend `available` truth-lock-only, spec `available` untouched); deleted from protocol + all backends, `LocalityLevel` enum with them, truth-lock capabilities test deleted. Protocol now `name` + `supports_momentum`. Docs/BENCHMARKS corrected. Suites 94 passed; ruff/pyright clean. |
 | 2026-12-13 | Phase 26: dead config fields/stores deleted | `KernelConfig.gamma`/`spectral_norm`/`use_autograd` (never constructed/read), dead `self._config` stores in 9 backends (backprop's live store kept), SNN `_num_steps`, `LinearView.in_features`/`out_features` deleted. Near-miss restored pre-commit: `LinearView.source` is live via FA bind `getattr` (parity lock caught it). Suites 114 passed; ruff/pyright clean. |
+| 2026-12-13 | Phase 27: dead extra writes deleted | Key-flow audit: 8 of 14 `kernel_config_of` extra keys (`input_dim`/`output_dim`/`hidden_dim`/`num_layers`/`neurons_per_tile`/`tiles_per_layer`/`world_size`/`rank`) had 0 acceleration readers; deleted keys + unused geometry locals. Private-method/class-attr/constant/store audits clean. Suites 81 passed; ruff/pyright clean. |

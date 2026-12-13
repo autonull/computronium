@@ -211,28 +211,22 @@ def kernel_config_of(system: _DispatchableSystem, backend_cls: type) -> KernelCo
             its own :class:`KernelConfig` validation reads.
 
     Returns:
-        A config carrying the coordinate's dimensions, rates and settle budget.
+        A config carrying the coordinate's rates and settle budget.
     """
     from computronium.acceleration.kernel_backend import (
         HardwareTarget,
         KernelConfig,
     )
 
-    geometry = system.geometry.config
     dynamics = system.dynamics.config
     credit = system.credit.config
     update = system.update.config
 
-    hidden = tuple(getattr(geometry, "hidden_dims", ()) or ())
     parameter = _parameter(system)
     on_cuda = parameter is not None and parameter.is_cuda
     settle_steps = int(getattr(dynamics, "max_steps", 0) or 0)
 
     extra: dict[str, object] = {
-        "input_dim": geometry.input_dim,
-        "output_dim": geometry.output_dim,
-        "hidden_dim": hidden[0] if hidden else geometry.output_dim,
-        "num_layers": int(getattr(geometry, "num_layers", 0) or len(hidden) or 1),
         "learning_rate": update.step_size,
         "momentum": (
             float(getattr(update, "momentum", 0.0) or 0.0)
@@ -241,12 +235,8 @@ def kernel_config_of(system: _DispatchableSystem, backend_cls: type) -> KernelCo
         ),
         "beta": credit.beta,
         "max_steps": settle_steps,
-        "neurons_per_tile": getattr(geometry, "neurons_per_tile", 8),
-        "tiles_per_layer": getattr(geometry, "tiles_per_layer", 2),
         "train_biases": bool(getattr(credit, "train_biases", False)),
         "grad_clip": float(getattr(update, "grad_clip", 0.0) or 0.0),
-        "world_size": 1,
-        "rank": 0,
     }
     return KernelConfig(
         algorithm=backend_cls.name,
