@@ -23,6 +23,7 @@ from computronium.acceleration.kernel_backend import (
     credit_config,
     device_dtype_of,
     dynamics_config,
+    flatten_batch,
     heavy_ball,
 )
 from computronium.core.losses import one_hot_like
@@ -240,8 +241,7 @@ class TPKernelBackend(_LinearBoundBackend):
                 "call bind_system(system) first"
             )
         x = x.to(device=self._device, dtype=self._dtype)
-        if x.dim() > 2:
-            x = x.view(x.size(0), -1)
+        x = flatten_batch(x)
         acts = self._settle(x, target=None)
         return acts[-1], acts
 
@@ -252,8 +252,7 @@ class TPKernelBackend(_LinearBoundBackend):
         clipped, then heavy-ball — weights only, mirroring the pipeline
         (``TargetInversionCredit`` declares no bias pseudo-gradients)."""
         x = x.to(device=self._device, dtype=self._dtype)
-        if x.dim() > 2:
-            x = x.view(x.size(0), -1)
+        x = flatten_batch(x)
         y = y.to(device=self._device)
         nudged_activations = self._settle(x, target=y)
         nudged_output = nudged_activations[-1]

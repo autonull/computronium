@@ -1253,6 +1253,34 @@ its one internal `self.` caller).
   locks 153 passed. Ruff/pyright clean. Diag after: old flag names 0 refs;
   extraction/preamble lines survive only inside the shared helpers.
 
+## Phase 38 (2026-12-13) — raw extra access migrated; flatten idiom deduped; dead spec field deleted
+
+Three findings (diag: `scripts/probes/todo137_phase38_purge_diag.py`):
+
+- Backprop/Hebbian/SNN still read `config.extra` raw
+  (`float(extra.get(...))` with `# type: ignore[arg-type]`) instead of the
+  P34 shared helpers. All 12 sites migrated to
+  `cfg_str`/`extra_float` (+ new filtered `extra_bool` for backprop's
+  `train_biases`); the type-ignores died with the copies. Producers write
+  typed values (`coordinate.py` casts), matching the already-canonical
+  PC/EqProp extractions.
+- The flatten idiom (`x.view(x.size(0), -1) if x.dim() > 2`, block and
+  ternary spellings) repeated at 14 sites in 9 files. Shared
+  `flatten_batch` in `kernel_backend` owns it.
+- `ImplementationSpec.evidence_ids` (a "# Future hooks" field) was never
+  set or read anywhere — its declaration was the tree's only occurrence.
+  Deleted.
+
+Kept look-alikes: `KernelReport.detail` / `Regression.was` /
+`Regression.detail` / `RungStatus.compiles` — zero external readers but
+read in their own files (report rendering, status `asdict` tables).
+
+- Locks: momentum+truth+reach+rung/attach parity+undefined+triton
+  availability/defect audit+FA dispatch+grid convention+all nine parity
+  locks 153 passed. Ruff/pyright clean. Diag after: raw `extra.get` in
+  acceleration 0 sites (survives only inside the shared helpers);
+  `evidence_ids` 0 refs.
+
 ## Progress
 
 | date | marker | evidence |
@@ -1295,3 +1323,4 @@ its one internal `self.` caller).
 | 2026-12-13 | Phase 35: _extract_layers dedup + bound forward | 9 identical `_extract_layers` one-liners deleted (call sites use shared `linear_views`); `_BoundSystemBackend.forward` delegates to bound system — probe: gate passes forward+step parity on tile/pcalm/fast_weight factory systems (was detach-on-sight in evaluate path, cf P8 SNN). Suites 99 passed; 4 tile-keyword failures pre-existing at base. |
 | 2026-12-13 | Phase 36: dead seam + bind/plain-stack/batched-outer dedup | Deleted dead `MEPKernelBackend._apply_gradient` (0 refs, wrong-sign `add_` vs live pair's `sub_`); `_plain_stack_ok` → shared `kernel_backend.plain_stack_ok`; `bind_system` ×8 copies → `_LinearBoundBackend` base (`_layers_attr`/`_on_bind` hooks, nine classes inherit); identical FA/TP batched-outer Triton kernels → one `grid.batched_outer_kernel`, both modules alias (census paths unchanged; grid-convention pin 3→2). Locks 145 passed + full acceleration 264 passed/75 skipped; ruff/pyright clean. |
 | 2026-12-13 | Phase 37: config-extraction dedup + privatized constants | `credit_config`/`dynamics_config` helpers replace ×7 copied extraction pairs; `device_dtype_of` replaces ×10 initialize preambles (3 spellings, 2 ruff-ignores died); 7 Triton flags (`TRITON_IMPORTED_*`/`HAS_TRITON_*`) → module-local `_HAS_TRITON`, `PROMOTED_STATUSES`/`BASELINE_PATH` → `_`-prefixed, all dropped from `__all__` (0 external refs). Locks 153 passed; ruff/pyright clean. |
+| 2026-12-13 | Phase 38: extra-access migration + flatten dedup + dead field | 12 raw `extra.get` sites (backprop/hebbian/snn, 12 type-ignores) → `cfg_str`/`extra_float`/`extra_bool` shared helpers; flatten idiom ×14 sites → `flatten_batch`; dead `ImplementationSpec.evidence_ids` field deleted (sole occurrence was its declaration). Locks 153 passed; ruff/pyright clean. |

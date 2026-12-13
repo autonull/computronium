@@ -230,6 +230,12 @@ def extra_float(extra: dict[str, object], key: str, default: float) -> float:
     return value if isinstance(value, (int, float)) else default
 
 
+def extra_bool(extra: dict[str, object], key: str, default: bool) -> bool:
+    """``extra[key]`` if it is a bool, else ``default`` (filtered)."""
+    value = extra.get(key, default)
+    return value if isinstance(value, bool) else default
+
+
 def extra_str(extra: dict[str, object], key: str, default: str) -> str:
     """``extra[key]`` if it is a str, else ``default`` (filtered)."""
     value = extra.get(key, default)
@@ -341,6 +347,11 @@ def device_dtype_of(config: KernelConfig) -> tuple[torch.device, torch.dtype]:
     return torch.device("cuda" if is_cuda else "cpu"), config.dtype
 
 
+def flatten_batch(x: Tensor) -> Tensor:
+    """Flatten all but the batch axis (kernel inputs are per-sample rows)."""
+    return x.view(x.size(0), -1) if x.dim() > 2 else x
+
+
 class _LinearBoundBackend:
     """Shared ``bind_system`` for backends over a bound dense stack.
 
@@ -386,8 +397,10 @@ __all__ = [
     "credit_config",
     "device_dtype_of",
     "dynamics_config",
+    "extra_bool",
     "extra_float",
     "extra_str",
+    "flatten_batch",
     "heavy_ball",
     "linear_views",
     "plain_stack_ok",

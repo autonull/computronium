@@ -26,6 +26,7 @@ from computronium.acceleration.kernel_backend import (
     credit_config,
     device_dtype_of,
     dynamics_config,
+    flatten_batch,
     heavy_ball,
 )
 from computronium.core.utils.activations import get_activation
@@ -139,7 +140,7 @@ class FFKernelBackend(_LinearBoundBackend):
 
     def _flatten(self, x: Tensor) -> Tensor:
         x = x.to(device=self._device, dtype=self._dtype)
-        return x.view(x.size(0), -1) if x.dim() > 2 else x
+        return flatten_batch(x)
 
     def _forward_layers(self, x: Tensor) -> tuple[Tensor, list[Tensor]]:
         """Forward through all layers."""
@@ -162,8 +163,7 @@ class FFKernelBackend(_LinearBoundBackend):
                 "call bind_system(system) first"
             )
         x = x.to(device=self._device, dtype=self._dtype)
-        if x.dim() > 2:
-            x = x.view(x.size(0), -1)
+        x = flatten_batch(x)
         return self._forward_layers(x)
 
 
@@ -349,7 +349,7 @@ class PEPITAKernelBackend(_LinearBoundBackend):
 
     def _flatten(self, x: Tensor) -> Tensor:
         x = x.to(device=self._device, dtype=self._dtype)
-        return x.view(x.size(0), -1) if x.dim() > 2 else x
+        return flatten_batch(x)
 
     def _target(self, y: Tensor, output: Tensor) -> Tensor:
         if y.dim() != 1:

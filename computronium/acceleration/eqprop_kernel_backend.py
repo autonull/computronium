@@ -21,6 +21,7 @@ from computronium.acceleration.kernel_backend import (
     device_dtype_of,
     dynamics_config,
     extra_float,
+    flatten_batch,
     heavy_ball,
     plain_stack_ok,
 )
@@ -126,8 +127,7 @@ class EqPropKernelBackend(_LinearBoundBackend):
     def _init_acts(self, x: Tensor) -> list[Tensor]:
         """Feedforward init activations over the bound stack."""
         x = x.to(device=self._device, dtype=self._dtype)
-        if x.dim() > 2:
-            x = x.view(x.size(0), -1)
+        x = flatten_batch(x)
         acts: list[Tensor] = [x]
         h = x
         for i, layer in enumerate(self._layers):

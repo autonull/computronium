@@ -25,7 +25,11 @@ from computronium.acceleration.kernel_backend import (
     AlgorithmFamily,
     KernelConfig,
     LinearView,
+    cfg_str,
     device_dtype_of,
+    extra_bool,
+    extra_float,
+    flatten_batch,
     heavy_ball,
     linear_views,
 )
@@ -62,10 +66,10 @@ class BackpropKernelBackend:
         """Initialize backend with configuration."""
         self._config = config
         self._device, self._dtype = device_dtype_of(config)
-        self._activation_name = str(config.extra.get("activation", "relu"))
-        self._train_biases = bool(config.extra.get("train_biases", False))
-        self._grad_clip = float(config.extra.get("grad_clip", 0.0))  # type: ignore[arg-type]
-        self._momentum = float(config.extra.get("momentum", 0.0) or 0.0)  # type: ignore[arg-type]
+        self._activation_name = cfg_str(config, "activation", "relu")
+        self._train_biases = extra_bool(config.extra, "train_biases", False)
+        self._grad_clip = extra_float(config.extra, "grad_clip", 0.0)
+        self._momentum = extra_float(config.extra, "momentum", 0.0)
         self._velocity = {}
 
     def bind_system(self, system: System) -> None:
@@ -98,8 +102,7 @@ class BackpropKernelBackend:
         # Apply updates with learning rate from config
         lr: float = 1.0
         if self._config:
-            lr_val = self._config.extra.get("learning_rate", 1.0)
-            lr = float(lr_val)  # type: ignore[arg-type]
+            lr = extra_float(self._config.extra, "learning_rate", 1.0)
         self.update_weights(gradients, lr)
         # Return metrics
         with torch.no_grad():
@@ -118,8 +121,7 @@ class BackpropKernelBackend:
         """
         self._require_bound()
         x = x.to(device=self._device, dtype=self._dtype)
-        if x.dim() > 2:
-            x = x.view(x.size(0), -1)
+        x = flatten_batch(x)
 
         pre_activations: list[Tensor] = []
         post_activations: list[Tensor] = [x]

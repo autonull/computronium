@@ -23,6 +23,7 @@ from computronium.acceleration.kernel_backend import (
     cfg_str,
     clip_global_norm,
     device_dtype_of,
+    flatten_batch,
     heavy_ball,
 )
 from computronium.core.losses import compute_loss, one_hot_like
@@ -182,8 +183,7 @@ class FAKernelBackend(_LinearBoundBackend):
             (output, activations) where activations = [x, h1, h2, ..., output]
         """
         x = x.to(device=self._device, dtype=self._dtype)
-        if x.dim() > 2:
-            x = x.view(x.size(0), -1)
+        x = flatten_batch(x)
 
         if not self._layers:
             raise RuntimeError(

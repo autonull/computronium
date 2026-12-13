@@ -20,6 +20,7 @@ from computronium.acceleration.kernel_backend import (
     credit_config,
     device_dtype_of,
     dynamics_config,
+    flatten_batch,
     heavy_ball,
 )
 from computronium.core.losses import compute_loss
@@ -118,8 +119,7 @@ class MEPKernelBackend(_LinearBoundBackend):
                 "call bind_system(system) first"
             )
         x = x.to(device=self._device, dtype=self._dtype)
-        if x.dim() > 2:
-            x = x.view(x.size(0), -1)
+        x = flatten_batch(x)
         acts: list[Tensor] = [x]
         h = x
         for i, module in enumerate(self._transition_modules):
@@ -193,8 +193,7 @@ class MEPKernelBackend(_LinearBoundBackend):
         order over ``GradientCredit``'s pseudo-gradients, differentiated
         at the dynamics-nudged output (the pipeline's NUDGED phase)."""
         x = x.to(device=self._device, dtype=self._dtype)
-        if x.dim() > 2:
-            x = x.view(x.size(0), -1)
+        x = flatten_batch(x)
         y = y.to(device=self._device)
         output, acts = self.forward(x)
         from computronium.ontology._settle_kernel import nudged_output

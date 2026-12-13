@@ -20,6 +20,8 @@ from computronium.acceleration.kernel_backend import (
     credit_config,
     device_dtype_of,
     dynamics_config,
+    extra_float,
+    flatten_batch,
     heavy_ball,
 )
 from computronium.core.utils.activations import get_activation
@@ -53,10 +55,10 @@ class HebbianKernelBackend(_LinearBoundBackend):
         self._device, self._dtype = device_dtype_of(config)
 
         extra = config.extra
-        self._learning_rate = float(extra.get("learning_rate", 0.01))  # type: ignore[arg-type]
-        self._momentum = float(extra.get("momentum", 0.0) or 0.0)  # type: ignore[arg-type]
+        self._learning_rate = extra_float(extra, "learning_rate", 0.01)
+        self._momentum = extra_float(extra, "momentum", 0.0)
         self._velocity = {}
-        self._grad_clip = float(extra.get("grad_clip", 0.0) or 0.0)  # type: ignore[arg-type]
+        self._grad_clip = extra_float(extra, "grad_clip", 0.0)
         self._reference_aligned = False
 
     def _bind_reference(self, system: System) -> None:
@@ -154,8 +156,7 @@ class HebbianKernelBackend(_LinearBoundBackend):
                 "call bind_system(system) first"
             )
         x = x.to(device=self._device, dtype=self._dtype)
-        if x.dim() > 2:
-            x = x.view(x.size(0), -1)
+        x = flatten_batch(x)
 
         activations: list[Tensor] = [x]
         h = x

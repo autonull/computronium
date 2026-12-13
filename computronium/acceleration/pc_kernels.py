@@ -21,6 +21,7 @@ from computronium.acceleration.kernel_backend import (
     dynamics_config,
     extra_float,
     extra_str,
+    flatten_batch,
     heavy_ball,
 )
 
@@ -104,8 +105,7 @@ class PCKernelBackend(_LinearBoundBackend):
     def _init_acts(self, x: Tensor) -> list[Tensor]:
         """Feedforward init activations over the bound stack."""
         x = x.to(device=self._device, dtype=self._dtype)
-        if x.dim() > 2:
-            x = x.view(x.size(0), -1)
+        x = flatten_batch(x)
         acts: list[Tensor] = [x]
         h = x
         for i, layer in enumerate(self._layers):
@@ -170,8 +170,7 @@ class PCKernelBackend(_LinearBoundBackend):
 
     def _train_step_reference(self, x: Tensor, y: Tensor) -> dict[str, float]:
         """One step of the bound credit's goodness objective over settled acts."""
-        if x.dim() > 2:
-            x = x.view(x.size(0), -1)
+        x = flatten_batch(x)
         x = x.to(device=self._device, dtype=self._dtype)
         y = y.to(device=self._device)
         free_acts = self._settle_acts(x, None)

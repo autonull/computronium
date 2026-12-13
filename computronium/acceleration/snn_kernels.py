@@ -19,6 +19,8 @@ from computronium.acceleration.kernel_backend import (
     credit_config,
     device_dtype_of,
     dynamics_config,
+    extra_float,
+    flatten_batch,
     heavy_ball,
     plain_stack_ok,
 )
@@ -61,11 +63,11 @@ class SNNKernelBackend(_LinearBoundBackend):
         self._device, self._dtype = device_dtype_of(config)
 
         extra = config.extra
-        self._threshold = float(extra.get("spike_threshold", 1.0))  # type: ignore[arg-type]
-        self._momentum = float(extra.get("momentum", 0.0) or 0.0)  # type: ignore[arg-type]
+        self._threshold = extra_float(extra, "spike_threshold", 1.0)
+        self._momentum = extra_float(extra, "momentum", 0.0)
         self._velocity = {}
-        self._grad_clip = float(extra.get("grad_clip", 0.0) or 0.0)  # type: ignore[arg-type]
-        self._lr = float(extra.get("learning_rate", 0.01) or 0.01)  # type: ignore[arg-type]
+        self._grad_clip = extra_float(extra, "grad_clip", 0.0)
+        self._lr = extra_float(extra, "learning_rate", 0.01)
         self._reference_aligned = False
 
     def _bind_reference(self, system: System) -> None:
@@ -105,8 +107,7 @@ class SNNKernelBackend(_LinearBoundBackend):
         constant per-layer current, membrane integration with reset,
         per-step spike rasters per layer."""
         h = x.to(device=self._device, dtype=self._dtype)
-        if h.dim() > 2:
-            h = h.view(h.size(0), -1)
+        h = flatten_batch(h)
         acts: list[Tensor] = [h]
         rasters: list[list[Tensor]] = []
         for layer in self._layers:
