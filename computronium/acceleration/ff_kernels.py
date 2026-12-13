@@ -36,6 +36,7 @@ from computronium.acceleration.kernel_backend import (
     KernelConfig,
     LinearView,
     LocalityLevel,
+    clip_global_norm,
     heavy_ball,
     linear_views,
 )
@@ -220,6 +221,11 @@ class FFKernelBackend:
         self._activation: torch.nn.Module = torch.nn.ReLU()
         self._momentum: float = 0.0
         self._velocity: dict[str, Tensor] = {}
+        self._lr: float = 0.01
+        self._grad_clip: float = 0.0
+        self._reference_aligned: bool = False
+        self._nudge_beta: float = 0.5
+        self._readout_error: bool = False
 
     def initialize(self, config: KernelConfig) -> None:
         """Initialize backend with configuration."""
@@ -228,6 +234,9 @@ class FFKernelBackend:
         self._device = torch.device("cuda" if is_cuda else "cpu")
         self._dtype = config.dtype
 
+        self._lr = _cfg_float(config, "learning_rate", 0.01)
+        self._grad_clip = _cfg_float(config, "grad_clip", 0.0)
+        self._reference_aligned = False
         self._threshold = _cfg_float(config, "threshold", 1.0)
         self._num_layers = _cfg_int(config, "num_layers", 3)
         self._input_dim = _cfg_int(config, "input_dim", 784)
@@ -251,13 +260,76 @@ class FFKernelBackend:
         layers = self._extract_layers(system.geometry)
         if layers:
             self.set_model_ref(layers)
+            self._bind_reference(system)
+
+    def _bind_reference(self, system: System) -> None:
+        """Adopt the bound credit's goodness-objective semantics.
+
+        The composed system's ``LocalGoodnessCredit`` (ff objective) steps
+        on ``sum(mean(free^2) - mean(nudged^2))`` under instantaneous
+        dynamics, whose nudged state beta-nudges only the output. When the
+        bound system declares exactly that (ff objective, no gain
+        control), the kernel mirrors it step for step; anything else keeps
+        the legacy lockstep path and the parity gate decides.
+        """
+        credit_cfg = getattr(getattr(system, "credit", None), "config", None)
+        if str(getattr(credit_cfg, "local_objective", "")) != "ff":
+            return
+        dynamics_cfg = getattr(getattr(system, "dynamics", None), "config", None)
+        if str(getattr(dynamics_cfg, "gain_control", "none")) != "none":
+            return
+        self._nudge_beta = float(getattr(dynamics_cfg, "beta", 0.5))
+        self._readout_error = bool(getattr(credit_cfg, "readout_error", False))
+        self._reference_aligned = True
 
     def _extract_layers(self, geometry) -> list[LinearView]:
         return linear_views(geometry)
 
+    def _train_step_reference(self, x: Tensor, y: Tensor) -> dict[str, float]:
+        """One step of the bound credit's goodness objective."""
+        from computronium.ontology._settle_kernel import nudged_output
+
+        y = y.to(device=self._device)
+        _, free_acts = self._forward_layers(x)
+        nudged_acts = [
+            *free_acts[:-1],
+            nudged_output(free_acts[-1], y, self._nudge_beta),
+        ]
+        total = torch.zeros((), device=x.device, dtype=x.dtype)
+        for free_act, nudged_act in zip(free_acts[1:], nudged_acts[1:], strict=True):
+            total = total + free_act.pow(2).mean() - nudged_act.pow(2).mean()
+        if self._readout_error:
+            total = torch.add(
+                total, torch.nn.functional.cross_entropy(free_acts[-1], y)
+            )
+        weights = [layer.weight for layer in self._layers]
+        grads = torch.autograd.grad(total, weights, allow_unused=True)
+        gradients = {
+            f"layers.{i}.weight": (g if g is not None else torch.zeros_like(w))
+            for i, (w, g) in enumerate(zip(weights, grads, strict=True))
+        }
+        gradients = clip_global_norm(gradients, self._grad_clip)
+        with torch.no_grad():
+            for i, layer in enumerate(self._layers):
+                name = f"layers.{i}.weight"
+                layer.weight.sub_(
+                    self._lr
+                    * heavy_ball(
+                        self._velocity,
+                        name,
+                        layer.weight,
+                        gradients[name],
+                        self._momentum,
+                    )
+                )
+            acc = (free_acts[-1].argmax(-1) == y).float().mean().item()
+        return {"loss": total.item(), "accuracy": acc}
+
     def train_step(self, x: Tensor, y: Tensor) -> dict[str, float]:
         """Execute one training step on the lockstep two-pass path."""
         x = self._flatten(x)
+        if self._reference_aligned:
+            return self._train_step_reference(x, y)
         with torch.no_grad():
             last = self._lockstep(x, y, lr=1.0)
             pos_goodness = last.post_a.pow(2).sum(dim=1).mean().item()

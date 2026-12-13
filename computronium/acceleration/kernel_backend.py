@@ -530,6 +530,23 @@ def heavy_ball(
     return buf
 
 
+def clip_global_norm(gradients: dict[str, Tensor], clip: float) -> dict[str, Tensor]:
+    """Global-norm clip over a grad dict (``ClippingMixin`` semantics).
+
+    Scales every gradient by ``clip / (total_norm + 1e-8)`` when the joint
+    norm exceeds ``clip``; at ``clip <= 0`` the dict passes through.
+    """
+    if clip <= 0 or not gradients:
+        return gradients
+    total = torch.linalg.vector_norm(
+        torch.stack([g.norm() for g in gradients.values()])
+    )
+    if total > clip:
+        scale = clip / (total + 1e-8)
+        return {name: grad * scale for name, grad in gradients.items()}
+    return gradients
+
+
 def _param_order(prefix: str) -> tuple[int, float | str]:
     """Sort layer keys by their index when they have one, lexically otherwise."""
     return (0, float(prefix)) if prefix.isdigit() else (1, prefix)

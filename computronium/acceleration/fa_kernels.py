@@ -24,6 +24,7 @@ from computronium.acceleration.kernel_backend import (
     KernelConfig,
     LinearView,
     LocalityLevel,
+    clip_global_norm,
     heavy_ball,
     linear_views,
 )
@@ -277,16 +278,7 @@ class FAKernelBackend:
         return apply_norm(grads, self._credit_norm, refs)
 
     def _clip_weight_grads(self, gradients: dict[str, Tensor]) -> dict[str, Tensor]:
-        """Global-norm clip over weight grads (``ClippingMixin`` semantics)."""
-        if self._grad_clip <= 0 or not gradients:
-            return gradients
-        total = torch.linalg.vector_norm(
-            torch.stack([g.norm() for g in gradients.values()])
-        )
-        if total > self._grad_clip:
-            scale = self._grad_clip / (total + 1e-8)
-            return {name: grad * scale for name, grad in gradients.items()}
-        return gradients
+        return clip_global_norm(gradients, self._grad_clip)
 
     def forward(self, x: Tensor) -> tuple[Tensor, list[Tensor]]:
         """Forward pass returning output and per-layer activations.
