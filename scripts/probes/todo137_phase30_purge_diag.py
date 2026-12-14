@@ -22,7 +22,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 ACC = ROOT / "computronium/acceleration"
-PROTOCOL_METHODS = ("initialize", "bind_system", "train_step", "forward", "backward", "update_weights")
+PROTOCOL_METHODS = (
+    "initialize",
+    "bind_system",
+    "train_step",
+    "forward",
+    "backward",
+    "update_weights",
+)
 
 
 def main() -> None:

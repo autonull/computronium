@@ -43,7 +43,9 @@ def _corpus(dirs: tuple[str, ...], exclude: tuple[str, ...]) -> dict[str, str]:
 
 def _refs(name: str, corpus: dict[str, str], own: str) -> list[str]:
     pat = re.compile(rf"\b{re.escape(name)}\b")
-    return sorted(rel for rel, text in corpus.items() if rel != own and pat.search(text))
+    return sorted(
+        rel for rel, text in corpus.items() if rel != own and pat.search(text)
+    )
 
 
 def main() -> None:

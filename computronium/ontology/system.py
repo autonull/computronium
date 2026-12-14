@@ -326,6 +326,10 @@ class System(Protocol[TS, TG, TD, TC, TU]):
         """
         ...
 
+    def detach_kernel_backend(self) -> None:
+        """Drop the attached rung; ``train_step`` returns to the reference."""
+        ...
+
     def to_spec(self) -> dict[str, object]:
         """Serialize the System to a specification dictionary.
 

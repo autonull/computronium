@@ -10,6 +10,7 @@
 "tests/property/test_width_contract_lock.py" = ["torchvision"]
 "tests/property/test_task_surface_lock.py" = ["torchvision"]
 "tests/property/test_dry_run_gate_lock.py" = ["torchvision"]
+"tests/property/test_memristor_faults.py" = ["torchvision"]
 
 "tests/property/test_rl_training_lane_lock.py" = ["gymnasium"]
 "tests/property/test_dry_run_gate_scope_lock.py" = ["gymnasium"]

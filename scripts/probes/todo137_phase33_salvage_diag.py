@@ -31,7 +31,9 @@ def main() -> None:
     live = "\n".join(f.read_text() for f in sorted(acc.glob("*.py")))
     for name in DELETED_DEFS:
         print(f"def {name} in live accel tree: {f'def {name}' in live}")
-    snaps = sorted((ROOT / "docs/archive/todo137_phases21_32_deleted/snapshots").glob("*.txt"))
+    snaps = sorted(
+        (ROOT / "docs/archive/todo137_phases21_32_deleted/snapshots").glob("*.txt")
+    )
     print(f"snapshots: {len(snaps)}")
     r = subprocess.run(
         ["git", "diff", "--name-only", f"{BASE}..HEAD", "--", "computronium", "tests"],
@@ -43,11 +45,16 @@ def main() -> None:
     missing = [
         p
         for p in touched
-        if not (ROOT / "docs/archive/todo137_phases21_32_deleted/snapshots" / f"{p.replace('/', '_')}.txt").exists()
+        if not (
+            ROOT
+            / "docs/archive/todo137_phases21_32_deleted/snapshots"
+            / f"{p.replace('/', '_')}.txt"
+        ).exists()
     ]
     print(f"touched files: {len(touched)}; missing snapshots: {missing}")
     twins = {
-        "heavy_ball inline (eqprop)": "heavy_ball(" in (acc / "eqprop_kernel_backend.py").read_text(),
+        "heavy_ball inline (eqprop)": "heavy_ball("
+        in (acc / "eqprop_kernel_backend.py").read_text(),
         "SettleTelemetry ontology": "class SettleTelemetry"
         in (ROOT / "computronium/core/local_learning/settling.py").read_text(),
         "tl.load inline (fa)": "tl.load(" in (acc / "fa_kernels.py").read_text(),
