@@ -1,8 +1,8 @@
 {
   "population": "COVERAGE=1 scripts/run_local_gates.sh: property + experiment invariants + primitives + acceleration + unit (serial, coverage-appended)",
-  "statements": 38638,
-  "covered": 26387,
-  "percent": 68.29,
+  "statements": 37723,
+  "covered": 26097,
+  "percent": 69.18,
   "slack": 150,
-  "measured": "2026-12-11"
+  "measured": "2026-12-14"
 }
