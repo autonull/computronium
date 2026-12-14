@@ -6,20 +6,33 @@ This document provides a complete reference for the `computronium.acceleration` 
 
 ```
 computronium.acceleration
-├── kernel_backend.py      # KernelBackend protocol & registry
-├── fa_kernels.py          # Feedback Alignment kernels
-├── hebbian_kernels.py     # Hebbian kernels
-├── ff_kernels.py          # Forward-Forward / PEPITA kernels
-├── tp_kernels.py          # Target Propagation kernels
-├── pc_kernels.py          # Predictive Coding kernels
-├── snn_kernels.py         # Spiking STDP kernels
-├── bound_backends.py      # Bound-rung backends (TileMesh etc.)
-├── mep_kernels.py         # MEP (Muon/Equilibrium) kernels
-├── backprop_kernels.py    # Backprop baseline kernels
-├── eqprop_kernel_backend.py # EQPROP kernel backend adapter
-├── export.py              # HLS/Verilog/NxSDK/SPICE export
-├── triton_kernels.py      # Triton ops for MEP
-└── __init__.py            # Backend registration (no re-exports)
+├── kernel_backend.py        # KernelBackend protocol, KernelConfig, enums
+├── coordinate.py            # the axes that decide which backend serves a system
+├── dispatch.py              # dispatch policy (select_backend, finish_with_backend)
+├── bound_backends.py        # bound-rung backends (TileMesh etc.)
+├── fa_kernels.py            # Feedback Alignment
+├── hebbian_kernels.py       # Hebbian
+├── ff_kernels.py            # Forward-Forward / PEPITA
+├── tp_kernels.py            # Target Propagation
+├── pc_kernels.py            # Predictive Coding
+├── pcalm_kernels.py         # PC-ALM fused primal-dual kernels
+├── snn_kernels.py           # Spiking STDP
+├── mep_kernels.py           # MEP (Muon Newton–Schulz, routing)
+├── backprop_kernels.py      # Backprop baseline
+├── eqprop_kernel_backend.py # EqProp bound mirror
+├── triton_kernels.py        # Triton ops for MEP and the EqProp step
+├── triton_launch.py         # safe kernel launch utilities
+├── grid.py                  # one grid convention for every tiled triton kernel
+├── contrastive_primitives.py# shared batched outer product
+├── activations.py           # activation table and its derivative
+├── availability.py          # measured compile census (fixtures, baseline)
+├── backends.py              # backend availability flags
+├── matrix.py                # implementation matrix
+├── parity.py                # parity comparison utilities
+├── registry.py              # ImplementationSpec registry (no KernelRegistry)
+├── spec.py                  # ImplementationSpec
+├── status.py                # one line per rung: exists, compiles, verified, measured
+└── __init__.py              # package surface (no re-exports)
 ```
 
 ---
@@ -32,22 +45,24 @@ computronium.acceleration
 class KernelBackend(Protocol):
     """Protocol for all kernel backends."""
 
-    name: str
+    name: AlgorithmFamily
     supports_momentum: bool = False
 
     def initialize(self, config: KernelConfig) -> None: ...
     def bind_system(self, system) -> None: ...
-    def forward(self, *args, **kwargs) -> tuple[Tensor, ...]: ...
+    def train_step(self, x: Tensor, y: Tensor) -> dict[str, float]: ...
+    def forward(self, *args, **kwargs) -> object: ...
 ```
 
 **Required attributes:**
-- `name`: Unique identifier for the backend
+- `name`: the algorithm family the backend serves
 - `supports_momentum`: Declared euclidean heavy-ball support (TODO137); the attach gate threads momentum only to backends that declare it
 
 **Required methods:**
 - `initialize(config)`: Initialize backend with kernel config
 - `bind_system(system)`: Bind the composed system (the only layer source; backends are bound-only)
-- `forward(...)`: Forward pass returning output tensors
+- `train_step(x, y)`: One training step, returning the metrics the rung reports
+- `forward(...)`: Forward pass returning whatever the family's step produces
 
 ---
 
@@ -60,9 +75,11 @@ class KernelConfig:
     hardware: HardwareTarget
     dtype: torch.dtype = torch.float32
     settle_steps: int = 0
-    beta: float = 0.0
-    # Algorithm-specific extras via **kwargs
+    extra: dict[str, object] = field(default_factory=dict)
 ```
+
+`extra` carries the algorithm-specific overrides and is read only through the
+`cfg_*` / `extra_*` accessors in `kernel_backend.py`; unread keys are inert.
 
 ---
 

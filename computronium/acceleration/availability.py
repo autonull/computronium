@@ -51,7 +51,6 @@ if TYPE_CHECKING:
 __all__ = [
     "CompileState",
     "KernelReport",
-    "Regression",
     "compile_report",
     "compile_state",
     "fixtures",
