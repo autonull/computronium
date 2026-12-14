@@ -84,8 +84,10 @@ answer. A silent failure is not evidence; it is a blind spot with a cost.
 
 - A result row carries the metric name, direction, pass mark, `system`, the
   epochs actually run, the per-epoch curve and the walltime — on every status.
-- A long run writes a heartbeat per epoch and one progress line per experiment;
-  the runner kills on a stale heartbeat as well as on its watchdog.
+- A long run writes one progress line per experiment and a heartbeat file
+  every 15 s from a thread in the child; the runner kills a job whose beat is
+  stale (two missed beats) and writes the age in the row, as well as killing
+  it at its watchdog.
 - A failure names its `cause` and the system it was running.
 
 ## The raw data is always analyzable (binding, 2026-12-07)
@@ -282,12 +284,20 @@ otherwise it is not a run, it is a budget leak.
 **Error control.** Screening (rungs 0–2) may stop freely. A claim (rung 3) must
 use either a pre-registered `n_max` with a fixed-n CI and no peeking, or a
 sequential/always-valid confidence sequence. Never stop a fixed-n comparison
-early and report its CI as if it were sequential. Until a confidence-sequence
-helper exists, `paired_comparison` is fixed-n: fix `n_max` before the run and do
-not peek. A confirm header is frozen (`freeze_confirm`) **before** the first
+early and report its CI as if it were sequential. `confidence_sequence` is the
+primitive: each look is a two-sided interval at `1 - alpha / (2 * looks)`, the
+union bound holds the whole sequence at `alpha`, and `looks = 1` is the
+fixed-n interval read once at the data's length. A confirm batch declares
+`looks` in its frozen header and stops at the first look whose interval
+clears the margin; a batch whose interval never clears it spends the frozen
+`n_max` and says `stop_reason = n_max`. `SequentialComparison` is the one
+reader: the verdict, the power gate (`resolves`, from the same boundary's
+width) and the early stop cannot describe three instruments.
+A confirm header is frozen (`freeze_confirm`) **before** the first
 seed: a margin frozen with its result is **post-hoc** and cannot carry a claim.
 A gate is a predicate the repository evaluates (`comp report --gate coverage`,
-`comp loop --gate coverage` — exit codes), not a sentence a session asserts; if
+`comp report --gate decision`, `comp loop --gate coverage` — exit codes), not a
+sentence a session asserts; if
 it cannot be run as a check with an exit code, it is not a gate.
 
 **Claim hardening (binding amendment 2026-12-02, TODO115).** A rung-3 claim is
@@ -304,9 +314,11 @@ knob guard are hard, the rest are defaults a named reason may override.
   full builder, evaluation, box comparison and store write at one epoch; a missing
   axis or a self-comparing box check can survive every dry run and fail only in a
   real cell.
-- **One heartbeat per cell.** A long cell writes its corpus record and one
-  progress line per cell, and the runner kills on a stale heartbeat as well as on
-  its watchdog. A long run with one end line is not a record.
+- **A beating cell, not a tail line.** A cell writes its corpus record and one
+  progress line per cell, and its beat thread writes a file every 15 s; the
+  runner kills a child whose beat is stale (two missed beats) and names the
+  age in the row. The wall-clock watchdog still caps the run, so a heartbeat
+  that fires cannot extend a cell past its watchdog.
 - **A knob must reach the law.** A pilot's treatment is composed, not asserted:
   if the treated law's `reads` does not name the knob, both arms are the same
   cell and the pilot refuses it as a defect. Declare the knob at the box that
@@ -393,8 +405,8 @@ The session's own errors cost more than the code's. They were avoidable:
 - **The power gate from the verdict's own interval.** It correctly marked
   `local_contrastive`'s +0.058 as a defect probe, not a negative: the design's
   MDE was 0.087 against a 0.010 margin.
-- **`floor_for`.** It made a 1 pp effect on a 10-way task and on a 3-way task
-  comparable.
+- **`primary_pass_bar`.** It made a 1 pp effect on a 10-way task and on a 3-way
+  task comparable.
 - **The coverage order.** It chose untouched tasks first, which is the only
   reason the hour covered six task families instead of six views of one.
 - **The defect patterns table.** Every crash in this session matched a row:

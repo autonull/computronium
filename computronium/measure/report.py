@@ -445,6 +445,42 @@ def _best_tradeoffs(snapshots: Sequence[BatchSnapshot]) -> list[dict[str, object
     return tradeoffs
 
 
+def _batch_rows(
+    snapshots: Sequence[BatchSnapshot], claims: object
+) -> list[dict[str, object]]:
+    """One row per ExperimentBatch: what it wrote and how it stopped."""
+    stopped_at = {
+        str(claim["batch"])
+        for claim in cast("list[dict[str, object]]", claims or [])
+        if claim.get("stop_reason") == "sequential"
+    }
+    rows: list[dict[str, object]] = []
+    for snap in snapshots:
+        max_results = snap.header.get("max_results")
+        non_ok = any(r.status != "ok" for r in snap.results)
+        if isinstance(max_results, int) and len(snap.results) >= max_results:
+            stopped = "budget spent"
+        elif snap.id in stopped_at:
+            stopped = "stopped at a decided look"
+        elif non_ok:
+            stopped = "stopped with failures"
+        elif snap.results:
+            stopped = "completed"
+        else:
+            stopped = "no results"
+        rows.append({
+            "id": snap.id,
+            "question": snap.header.get("question"),
+            "kind": snap.header.get("kind"),
+            "version": snap.version,
+            "created": snap.created,
+            "results": len(snap.results),
+            "max_results": max_results,
+            "stopped": stopped,
+        })
+    return rows
+
+
 def build_report(
     snapshots: Sequence[BatchSnapshot],
     *,
@@ -499,28 +535,6 @@ def build_report(
         findings.append(
             f"{len(failures)} failure cluster(s); largest: {failures[0]['cause']}"
         )
-    batches = []
-    for snap in snapshots:
-        max_results = snap.header.get("max_results")
-        non_ok = any(r.status != "ok" for r in snap.results)
-        if isinstance(max_results, int) and len(snap.results) >= max_results:
-            stopped = "budget spent"
-        elif non_ok:
-            stopped = "stopped with failures"
-        elif snap.results:
-            stopped = "completed"
-        else:
-            stopped = "no results"
-        batches.append({
-            "id": snap.id,
-            "question": snap.header.get("question"),
-            "kind": snap.header.get("kind"),
-            "version": snap.version,
-            "created": snap.created,
-            "results": len(snap.results),
-            "max_results": max_results,
-            "stopped": stopped,
-        })
     from computronium.measure.batch import current_code_version
 
     return {
@@ -531,7 +545,7 @@ def build_report(
         "exploratory": claims_section["exploratory"],
         "failures": failures,
         "tests": _test_map(snapshots, current_code_version()),
-        "batches": batches,
+        "batches": _batch_rows(snapshots, claims_section["claims"]),
         "disagreements": _disagreements(snapshots),
         "progress": {
             "newly_classified": classified - prev_classified,
@@ -629,7 +643,8 @@ def render_report_md(report: Mapping[str, object]) -> str:
                 (
                     str(c.get("batch")),
                     f"{c.get('verdict')} — effect {c.get('effect')} "
-                    f"[{c.get('lo')}, {c.get('hi')}] p={c.get('p_value')}"
+                    f"[{c.get('lo')}, {c.get('hi')}] p={c.get('p_value')} "
+                    f"n={c.get('n')} stop={c.get('stop_reason')}"
                     + (
                         " — failed: "
                         + ", ".join(

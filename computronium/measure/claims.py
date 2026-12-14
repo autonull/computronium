@@ -5,9 +5,10 @@ and disjoint seed lists in its header before anything runs. This module reads
 that header back against every ExperimentBatch file — freshness by scanning
 earlier files, starts-up results under the same code version, a direction
 check that predates the batch, matched tuning amounts — and combines the
-confirmation lists with the paired statistics already tested in
-``validation`` (bootstrap interval, sign-flip permutation, MDE,
-Benjamini-Hochberg q-values). Exploratory comparisons (scans and
+confirmation lists with the frozen schedule's boundary (``sequential``:
+one look per pair, ``looks=1`` for a fixed-n claim), a sign-flip
+permutation p and MDE, so the verdict, the power gate and the early stop
+read one interval. Exploratory comparisons (scans and
 ``report --compare``) are descriptive only and always carry q-values.
 """
 
@@ -16,12 +17,12 @@ from __future__ import annotations
 import statistics
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from itertools import product
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Literal, cast
 
 if TYPE_CHECKING:
     from computronium.experiment.schema.coordinate import Coordinate
     from computronium.measure.batch import BatchSnapshot, Result
+    from computronium.validation.preregistration import SequentialComparison
 
 __all__ = [
     "compare_pair",
@@ -32,6 +33,7 @@ __all__ = [
     "margin_for",
     "paired_stats",
     "pool_effects",
+    "sequential_step",
 ]
 
 #: The house floor of seeds per confirmation list (a rule, not statistics).
@@ -118,26 +120,6 @@ def fresh_seed_lists(
     ]
 
 
-def _sign_flip_p(diffs: Sequence[float]) -> float | None:
-    """Exact two-sided sign-flip p-value for a paired mean difference."""
-    values = [float(d) for d in diffs]
-    if not values:
-        return None
-    if len(values) > 20:
-        from computronium.validation.statistics import permutation_test_p
-
-        return float(permutation_test_p(values, [0.0] * len(values), seed=0))
-    observed = abs(sum(values))
-    extreme = 0
-    for signs in product((-1.0, 1.0), repeat=len(values)):
-        if (
-            abs(sum(s * v for s, v in zip(signs, values, strict=True)))
-            >= observed - 1e-12
-        ):
-            extreme += 1
-    return extreme / 2 ** len(values)
-
-
 def paired_stats(
     diffs: Sequence[float], *, alpha: float = 0.05, seed: int = 0
 ) -> dict[str, object]:
@@ -169,7 +151,7 @@ def paired_stats(
             "var_mean": None,
         }
     from computronium.validation.preregistration import minimum_detectable_effect
-    from computronium.validation.statistics import bootstrap_percentile_ci
+    from computronium.validation.statistics import bootstrap_percentile_ci, sign_flip_p
 
     lo, hi = bootstrap_percentile_ci(values, alpha=alpha, n_boot=10_000, seed=seed)
     return {
@@ -177,7 +159,7 @@ def paired_stats(
         "effect": effect,
         "lo": float(lo),
         "hi": float(hi),
-        "p_value": _sign_flip_p(values),
+        "p_value": sign_flip_p(values),
         "mde": float(minimum_detectable_effect(lo, hi, n, alpha=alpha)),
         "var_mean": statistics.variance(values) / n,
     }
@@ -628,6 +610,8 @@ class _PairContext:
     expected: int
     alpha: float
     margin: float
+    #: The frozen look count: 1 for a fixed-n claim, `n_max` for a sequential one.
+    looks: int
 
 
 def _pair_checks(
@@ -688,8 +672,45 @@ def _pair_checks(
     return checks, at_chance, pooled
 
 
+def sequential_step(
+    rows: Sequence[Result],
+    hashes: tuple[str, str],
+    seed_lists: Sequence[Sequence[int]],
+    task: str,
+    *,
+    metric: str,
+    alpha: float,
+    margin: float,
+    looks: int,
+) -> SequentialComparison | None:
+    """The boundary after the seeds a confirm batch has spent so far.
+
+    The loop reads it between looks: a boundary that has already decided
+    stops the batch, so the pairs after the stop are never built.
+    """
+    from computronium.validation.preregistration import sequential_comparison
+
+    first_ok = {
+        (row.task, row.system_hash, row.seed): row for row in rows if row.status == "ok"
+    }
+    diffs: list[float] = []
+    for one in seed_lists:
+        diffs.extend(
+            _diffs_for(first_ok, task, hashes[0], hashes[1], one, metric=metric)
+        )
+    if len(diffs) < 2:
+        return None
+    return sequential_comparison(diffs, alpha=alpha, looks=looks, margin=margin)
+
+
 def _combined(ctx: _PairContext) -> dict[str, object]:
-    """Paired statistics over every confirm seed in the batch, all tasks."""
+    """Paired statistics over every confirm seed in the batch, all tasks.
+
+    The interval is the frozen schedule's boundary, not a second estimate:
+    the verdict, the power gate and the early stop all read this object.
+    """
+    from computronium.validation.preregistration import sequential_comparison
+
     first_ok = _first_ok([ctx.snap])
     diffs: list[float] = []
     for task in ctx.tasks:
@@ -704,7 +725,21 @@ def _combined(ctx: _PairContext) -> dict[str, object]:
                     metric=ctx.metric or None,
                 )
             )
-    return paired_stats(diffs, alpha=ctx.alpha)
+    if not diffs:
+        return {**paired_stats([], alpha=ctx.alpha), "comparison": None}
+    comparison = sequential_comparison(
+        diffs, alpha=ctx.alpha, looks=ctx.looks, margin=ctx.margin
+    )
+    return {
+        "n": comparison.n,
+        "effect": comparison.mean_diff,
+        "lo": comparison.ci_lower,
+        "hi": comparison.ci_upper,
+        "p_value": comparison.p_value,
+        "mde": comparison.mde,
+        "stop_reason": comparison.stop_reason,
+        "comparison": comparison,
+    }
 
 
 def _evaluate_pair(
@@ -757,15 +792,10 @@ def _evaluate_pair(
         expected=comp[2],
         alpha=alpha,
         margin=float(cast("float", confirm.get("margin") or 0.01)),
+        looks=int(cast("int", confirm.get("looks") or 1)),
     )
     checks, at_chance, pooled = _pair_checks(ctx)
     combined = _combined(ctx)
-    pooled_ok = (
-        pooled is not None
-        and int(cast("int", pooled["n_tasks"])) >= 3
-        and len(set().union(*(_task_families(t_) for t_ in ctx.tasks))) >= 2
-        and not bool(pooled["depends_on_task"])
-    )
     outcome = _verdict_for(
         complete=ctx.complete,
         checks=checks,
@@ -774,8 +804,32 @@ def _evaluate_pair(
         alpha=ctx.alpha,
         tasks=ctx.tasks,
         pooled=pooled,
-        pooled_ok=pooled_ok,
+        pooled_ok=_pooled_ok(ctx, pooled),
     )
+    return _claim_row(ctx, snap, combined, checks, at_chance, pooled, outcome)
+
+
+def _pooled_ok(ctx: _PairContext, pooled: Mapping[str, object] | None) -> bool:
+    """Whether a pooled effect may carry the claim: three tasks, two families."""
+    return (
+        pooled is not None
+        and int(cast("int", pooled["n_tasks"])) >= 3
+        and len(set().union(*(_task_families(t_) for t_ in ctx.tasks))) >= 2
+        and not bool(pooled["depends_on_task"])
+    )
+
+
+def _claim_row(
+    ctx: _PairContext,
+    snap: BatchSnapshot,
+    combined: Mapping[str, object],
+    checks: Sequence[Mapping[str, object]],
+    at_chance: bool,
+    pooled: Mapping[str, object] | None,
+    outcome: tuple[str, str | None, object],
+) -> dict[str, object]:
+    """The claim row: the verdict, its interval, the look it stopped at."""
+    decision = _decided_side(combined, ctx.margin)
     return {
         "batch": snap.id,
         "tasks": list(ctx.tasks),
@@ -791,6 +845,10 @@ def _evaluate_pair(
         "p_value": combined["p_value"],
         "mde": combined["mde"],
         "n": combined["n"],
+        "looks": ctx.looks,
+        "stop_reason": combined["stop_reason"],
+        "decided": decision is not None,
+        "side": decision[1] if decision is not None else None,
         "per_task": list(ctx.per_task),
         "per_list": list(ctx.per_list),
         "pooled": pooled,
@@ -800,6 +858,23 @@ def _evaluate_pair(
         "label": "[at chance]" if at_chance else None,
         "version": snap.version,
     }
+
+
+def _decided_side(
+    combined: Mapping[str, object], margin: float
+) -> tuple[int, Literal["claim", "negative"]] | None:
+    """The first look whose interval clears ``margin``, and which side.
+
+    The verdict, the power gate and the early stop read this one boundary.
+    """
+    from computronium.validation.preregistration import SequentialComparison
+
+    comparison = combined["comparison"]
+    return (
+        comparison.decided(margin)
+        if isinstance(comparison, SequentialComparison)
+        else None
+    )
 
 
 def _verdict_for(
@@ -813,23 +888,28 @@ def _verdict_for(
     pooled: Mapping[str, object] | None,
     pooled_ok: bool,
 ) -> tuple[str, str | None, object]:
+    from computronium.validation.preregistration import SequentialComparison
+
     if not complete:
         return "incomplete", None, combined["effect"]
     if not all(bool(c["passed"]) for c in checks):
         return "descriptive", None, combined["effect"]
-    lo, hi = combined["lo"], combined["hi"]
+    hi = combined["hi"]
+    comparison = combined["comparison"]
+    decision = _decided_side(combined, margin)
     clears = (
-        isinstance(lo, float)
-        and lo > margin
+        decision is not None
+        and decision[1] == "claim"
         and combined["p_value"] is not None
         and float(cast("float", combined["p_value"])) < alpha
     )
     powered_null = (
-        isinstance(combined["mde"], float)
-        and float(cast("float", combined["mde"])) <= margin
+        isinstance(comparison, SequentialComparison)
+        and comparison.resolves(margin)
         and isinstance(hi, float)
         and hi < margin
     )
+
     if len(tasks) >= 2 and not pooled_ok:
         return "descriptive", None, combined["effect"]
     if clears:

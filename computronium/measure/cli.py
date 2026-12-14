@@ -37,7 +37,7 @@ import zlib
 from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, ClassVar, cast
 from urllib.parse import unquote, urlsplit
 
 from computronium.experiment.schema.coordinate import Coordinate, Schedule
@@ -1268,6 +1268,7 @@ def _run_report(args: argparse.Namespace) -> int:
     snapshots = scan_batches(target)
     tasks = _split_tasks(args.tasks)
     gate_mode = args.gate == "coverage"
+    decision_mode = args.gate == "decision"
     if gate_mode and tasks is None:
         from computronium.experiment.registry.task_registry import get_task_registry
 
@@ -1291,6 +1292,9 @@ def _run_report(args: argparse.Namespace) -> int:
     if gate_mode:
         gate = report["coverage"]["gate"]  # type: ignore[index]
         return 0 if gate.get("passed") else 1  # type: ignore[attr-defined]
+    if decision_mode:
+        claims = cast("list[dict[str, object]]", report["claims"])
+        return 0 if any(bool(claim.get("decided")) for claim in claims) else 1
     return 0
 
 
@@ -1339,10 +1343,11 @@ def _run_loop(args: argparse.Namespace) -> int:
         timeout_for=_timeout_for(args, results_dir),
     )
     for passed in outcome.passes:
+        stop = f" stop={passed.stop_reason}" if passed.stage == "confirm" else ""
         print(
             f"loop pass {passed.index} ({passed.stage}): {passed.batch_id} "
             f"written={passed.written} ok={passed.ok} "
-            f"refused={passed.refused} spend={passed.spend}"
+            f"refused={passed.refused} spend={passed.spend}{stop}"
         )
     print(f"loop: spent {outcome.spent}; stopped: {outcome.stopped}")
     print(f"loop: reports in {results_dir / 'reports'}")
@@ -1429,7 +1434,13 @@ def _add_report_parser(sub: argparse._SubParsersAction) -> None:
     report.add_argument(
         "--tasks", default=None, help="comma list; default: measured tasks"
     )
-    report.add_argument("--gate", choices=["coverage"], default=None)
+    report.add_argument(
+        "--gate",
+        choices=["coverage", "decision"],
+        default=None,
+        help="coverage: does the census cover the grid; decision: is the "
+        "confirm batch's interval decided (exit 0 when it is, 1 while not)",
+    )
     report.add_argument(
         "--compare",
         nargs=2,

@@ -10,14 +10,15 @@ from __future__ import annotations
 import atexit
 import math
 import multiprocessing as mp
+import os
 import shutil
+import signal
 import tempfile
 import threading
 import time
 import weakref
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Self
 
@@ -32,6 +33,7 @@ if TYPE_CHECKING:
 __all__ = [
     "Job",
     "Pool",
+    "StaleHeartbeatError",
     "cause_of",
     "execute_jobs",
     "expired_row",
@@ -42,6 +44,9 @@ __all__ = [
 
 #: The heartbeat interval: a long experiment writes one line while it runs.
 HEARTBEAT_S: Final = 15.0
+#: Missed beats after which a job is stale: no live child reaches it, so the
+#: kill names a wedge rather than a slow cell.
+STALE_BEATS: Final = 2
 #: How long a worker may take to import the experiment's world once per lane.
 _WARMUP_TIMEOUT_S: Final = 300.0
 #: The signals an outside kill sends: SIGKILL (a scheduler or the OOM killer)
@@ -117,21 +122,27 @@ def _jsonable(value: object) -> object:
     return str(value)
 
 
-def _start_heartbeat(path: str | None) -> threading.Event | None:
+def _start_heartbeat(
+    path: str | None, interval: float = HEARTBEAT_S
+) -> threading.Event | None:
     if not path:
         return None
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     stop = threading.Event()
 
+    def _write() -> None:
+        # The file names the writer: the parent kills a stale beat by pid.
+        target.write_text(f"{os.getpid()}", encoding="utf-8")
+
     def _beat() -> None:
-        while not stop.wait(HEARTBEAT_S):
+        while not stop.wait(interval):
             try:
-                target.write_text(datetime.now(UTC).isoformat(), encoding="utf-8")
+                _write()
             except OSError:
                 return
 
-    target.write_text(datetime.now(UTC).isoformat(), encoding="utf-8")
+    _write()
     threading.Thread(target=_beat, daemon=True).start()
     return stop
 
@@ -146,12 +157,35 @@ def _stop_heartbeat(stop: threading.Event | None, path: str | None) -> None:
         return
 
 
+class StaleHeartbeatError(Exception):
+    """A job whose beat thread stopped: the child is wedged, not slow."""
+
+    def __init__(self, age_s: float) -> None:
+        super().__init__(f"no heartbeat for {age_s:.1f} s")
+        self.age_s = age_s
+
+
+def _kill_from_beat(path: str | None) -> None:
+    """Kill the process whose beat went stale; its own file names the pid."""
+    if not path:
+        return
+    try:
+        pid = int(Path(path).read_text(encoding="utf-8").split()[0])
+    except OSError, ValueError, IndexError:
+        return
+    try:
+        os.kill(pid, signal.SIGKILL)
+    except OSError:
+        return
+
+
 def run_experiment(
     coordinate: Coordinate,
     schedule: Schedule,
     *,
     threads: int = 1,
     heartbeat_path: str | None = None,
+    heartbeat_s: float = HEARTBEAT_S,
 ) -> Result:
     """Train one experiment and measure it; a failure is a row, not a traceback.
 
@@ -175,7 +209,7 @@ def run_experiment(
         "bar": bar,
         "conditions": dict(schedule.to_dict()),
     }
-    stop = _start_heartbeat(heartbeat_path)
+    stop = _start_heartbeat(heartbeat_path, heartbeat_s)
     started = time.monotonic()
     try:
         evaluation = evaluate_cell(coordinate, schedule)
@@ -267,6 +301,7 @@ def _worker(payload: Mapping[str, object]) -> dict[str, object]:
             if payload.get("heartbeat_path") is None
             else str(payload["heartbeat_path"])
         ),
+        heartbeat_s=float(payload.get("heartbeat_s", HEARTBEAT_S)),  # type: ignore[arg-type]
     )
     return result.to_dict()
 
@@ -353,9 +388,18 @@ class Pool:
     job's watchdog — and later maps reuse those workers.
     """
 
-    def __init__(self, workers: int = 1, timeout_s: float = 600.0) -> None:
+    def __init__(
+        self,
+        workers: int = 1,
+        timeout_s: float = 600.0,
+        heartbeat_s: float = HEARTBEAT_S,
+    ) -> None:
         self._workers = max(1, int(workers))
         self._timeout_s = float(timeout_s)
+        self._heartbeat_s = float(heartbeat_s)
+        # The parent reads the beat once per interval, so a stale beat is
+        # visible two beats after the child stopped writing.
+        self._poll_s = max(0.005, min(self._heartbeat_s, 1.0))
         self._pool: ProcessPool | None = None
         self._lock = threading.Lock()
         _OPEN.add(self)
@@ -446,6 +490,28 @@ class Pool:
         except OSError:
             return None
 
+    def _await(self, future, job: Job) -> object:
+        """The job's payload; raises :class:`StaleHeartbeatError` when its beat stops.
+
+        A live child writes every ``HEARTBEAT_S``, so a beat older than
+        ``STALE_BEATS`` intervals is a wedge: the parent kills it and the row
+        says so, instead of the wall-clock watchdog cutting a live cell.
+        """
+        from concurrent.futures import TimeoutError as FutureTimeout
+
+        stale_s = STALE_BEATS * self._heartbeat_s
+        while True:
+            try:
+                return future.result(timeout=self._poll_s)
+            except FutureTimeout:
+                if future.done():
+                    raise
+                age = self._heartbeat_age(job)
+                if age is None or age <= stale_s:
+                    continue
+                _kill_from_beat(job.heartbeat_path)
+                raise StaleHeartbeatError(age) from None
+
     def _resolve(
         self, future, job: Job, elapsed_s: float, timeout_s: float
     ) -> tuple[Result, bool]:
@@ -456,7 +522,26 @@ class Pool:
         from pebble import ProcessExpired
 
         try:
-            return Result.from_dict(future.result()), False  # type: ignore[arg-type]
+            return Result.from_dict(self._await(future, job)), False  # type: ignore[arg-type]
+        except StaleHeartbeatError as exc:
+            metric, direction, bar = ruler_for(job.schedule.task_id)
+            row = Result(
+                key=job.key,
+                system=job.coordinate.to_dict(),
+                system_hash=job.coordinate.cell_key(),
+                task=job.schedule.task_id,
+                seed=job.schedule.seed,
+                status="timeout",
+                error=f"stale heartbeat: no beat for {exc.age_s:.1f} s",
+                cause="stale heartbeat",
+                metric=metric,
+                direction=direction,
+                bar=bar,
+                conditions=dict(job.schedule.to_dict()),
+                walltime_s=elapsed_s,
+                heartbeat_age_s=exc.age_s,
+            )
+            return row, True
         except BrokenProcessPool:
             metric, direction, bar = ruler_for(job.schedule.task_id)
             return (
@@ -548,6 +633,7 @@ class Pool:
                         "schedule": job.schedule.to_dict(),
                         "threads": job.threads,
                         "heartbeat_path": job.heartbeat_path,
+                        "heartbeat_s": self._heartbeat_s,
                     }
                     try:
                         future = pool.schedule(

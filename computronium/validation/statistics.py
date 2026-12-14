@@ -32,6 +32,7 @@ from computronium.core.statistics import (
     confidence_sequence,
     permutation_test_p,
     power_for_two_sample,
+    sign_flip_p,
 )
 
 if TYPE_CHECKING:
@@ -51,6 +52,7 @@ __all__ = [
     "fisher_exact_p_one_sided",
     "permutation_test_p",
     "power_for_two_sample",
+    "sign_flip_p",
     "spearman_rho",
 ]
 

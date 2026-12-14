@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from itertools import product
 from typing import Literal
 
 import numpy as np
@@ -25,6 +26,7 @@ __all__ = [
     "permutation_test_p",
     "power_for_two_sample",
     "required_sample_size",
+    "sign_flip_p",
 ]
 
 Statistic = Callable[[np.ndarray], float]
@@ -195,6 +197,30 @@ def permutation_test_p(
     return (ge + 1) / (max(n_perm, 1) + 1)
 
 
+def sign_flip_p(diffs: Sequence[float]) -> float | None:
+    """Exact two-sided sign-flip p-value for a paired mean difference.
+
+    Up to twenty pairs every sign assignment is enumerated, so the value is
+    the exact p; above that the same test is sampled. Sign flips, not
+    relabels: a paired design's null is that each difference's sign is a
+    coin, which is what makes a small batch decidable at all.
+    """
+    values = [float(d) for d in diffs]
+    if not values:
+        return None
+    if len(values) > 20:
+        return float(permutation_test_p(values, [0.0] * len(values), seed=0))
+    observed = abs(sum(values))
+    extreme = 0
+    for signs in product((-1.0, 1.0), repeat=len(values)):
+        if (
+            abs(sum(sign * value for sign, value in zip(signs, values, strict=True)))
+            >= observed - 1e-12
+        ):
+            extreme += 1
+    return extreme / 2 ** len(values)
+
+
 def power_for_two_sample(
     d: float,
     n_per_group: int,
@@ -345,7 +371,10 @@ def confidence_sequence(
         diffs: Paired differences, treatment minus control, in the ruler's
             direction.
         alpha: The error rate the whole sequence holds; the frozen claim error.
-        looks: The pre-registered look count; defaults to every prefix.
+        looks: The pre-registered look count, which is also the spending
+            denominator; defaults to the data's length. A count above it
+            schedules a look at every observed prefix, so a batch that stops
+            early reads the look it reached and still spends for `looks`.
 
     Returns:
         A :class:`ConfidenceSequence`; read it with ``decided(margin)``.
@@ -375,11 +404,15 @@ def confidence_sequence(
     # (0.0765 -> 0.044 at `looks=10`), and it makes one look exactly the
     # fixed-n interval.
     level = 1.0 - alpha / (2.0 * count)
-    points = (
-        [size]
-        if count == 1
-        else sorted({max(1, round(size * k / count)) for k in range(1, count + 1)})
-    )
+    # A count above the data is a schedule that has not filled yet: every
+    # observed prefix is a look, so a batch that stops early reads the look it
+    # reached instead of a level widened for the pairs it never spent.
+    if count == 1:
+        points = [size]
+    elif count >= size:
+        points = list(range(2, size + 1))
+    else:
+        points = sorted({max(1, round(size * k / count)) for k in range(1, count + 1)})
     lower: list[float] = []
     upper: list[float] = []
     for n in points:

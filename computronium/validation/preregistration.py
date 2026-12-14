@@ -28,10 +28,15 @@ from computronium.experiment.evidence.claims import DEFAULT_MIN_SEEDS
 from computronium.validation.statistics import (
     bootstrap_percentile_ci,
     cohens_dz,
+    confidence_sequence,
     permutation_test_p,
+    sign_flip_p,
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from computronium.core.statistics import ConfidenceSequence
     from computronium.experiment.schema.coordinate import Schedule
 
 __all__ = [
@@ -41,11 +46,13 @@ __all__ = [
     "EffectSizeRegistration",
     "EquivalenceRegistration",
     "PairedComparison",
+    "SequentialComparison",
     "ThresholdRegistration",
     "minimum_detectable_effect",
     "paired_comparison",
     "registration_kind",
     "require_min_seeds",
+    "sequential_comparison",
 ]
 
 if TYPE_CHECKING:
@@ -421,6 +428,84 @@ class PairedComparison:
         sd_diff = self.mean_diff / self.cohens_dz
         d_ci_lower = self.ci_lower / sd_diff if sd_diff != 0 else -float("inf")
         return d_ci_lower > registration.min_d and self.p_value < registration.alpha
+
+
+@dataclass(frozen=True, slots=True)
+class SequentialComparison:
+    """A paired difference read at the look a frozen schedule decided at.
+
+    One object carries the verdict, the power gate and the early-stop
+    predicate: :meth:`decided` names the look and its side on the boundary,
+    :meth:`resolves` reads the same boundary's width, and the reported
+    interval is the look it stopped at. ``stop_reason`` says whether a look
+    decided (``sequential``) or the schedule ran out (``n_max``), so a
+    sequential stop is never read as a fixed-n interval and a fixed-n claim
+    is never re-read as sequential.
+    """
+
+    n: int
+    mean_diff: float
+    ci_lower: float
+    ci_upper: float
+    p_value: float
+    #: ``sequential``: a look decided; ``n_max``: the frozen schedule ran out.
+    stop_reason: Literal["sequential", "n_max"]
+    boundary: ConfidenceSequence
+
+    @property
+    def mde(self) -> float:
+        """The paired effect this schedule resolves: the boundary's width."""
+        return self.boundary.mde()
+
+    def decided(self, margin: float) -> tuple[int, Literal["claim", "negative"]] | None:
+        """The first look whose interval clears ``margin``, and which side."""
+        return self.boundary.decided(margin)
+
+    def resolves(self, margin: float) -> bool:
+        """Whether the design could have seen a material effect at ``margin``."""
+        return self.mde <= margin
+
+
+def sequential_comparison(
+    diffs: Sequence[float],
+    *,
+    alpha: float = DEFAULT_ALPHA,
+    looks: int | None = None,
+    margin: float = 0.0,
+    seed: int | None = None,
+) -> SequentialComparison:
+    """Read a paired difference at the look its frozen schedule decided at.
+
+    Args:
+        diffs: Paired differences, treatment minus control, in the ruler's
+            direction and in the frozen spending order.
+        alpha: The error rate the whole sequence holds.
+        looks: The pre-registered look count; ``1`` is the fixed-n interval
+            read once at the data's length.
+        margin: The effect the verdict must clear; it sets the stop.
+        seed: RNG seed for the permutation p-value.
+
+    Returns:
+        A :class:`SequentialComparison`; ``stop_reason`` says why it stopped.
+    """
+    values = np.asarray(diffs, dtype=float)
+    boundary = confidence_sequence(values.tolist(), alpha=alpha, looks=looks)
+    decision = boundary.decided(margin)
+    n = decision[0] if decision is not None else boundary.n[-1]
+    index = boundary.n.index(n)
+    block = values[:n]
+    # One look is the fixed-n interval read at the data's length: it ran its
+    # whole schedule, so it is never rendered as an early stop.
+    early = decision is not None and boundary.looks > 1
+    return SequentialComparison(
+        n=n,
+        mean_diff=float(np.mean(block)),
+        ci_lower=boundary.lower[index],
+        ci_upper=boundary.upper[index],
+        p_value=float(sign_flip_p(block.tolist()) or 0.0),
+        stop_reason="sequential" if early else "n_max",
+        boundary=boundary,
+    )
 
 
 def paired_comparison(

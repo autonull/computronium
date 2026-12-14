@@ -212,6 +212,8 @@ class PassOutcome:
     ok: int
     refused: int
     spend: int
+    #: ``sequential`` when the batch stopped at a decided look, else ``n_max``.
+    stop_reason: str = "n_max"
 
 
 @dataclass(frozen=True, slots=True)
@@ -523,18 +525,21 @@ def _write_confirm_pass(  # ruff: ignore[too-many-arguments] - one confirm pass'
     device: str,
     timeout_for: Callable[[Job], float] | None,
 ) -> PassOutcome:
-    """Write one confirm batch (frozen header first) and run its jobs."""
+    """Write one confirm batch (frozen header first) and run its pairs.
+
+    The header declares the whole schedule — the look count, the margin, the
+    seed order — before the first job, and pairs run in that order: the first
+    look whose boundary decides stops the batch, so a decisive effect pays the
+    looks it needed instead of all `n_max` of them.
+    """
+    from computronium.measure.claims import sequential_step
+
     confirm = freeze_confirm(
         task, [treatment, reference], seed_lists, tuning_results=tuning
     )
-    jobs = [
-        Job(
-            coordinate=coordinate, schedule=_schedule_for("confirm", task, seed, device)
-        )
-        for coordinate in (treatment, reference)
-        for one in seed_lists
-        for seed in one
-    ]
+    n_max = sum(len(one) for one in seed_lists)
+    confirm["looks"] = n_max
+    confirm["sequential"] = True
     header: dict[str, object] = {
         "question": f"loop confirm {task}",
         "proposed_by": "loop",
@@ -543,14 +548,46 @@ def _write_confirm_pass(  # ruff: ignore[too-many-arguments] - one confirm pass'
         "tasks": [task],
         "epochs": _STAGES["confirm"][1],
         "fidelity": "L1",
-        "max_results": len(jobs),
+        "max_results": 2 * n_max,
         "confirm": confirm,
     }
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S")
     path = results_dir / f"loop-confirm-{index:04d}-{stamp}.sqlite3"
     batch = ExperimentBatch.create(path, header)
+    written: list[Result] = []
+    stop_reason = "n_max"
+    hashes = (treatment.cell_key(), reference.cell_key())
+    metric = str(confirm["metric"])
+    alpha = float(confirm["alpha"])  # type: ignore[arg-type]
+    margin = float(confirm["margin"])  # type: ignore[arg-type]
     try:
-        written = execute_jobs(batch, jobs, workers=workers, timeout_for=timeout_for)
+        for step in range(max(len(one) for one in seed_lists)):
+            spent = [one[: step + 1] for one in seed_lists]
+            jobs = [
+                Job(
+                    coordinate=coordinate,
+                    schedule=_schedule_for("confirm", task, one[step], device),
+                )
+                for coordinate in (treatment, reference)
+                for one in seed_lists
+                if step < len(one)
+            ]
+            written.extend(
+                execute_jobs(batch, jobs, workers=workers, timeout_for=timeout_for)
+            )
+            boundary = sequential_step(
+                written,
+                hashes,
+                spent,
+                task,
+                metric=metric,
+                alpha=alpha,
+                margin=margin,
+                looks=n_max,
+            )
+            if boundary is not None and boundary.stop_reason == "sequential":
+                stop_reason = "sequential"
+                break
     finally:
         batch.close()
     return PassOutcome(
@@ -562,6 +599,7 @@ def _write_confirm_pass(  # ruff: ignore[too-many-arguments] - one confirm pass'
         ok=sum(1 for row in written if row.status == "ok"),
         refused=sum(1 for row in written if row.status == "refused"),
         spend=sum(1 for row in written if row.status != "refused"),
+        stop_reason=stop_reason,
     )
 
 
