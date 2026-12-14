@@ -4,7 +4,12 @@ Version SEC-v3, updated 2026-11-21T09:28:15.997948. 75 primitives, 73 available,
 
 `mnist · 32 samples/step · 375 batches · 1 epoch · 150000 ceiling · control 0.8884 · bar 0.1060`
 
-Generated from `results/sec/map.json`; regenerate with `uv run python -m computronium.experiment.documentation.sec_map --map results/sec/map.json --out docs/sec/map.md`. Do not edit by hand.
+Frozen: the SEC ladder is retired under `archive/experiment_v1/`, and its
+generator (`archive/experiment_v1/computronium/experiment/documentation/sec_map.py`)
+went with it. This page is the record of what the ladder measured at the
+version above, so nothing regenerates it; edit it only to correct a
+transcription. The recipe below is the one the retired ladder accepted, and
+the archived test holds it end to end.
 
 ## Inventory
 
@@ -146,6 +151,8 @@ The deep dive is not measured at this box.
 2. Add the config classmethod on the axis's config class.
 3. Export it from the root `__all__`/`_LAZY` and `ontology/__init__.py`; the wiring lock proves the four surfaces agree.
 4. Declare the binding condition in `sec_binding.py`: an axis that does not bind is `inert`, not a result.
-5. Run `uv run python -m computronium.experiment.sec_census --out results/sec`, then `comp verify --primitive <id> --slice <family>`; a row without its box, ruler, control or replay hash is refused.
+5. Run `sec_census` from the archived tree, then `sec_extension.verify_row`
+   there; a row without its box, ruler, control or replay hash is refused.
 
-The recipe is a test: `tests/acceptance/test_extension_path.py` adds a credit and holds a map row end to end.
+The recipe is a test: `archive/experiment_v1/tests/acceptance/test_extension_path.py`
+adds a credit and holds a map row end to end.

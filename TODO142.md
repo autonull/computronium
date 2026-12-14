@@ -78,22 +78,15 @@ deletion of the two that held nothing live.
 | 2026-12-14 | gates | `ruff format --check` + `ruff check` + pyright ratchet green; fast suite 2529 passed, 207 skipped; tier lock 6 passed. |
 | 2026-12-14 | committed | `eee4a467`: 29 helpers in 6 modules; the two emptied modules and both empty tiers removed; gates green. |
 | 2026-12-14 | release pass | `run_gates.py full` at `78681424`: property 2208, primitives 128, acceleration 266, unit 788, serial smoke ok; local gates PASS. |
+| 2026-12-14 | audit corrected | The third finding undercounted: `configs/fast_suite.candidate.txt` held 111 rows naming files that no longer exist, of 271, not the two `tests/acceptance/` rows the drafted reading counted. |
+| 2026-12-14 | follow-up 1 | `docs/sec/map.md` now names its own retirement: the generator is `archive/experiment_v1/computronium/experiment/documentation/sec_map.py`, the recipe's test is `archive/experiment_v1/tests/acceptance/test_extension_path.py`, and step 5 runs `sec_census` and `sec_extension.verify_row` in the archived tree instead of the removed `comp verify`. |
+| 2026-12-14 | follow-up 2 | `.github/workflows.disabled/{nightly,release}.yml`: the `acceptance` input choice and both `pytest tests/acceptance` steps are gone; the input's four tiers are the four in `testpaths`. |
+| 2026-12-14 | follow-up 3 | Measured the population (`tests/{unit,property,primitives,acceleration}`, 3399 passed / 207 skipped in 13m41s at `-n 2`) and regenerated `configs/fast_suite.candidate.txt` with `probe_fast_suite.py`: 193 files, every row live, no `integration` or retired tier. |
+| 2026-12-14 | gates (follow-up) | `static` PASS (107 tests); fast suite 2451 passed, 285 skipped in 138.7 s. |
 
 ## Remaining work
 
-Nothing in this plan. Three findings from the audit outlive it, each recorded
-so a later round does not re-discover them:
-
-- `docs/sec/map.md` points the primitive recipe at
-  `tests/acceptance/test_extension_path.py`, retired a round before this one.
-  The page's generator is archived, so the page is hand-maintained and the
-  test that now holds that recipe has not been identified. It is a page repair
-  (TODO141's class), not a support helper.
-- `configs/fast_suite.candidate.txt` still lists two retired
-  `tests/acceptance/` files. Nothing reads it; it is a measurement artifact,
-  not a helper, and editing it by hand would pass a guess off as a
-  measurement. Regenerate it with `scripts/probes/probe_fast_suite.py` when
-  the fast suite is next measured.
-- `.github/workflows.disabled/{nightly,release}.yml` still name
-  `pytest tests/acceptance`. The workflows are disabled archives; a re-enable
-  needs the tier list, not just that path.
+Nothing. The three findings the audit left behind are closed above; the
+lesson for the next census is that a stale measurement artifact is not two
+rows but the whole file — count every row against the filesystem, not the
+one tier the round happened to delete.

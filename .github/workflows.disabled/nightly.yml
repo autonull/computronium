@@ -16,7 +16,6 @@ on:
           - unit
           - property
           - integration
-          - acceptance
 
 permissions:
   contents: read
@@ -81,11 +80,6 @@ jobs:
         if: github.event.inputs.test_suite == 'all' || github.event.inputs.test_suite == 'integration'
         run: |
           uv run python -m pytest tests/integration -q -n 4 --tb=short -m "not slow"
-
-      - name: Run acceptance tests
-        if: github.event.inputs.test_suite == 'all' || github.event.inputs.test_suite == 'acceptance'
-        run: |
-          uv run python -m pytest tests/acceptance -q -n 4 --tb=short
 
       - name: Run demo gate (if demo marker tests exist)
         if: github.event.inputs.test_suite == 'all'

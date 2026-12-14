@@ -71,10 +71,6 @@ jobs:
         run: |
           uv run python -m pytest tests/property/test_*_lock.py -q --tb=short
 
-      - name: Run acceptance tests
-        run: |
-          uv run python -m pytest tests/acceptance -q -n 4 --tb=short
-
       - name: Run demo gate
         run: |
           uv run python -m pytest -m demo -q --tb=short || true
