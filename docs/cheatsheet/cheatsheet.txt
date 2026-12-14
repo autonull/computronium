@@ -1,6 +1,6 @@
 ==============================================================================
 COMPUTRONIUM ARCHITECTURE — CHEATSHEET DATAFILE
-generated 2026-12-14 @ commit 7158be3b by docs/cheatsheet/cheatsheet_create.py
+generated 2026-12-14 @ commit 659e46fe by docs/cheatsheet/cheatsheet_create.py
 artifacts: docs/cheatsheet/cheatsheet.svg (directed graph) · this file (data)
 ==============================================================================
 

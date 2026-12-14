@@ -2361,7 +2361,7 @@ def render_txt(b: Bundle, panels: tuple[Panel, ...]) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--check", action="store_true", help="validate output geometry after writing"
+        "--check", action="store_true", help="validate output geometry without writing"
     )
     args = parser.parse_args(argv)
 
@@ -2372,6 +2372,12 @@ def main(argv: list[str] | None = None) -> int:
     svg = render_svg(panels, ly, b)
     txt = render_txt(b, panels)
     manifest = render_manifest(panels, ly, b)
+
+    if args.check:
+        ET.fromstring(svg)  # ruff: ignore[suspicious-xml-element-tree-usage] — parses our own generated SVG
+        _verify_layout(ly)
+        print("check: svg parses, all panels/edges/labels within canvas")
+        return 0
 
     OUT_SVG.write_text(svg, encoding="utf-8")
     OUT_TXT.write_text(txt, encoding="utf-8")
@@ -2399,10 +2405,6 @@ def main(argv: list[str] | None = None) -> int:
         f"{len(b.policies)} policies · ~{n_chips} inner chips"
     )
 
-    if args.check:
-        ET.fromstring(svg)  # ruff: ignore[suspicious-xml-element-tree-usage] — parses our own generated SVG
-        _verify_layout(ly)
-        print("check: svg parses, all panels/edges/labels within canvas")
     return 0
 
 
