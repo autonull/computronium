@@ -10,12 +10,13 @@ neither works:
   whole seed list, and the confirm stage builds every job before the first byte
   is written (`measure/loop.py:530-538`). A real effect pays all 2 × 5 rows; the
   store's two confirm batches both ran n = 10.
-- **The heartbeat is the parent's.** One thread writes one file per job every
-  15 s (`measure/runner.py:120-137`); the runner then records the age at the
-  kill but never kills on it (`runner.py:440-449`). Of 11 timeout rows, 8 carry
-  an age of 0.161–15.088 s: the age cannot tell "still working" from "already
-  dead", and a child wedged after its first epoch is stopped only by
-  `--timeout-s`.
+- **The heartbeat is written and never read.** A thread *in the child* writes
+  the job's file every 15 s (`measure/runner.py:120-137`, started by
+  `run_experiment` at `:178`), and the parent records the age at the kill
+  (`:440-449`) — but nothing kills on it. Of 11 timeout rows, 8 carry an age of
+  0.161–15.088 s: every one was still beating when the wall-clock watchdog cut
+  it. The row at 406.647 s is a child whose beat thread stalled for 6.7 minutes
+  while its process lived: the signal can see a wedge, and no rule reads it.
 
 `AGENTS.experimenting.md` states both mechanisms as binding: *"Until a
 confidence-sequence helper exists, `paired_comparison` is fixed-n"*
@@ -28,7 +29,7 @@ code that is not there.
 
 ## Done when
 
-- [x] An always-valid interval exists for a bounded metric difference, and its
+- [x] An always-valid interval exists for a paired metric difference, and its
       coverage lock passes: over 1,000 fixed-seed null sequences the fraction
       whose boundary ever excludes 0 is at most alpha; the boundary at `n_max`
       is not narrower than the fixed-n interval. 2,000 runs: 0.0235 normal
@@ -39,9 +40,9 @@ code that is not there.
       decides runs to the frozen `n_max` and reports the same interval.
 - [ ] `comp report --batch <confirm> --gate decision` is a predicate: exit 0
       when the interval is decided, 1 while it is not.
-- [ ] A child that wedges after its first epoch is killed on its stale
-      heartbeat; a child with long epochs that keeps beating is not; the
-      timeout row carries the child's last beat age and its epoch.
+- [ ] A child whose beat thread stops is killed on its stale heartbeat; a
+      child that keeps beating is not; the timeout row carries the beat age and
+      names the stale cause.
 - [ ] The two stored fixed-n claims keep their verdicts: this changes what a
       new claim may do, not what an old one said.
 - [ ] Code round green: `static` plus the fast suite; the release pass at the
@@ -76,8 +77,8 @@ heartbeat: 67 rows carry an age; timeout rows 11 (3 without, 8 in
 | 2 | confirm stage | freezes the header, then builds all 2 × 5 jobs | `measure/loop.py:530-538` | no pair is evaluated before the last is spent |
 | 3 | always-valid interval | absent; the doc names it as the blocker | `AGENTS.experimenting.md:285-286` | a fixed-n CI read at k < n_max is not valid |
 | 4 | power rule | `PairedComparison.resolves` has no caller; `claims._verdict_for` inlines `mde <= margin` | `preregistration.py:352`, `claims.py:826-831` | one rule, two homes, one of them dead |
-| 5 | heartbeat | parent thread, one beat per 15 s, age recorded, never killed on | `measure/runner.py:120-137, 440-449` | a wedged child runs until the wall-clock watchdog |
-| 6 | per-epoch heartbeat | the doc claims it; the code has one parent beat per job | `AGENTS.experimenting.md:87-88` | the stale-heartbeat kill has no signal to read |
+| 5 | heartbeat | a thread in the child writes the file every 15 s; the parent records the age at the kill and never kills on it | `measure/runner.py:120-137, 178, 440-449` | a wedged child and a live one are cut the same way: at `--timeout-s` |
+| 6 | per-epoch heartbeat | the doc claims one beat per epoch and a kill on staleness; the code beats every 15 s and never kills | `AGENTS.experimenting.md:87-88` | the kill rule the doc asserts has no reader |
 
 The store's two claims are both `n = 10` because 10 is the floor
 (`CONFIRM_PER_LIST = 5`, two lists), not because 10 decided anything. One of
@@ -112,10 +113,14 @@ which is a statement about its spread, not about its verdict.
   the same 2,000 fixed-seed runs miss 0.0235 (normal) and 0.044 (skew). The
   betting (hedged-capital) boundary was not needed: this one decides, and it
   needs no distributional bound to be valid.
-- **The kill is a liveness signal, not a budget.** The stale threshold is
-  `max(3 × the measured median epoch gap, 30 s)`, and the wall-clock watchdog
-  still caps the run; a heartbeat that fires cannot extend a cell past its
-  watchdog.
+- **The kill is a liveness signal, not a budget.** The beat stays at 15 s
+  (one thread in the child, already written); a job is stale after two missed
+  beats (`2 × HEARTBEAT_S`), which no live child reaches — the store's eight
+  live kills were cut at 0.161–15.088 s. The wall-clock watchdog still caps
+  the run, so a heartbeat that fires cannot extend a cell past its watchdog.
+  The doc's "one heartbeat per epoch" sentence is corrected to the 15 s beat
+  in the same change: a doc that names a mechanism the code does not have is
+  the defect this plan is about.
 
 ## Items
 
@@ -126,7 +131,7 @@ which is a statement about its spread, not about its verdict.
 | 3 | harness | `paired_comparison` fixed-n; `resolves` dead | add `SequentialComparison` + `sequential=True`; `resolves` reads the same boundary; `_verdict_for` calls `resolves` instead of re-deriving it; amend the doc sentence that names the gap |
 | 4 | claims + report | no `n`/boundary/stop-reason in the claim view | the claim row carries the interval, `n` and `stop_reason`; `--gate decision` exits 0 when decided, 1 while undecided |
 | 5 | confirm stage | all jobs built before the first runs | evaluate pair by pair in seed order, stop at the first decided interval, record the stop; the frozen header declares the schedule either way |
-| 6 | heartbeat | parent-side beat, no kill | the child writes its beat per epoch; the parent kills on the stale threshold and records the child's age and epoch on the row; fake-child locks for both sides |
+| 6 | heartbeat | child-side beat, no kill | the parent kills a job whose age exceeds `2 × HEARTBEAT_S`, leaving a `timeout` row with `cause="stale heartbeat"` and the age; locks: a wedged fake child is killed, a slow but beating child survives |
 
 ## Non-goals (closed — do not re-litigate)
 
@@ -144,6 +149,7 @@ which is a statement about its spread, not about its verdict.
 | date | marker | evidence |
 |---|---|---|
 | 2026-12-14 | drafted | Census at `b128b4e3`: 2 fixed-n claims, 11 wall-clock timeouts with a parent-written heartbeat age; probe written (`logs/todo143_stop_instrument_census.log`). |
+| 2026-12-14 | audit corrected | the heartbeat is written by the child, not the parent (`runner.py:178`); the divergence is the missing kill and the doc's per-epoch claim, not a parent-side beat. |
 | 2026-12-14 | gates | static green (ruff format/check, pyright ratchet 0 errors); `tests/unit/validation` 137 passed; fast suite 2525 passed, 4 failed under host load (load average 20, a foreign `llama-server` holding 7.6 GB at 75% CPU), and the 4 pass in a serial step per `AGENTS.testing.md`'s contention rule. |
 | 2026-12-14 | items 1-2 landed | `core/statistics.py`: `confidence_sequence` + `ConfidenceSequence` (group-sequential t intervals, `looks = 1` is fixed-n); lock `tests/unit/validation/test_confidence_sequence_lock.py` 9 passed; null type-I 0.0235 (normal) and 0.044 (skew) over 2,000 runs; the stored digits claim decides at look 4. |
 
