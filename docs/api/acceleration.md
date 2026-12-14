@@ -118,7 +118,6 @@ call (CUDA-or-CPU from the kernel config), not per registration.
 
 **Features:**
 - Fused forward + feedback projection
-- Supports spectral norm
 - Triton acceleration on GPU
 
 ---

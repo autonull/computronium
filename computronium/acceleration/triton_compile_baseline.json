@@ -5,5 +5,7 @@
   "hebbian_kernels._hebbian_update_kernel": "compiles",
   "pc_kernels._pc_prediction_kernel": "compiles",
   "pcalm_kernels._FUSED_UPDATE_KERNEL": "compiles",
-  "snn_kernels._lif_step_kernel": "compiles"
+  "snn_kernels._lif_step_kernel": "compiles",
+  "tp_kernels._tp_batched_outer_kernel": "compiles",
+  "tp_kernels._tp_transpose_feedback_kernel": "compiles"
 }

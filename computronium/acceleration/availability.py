@@ -168,6 +168,19 @@ def _fixture(
     )
 
 
+#: The batched-outer argument list: FA and TP launch the same kernel object.
+_OUTER_ARGS: tuple[Any, ...] = (
+    _t(_B, _D_IN),
+    _t(_B, _D_OUT),
+    _o(_D_OUT, _D_IN),
+    _B,
+    _D_IN,
+    _D_OUT,
+    16,
+    16,
+)
+
+
 def _fixtures() -> tuple[KernelFixture, ...]:
     """Every wired standalone launcher with a hand-written compile fixture.
 
@@ -177,8 +190,12 @@ def _fixtures() -> tuple[KernelFixture, ...]:
     launcher dispatch actually reaches.
 
     Kernels a GPU test already compiles are not listed; a fixture for them would
-    be a second, weaker copy of that test. :func:`unfixtured_kernels` closes the
-    census so nothing escapes the count silently.
+    be a second, weaker copy of that test. The exception is a family whose rung
+    launches the kernel: availability is answered from this table alone, so
+    every kernel a family's rung reaches needs a row or the family reports
+    unavailable for want of measurement, not for want of a working kernel.
+    :func:`unfixtured_kernels` closes the census so nothing escapes the count
+    silently.
     """
     fa = "computronium.acceleration.fa_kernels"
     pc = "computronium.acceleration.pc_kernels"
@@ -186,22 +203,9 @@ def _fixtures() -> tuple[KernelFixture, ...]:
     ff = "computronium.acceleration.ff_kernels"
     heb = "computronium.acceleration.hebbian_kernels"
     pcalm = "computronium.acceleration.pcalm_kernels"
+    tp = "computronium.acceleration.tp_kernels"
     return (
-        _fixture(
-            "fa",
-            fa,
-            "_fa_batched_outer_kernel",
-            (
-                _t(_B, _D_IN),
-                _t(_B, _D_OUT),
-                _o(_D_OUT, _D_IN),
-                _B,
-                _D_IN,
-                _D_OUT,
-                16,
-                16,
-            ),
-        ),
+        _fixture("fa", fa, "_fa_batched_outer_kernel", _OUTER_ARGS),
         _fixture(
             "fa",
             fa,
@@ -293,6 +297,22 @@ def _fixtures() -> tuple[KernelFixture, ...]:
                 16,
             ),
         ),
+        _fixture("tp", tp, "_tp_batched_outer_kernel", _OUTER_ARGS),
+        _fixture(
+            "tp",
+            tp,
+            "_tp_transpose_feedback_kernel",
+            (
+                _t(_B, _D_OUT),
+                _t(_D_OUT, _D_IN),
+                _o(_B, _D_IN),
+                _B,
+                _D_IN,
+                _D_OUT,
+                16,
+                16,
+            ),
+        ),
     )
 
 
@@ -377,10 +397,11 @@ def triton_stack_available() -> bool:
 def triton_rung_available(family: str) -> bool:
     """Whether the triton rung for ``family`` can run here, now.
 
-    The answer is measured: the family's fixture kernels must import and compile.
-    A family with no fixtures has nothing to compile, so the answer degrades to
-    "triton imports and a driver is active" — stated here rather than implied,
-    because that fallback is the weaker claim this function exists to replace.
+    The answer is measured: every fixture kernel of the family must import and
+    compile. A family with no fixture has no measurement, and no measurement is
+    not evidence — the answer is ``False``, not "triton imports and a driver is
+    active". That fallback is the weaker claim this function exists to replace
+    (TODO138 item 13: TP answered ``True`` on an empty report set).
 
     Args:
         family: an :class:`~computronium.acceleration.kernel_backend.AlgorithmFamily`
@@ -393,9 +414,9 @@ def triton_rung_available(family: str) -> bool:
     if triton is None or not torch.cuda.is_available():
         return False
     family_reports = [r for r in compile_report() if r.family == family]
-    if not family_reports:
-        return True
-    return all(r.state is CompileState.COMPILES for r in family_reports)
+    return bool(family_reports) and all(
+        r.state is CompileState.COMPILES for r in family_reports
+    )
 
 
 def discover_kernels() -> tuple[str, ...]:

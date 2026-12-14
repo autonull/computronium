@@ -36,14 +36,6 @@ requires_cuda = pytest.mark.skipif(
     not torch.cuda.is_available(), reason="no CUDA device to compile on"
 )
 
-#: Discovered kernels with no compile fixture, each with the test that compiles it
-#: by running it. Adding a module-level ``@triton.jit`` means adding a row here or
-#: a fixture above — the census cannot be widened by accident.
-GPU_TESTED = frozenset({
-    "tp_kernels._tp_transpose_feedback_kernel",
-    "tp_kernels._tp_batched_outer_kernel",
-})
-
 
 @requires_triton
 @requires_cuda
@@ -59,8 +51,22 @@ def test_every_family_reports_available_when_every_kernel_compiles() -> None:
         r.family for r in compile_report() if r.state is not CompileState.COMPILES
     }
     assert unfixtured == set()
-    for family in ("snn", "fa", "pcalm", "pc", "hebbian", "ff"):
+    for family in ("snn", "fa", "pcalm", "pc", "hebbian", "ff", "tp"):
         assert triton_rung_available(family) is True
+
+
+@requires_triton
+@requires_cuda
+def test_a_family_with_no_fixture_reports_unavailable() -> None:
+    """TODO138 item 13: no measurement is not evidence.
+
+    TP answered ``True`` on an empty report set, because the empty set
+    short-circuited to "triton imports and a driver is active" — the P27
+    fallback defect this function exists to replace, surviving inside the
+    branch meant to replace it.
+    """
+    assert [r for r in compile_report() if r.family == "no_such_family"] == []
+    assert triton_rung_available("no_such_family") is False
 
 
 @requires_triton
@@ -103,8 +109,8 @@ def test_fixture_names_match_their_modules() -> None:
 
 @requires_triton
 def test_census_is_closed() -> None:
-    """No module-level triton kernel escapes the fixture table or the allowlist."""
-    assert set(unfixtured_kernels()) == GPU_TESTED
+    """No module-level triton kernel escapes the fixture table."""
+    assert unfixtured_kernels() == ()
 
 
 @requires_triton

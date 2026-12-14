@@ -150,7 +150,6 @@ class ImplementationSpec:
     invariants: tuple[str, ...] = ()
     notes: str = ""
 
-    # Future hooks
     tags: tuple[str, ...] = ()
 
     # SEC v2: primitive screening metadata (TODO94 §4)

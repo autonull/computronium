@@ -66,24 +66,14 @@ class KernelConfig:
         hardware: Target hardware backend.
         dtype: Computation dtype (default float32).
         settle_steps: Number of settling steps for algorithms with settling dynamics.
-        **kwargs: Algorithm-specific extra parameters.
+        extra: Algorithm-specific overrides, read only through the
+            ``cfg_*``/``extra_*`` accessors below; unread keys are inert.
     """
 
     algorithm: AlgorithmFamily
     hardware: HardwareTarget
     dtype: torch.dtype = torch.float32
     settle_steps: int = 0
-    # Algorithm-specific extras (validated at backend construction)
-    # FA: dropout_prob, feedback_mode
-    # Hebbian: use_oja, learning_rate
-    # FF: threshold, num_layers
-    # PEPITA: feedback_matrix_scale  # ruff: ignore[commented-out-code]
-    # TP: target_lr, inverse_net_lr
-    # PC: infer_steps, eta_infer
-    # SNN: num_steps, spike_grad, tau_mem, tau_syn
-    # Tile: neurons_per_tile, tiles_per_layer, num_hidden_layers
-    # MEP: ns_steps, rank_frac, fisher_damping, loss_type
-    # Backprop: grad_clip, accumulation_steps
     extra: dict[str, object] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
