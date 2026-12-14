@@ -98,6 +98,13 @@ which is a statement about its spread, not about its verdict.
 - **A stopped claim says so.** `stop_reason` is `sequential` or `n_max`; a
   sequential stop is never rendered as a fixed-n CI, and a fixed-n claim is
   never re-read as sequential.
+- **The boundary is adaptive first, conservative second.** The betting
+  (hedged-capital) boundary adapts to the observed spread, which is what makes
+  an early stop reachable at n ≤ 10. It ships only if its coverage lock
+  passes. If it does not, the fallback is alpha-spending over the frozen looks
+  (Bonferroni across the pre-registered seed pairs): provably valid, wider,
+  and decisive only for a large effect. One interval ships; the other is
+  deleted, so no second noise estimate exists.
 - **The kill is a liveness signal, not a budget.** The stale threshold is
   `max(3 × the measured median epoch gap, 30 s)`, and the wall-clock watchdog
   still caps the run; a heartbeat that fires cannot extend a cell past its
@@ -107,7 +114,7 @@ which is a statement about its spread, not about its verdict.
 
 | # | item | evidence | resolution |
 |---|---|---|---|
-| 1 | always-valid interval | `statistics.py` has bootstrap/permutation/dz only | add a finite-sample-valid confidence sequence for bounded diffs (betting/hedged capital): `confidence_sequence(diffs, *, alpha, bound)` returning the lower/upper boundary at every n |
+| 1 | always-valid interval | `statistics.py` has bootstrap/permutation/dz only | add a confidence sequence for bounded diffs: the hedged-capital betting boundary (Waudby-Smith & Ramdas), one-sided by the registered direction, taking the bound as an argument; the alpha-spending fallback ships only if the betting boundary fails item 2 |
 | 2 | coverage lock | no lock exists for a sequential interval | property test over 1,000 fixed-seed null sequences: type-I ≤ alpha; plus a deterministic replay and the "not narrower than fixed-n at `n_max`" check |
 | 3 | harness | `paired_comparison` fixed-n; `resolves` dead | add `SequentialComparison` + `sequential=True`; `resolves` reads the same boundary; `_verdict_for` calls `resolves` instead of re-deriving it |
 | 4 | claims + report | no `n`/boundary/stop-reason in the claim view | the claim row carries the interval, `n` and `stop_reason`; `--gate decision` exits 0 when decided, 1 while undecided |
