@@ -7,8 +7,7 @@ TODO139 closed on 2026-12-14 and deleted 10 dead private defs in
 modules — `conftest.py` and the `_*.py` helpers — were never audited. A
 fixture no test asks for is a skip that never fires.
 
-**Status: done, drafted 2026-12-14, closed 2026-12-14.** Successor to
-`TODO141.md`.
+**Status: closed 2026-12-14.** Successor to `TODO141.md`.
 
 ## Done when
 
@@ -77,6 +76,7 @@ deletion of the two that held nothing live.
 | 2026-12-14 | deletion | 29 names in 6 modules; `_site.py` and `_campaign.py` emptied and removed; `tests/acceptance` and `tests/composition` carried no tracked file. |
 | 2026-12-14 | census green | `support modules: 19; dead helpers: 0`, autouse root `_pin_reduction_threads`. |
 | 2026-12-14 | gates | `ruff format --check` + `ruff check` + pyright ratchet green; fast suite 2529 passed, 207 skipped; tier lock 6 passed. |
+| 2026-12-14 | committed | `eee4a467`: 29 helpers in 6 modules; the two emptied modules and both empty tiers removed; gates green. |
 
 ## Remaining work
 
