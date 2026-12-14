@@ -7,23 +7,24 @@ rows. Its purge waves (P21–P43) left the kernel layer bound-only: one binding
 base, one home per shared helper, no registration table, no standalone modes.
 This file replaced that open-ended log with a finite backlog.
 
-**Status: closed.** All five open items (10–14) are executed in `a32b9660`;
-each was a defect the audit's own evidence named, not a style preference.
+**Status: closed.** All six items (10–15) are executed or closed with recorded
+rationale; five in `a32b9660`, the census rule for `grid` in `b2c710c1`. Each
+was a defect the audit's own evidence named, not a style preference.
 Package: 6,961 lines over 12 backends.
 
 ## Done when
 
-- [x] Items 10–14 are executed or closed with recorded rationale.
+- [x] Items 10–15 are executed or closed with recorded rationale.
 - [x] Gate battery stays green (momentum, truth, reach, rung/attach parity,
       undefined-name, triton availability, defect audit, grid convention, plus
       the nine family parity locks — 126 + 65 tests at close), and
-      `tests/acceleration` stays green (265 passed / 75 skipped).
+      `tests/acceleration` stays green (265 passed / 75 skipped; 13 in the
+      availability file after its two new locks).
 
 ## Open work
 
 None. A new item here means a new audit found evidence; do not re-list a
 closed row.
-
 ## Closed record (executed in this file)
 
 | # | item | resolution |
@@ -42,6 +43,7 @@ closed row.
 | 12 | `KernelConfig.extra` comment listed 26 keys (10 read) and claimed a validation that does not exist | replaced with the real channel — "read only through the `cfg_*`/`extra_*` accessors; unread keys are inert", which no table can contradict; the docstring's nonexistent `**kwargs` corrected to `extra` (`a32b9660`). |
 | 13 | `triton_rung_available("tp")` answered `True` on an empty report set (P27 fallback inside the branch meant to replace it) | TP has fixture rows for both kernels; empty family answers `False`; census closed by fixtures, not an allowlist (`GPU_TESTED` dropped); baseline re-recorded from measurement, 9/9 compile (`a32b9660`, probe `scripts/probes/todo138_item13_tp_rung_diag.py`). |
 | 14 | orphan `# Future hooks` comment labelled `tags` | comment removed; `tags` sits with the self-documentation fields it belongs to. |
+| 15 | `grid` escapes `_KERNEL_MODULES`, so its kernels are counted under two alias names and its two inlined helpers under none | closed as decided (`b2c710c1`): adding `grid` cannot work — `tile_2d`/`store_2d` are device helpers with no launch site and no buildable fixture, so they would need an allowlist row, the vacuous count item 13 deleted. Docstring states the rule; `test_the_shared_kernel_module_is_covered_by_its_alias_rows` pins it (both aliases resolve to one fixtured object; Hebbian's fixtured kernel inlines both helpers). Probe `scripts/probes/todo138_item15_grid_census_diag.py`. |
 
 ## Non-goals (closed — do not re-litigate)
 
@@ -61,12 +63,11 @@ closed row.
   the FA/TP parity locks monkeypatch them per module (TODO137 P40).
 - A docs-claims lock would be new machinery, not a purge item (TODO137 P17).
   Doc corrections ride the same pass as the code they describe.
-- `grid` in `_KERNEL_MODULES`, which item 13's fix named. `grid.batched_outer_kernel`
-  is one JIT object behind three module-level names (`grid`, `fa_kernels`,
-  `tp_kernels`); the census counts names, so counting `grid` adds a third row
-  for the same object under a family the `AlgorithmFamily` enum has no value
-  for. Availability needs the two names production imports, and now has both.
-  The `grid` module's own census hole stands as a separate item.
+- `grid` in `_KERNEL_MODULES` (closed as item 15): `grid.batched_outer_kernel` is
+  one JIT object behind three module-level names (`grid`, `fa_kernels`,
+  `tp_kernels`), and the module's other two kernels are inlined device helpers
+  with no launch site and no buildable fixture. Counting the two alias names is
+  what availability needs; counting `grid` would need an allowlist row.
 
 ## Reconciliation with TODO137 (completeness check)
 
@@ -97,3 +98,4 @@ file's premise), TODO38 (→ P2–P3).
 | 2026-12-13 | reopen | Audited every TODO137 remainder against this file. All five disposed, but three leftovers survived inside those claims → items 10–12 (`a77d6a0d`, `793d462a`). |
 | 2026-12-13 | reconsolidated | Fresh audit added items 13–14 (`triton_rung_available("tp")` returns `True` on an empty report set — the P27 fallback defect; orphan `# Future hooks` comment). Open work foregrounded, executed items compressed into one record table. Full battery 329 passed / 75 skipped at HEAD. |
 | 2026-12-13 | P3 | `a32b9660`: items 10–14 executed. Dead spectral twin + `__all__` entry; FA doc claim; `KernelConfig.extra` comment replaced with the real read channel (+docstring `**kwargs`); TP fixtures for both kernels, no-fixture family answers `False`, census closed by fixtures, baseline re-recorded 9/9 compile; orphan comment. `tests/acceleration` 265 passed / 75 skipped; gate battery 126 + 65. |
+| 2026-12-13 | P4 | `b2c710c1`: item 15. `grid` is outside the census by rule, not by omission — its one launched kernel is fixtured twice (FA and TP alias it), its two device helpers have no launch site and no buildable fixture. Probe measured 9 discovered / 2 rows on the shared object; new lock pins the reading. Availability file 13 passed. |
