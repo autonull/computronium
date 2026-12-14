@@ -1,15 +1,14 @@
 """The binding layer: stateful rungs, bound to a family and a hardware target.
 
-``KernelRegistry`` holds rungs that need state -- ``initialize``, ``bind_system``,
-and the export path's need to serialise a *bound* backend. It is **not** the
-training dispatch: every training run goes through
-:func:`computronium.acceleration.dispatch.select_backend`, which is driven by
-``ImplementationSpec`` and knows about technologies, promotion status and parity
-tolerances. This module knows about classes and instances, and nothing else.
-
-The standard bindings live in one explicit table in
-``computronium.acceleration``'s ``_register_standard_kernels`` (the one
-stated registration call site); this module only holds the registry.
+This module holds the backend protocol (``initialize`` / ``bind_system`` /
+``train_step`` / ``forward``), ``KernelConfig``, the shared layer views and
+helpers, and the family/hardware enums. It is **not** the training
+dispatch: every training run goes through
+:func:`computronium.acceleration.dispatch.select_backend`, and the backend
+class for a system is chosen by the coordinate match in
+:mod:`computronium.acceleration.coordinate` — there is no registration
+table to keep in sync (TODO138: the former ``KernelRegistry`` was
+write-only in production and was deleted).
 """
 
 from __future__ import annotations
@@ -115,32 +114,6 @@ class KernelBackend(Protocol):
 
 
 # Registry
-class KernelRegistry:
-    """Global registry for kernel backends: a registration table.
-
-    Registration is explicit (`acceleration/__init__` binds the ten
-    standard families at import); selection at runtime is spec-declared
-    via `acceleration/dispatch.py`, never probed here. The former
-    auto-tune/benchmark selection machinery had no production caller
-    and was deleted in TODO137 P18; the reader helpers kept then
-    (`has`/`list_for`/`list_all`) had no production caller either and
-    were deleted in TODO137 P22 — readers enumerate `_backends`
-    directly.
-    """
-
-    _backends: ClassVar[dict[AlgorithmFamily, dict[HardwareTarget, type]]] = {}
-
-    @classmethod
-    def register(
-        cls,
-        algorithm: AlgorithmFamily,
-        hardware: HardwareTarget,
-        backend_cls: type,
-    ) -> None:
-        """Register a kernel backend class."""
-        if algorithm not in cls._backends:
-            cls._backends[algorithm] = {}
-        cls._backends[algorithm][hardware] = backend_cls
 
 
 class LinearView:
@@ -454,7 +427,6 @@ __all__ = [
     "HardwareTarget",
     "KernelBackend",
     "KernelConfig",
-    "KernelRegistry",
     "LinearView",
     "accuracy_of",
     "cfg_float",

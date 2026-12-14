@@ -32,9 +32,6 @@ def _compute_uncalled_twins() -> set[str]:
     This is the expensive AST walk over the entire repo. Doing it once per
     session instead of per-test saves ~120s on targeted runs.
     """
-    from computronium.acceleration.kernel_backend import KernelRegistry
-
-    bound = {family.value for family in KernelRegistry._backends}
     twins = _exported_twins()
     used: set[str] = set()
     skip_dirs = {".venv", "build", "__pycache__", ".pytest_cache", ".git"}
@@ -51,7 +48,7 @@ def _compute_uncalled_twins() -> set[str]:
             elif isinstance(node, ast.Attribute):
                 used.add(node.attr)
 
-    return {n for n in twins if n not in used} - bound
+    return {n for n in twins if n not in used}
 
 
 @pytest.fixture(scope="session")

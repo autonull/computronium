@@ -102,19 +102,27 @@ class TestBackendNumericalParity:
         ],
     )
     @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA not available")
-    def test_registered_backends_exist(self, algorithm):
-        """Verify backends are registered for key algorithms."""
-        from computronium.acceleration.kernel_backend import (
-            AlgorithmFamily,
-            HardwareTarget,
-            KernelRegistry,
-        )
+    def test_backend_classes_exist(self, algorithm):
+        """Verify the bound backend classes exist for key algorithms.
 
-        alg_family = AlgorithmFamily(algorithm)
-        hw_list = list(KernelRegistry._backends.get(alg_family, {}))
-        assert HardwareTarget.CPU in hw_list, (
-            f"{alg_family} has no CPU backend registered: {hw_list}"
-        )
+        Selection is the coordinate match (TODO138 deleted the
+        write-only ``KernelRegistry``); existence is resolved where the
+        classes are defined.
+        """
+        import importlib
+
+        module_name, class_name = {
+            "eqprop": (
+                "computronium.acceleration.eqprop_kernel_backend",
+                "EqPropKernelBackend",
+            ),
+            "mep": ("computronium.acceleration.mep_kernels", "MEPKernelBackend"),
+        }[algorithm]
+        cls = getattr(importlib.import_module(module_name), class_name)
+        for method in ("initialize", "bind_system", "train_step", "forward"):
+            assert callable(getattr(cls, method, None)), (
+                f"{algorithm} backend {class_name} lacks {method}"
+            )
 
 
 if __name__ == "__main__":

@@ -32,17 +32,13 @@ class KernelBackend(Protocol):
 threads euclidean momentum only to backends that declare they carry the
 heavy-ball buffer in their bound step.
 
-Registration is explicit, not lazy. `acceleration/__init__.py` holds the
-one stated call site (`_register_standard_kernels`, TODO36 §4.3): it
-registers the ten standard families × all `HardwareTarget`s when the
-package is imported (any submodule import runs package init first).
-```python
-KernelRegistry.register(AlgorithmFamily.FA, HardwareTarget.CUDA, FAKernelBackend)
-```
-The bound-rung backends are not in that loop: they attach through
-dispatch arms (`acceleration/coordinate.py::select_backend_class` keyed
-by the composed coordinate), because their step is the bound system's
-own composed step, not a standalone kernel.
+There is no registration table (TODO138 deleted the write-only
+`KernelRegistry`): every backend — standard and bound-rung alike —
+attaches through dispatch arms (`acceleration/coordinate.py::
+select_backend_class` keyed by the composed coordinate). A new backend
+needs an arm there, not a registration call; its step is the bound
+system's own composed step or its bound mirror, never a standalone
+kernel mode.
 
 ## 2. The one consumption route: bind, attach, gate
 

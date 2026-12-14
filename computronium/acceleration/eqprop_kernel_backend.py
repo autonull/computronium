@@ -1,7 +1,7 @@
 """EqProp kernel backend (bound mirror).
 
 Binds to a composed system's geometry and mirrors its energy-minimization
-settle + thermodynamic-contrast step for the KernelRegistry.
+settle + thermodynamic-contrast step for the kernel rung.
 """
 
 from __future__ import annotations

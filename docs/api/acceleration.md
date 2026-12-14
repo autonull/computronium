@@ -97,32 +97,14 @@ class HardwareTarget(StrEnum):
 
 ---
 
-## KernelRegistry
+## Backend selection (no registry)
 
-```python
-class KernelRegistry:
-    """Global registry for kernel backends: a registration table."""
-
-    _backends: ClassVar[dict[AlgorithmFamily, dict[HardwareTarget, type]]] = {}
-
-    @classmethod
-    def register(
-        cls, algorithm: AlgorithmFamily, hardware: HardwareTarget, backend_cls: type
-    ) -> None: ...
-```
-
-**Usage:**
-```python
-from computronium.acceleration.kernel_backend import (
-    AlgorithmFamily,
-    HardwareTarget,
-    KernelRegistry,
-)
-
-# Registration is the only write; readers enumerate the table directly
-targets = list(KernelRegistry._backends[AlgorithmFamily.MEP])
-assert HardwareTarget.CUDA in targets
-```
+There is no registration table (TODO138 deleted the write-only
+`KernelRegistry`): the backend class for a system is chosen by the
+coordinate match in `computronium.acceleration.coordinate`
+(`select_backend_class`), driven by ``ImplementationSpec`` through
+`dispatch.select_backend`. Hardware targets are selected per library
+call (CUDA-or-CPU from the kernel config), not per registration.
 
 ---
 
@@ -264,14 +246,8 @@ class EqPropKernelBackend:
 **Usage:**
 ```python
 from computronium.acceleration.eqprop_kernel_backend import EqPropKernelBackend
-from computronium.acceleration.kernel_backend import (
-    AlgorithmFamily,
-    HardwareTarget,
-    KernelRegistry,
-)
 
-# Register (done automatically on import); readers enumerate the table
-backend = KernelRegistry._backends[AlgorithmFamily.EQPROP][HardwareTarget.CPU]
+backend_cls = EqPropKernelBackend  # selected by the coordinate match
 ```
 
 ---
@@ -333,22 +309,20 @@ for the same reason: no production reader.
 ## Adding Custom Kernels
 
 1. Implement `KernelBackend` protocol (including `bind_system` — backends are bound-only)
-2. Register with `KernelRegistry.register(family, hardware, YourBackend)`; the ten standard families register at package import — a new family also needs its dispatch arm (see guide §4)
+2. Add a dispatch arm in `coordinate.select_backend_class` for the new family's coordinate (see guide §4); there is no registration call (TODO138)
 
 ```python
 from computronium.acceleration.kernel_backend import (
     AlgorithmFamily,
-    HardwareTarget,
     KernelBackend,
     KernelConfig,
-    KernelRegistry,
 )
 import torch
 from torch import Tensor
 
 
 class MyCustomKernel:
-    name = "my_custom"
+    name = AlgorithmFamily.EQPROP
     supports_momentum = False
 
     def initialize(self, config: KernelConfig) -> None:
@@ -361,5 +335,5 @@ class MyCustomKernel:
         return (x @ weight.T,)
 
 
-KernelRegistry.register(AlgorithmFamily.EQPROP, HardwareTarget.CUDA, MyCustomKernel)
+# selected via its coordinate arm in coordinate.select_backend_class
 ```

@@ -416,9 +416,6 @@ REF_UNCALLED = {
 
 def _compute_ref_uncalled_twins() -> set[str]:
     """Compute uncalled twins in reference modules (session-scoped)."""
-    from computronium.acceleration.kernel_backend import KernelRegistry
-
-    bound = {family.value for family in KernelRegistry._backends}
     twins = _exported_ref_twins()
     used: set[str] = set()
     skip_dirs = {".venv", "build", "__pycache__", ".pytest_cache", ".git"}
@@ -435,8 +432,8 @@ def _compute_ref_uncalled_twins() -> set[str]:
             elif isinstance(node, ast.Attribute):
                 used.add(node.attr)
 
-    # Subtract known-called names (bound backends + REF_UNCALLED reasons)
-    return {n for n in twins if n not in used} - bound - set(REF_UNCALLED)
+    # Subtract known-called names (REF_UNCALLED reasons)
+    return {n for n in twins if n not in used} - set(REF_UNCALLED)
 
 
 @pytest.fixture(scope="session")

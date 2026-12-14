@@ -12,6 +12,8 @@ of them; ``supports_momentum`` stays, read by the attach gate.)
 
 from __future__ import annotations
 
+import importlib
+
 import pytest
 import torch
 
@@ -19,16 +21,40 @@ from computronium.acceleration.kernel_backend import (
     AlgorithmFamily,
     HardwareTarget,
     KernelConfig,
-    KernelRegistry,
+)
+
+_BACKEND_MODULES = (
+    "computronium.acceleration.backprop_kernels",
+    "computronium.acceleration.bound_backends",
+    "computronium.acceleration.eqprop_kernel_backend",
+    "computronium.acceleration.fa_kernels",
+    "computronium.acceleration.ff_kernels",
+    "computronium.acceleration.hebbian_kernels",
+    "computronium.acceleration.mep_kernels",
+    "computronium.acceleration.pc_kernels",
+    "computronium.acceleration.snn_kernels",
+    "computronium.acceleration.tp_kernels",
 )
 
 
 def _all_backend_classes() -> list[tuple[str, type]]:
-    classes = {
-        family.value: cls
-        for family, by_hardware in KernelRegistry._backends.items()
-        for cls in by_hardware.values()
-    }
+    """Every ``*KernelBackend`` class defined in the backend modules.
+
+    Selection is the coordinate match (TODO138 deleted the write-only
+    ``KernelRegistry``); this census enumerates the classes where they
+    are defined instead of a registration table nobody read.
+    """
+    classes: dict[str, type] = {}
+    for module_name in _BACKEND_MODULES:
+        module = importlib.import_module(module_name)
+        for name in dir(module):
+            cls = getattr(module, name)
+            if (
+                isinstance(cls, type)
+                and name.endswith("KernelBackend")
+                and cls.__module__ == module_name
+            ):
+                classes[name] = cls
     return sorted(classes.items())
 
 
