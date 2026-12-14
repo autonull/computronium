@@ -7,24 +7,43 @@ rows. Its purge waves (P21–P43) left the kernel layer bound-only: one binding
 base, one home per shared helper, no registration table, no standalone modes.
 This file replaced that open-ended log with a finite backlog.
 
-**Status: closed.** All six items (10–15) are executed or closed with recorded
-rationale; five in `a32b9660`, the census rule for `grid` in `b2c710c1`. Each
-was a defect the audit's own evidence named, not a style preference.
-Package: 6,961 lines over 12 backends.
+**Status: closed.** Ten items (10–19) are executed or closed with recorded
+rationale: five in `a32b9660`, the `grid` census rule in `b2c710c1`, the dead
+export and API doc blocks in `df40948a`, and the two red gates the closing
+battery surfaced in `134a0833`. Each was a defect the audit's own evidence
+named, not a style preference. Package: 6,961 lines over 12 backends.
 
 ## Done when
 
-- [x] Items 10–15 are executed or closed with recorded rationale.
-- [x] Gate battery stays green (momentum, truth, reach, rung/attach parity,
-      undefined-name, triton availability, defect audit, grid convention, plus
-      the nine family parity locks — 126 + 65 tests at close), and
-      `tests/acceleration` stays green (265 passed / 75 skipped; 13 in the
-      availability file after its two new locks).
+- [x] Items 10–19 are executed or closed with recorded rationale.
+- [x] Gate battery stays green: the full suite at close is 3,389 passed / 207
+      skipped, 0 failed (3,596 selected of 3,644 collected). The narrower
+      selections agree — `tests/acceleration` 265 passed / 75 skipped, gate
+      battery 126 + 65.
 
 ## Open work
 
 None. A new item here means a new audit found evidence; do not re-list a
 closed row.
+
+### Found at close, outside the kernel layer
+
+The closing full battery (3,596 tests: 3,389 passed, 207 skipped) surfaced two
+red gates that predate this file and sit outside its scope. They are recorded
+here because this file's done-when claims that battery green, and a red gate is
+evidence wherever it lives — items 18 and 19.
+
+- **19 is the pattern this file exists to find.** A lock
+  (`test_compose_dry_run_catches_failure`) passed while the mechanism it guards
+  was off: the preceding test left a gate-bypassed build in
+  `compose._compose_configs_cached`, keyed by structure rather than by gate
+  state, so compose answered from the memo and never re-ran the gate. Green in
+  a run that started at that test, red in any run that did not — a lock whose
+  colour depends on what ran before it.
+- **18 is a floor nobody lowered.** TODO137 deleted dead `.settle(` callers and
+  left `MIN_KNOWN_CALL_SITES = 20` against a measured 15, so the census that
+  cannot "go silently blind" was instead permanently red.
+
 ## Closed record (executed in this file)
 
 | # | item | resolution |
@@ -44,6 +63,10 @@ closed row.
 | 13 | `triton_rung_available("tp")` answered `True` on an empty report set (P27 fallback inside the branch meant to replace it) | TP has fixture rows for both kernels; empty family answers `False`; census closed by fixtures, not an allowlist (`GPU_TESTED` dropped); baseline re-recorded from measurement, 9/9 compile (`a32b9660`, probe `scripts/probes/todo138_item13_tp_rung_diag.py`). |
 | 14 | orphan `# Future hooks` comment labelled `tags` | comment removed; `tags` sits with the self-documentation fields it belongs to. |
 | 15 | `grid` escapes `_KERNEL_MODULES`, so its kernels are counted under two alias names and its two inlined helpers under none | closed as decided (`b2c710c1`): adding `grid` cannot work — `tile_2d`/`store_2d` are device helpers with no launch site and no buildable fixture, so they would need an allowlist row, the vacuous count item 13 deleted. Docstring states the rule; `test_the_shared_kernel_module_is_covered_by_its_alias_rows` pins it (both aliases resolve to one fixtured object; Hebbian's fixtured kernel inlines both helpers). Probe `scripts/probes/todo138_item15_grid_census_diag.py`. |
+| 16 | `availability.__all__` exported `Regression` with zero references tree-wide | dropped from `__all__`; class kept (report DTO, item 7's rule). Census walks `Name`/`Attribute`/`ImportFrom` across the tree (`df40948a`). |
+| 17 | `docs/api/acceleration.md` opened with three blocks the code contradicts | module map rebuilt from the 27 real modules (`export.py` gone — the doc's own Export Pipeline section already said so; `kernel_backend.py` is "protocol", not "protocol & registry"); `KernelConfig` block shows `extra`, not `beta` + `**kwargs`; `KernelBackend` shows `name: AlgorithmFamily`, `train_step`, `forward -> object` (`df40948a`). |
+| 18 | `test_settle_caller_census` floor 20 against a measured 15 — red, so not a lock | floor set to 15; TODO137's purges deleted the dead callers (P18 `1b8106cf` removed 4, `11a990ea` 2) and never lowered it. Rule recorded: lowering rides the commit that deletes a caller (`134a0833`). |
+| 19 | a gate-bypassed build left in `compose._compose_configs_cached`, keyed by structure not gate state | `test_declared_row_is_what_prunes_the_coordinate`'s `finally` clears the LRU; `test_compose_dry_run_catches_failure` was answering from the memo (`DID NOT RAISE`). Probe `scripts/probes/todo138_item19_gate_memo_diag.py` shows gate off → composes, gate restored → still composes, LRU cleared → refuses (`134a0833`). |
 
 ## Non-goals (closed — do not re-litigate)
 
@@ -99,3 +122,4 @@ file's premise), TODO38 (→ P2–P3).
 | 2026-12-13 | reconsolidated | Fresh audit added items 13–14 (`triton_rung_available("tp")` returns `True` on an empty report set — the P27 fallback defect; orphan `# Future hooks` comment). Open work foregrounded, executed items compressed into one record table. Full battery 329 passed / 75 skipped at HEAD. |
 | 2026-12-13 | P3 | `a32b9660`: items 10–14 executed. Dead spectral twin + `__all__` entry; FA doc claim; `KernelConfig.extra` comment replaced with the real read channel (+docstring `**kwargs`); TP fixtures for both kernels, no-fixture family answers `False`, census closed by fixtures, baseline re-recorded 9/9 compile; orphan comment. `tests/acceleration` 265 passed / 75 skipped; gate battery 126 + 65. |
 | 2026-12-13 | P4 | `b2c710c1`: item 15. `grid` is outside the census by rule, not by omission — its one launched kernel is fixtured twice (FA and TP alias it), its two device helpers have no launch site and no buildable fixture. Probe measured 9 discovered / 2 rows on the shared object; new lock pins the reading. Availability file 13 passed. |
+| 2026-12-13 | P5 | `df40948a`, `134a0833`: closing audit. Items 16–17 from a tree-wide `__all__` census (one dead name) and a doc-vs-code read; items 18–19 from the full battery (3,387 passed / 207 skipped / 2 failed at HEAD). Both gates were red before this session — verified in a worktree at `b92da075`. Full battery after: **3,389 passed, 207 skipped, 0 failed** (3,644 collected, 12:11). |
