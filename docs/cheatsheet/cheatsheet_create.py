@@ -29,7 +29,6 @@ import argparse
 import ast
 import dataclasses
 import datetime
-import inspect
 import json
 import re
 import shutil
@@ -95,7 +94,7 @@ class Bundle:
     verification: tuple[str, ...]
     run_spec_fields: tuple[str, ...]
     record_fields: tuple[str, ...]
-    store_methods: tuple[str, ...]
+    result_fields: tuple[str, ...]
     packages: tuple[str, ...]
     history_metrics: tuple[str, ...]
     extra_metrics: tuple[str, ...]
@@ -112,46 +111,9 @@ def _fields(cls: type) -> tuple[str, ...]:
 
 
 def _cli_commands() -> tuple[tuple[str, str], ...]:
-    tree = ast.parse((ROOT / "computronium" / "cli" / "__main__.py").read_text())
-    ordered: tuple[str, ...] = ()
-    summaries: dict[str, str] = {}
-    for node in tree.body:
-        value: ast.expr | None = None
-        name: str | None = None
-        if isinstance(node, ast.Assign):
-            value = node.value
-            if (
-                len(node.targets) == 1
-                and isinstance(node.targets[0], ast.Name)
-                and node.targets[0].id in {"_SUBCOMMANDS", "_SUMMARIES"}
-            ):
-                name = node.targets[0].id
-        elif isinstance(node, ast.AnnAssign) and node.value is not None:
-            value = node.value
-            if isinstance(node.target, ast.Name) and node.target.id in {
-                "_SUBCOMMANDS",
-                "_SUMMARIES",
-            }:
-                name = node.target.id
-        if value is None or name is None or not isinstance(value, ast.Dict):
-            continue
-        pairs = [
-            (k.value, v.value)
-            for k, v in zip(value.keys, value.values, strict=True)
-            if isinstance(k, ast.Constant)
-            and isinstance(v, ast.Constant)
-            and isinstance(k.value, str)
-            and isinstance(v.value, str)
-        ]
-        if name == "_SUBCOMMANDS":
-            ordered = tuple(
-                k.value
-                for k in value.keys
-                if isinstance(k, ast.Constant) and isinstance(k.value, str)
-            )
-        else:
-            summaries = dict(pairs)
-    return tuple((cmd, summaries.get(cmd, "")) for cmd in ordered)
+    from computronium.measure.cli import COMMAND_HELP
+
+    return tuple(COMMAND_HELP.items())
 
 
 def _demos() -> tuple[tuple[str, str], ...]:
@@ -225,8 +187,6 @@ def _tasks() -> tuple[tuple[str, ...], dict[str, tuple[str, ...]]]:
 
 
 def collect() -> Bundle:
-    from computronium.experiment.evidence.store import RecordStore
-    from computronium.experiment.execution.policy import POLICY_CATALOG
 
     import computronium
     from computronium.core.system_trainer import SystemTrainerConfig
@@ -242,6 +202,7 @@ def collect() -> Bundle:
     )
     from computronium.experiment.schema.run_spec import RunSpec
     from computronium.experiment.schema.versioning import current_schema_version
+    from computronium.measure.batch import Result
     from computronium.ontology.credit import CreditAssignmentConfig
     from computronium.ontology.dynamics import StateDynamicsConfig
     from computronium.ontology.geometry import GeometryConfig
@@ -250,6 +211,7 @@ def collect() -> Bundle:
     from computronium.state import PlasticityConfig as StatePlasticityConfig
     from computronium.verification import VerificationLevel
 
+    seed_registries.seed_all_registries()
     axes = {
         ax.value: tuple(
             Primitive(s.name, s.description, s.available, s.unavailable_reason)
@@ -301,11 +263,11 @@ def collect() -> Bundle:
         ),
         policies=tuple(
             Policy(
-                key,
-                cls.__name__,
-                ((inspect.getdoc(cls) or "").splitlines() or [""])[0][:40],
+                spec.name,
+                str(getattr(spec.kind, "value", spec.kind)),
+                ((spec.description or "").splitlines() or [""])[0][:40],
             )
-            for key, cls in POLICY_CATALOG.items()
+            for spec in POLICIES_REGISTRY
         ),
         objectives=tuple(
             (o.name, o.name in kernel_metrics.MEASURED_OBJECTIVES)
@@ -318,24 +280,7 @@ def collect() -> Bundle:
         verification=tuple(m.name for m in VerificationLevel),
         run_spec_fields=_fields(RunSpec),
         record_fields=_fields(Record),
-        store_methods=tuple(
-            m
-            for m in (
-                "create_run",
-                "finish_run",
-                "append",
-                "append_with_artifacts",
-                "get_record",
-                "get_record_by_measurement_key",
-                "query_records",
-                "query_runs",
-                "vector_search",
-                "count_records",
-                "count_achieved_seeds",
-                "latest_run_id",
-            )
-            if hasattr(RecordStore, m)
-        ),
+        result_fields=_fields(Result),
         packages=tuple(
             d.name
             for d in sorted((ROOT / "packages").iterdir())
@@ -584,6 +529,10 @@ DOMAIN_GROUP: dict[str, str] = {
     "tabular": "tabular",
     "timeseries": "timeseries",
     "scientific": "scientific",
+    "neuromorphic": "neuromorphic",
+    "photonic": "photonic",
+    "quantum": "quantum",
+    "analog": "analog",
 }
 
 CONFIG_FOR_AXIS: dict[str, str] = {
@@ -746,7 +695,7 @@ def _kernel_rows(b: Bundle) -> tuple[Row, ...]:
             stage_steps,
         ),
         ChipsRow(
-            f"🧠 Policies — POLICY_CATALOG · {len(b.policies)} · interchangeable per round (U4)",
+            f"🧠 Policies — POLICIES_REGISTRY · {len(b.policies)} · interchangeable per round (U4)",
             policy_chips,
         ),
         Columns((
@@ -875,16 +824,16 @@ def _train_rows(b: Bundle) -> tuple[Row, ...]:
 
 
 def _evidence_rows(b: Bundle) -> tuple[Row, ...]:
-    store_chips = tuple(
-        Chip(label=m, accent=COLORS["evidence"], tooltip=m) for m in b.store_methods[:8]
+    result_chips = tuple(
+        Chip(label=m, accent=COLORS["evidence"], tooltip=m) for m in b.result_fields[:8]
     )
     return (
         Section(
             "🗃 Store & schema",
             (
                 ChipsRow(
-                    f"RecordStore methods ({len(b.store_methods)}) — threading lock · atomic append",
-                    store_chips,
+                    f"Result fields ({len(b.result_fields)}) — append-only row",
+                    result_chips,
                 ),
                 TableRow(
                     f"🧾 Record fields ({len(b.record_fields)}, schema v{b.schema_version} — fail-closed)",
@@ -1383,7 +1332,7 @@ class Edge:
 def build_edges() -> tuple[Edge, ...]:
     return (
         Edge("entry", "tasks", "create_task(name)", primary=True),
-        Edge("entry", "kernel", "comp run profile · question_first()"),
+        Edge("entry", "kernel", "comp measure --task · ExperimentBatch"),
         Edge("tasks", "kernel", "task → RunSpec.task", route="h-gap", primary=True),
         Edge(
             "entry",
@@ -2351,7 +2300,7 @@ def _txt_train(b: Bundle) -> list[str]:
 
 def _txt_evidence(b: Bundle) -> list[str]:
     return [
-        f"  RecordStore methods: {', '.join(b.store_methods)}",
+        f"  Result fields: {', '.join(b.result_fields)}",
         f"  Record fields (schema v{b.schema_version}): {', '.join(b.record_fields)}",
         "  claim tiers: gate verdict · defect cause · maturity",
     ]

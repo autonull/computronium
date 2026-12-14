@@ -45,7 +45,7 @@ The campaign asks whether adaptive-rule systems occupy a superior Pareto frontie
 <details>
 <summary><strong>Experimental questions, not established results</strong> ⋯</summary>
 
-The five experimental questions — adaptation efficiency, compute efficiency, structural robustness, algorithm migration, Z3 fixed-weights — are specified once per experiment (question, toy task, comparison axes, file) in the *Experiment Suite* below, each with a runnable `comp benchmark run --suite …` command. They define experimental questions, not established results.
+The five experimental questions — adaptation efficiency, compute efficiency, structural robustness, algorithm migration, Z3 fixed-weights — are specified once per experiment (question, toy task, comparison axes, file) in the *Experiment Suite* below, each with a runnable `comp measure --task …` command. They define experimental questions, not established results.
 </details>
 
 
@@ -131,12 +131,9 @@ Two rows the earlier map named *unsupplied* now measure: `geometry/graph` on
 check composed without the task's `edge_index`, which the evaluator supplies
 (`scripts/probes/todo104_carriers.py`).
 
-The breadth exit is a predicate the repository evaluates:
-
-```bash
-uv run comp gate breadth
-# gate: PASS (17 error-aware credits, ≥2 task families each)
-```
+The breadth exit is a predicate the repository evaluates: the
+objective-breadth lock in `tests/property/test_objective_breadth_lock.py`
+(`17 error-aware credits, ≥2 task families each`).
 
 **Claim** — `dynamics/energy_minimization` on MNIST at the base box:
 `mean_diff = 0.0153`, 95 % CI `[0.0151, 0.0158]`, `p = 0.0076`, Cohen's

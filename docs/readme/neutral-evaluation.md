@@ -39,7 +39,7 @@ not a claim about anyone else's motives.
 **What this does not claim.** All credit rules here are this project's
 re-implementations, with deviations declared and cited — not the inventors'
 reference code. Equal-effort HPO is a protocol (`docs/hpo_protocol.md`,
-`biopl-hpo`), not enforced by `comp run`. There is no blinding. And no rule in
+`biopl-hpo`), not enforced by `comp measure`. There is no blinding. And no rule in
 this repository is the author's invention; the comparison stack is the
 contribution.
 

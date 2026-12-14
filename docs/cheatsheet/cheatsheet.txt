@@ -1,13 +1,13 @@
 ==============================================================================
 COMPUTRONIUM ARCHITECTURE — CHEATSHEET DATAFILE
-generated 2026-10-28 @ commit 8497b853 by docs/cheatsheet/cheatsheet_create.py
+generated 2026-12-14 @ commit 7158be3b by docs/cheatsheet/cheatsheet_create.py
 artifacts: docs/cheatsheet/cheatsheet.svg (directed graph) · this file (data)
 ==============================================================================
 
 OUTER GRAPH (directed edges between panels)
 ------------------------------------------------------------------------------
   entry     -> tasks       create_task(name)
-  entry     -> kernel      comp run profile · question_first()
+  entry     -> kernel      comp measure --task · ExperimentBatch
   tasks     -> kernel      task → RunSpec.task
   entry     -> system      compose + fit — direct library path
   kernel    -> ontology    S5 compose
@@ -21,69 +21,39 @@ OUTER GRAPH (directed edges between panels)
 ==============================================================================
 PANEL ENTRY — 🚪 Entry Points
 ==============================================================================
-  comp CLI (36 commands):
-    comp demo           Run the seven-beat demonstration: space, run, ledger, report, coverage
-    comp run            Execute a run profile (dry-run with --dry-run)
-    comp report         Generate report from store
-    comp export         Export store data for round-trip
-    comp import         Import store data from export (round-trip)
-    comp conformance    Check capability conformance
-    comp status         Show run/store status
-    comp gallery        Render gallery figures from demo records
-    comp hypothesis-campaign Run hypothesis templates over campaign records
-    comp stability-plasticity Generate and run stability-plasticity frontier campaign
-    comp frozen-theta-psi Run frozen-θ ψ benchmarks at scale (multi-substrate, multi-plasticity)
-    comp parity         Check library-vs-kernel parity for an axis
-    comp repro          Replay a recorded run and diff it
-    comp validate       Validate a config or record against the schema
-    comp joint-validate Validate a composed multi-axis system
-    comp benchmark      Run kernel benchmarks and emit a verdict
-    comp stats          Compute summary statistics for run metrics (machine-readable)
-    comp pareto         Export Pareto frontier for plotting (machine-readable)
-    comp diff           Statistical run comparison with effect sizes
-    comp campaign       Run declarative multi-run YAML campaigns
-    comp loop           Continuous engine-driven experiment loop (explore/exploit cycles)
-    comp baseline       Online baseline discovery and registry
-    comp coverage       Task/domain coverage: what has and has not been measured
-    comp defect         Defect constraint registry: list, cluster, and revoke constraints
-    comp schema         Dump JSON schemas for RunSpec/Coordinate/Objectives
-    comp power-analysis Compute statistical power for experiment design (machine-readable)
-    comp stability-analysis Run dynamical stability analysis (Lyapunov spectra, basin stability, settling trajectories)
-    comp dashboard      Launch live monitoring web dashboard for campaigns (Phase E5)
-    comp dataset        Dataset registry: versioned datasets with hash-verified splits (Phase E6)
-    comp environment    Environment snapshots: capture uv lockfiles, container images (Phase E7)
-    comp quality        Automated quality gates for reports and data (Phase F1)
-    comp catalog        Experiment catalog: query runs/records with axis filters (Phase F2)
-    comp method-card    Method cards: auto-generated docs for ontology primitives (Phase F2)
-    comp faq            FAQ/Troubleshooting: curated from CI/CD failures (Phase F2)
-    comp plugin         Plugin management: custom objectives, substrates, dynamics (Phase F3)
-    comp benchmark-contrib Benchmark contributions: standard tasks, reference results, leaderboards (Phase F3)
+  comp CLI (7 commands):
+    comp measure        run declared systems into an ExperimentBatch
+    comp search         full-space search into a search ExperimentBatch
+    comp loop           the continuous loop: explore, search and confirm stages
+    comp report         the report over ExperimentBatch files; writes no results
+    comp fix            run a test plus probe systems into a new ExperimentBatch
+    comp doctor         spend nothing: environment, code version, writable store
+    comp node           declared jobs over HTTP, one at a time
   Python API: 142 public symbols (computronium.__all__)
     examples: AdamUpdate, AlgorithmIdentityCard, AnalogSubstrate, AttentionGeometry, BackpropCredit, ClosedFormRidgePlasticity, CompositeState, ComputroniumLinear, ConflictAdaptivePsiPlasticity, ConvGeometry, CorrectionRecord, CoupledTransition, ...
-  Demos: 6 scripts under scripts/demos/; gallery: 21 demos
+  Demos: 1 scripts under scripts/demos/; gallery: 21 demos
     demo_contrast_design: Expected: an OFAT design over hidden_dim/num_layers identifies the k
-    demo_cross_policy_reuse: Expected: Random -> TPE -> Evolution phases share one store; identic
-    demo_multi_objective: Expected: a non-dominated set printed over (param_count, walltime_s)
-    demo_pause_resume: Expected: no re-measurement after resume; store record count is mono
-    demo_policy_swap: Expected: identical record schema across policies; only search behav
-    demo_unified_pipeline: Expected: records persisted with unique measurement keys; run finish
 
 ==============================================================================
 PANEL TASKS — 🎯 Tasks & Data
 ==============================================================================
-  domains (7): vision, lm, rl, graph, tabular, timeseries, scientific
+  domains (11): vision, lm, rl, graph, tabular, timeseries, scientific, neuromorphic, photonic, quantum, analog
     vision       ( 9): xor, spiral, circles, digits, mnist, fashion_mnist, kmnist, usps, cifar10
     lm           ( 2): tiny_shakespeare, char_ngram
     rl           ( 3): pendulum, acrobot, cartpole
-    graph        ( 4): cora, citeseer, pubmed, graph_classification
-    tabular      ( 3): breast_cancer, iris, wine
+    graph        ( 5): cora, citeseer, pubmed, graph_classification, proteins
+    tabular      ( 4): breast_cancer, diabetes, iris, wine
     timeseries   ( 1): synthetic_forecast
-    scientific   ( 0): via create_task() only
+    scientific   ( 2): pendulum_state, lorenz_state
+    neuromorphic ( 2): spiking_mnist, dvs_gestures
+    photonic     ( 1): optical_mnist_sim
+    quantum      ( 1): quantum_circuit_learning
+    analog       ( 1): memristor_simulation
 
 ==============================================================================
 PANEL KERNEL — 🧪 Experiment Kernel — question → governed evidence
 ==============================================================================
-  RunSpec fields: version, profile, task, tasks, objectives, stages, fidelity, n_seeds, epochs, batch_limit, seed, budget_seconds, param_budget, policy, axes, hyperparameters, operating_points, dataset, dataset_version, code_sha, device, deterministic, num_workers, precision, checkpoint_every_n, axis_objectives, sweep_steps
+  RunSpec fields: version, profile, task, tasks, objectives, stages, fidelity, n_seeds, epochs, batch_limit, seed, budget_seconds, param_budget, axes, reference, hyperparameters, operating_points, dataset, dataset_version, code_sha, device, deterministic, num_workers, cell_workers, precision, checkpoint_every_n, maturation, deep_tier, fidelity_seeds, fidelity_epochs, early_stopping_patience, promotion_threshold, task_cycle, fidelity_budget_split, axis_objectives, sweep_steps
   pipeline stages (11):
     S1 frame    Objective/operating-point resolution; questi
     S2 space    Axis snapshot + legality preview (dry-run = 
@@ -96,16 +66,16 @@ PANEL KERNEL — 🧪 Experiment Kernel — question → governed evidence
     S9 attribute Counterfactual axis attribution from records
     S10 decide  Promotion predicates + allocation handoff (R
     S11 report  Delegates to surface.report fragments (R85-R
-  policies (8): stratified_random, round_robin_grid, uniform_random, model_based, evolution, synthesis, strategy_progression, trainer_driven
-  objectives (48): measured 35 -> validation_accuracy, validation_loss, perplexity, walltime_total, memory_usage, param_count, flops, energy_per_step, energy_per_mac, macs_per_step, latency_ms, spike_rate, ir_drop_variance, phase_noise, gate_fidelity, coherence_time, spectral_radius, stability_margin, nonnormality, drift_spectral_radius, drift_max_singular_value, contraction_rate, max_singular_value, lyapunov_exponent, hopfield_energy, pc_free_energy, augmented_lagrangian, spike_proxy_energy, instantaneous_proxy_energy, free_energy, settle_steps, psi_capacity, consolidation_cost, rewrite_rate, energy_efficiency
-                   research targets 13 -> test_accuracy, test_loss, f1_score, bleu_score, training_time, bp_deficit, ruler_walltime_ratio, ruler_energy_ratio, ruler_param_ratio, stability_plasticity_ratio, credit_efficiency, convergence_steps, generalization_gap
+  policies (9): stratified_random, round_robin_grid, uniform_random, model_based_tpe, model_based_gp, evolution, synthesis, strategy_progression, trainer_driven
+  objectives (63): measured 54 -> validation_accuracy, validation_loss, perplexity, training_time, walltime_total, memory_usage, param_count, flops, energy_per_step, energy_per_mac, macs_per_step, latency_ms, spike_rate, ir_drop_variance, phase_noise, gate_fidelity, coherence_time, spectral_radius, stability_margin, nonnormality, drift_spectral_radius, drift_max_singular_value, contraction_rate, max_singular_value, lyapunov_exponent, hopfield_energy, pc_free_energy, augmented_lagrangian, spike_proxy_energy, instantaneous_proxy_energy, free_energy, settle_steps, psi_capacity, consolidation_cost, rewrite_rate, stability_plasticity_ratio, convergence_steps, energy_efficiency, generalization_gap, energy_per_op, free_energy_final, nonlinearity_error, settle_steps_used, synaptic_ops_per_sample, thermal_noise_variance, mean_reward, std_reward, mean_length, accuracy, val_acc_ci_lower, val_acc_ci_upper, val_acc_mean, val_acc_std, val_acc_n_seeds
+                   research targets 9 -> test_accuracy, test_loss, f1_score, bleu_score, bp_deficit, ruler_walltime_ratio, ruler_energy_ratio, ruler_param_ratio, credit_efficiency
   priors (5): dynamics_step_size_default, dynamics_step_size_diffusion, dynamics_step_size_predictive_settling, hidden_width, hidden_depth, ...
-  registries: capabilities=88 constraints=41 policies_registry=9
+  registries: capabilities=88 constraints=44 policies_registry=9
 
 ==============================================================================
 PANEL ONTOLOGY — 🧬 6-Axis Ontology — System = Substrate × Geometry × StateDynamics × Plasticity × Credit × Update
 ==============================================================================
-  substrate (9 primitives) · config precision, noise_level, weight_bounds, sparsity, device, substrate_type
+  substrate (10 primitives) · config precision, noise_level, weight_bounds, sparsity, device, substrate_type
     digital                    Digital substrate: exact arithmetic, full precision
     analog                     Analog substrate: continuous-valued physical state
     memristive                 Memristive substrate: conductance, IR-drop, noise
@@ -115,7 +85,8 @@ PANEL ONTOLOGY — 🧬 6-Axis Ontology — System = Substrate × Geometry × St
     complex                    Complex-valued substrate
     sparse                     Sparse substrate: sparsity-masked state
     ternary                    Ternary substrate: weights in {-alpha, 0, +alpha}
-  geometry (11 primitives) · config input_dim, output_dim, hidden_dims, num_layers, topology_type, connectivity, recurrent_weight, init_scale, init_scheme, residual, conv_channels, kernel_size, in_channels, input_hw, pool_hw, num_heads, head_dim, attention_dropout, seq_len, lattice_dims, connectivity_radius, grid_hw, delta_scale, mask_prob, label_channels, mem_slots, mem_width, beta_init, neurons_per_tile, tiles_per_layer, required_input
+    noisy                      Digital substrate with additive state noise
+  geometry (12 primitives) · config input_dim, output_dim, hidden_dims, num_layers, topology_type, connectivity, recurrent_weight, init_scale, init_scheme, residual, stream_norm, sequence, conv_channels, kernel_size, in_channels, input_hw, pool_hw, pooling, num_heads, head_dim, attention_dropout, seq_len, patch_size, patch_embed_dim, image_hw, lattice_dims, connectivity_radius, grid_hw, delta_scale, mask_prob, label_channels, mem_slots, mem_width, beta_init, neurons_per_tile, tiles_per_layer, input_compression, num_experts, top_k, routing_temperature, required_input
     feedforward                Feedforward DAG (MLP/CNN)
     recurrent                  Recurrent attractor (Hopfield/EqProp)
     causal_transformer         Causal transformer with KV cache
@@ -127,7 +98,8 @@ PANEL ONTOLOGY — 🧬 6-Axis Ontology — System = Substrate × Geometry × St
     spatial_lattice            3-D spatial lattice (neural_cube)
     nca                        Neural cellular automaton fabric
     ntm                        Neural Turing Machine tape
-  dynamics (8 primitives) · config dynamics_type, max_steps, convergence_threshold, convergence_start, step_size, beta, momentum, track_free_energy_per_iter, threshold, gradient_checkpointing, compiled, gain_control, rho, prospective_leak, warm_start_duals, rho_schedule, rho_final, max_energy
+    routing                    Hard top-k mixture of experts
+  dynamics (8 primitives) · config dynamics_type, max_steps, convergence_threshold, convergence_start, step_size, beta, momentum, track_free_energy_per_iter, threshold, gradient_checkpointing, compiled, compiled_chunk_size, gain_control, rho, prospective_leak, warm_start_duals, rho_schedule, rho_final, max_energy, dual_clip, primal_clip
     energy_minimization        Equilibrium propagation energy minimization
     predictive_settling        Predictive coding settling
     error_predictive_coding    Error predictive coding
@@ -136,15 +108,16 @@ PANEL ONTOLOGY — 🧬 6-Axis Ontology — System = Substrate × Geometry × St
     diffusion                  Continuous-time diffusion settling
     lazy                       Lazy/on-demand state dynamics
     pc_alm                     Augmented Lagrangian predictive coding
-  plasticity (7 primitives) · config plasticity_type, plastic_state_dims, consolidation_config
+  plasticity (8 primitives) · config plasticity_type, plastic_state_dims, consolidation_config
     null                       Null plasticity (5-D slice)
     routing                    Routing plasticity: state-dependent gating
     fast_weights               Fast-weight episode-local memory
-    substrate_coupled          Physical substrate-coupled plasticity
-    rule_state                 Rule-state plasticity (Z3)
+    substrate_coupled          Physical substrate-coupled plasticity  UNAVAILABLE: SubstrateCoupledPlasticity is a no-op at the plasticity protocol level (psi = sigma; the substrate owns state evolution), so the standard step is bit-identical to null (TODO92 §3.9, one-step parameter fingerprint).
+    rule_state                 Rule-state plasticity (Z3)  UNAVAILABLE: RuleStatePlasticity has no modulate(): the standard train step evolves psi but never applies the selected operator, so the post-step geometry is bit-identical to null (TODO92 §3.9, one-step parameter fingerprint).
+    closed_form_ridge          Closed-form ridge plasticity: psi solved, never trained
     temporal_psi               Trace-decayed supervised psi
     conflict_adaptive          Conflict-adaptive psi
-  credit (10 primitives) · config credit_type, beta, feedback_matrix, local_objective, orthogonal_init, feedback_scale, readout_error, credit_norm, a_plus, a_minus, tau, tau_pre, tau_post, homeostatic_target, homeostatic_scaling, learned_feedback, feedback_lr, feedback_update_every, train_biases, label_dim, ema_beta, stream_norm, contrast_threshold, contrast_objective, readout_scale, sequential_lr, grad_clip
+  credit (19 primitives) · config credit_type, beta, feedback_matrix, local_objective, orthogonal_init, feedback_scale, readout_error, credit_norm, a_plus, a_minus, tau, tau_pre, tau_post, homeostatic_target, homeostatic_scaling, learned_feedback, adaptive_feedback, fixed_random_inverse, reconstruction_correction, reconstruction_rank, feedback_lr, feedback_update_every, train_biases, label_dim, label_channel, ema_beta, stream_norm, contrast_threshold, contrast_objective, readout_scale, sequential_lr, grad_clip, split_layer, trunk_lr, estimator_samples, fd_step, aux_head_scale, trace_decay, uoro_seed, requires_sequence
     thermodynamic_contrast     EqProp free/nudged contrast (Scellier-Bengio)
     random_projections         Fixed random feedback (FA/DFA)
     local_goodness             Forward-Forward / PEPITA goodness
@@ -153,9 +126,18 @@ PANEL ONTOLOGY — 🧬 6-Axis Ontology — System = Substrate × Geometry × St
     target_inversion           Target propagation inversion
     homeostatic                Autonomous Lipschitz scaling
     pepita                     PEPITA input-modulation credit
+    hybrid                     Lockstep-local trunk + exact-gradient head
     gradient                   Backprop gradient credit (ruler reference)
     pc_alm                     PC-ALM primal-dual credit
-  update (12 primitives) · config update_type, step_size, momentum, ortho_steps, spectral_norm, fisher_damping, ewc_lambda, grad_clip, beta2, eps, ortho_lr, role_names, sub_rules, handles_own_clipping
+    forward_tangent            Unbiased forward-mode pathwise estimator
+    score_function             Unbiased score-function (REINFORCE) estimator
+    zeroth_order               Gradient-free SPSA finite-difference estimator
+    surrogate                  Straight-through surrogate for hard top-k routing
+    local_supervision          Deep local supervision: one auxiliary head per hidden layer
+    eligibility_prop           e-prop: a decaying eligibility trace
+    unbiased_rtrl              UORO: an unbiased rank-1 factored Jacobian
+    rtrl_reference             Exact RTRL (temporal parity reference)
+  update (18 primitives) · config update_type, step_size, momentum, ortho_steps, spectral_norm, fisher_damping, ewc_lambda, grad_clip, beta2, eps, ortho_lr, role_names, sub_rules, handles_own_clipping, si_lambda, cascade_levels, cascade_up, cascade_down, von_init_var, von_min_var, factor_decay, quant_block, schedule_beta
     euclidean                  SGD/Adam Euclidean update
     adam                       Adam adaptive moment
     local_adam                 Local Adam
@@ -168,23 +150,29 @@ PANEL ONTOLOGY — 🧬 6-Axis Ontology — System = Substrate × Geometry × St
     elastic_consolidation      EWC elastic consolidation
     natural_gradient           Natural gradient (Fisher)
     role_split                 Role-split update
+    synaptic_intelligence      Synaptic Intelligence: the penalty lifted into a rule
+    cascade_synapse            Benna-Fusi cascade: a metaplastic multi-level state
+    bayesian_online            VON: an online diagonal Gaussian posterior
+    adafactor                  Adafactor: a factored row x column second moment
+    quantized_adam             8-bit Adam: blockwise-quantized moments
+    schedule_free              Schedule-free AdamW: the averaged sequence iterate
 
 ==============================================================================
 PANEL SYSTEM — 🏗️ System & Composition
 ==============================================================================
   SystemConfig = SubstrateConfig × GeometryConfig × StateDynamicsConfig × PlasticityConfig × CreditAssignmentConfig × ParameterUpdateConfig
-  SystemTrainerConfig: max_epochs, batch_size, val_batch_size, device, grad_clip, track_energy, track_flops, track_memory, log_every_n_steps, seed, deterministic, resumable, limit_train_batches, limit_val_batches, harvest_mode, harvest_decay, harvest_every_n, max_epoch_time, async_dataloading, precision, checkpoint_every_n, distributed_backend, ddp_backend, fsdp_sharding_strategy, fsdp_min_params, fsdp_cpu_offload, fsdp_mixed_precision
+  SystemTrainerConfig: max_epochs, batch_size, val_batch_size, device, grad_clip, track_energy, track_flops, track_memory, log_every_n_steps, log_every_n_epochs, seed, deterministic, resumable, limit_train_batches, limit_val_batches, harvest_mode, harvest_decay, harvest_every_n, max_epoch_time, async_dataloading, precision, checkpoint_every_n, extra, early_stopping_patience, early_stopping_min_delta, early_stopping_metric, deadline_check, deadline_check_every_n_steps, step_probe, step_probe_every_n_steps, distributed_backend, ddp_backend, fsdp_sharding_strategy, fsdp_min_params, fsdp_cpu_offload, fsdp_mixed_precision
 
 ==============================================================================
 PANEL TRAIN — ⚡ Training Loop — SystemTrainer.fit()
 ==============================================================================
-  history per epoch: train_acc, train_energy, train_loss, val_acc, val_loss, val_ppl
-  evaluator adds: augmented_lagrangian, coherence_time_us, consolidation_cost, contraction_rate, drift_max_singular_value, drift_nonnormality, drift_rate, drift_spectral_radius, endurance_cycles, energy_clamped, energy_efficiency, energy_per_batch, energy_per_mac, energy_per_op, energy_per_sample, energy_per_step, epochs_run, event_density, flops, forward_energy_per_batch, free_energy, free_energy_final, gate_fidelity, hopfield_energy, insertion_loss_db, instantaneous_proxy_energy, ir_drop_variance, latency_ms, lyapunov_exponent, macs_per_step, max_singular_value, memory_usage, min_singular_value, nonlinearity_error, nonnormality, optical_power_mw, param_count, pc_free_energy, phase_noise, phase_shifter_energy_pj, precision_bits, psi_capacity, qubit_count, rewrite_rate, settle_converged, settle_horizon, settle_step_size, settle_steps, settle_steps_used, shot_noise, spectral_radius, spike_energy_pj, spike_proxy_energy, spike_rate, stability_margin, synaptic_ops_per_sample, thermal_noise_variance, update_energy_per_batch, walltime_s, write_energy_pj
+  history per epoch: accuracy, mean_reward, reward, std_reward, train_acc, train_energy, train_loss, val_acc, val_loss, val_ppl
+  evaluator adds: augmented_lagrangian, coherence_time_us, consolidation_cost, contraction_rate, convergence_steps, drift_max_singular_value, drift_nonnormality, drift_rate, drift_spectral_radius, endurance_cycles, energy_clamped, energy_efficiency, energy_per_batch, energy_per_mac, energy_per_op, energy_per_sample, energy_per_step, epochs_run, event_density, fidelity, flops, forward_energy_per_batch, free_energy, free_energy_final, gate_fidelity, generalization_gap, hopfield_energy, insertion_loss_db, instantaneous_proxy_energy, ir_drop_variance, latency_ms, lyapunov_exponent, macs_per_step, max_singular_value, mean_length, memory_usage, min_singular_value, nonlinearity_error, nonnormality, optical_power_mw, param_count, pc_free_energy, phase_noise, phase_shifter_energy_pj, precision_bits, psi_capacity, qubit_count, rewrite_rate, settle_converged, settle_horizon, settle_step_size, settle_steps, settle_steps_used, shot_noise, spectral_radius, spike_energy_pj, spike_proxy_energy, spike_rate, stability_margin, stability_plasticity_ratio, synaptic_ops_per_sample, thermal_noise_variance, training_time, update_energy_per_batch, val_acc_ci_lower, val_acc_ci_upper, val_acc_mean, val_acc_n_seeds, val_acc_std, walltime_s, write_energy_pj
 
 ==============================================================================
 PANEL EVIDENCE — 💾 Evidence Store — one DuckDB, single writer
 ==============================================================================
-  RecordStore methods: create_run, finish_run, append, append_with_artifacts, get_record, get_record_by_measurement_key, query_records, query_runs, vector_search, count_records, count_achieved_seeds, latest_run_id
+  Result fields: key, system, system_hash, task, seed, status, metric, attempt, cause, error, direction, bar, metrics, curve, epochs_run, conditions, param_count, walltime_s, nonfinite, heartbeat_age_s, trial, created
   Record fields (schema v3): record_id, seq, run_id, schema_version, cell_key, measurement_key, substrate, geometry, dynamics, plasticity, credit, update, params, effective_params, schedule, provenance, status, payload, unknown
   claim tiers: gate verdict · defect cause · maturity
 
@@ -192,5 +180,5 @@ PANEL EVIDENCE — 💾 Evidence Store — one DuckDB, single writer
 PANEL SURFACE — 📊 Surface & Governance
 ==============================================================================
   verification levels: ANALYTICAL, MACHINE_CHECKED, CERTIFIED_NUMERICAL, SAMPLED_NUMERICAL, EMPIRICAL
-  workspace packages: ceec-core, computronium-lab, local-feedback, psi-peft, stability
+  workspace packages: ceec-core, local-feedback, psi-peft, stability
 

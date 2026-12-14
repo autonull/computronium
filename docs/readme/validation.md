@@ -103,5 +103,6 @@ Scope: current CI / repository verification status — not evidence of scientifi
 
 The fast CI gate is `uv run python -m pytest tests/property/ -q`. The testing
 tiers, the never-bypassed lock list and the per-commit checklist are in [For
-developers](#for-developers); `uv run comp conformance` runs the conformance
-audit.
+developers](#for-developers); `uv run comp doctor` checks the environment, and
+`tests/property/test_axes_capabilities_totality_lock.py` enforces the
+conformance rows.

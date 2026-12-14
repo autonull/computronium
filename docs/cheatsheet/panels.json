@@ -1,9 +1,9 @@
 {
-  "generated": "2026-10-28",
-  "commit": "8497b853",
+  "generated": "2026-12-14",
+  "commit": "7158be3b",
   "canvas": {
     "width": 2129.5,
-    "height": 3527.0
+    "height": 3947.0
   },
   "panels": [
     {
@@ -11,10 +11,10 @@
       "id": "panel-entry",
       "title": "🚪 Entry Points",
       "doc": "start-here",
-      "x": 330.8,
+      "x": 709.8,
       "y": 96.0,
-      "w": 1468.0,
-      "h": 450.0
+      "w": 710.0,
+      "h": 386.0
     },
     {
       "key": "tasks",
@@ -22,9 +22,9 @@
       "title": "🎯 Tasks & Data",
       "doc": "quickstart",
       "x": 60.0,
-      "y": 618.0,
+      "y": 554.0,
       "w": 541.3,
-      "h": 515.0
+      "h": 766.0
     },
     {
       "key": "kernel",
@@ -32,9 +32,9 @@
       "title": "🧪 Experiment Kernel — question → governed evidence",
       "doc": "kernel",
       "x": 673.3,
-      "y": 618.0,
+      "y": 554.0,
       "w": 1396.2,
-      "h": 943.0
+      "h": 1123.0
     },
     {
       "key": "ontology",
@@ -42,37 +42,37 @@
       "title": "🧬 6-Axis Ontology — System = Substrate × Geometry × StateDynamics × Plasticity × Credit × Update",
       "doc": "ontology",
       "x": 330.8,
-      "y": 1633.0,
+      "y": 1749.0,
       "w": 1468.0,
-      "h": 500.0
+      "h": 696.0
     },
     {
       "key": "system",
       "id": "panel-system",
       "title": "🏗️ System & Composition",
       "doc": "core-architecture",
-      "x": 306.2,
-      "y": 2205.0,
+      "x": 299.6,
+      "y": 2517.0,
       "w": 624.3,
-      "h": 656.0
+      "h": 764.0
     },
     {
       "key": "train",
       "id": "panel-train",
       "title": "⚡ Training Loop — SystemTrainer.fit()",
       "doc": "ml-library",
-      "x": 1002.5,
-      "y": 2205.0,
-      "w": 820.9,
-      "h": 305.0
+      "x": 995.9,
+      "y": 2517.0,
+      "w": 834.1,
+      "h": 334.0
     },
     {
       "key": "evidence",
       "id": "panel-evidence",
       "title": "💾 Evidence Store — one DuckDB, single writer",
       "doc": "evidence",
-      "x": 942.8,
-      "y": 2933.0,
+      "x": 869.5,
+      "y": 3353.0,
       "w": 1078.5,
       "h": 538.0
     },
@@ -81,10 +81,10 @@
       "id": "panel-surface",
       "title": "📊 Surface & Governance",
       "doc": "validation",
-      "x": 108.2,
-      "y": 2933.0,
-      "w": 762.6,
-      "h": 376.0
+      "x": 181.5,
+      "y": 3353.0,
+      "w": 616.0,
+      "h": 338.0
     }
   ]
 }

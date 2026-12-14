@@ -807,9 +807,8 @@ Claims are labeled by verification level (see *What is Computronium*). CEEC ([`p
 | Seeded axis effect (E3): credit-axis manipulation shifts outcomes, d ≈ −1.5, p < 0.01 | 3 | `scripts/probes/e3_seeded_axis_effect.py` — **measured on `SyntheticGroundTruth`, a constructed response surface, not on a trained system.** This is evidence the analysis machinery detects an effect it was handed. It is not evidence that the system learns. |
 | Transfer provenance (E4): provenance-tagged records support transfer, d ≈ −1.52 | 3 | `scripts/probes/e4_transfer_provenance.py` — same constructed surface, same caveat |
 | Effect-size protocol (E2) | 2 | conformance evidence audit (46 pass / 42 skip / 0 fail) |
-| Kernel orchestration guarantees U1–U5 | 4 | `tests/acceptance/test_unified_kernel.py` — guarantees *orchestration* (policy interchangeability, pause/resume, one store, one measurement identity). The evaluator (`kernel/evaluate.py`) composes a coordinate into a `System`, trains it with `SystemTrainer` on the run's task, and records measured `train_acc`/`val_acc`/`val_loss` with a gate verdict derived from what happened. |
 | Locked demo blocks (quickstart, ontology) | 4 | `tests/integration/test_demo_compose_6axis.py`, `test_demo_swap_credit.py` — these *do* train and assert real accuracies |
-| Conformance audit C1–C88 | 2–3 | `comp conformance` |
+| Conformance audit C1–C88 | 2–3 | `tests/property/test_axes_capabilities_totality_lock.py` |
 
 The effect-size protocol: seeded, paired comparisons with preregistered objectives from the PRIORS registry; only Level-4/5 measurements may enter Class E claims, and they are reported at measured strength.
 
@@ -854,7 +853,7 @@ not a claim about anyone else's motives.
 **What this does not claim.** All credit rules here are this project's
 re-implementations, with deviations declared and cited — not the inventors'
 reference code. Equal-effort HPO is a protocol (`docs/hpo_protocol.md`,
-`biopl-hpo`), not enforced by `comp run`. There is no blinding. And no rule in
+`biopl-hpo`), not enforced by `comp measure`. There is no blinding. And no rule in
 this repository is the author's invention; the comparison stack is the
 contribution.
 
@@ -972,8 +971,9 @@ Scope: current CI / repository verification status — not evidence of scientifi
 
 The fast CI gate is `uv run python -m pytest tests/property/ -q`. The testing
 tiers, the never-bypassed lock list and the per-commit checklist are in [For
-developers](#for-developers); `uv run comp conformance` runs the conformance
-audit.
+developers](#for-developers); `uv run comp doctor` checks the environment, and
+`tests/property/test_axes_capabilities_totality_lock.py` enforces the
+conformance rows.
 
 
 ## 📐 Stability-Plasticity Trade-off Hypothesis
@@ -1022,7 +1022,7 @@ The campaign asks whether adaptive-rule systems occupy a superior Pareto frontie
 <details>
 <summary><strong>Experimental questions, not established results</strong> ⋯</summary>
 
-The five experimental questions — adaptation efficiency, compute efficiency, structural robustness, algorithm migration, Z3 fixed-weights — are specified once per experiment (question, toy task, comparison axes, file) in the *Experiment Suite* below, each with a runnable `comp benchmark run --suite …` command. They define experimental questions, not established results.
+The five experimental questions — adaptation efficiency, compute efficiency, structural robustness, algorithm migration, Z3 fixed-weights — are specified once per experiment (question, toy task, comparison axes, file) in the *Experiment Suite* below, each with a runnable `comp measure --task …` command. They define experimental questions, not established results.
 </details>
 
 
@@ -1108,12 +1108,9 @@ Two rows the earlier map named *unsupplied* now measure: `geometry/graph` on
 check composed without the task's `edge_index`, which the evaluator supplies
 (`scripts/probes/todo104_carriers.py`).
 
-The breadth exit is a predicate the repository evaluates:
-
-```bash
-uv run comp gate breadth
-# gate: PASS (17 error-aware credits, ≥2 task families each)
-```
+The breadth exit is a predicate the repository evaluates: the
+objective-breadth lock in `tests/property/test_objective_breadth_lock.py`
+(`17 error-aware credits, ≥2 task families each`).
 
 **Claim** — `dynamics/energy_minimization` on MNIST at the base box:
 `mean_diff = 0.0153`, 95 % CI `[0.0151, 0.0158]`, `p = 0.0076`, Cohen's
@@ -1544,7 +1541,7 @@ invitation that follows from them is [`docs/CONSORTIUM.md`](docs/CONSORTIUM.md).
 - *`ModuleNotFoundError` after a sync* — run `uv sync --dev --group test-full` (bare `uv sync` strips the dev and test-full groups) and the dev-env smoke command.
 - *A batch file refuses a new code version* — an ExperimentBatch is written only under the code version in its header; after a code change, measuring starts a new batch (`comp measure` refuses rather than mixing versions). One writer owns a batch file (the worker pool); readers scan freely.
 - *`UnsupportedSchemaVersionError`* — a record was written by a newer kernel than the reader. Upgrade the reader; unknown-field tolerance is fail-closed by design.
-- *GPU* — optional. `uv run comp benchmark` runs on CPU.
+- *GPU* — optional. `uv run comp measure --task xor` runs on CPU.
 
 **Glossary**
 
