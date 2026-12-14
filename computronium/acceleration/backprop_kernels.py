@@ -82,7 +82,7 @@ class BackpropKernelBackend:
     def _require_bound(self) -> None:
         if not self._layers:
             raise RuntimeError(
-                "BackpropKernelBackend is not bound to a system; "
+                f"{type(self).__name__} is not bound to a system; "
                 "call bind_system(system) first"
             )
 

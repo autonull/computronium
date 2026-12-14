@@ -117,21 +117,13 @@ class PCKernelBackend(_LinearBoundBackend):
         """The bound system's forward surface: the free-phase settle
         (composed ``System.forward`` is ``run_forward`` — settle, then
         read out)."""
-        if not self._reference_aligned:
-            raise RuntimeError(
-                "PCKernelBackend is not bound to an aligned system; "
-                "call bind_system(system) first"
-            )
+        self._require_aligned()
         acts = self._settle_acts(x, None)
         return acts[-1], acts
 
     def train_step(self, x: Tensor, y: Tensor) -> dict[str, float]:
         """Execute one training step over the settled goodness contrast."""
-        if not self._reference_aligned:
-            raise RuntimeError(
-                "PCKernelBackend is not bound to an aligned system; "
-                "call bind_system(system) first"
-            )
+        self._require_aligned()
         return self._train_step_reference(x, y)
 
     def _settle_acts(self, x: Tensor, target: Tensor | None) -> list[Tensor]:

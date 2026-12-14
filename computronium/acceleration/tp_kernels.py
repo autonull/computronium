@@ -225,11 +225,7 @@ class TPKernelBackend(_LinearBoundBackend):
         """The bound system's forward surface: the free-phase layered
         settle (composed ``System.forward`` is ``run_forward`` — settle,
         then read out)."""
-        if not self._reference_aligned:
-            raise RuntimeError(
-                "TPKernelBackend is not bound to an aligned system; "
-                "call bind_system(system) first"
-            )
+        self._require_aligned()
         x = x.to(device=self._device, dtype=self._dtype)
         x = flatten_batch(x)
         acts = self._settle(x, target=None)
@@ -262,11 +258,7 @@ class TPKernelBackend(_LinearBoundBackend):
 
         Matches the reference pipeline: PredictiveSettlingDynamics + TargetInversionCredit + EuclideanUpdate
         """
-        if not self._reference_aligned:
-            raise RuntimeError(
-                "TPKernelBackend is not bound to an aligned system; "
-                "call bind_system(system) first"
-            )
+        self._require_aligned()
         return self._train_step_reference(x, y)
 
     def _propagate_targets_transpose(

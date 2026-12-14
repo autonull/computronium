@@ -264,11 +264,7 @@ class EqPropKernelBackend(_LinearBoundBackend):
 
     def train_step(self, x: Tensor, y: Tensor) -> dict[str, float]:
         """Execute one training step using the contrastive kernel."""
-        if not self._reference_aligned:
-            raise RuntimeError(
-                "EqPropKernelBackend is not bound to an aligned system; "
-                "call bind_system(system) first"
-            )
+        self._require_aligned()
         return self._train_step_reference(x, y)
 
     def forward(self, x: Tensor) -> tuple[Tensor, list[Tensor]]:
@@ -276,11 +272,7 @@ class EqPropKernelBackend(_LinearBoundBackend):
 
         Runs the free-phase settle and returns logits + intermediate acts.
         """
-        if not self._reference_aligned:
-            raise RuntimeError(
-                "EqPropKernelBackend is not bound to an aligned system; "
-                "call bind_system(system) first"
-            )
+        self._require_aligned()
         acts = self._settle_acts(x, None)
         return acts[-1], acts
 

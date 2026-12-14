@@ -115,11 +115,7 @@ class MEPKernelBackend(_LinearBoundBackend):
     def forward(self, x: Tensor) -> tuple[Tensor, list[Tensor]]:
         """The bound stack's forward surface: plain chain with the bound
         activation."""
-        if not self._reference_aligned:
-            raise RuntimeError(
-                "MEPKernelBackend is not bound to an aligned system; "
-                "call bind_system(system) first"
-            )
+        self._require_aligned()
         x = x.to(device=self._device, dtype=self._dtype)
         x = flatten_batch(x)
         acts = forward_acts(x, self._transition_modules, self._activation)
@@ -222,11 +218,7 @@ class MEPKernelBackend(_LinearBoundBackend):
 
     def train_step(self, x: Tensor, y: Tensor) -> dict[str, float]:
         """Execute one training step using MEP contrastive learning."""
-        if not self._reference_aligned:
-            raise RuntimeError(
-                "MEPKernelBackend is not bound to an aligned system; "
-                "call bind_system(system) first"
-            )
+        self._require_aligned()
         return self._train_step_reference(x, y)
 
 

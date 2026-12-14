@@ -1393,6 +1393,29 @@ centrally (P37), per-key defaults are each backend's vocabulary, and a
   locks 153 passed. Ruff/pyright clean; all 21 algorithm packages import
   clean. Diag after: `docstring` param 0 refs; `__doc__` passes 0.
 
+## Phase 43 (2026-12-13) — bound guards hoisted to base; stale docstring corrected
+
+Two findings (diag: `scripts/probes/todo137_phase43_purge_diag.py`):
+
+- The unbound/unaligned guard (raise with hardcoded class name) was copied
+  at 18 sites: aligned form (`_reference_aligned`) in TP/EqProp/FA/FF/
+  PEPITA/Hebbian/PC/MEP/SNN train steps and forwards, layers form in
+  FA/FF/PEPITA/Hebbian forwards. `_require_aligned()` / `_require_bound()`
+  on `_LinearBoundBackend` now own both, interpolating
+  `type(self).__name__` (the form `bound_backends` already used).
+  Backprop keeps its own `_require_bound` (not a base subclass) with the
+  same interpolation.
+- `kernel_backend`'s module docstring pointed at a binding table that no
+  longer exists (``families.BINDINGS`` / ``families.register_all`` —
+  neither module nor function). Registration actually lives in
+  ``acceleration/__init__.py``'s explicit `_register_standard_kernels`
+  table; the docstring now names it.
+
+- Locks: momentum+truth+reach+rung/attach parity+undefined+triton
+  availability/defect audit+FA dispatch+grid convention+all nine parity
+  locks 153 passed. Ruff/pyright clean. Diag after: aligned-guard message
+  survives only in the base (1 site); stale doc refs 0.
+
 ## Progress
 
 | date | marker | evidence |
@@ -1440,3 +1463,4 @@ centrally (P37), per-key defaults are each backend's vocabulary, and a
 | 2026-12-13 | Phase 40: twin launchers + dead plumbing | FA/TP batched-outer launchers → shared `grid.launch_batched_outer` (wrappers/guards/monkeypatch surfaces kept); TP convergence config plumbing deleted end-to-end (params were documented unused); `make_factory(extra_params)` dead parameter + 20 call-site lines deleted. Locks 153 passed; ruff/pyright clean (1 pre-existing algorithms error at base). |
 | 2026-12-13 | Phase 41: feedforward loop dedup | Six copied activation loops (FA/FF/PEPITA/EqProp/MEP/Hebbian, incl. vestigial hasattr guard) → shared `forward_acts`; backprop pre/post variant kept. Locks 153 passed; ruff/pyright clean. |
 | 2026-12-13 | Phase 42: register_module dead param | `docstring` parameter (never read) deleted with its doc entry and all 21 `__doc__` call-site lines (20 literal "No docstring."); extra-key flow audit clean, float-of extraction considered and kept. Locks 153 passed; ruff/pyright clean. |
+| 2026-12-13 | Phase 43: bound guards to base + docstring fix | 18 copied unbound/unaligned guards → `_require_aligned`/`_require_bound` on `_LinearBoundBackend` (type-name interpolation); stale `families.BINDINGS` docstring corrected to the real `__init__` registration table. Locks 153 passed; ruff/pyright clean. |

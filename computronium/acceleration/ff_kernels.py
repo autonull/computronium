@@ -134,11 +134,7 @@ class FFKernelBackend(_LinearBoundBackend):
 
     def train_step(self, x: Tensor, y: Tensor) -> dict[str, float]:
         """Execute one training step of the bound goodness objective."""
-        if not self._reference_aligned:
-            raise RuntimeError(
-                "FFKernelBackend is not bound to an aligned system; "
-                "call bind_system(system) first"
-            )
+        self._require_aligned()
         return self._train_step_reference(self._flatten(x), y)
 
     def _flatten(self, x: Tensor) -> Tensor:
@@ -152,11 +148,7 @@ class FFKernelBackend(_LinearBoundBackend):
 
     def forward(self, x: Tensor) -> tuple[Tensor, list[Tensor]]:
         """Standard forward (for inference)."""
-        if not self._layers:
-            raise RuntimeError(
-                "FFKernelBackend is not bound to a system; "
-                "call bind_system(system) first"
-            )
+        self._require_bound()
         x = x.to(device=self._device, dtype=self._dtype)
         x = flatten_batch(x)
         return self._forward_layers(x)
@@ -335,11 +327,7 @@ class PEPITAKernelBackend(_LinearBoundBackend):
 
     def train_step(self, x: Tensor, y: Tensor) -> dict[str, float]:
         """Execute one training step of the bound modulated second pass."""
-        if not self._reference_aligned:
-            raise RuntimeError(
-                "PEPITAKernelBackend is not bound to an aligned system; "
-                "call bind_system(system) first"
-            )
+        self._require_aligned()
         return self._train_step_reference(x, y)
 
     def _flatten(self, x: Tensor) -> Tensor:
@@ -354,11 +342,7 @@ class PEPITAKernelBackend(_LinearBoundBackend):
 
     def forward(self, x: Tensor) -> tuple[Tensor, list[Tensor]]:
         """Plain feedforward pass over the bound stack (parity surface)."""
-        if not self._layers:
-            raise RuntimeError(
-                "PEPITAKernelBackend is not bound to a system; "
-                "call bind_system(system) first"
-            )
+        self._require_bound()
         return self._forward_layers(self._flatten(x))
 
     def _forward_layers(self, x: Tensor) -> tuple[Tensor, list[Tensor]]:

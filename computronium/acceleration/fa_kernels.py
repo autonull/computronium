@@ -110,11 +110,7 @@ class FAKernelBackend(_LinearBoundBackend):
 
     def train_step(self, x: Tensor, y: Tensor) -> dict[str, float]:
         """Execute one training step using contrastive FA."""
-        if not self._reference_aligned:
-            raise RuntimeError(
-                "FAKernelBackend is not bound to an aligned system; "
-                "call bind_system(system) first"
-            )
+        self._require_aligned()
         # Run forward to get activations
         _, activations = self.forward(x)
         output = activations[-1]
@@ -188,11 +184,7 @@ class FAKernelBackend(_LinearBoundBackend):
         x = x.to(device=self._device, dtype=self._dtype)
         x = flatten_batch(x)
 
-        if not self._layers:
-            raise RuntimeError(
-                "FAKernelBackend is not bound to a system; "
-                "call bind_system(system) first"
-            )
+        self._require_bound()
         activations = forward_acts(x, self._layers, self._activation)
         return activations[-1], activations
 

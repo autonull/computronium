@@ -7,9 +7,9 @@ training dispatch: every training run goes through
 ``ImplementationSpec`` and knows about technologies, promotion status and parity
 tolerances. This module knows about classes and instances, and nothing else.
 
-The bindings themselves live in one table,
-:data:`computronium.acceleration.families.BINDINGS`, applied by
-:func:`computronium.acceleration.families.register_all`.
+The standard bindings live in one explicit table in
+``computronium.acceleration``'s ``_register_standard_kernels`` (the one
+stated registration call site); this module only holds the registry.
 """
 
 from __future__ import annotations
@@ -414,6 +414,8 @@ class _LinearBoundBackend:
     ``_bind_reference`` adopts — or refuses — the bound semantics.
     """
 
+    _layers: list[LinearView]
+    _reference_aligned: bool
     _layers_attr: ClassVar[str] = "_layers"
 
     def bind_system(self, system: System) -> None:
@@ -423,6 +425,22 @@ class _LinearBoundBackend:
             setattr(self, self._layers_attr, layers)
             self._on_bind(layers)
             self._bind_reference(system)
+
+    def _require_bound(self) -> None:
+        """Refuse to run unbound: layers land only via ``bind_system``."""
+        if not self._layers:
+            raise RuntimeError(
+                f"{type(self).__name__} is not bound to a system; "
+                "call bind_system(system) first"
+            )
+
+    def _require_aligned(self) -> None:
+        """Refuse to run unaligned: ``_bind_reference`` must have adopted."""
+        if not self._reference_aligned:
+            raise RuntimeError(
+                f"{type(self).__name__} is not bound to an aligned system; "
+                "call bind_system(system) first"
+            )
 
     def _on_bind(self, layers: list[LinearView]) -> None:
         """After the layers land, before reference adoption."""
