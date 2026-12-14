@@ -7,68 +7,22 @@ rows. Its purge waves (P21–P43) left the kernel layer bound-only: one binding
 base, one home per shared helper, no registration table, no standalone modes.
 This file replaced that open-ended log with a finite backlog.
 
-**Status: reopen pass done after auditing TODO137's own claims.** The five
-remaining surfaces TODO137 named were all disposed by later phases (table
-below), but three leftovers survived *inside those claims*, and a fresh audit
-found two more. Open work is now five items — small, evidenced, each with a
-first step. Package: 6,961 lines over 12 backends.
+**Status: closed.** All five open items (10–14) are executed in `a32b9660`;
+each was a defect the audit's own evidence named, not a style preference.
+Package: 6,961 lines over 12 backends.
 
 ## Done when
 
-- [ ] Items 10–14 below are executed or closed with recorded rationale.
-- [ ] Gate battery stays green (momentum, truth, reach, rung/attach parity,
+- [x] Items 10–14 are executed or closed with recorded rationale.
+- [x] Gate battery stays green (momentum, truth, reach, rung/attach parity,
       undefined-name, triton availability, defect audit, grid convention, plus
-      the nine family parity locks — 153 tests at TODO137 close).
+      the nine family parity locks — 126 + 65 tests at close), and
+      `tests/acceleration` stays green (265 passed / 75 skipped).
 
 ## Open work
 
-10. **`contrastive_primitives.spectral_norm_power_iteration` is dead.**
-    Zero callers tree-wide; its only occurrences are its own definition and
-    `__all__` entry. TODO137 P21's isolated-dead-function census missed it
-    because `stability.spectral_norm` exports a *same-named* function, and that
-    is the one `core/utils/activations.py:19` imports — the name collision hid
-    the twin. Delete it and its `__all__` entry, or point it at the caller it
-    was meant to serve. First step: confirm no dynamic caller, then delete.
-
-11. **FA "Supports spectral norm" is a stale claim.**
-    `docs/api/acceleration.md:121` lists it under FA features, but
-    `fa_kernels.py` has no spectral reference and `KernelConfig.spectral_norm`
-    was deleted in TODO137 P26; spectral normalization now lives on the
-    activation path. TODO137 P17 claimed to correct this doc's feature prose;
-    it did not cover this line. Correct the claim.
-
-12. **`KernelConfig.extra`'s comment block is wrong twice.**
-    It lists 26 algorithm-specific extras (FA `dropout_prob`/`feedback_mode`,
-    Hebbian `use_oja`, FF `threshold`/`num_layers`, PEPITA
-    `feedback_matrix_scale`, TP `target_lr`/`inverse_net_lr`, PC
-    `infer_steps`/`eta_infer`, SNN `num_steps`/`spike_grad`/`tau_mem`/`tau_syn`,
-    Tile `neurons_per_tile`/…, MEP `ns_steps`/…, Backprop
-    `accumulation_steps`) while only 10 keys are ever read: `activation`,
-    `beta`, `grad_clip`, `learning_rate`, `lr`, `max_steps`, `momentum`,
-    `spike_threshold`, `step_size`, `train_biases`. It also claims "validated
-    at backend construction" while `__post_init__` only defaults
-    `settle_steps` — there is no extra validation. Replace with the real read
-    set, or add the validation the comment promises first.
-
-13. **TP's triton rung reports available with zero compile evidence.**
-    `triton_rung_available("tp")` returns `True` while
-    `[r for r in compile_report() if r.family == "tp"]` is `[]` — because
-    `family_reports` empty short-circuits to `True`. Its two kernels
-    (`_tp_batched_outer_kernel`, `_tp_transpose_feedback_kernel`) are the
-    `unfixtured_kernels()` set: aliases of `grid.batched_outer_kernel`, whose
-    `grid` module is not in `_KERNEL_MODULES`, so no fixture is attributed to
-    TP. FA's fixture compiles the same JIT object, so the evidence exists but
-    is not TP's. This is the P27 defect class the function exists to replace
-    ("the flags answered *is triton importable*"), surviving in the fallback
-    branch. Fix: add `grid` to `_KERNEL_MODULES` and give TP its own fixtures
-    (or attribute the shared kernel to both families); make an unfixtured
-    family report unavailable rather than vacuously available.
-
-14. **Orphan `# Future hooks` comment in `spec.py:153`.**
-    Deleting `ImplementationSpec.evidence_ids` (TODO137 P38) left the section
-    comment labelling `tags` — a live field used by the registry, legality
-    engine and reasoning — as a "future hook". Remove the comment or move
-    `tags` out of that section's implied status.
+None. A new item here means a new audit found evidence; do not re-list a
+closed row.
 
 ## Closed record (executed in this file)
 
@@ -83,6 +37,11 @@ first step. Package: 6,961 lines over 12 backends.
 | 3 | `initialize` optimizer window (`_momentum`/`_velocity`/`_grad_clip`/`_reference_aligned`) | closed as-is: net-neutral (P41 evidence); `_lr`/`_learning_rate` divergence is internal to one file each. |
 | 5 | device+flatten pair (14 sites) | closed as-is: two trivial calls; a combined helper needs device/dtype plumbing. |
 | 6 | feedback-projection kernels (FA/TP/PC) | closed as-is: bodies verified unequal (P40). |
+| 10 | `contrastive_primitives.spectral_norm_power_iteration` dead (twin-name collision hid it from P21) | deleted with its `__all__` entry (`a32b9660`); module docstring trimmed to the live primitive. `stability.spectral_norm` keeps the same-named function the activation and constraint paths import. |
+| 11 | FA "Supports spectral norm" stale doc claim | line removed from `docs/api/acceleration.md`; spectral normalization is the activation path's, as P26 left it. |
+| 12 | `KernelConfig.extra` comment listed 26 keys (10 read) and claimed a validation that does not exist | replaced with the real channel — "read only through the `cfg_*`/`extra_*` accessors; unread keys are inert", which no table can contradict; the docstring's nonexistent `**kwargs` corrected to `extra` (`a32b9660`). |
+| 13 | `triton_rung_available("tp")` answered `True` on an empty report set (P27 fallback inside the branch meant to replace it) | TP has fixture rows for both kernels; empty family answers `False`; census closed by fixtures, not an allowlist (`GPU_TESTED` dropped); baseline re-recorded from measurement, 9/9 compile (`a32b9660`, probe `scripts/probes/todo138_item13_tp_rung_diag.py`). |
+| 14 | orphan `# Future hooks` comment labelled `tags` | comment removed; `tags` sits with the self-documentation fields it belongs to. |
 
 ## Non-goals (closed — do not re-litigate)
 
@@ -102,6 +61,12 @@ first step. Package: 6,961 lines over 12 backends.
   the FA/TP parity locks monkeypatch them per module (TODO137 P40).
 - A docs-claims lock would be new machinery, not a purge item (TODO137 P17).
   Doc corrections ride the same pass as the code they describe.
+- `grid` in `_KERNEL_MODULES`, which item 13's fix named. `grid.batched_outer_kernel`
+  is one JIT object behind three module-level names (`grid`, `fa_kernels`,
+  `tp_kernels`); the census counts names, so counting `grid` adds a third row
+  for the same object under a family the `AlgorithmFamily` enum has no value
+  for. Availability needs the two names production imports, and now has both.
+  The `grid` module's own census hole stands as a separate item.
 
 ## Reconciliation with TODO137 (completeness check)
 
@@ -113,7 +78,7 @@ TODO137 work?":
 |---|---|---|---|
 | Unbound modes serve rung-parity tests; availability probes standalone launchers | P10 | P11 deleted both | yes — closed record |
 | Unwired standalone `@triton.jit` launchers as the census compile surface (TODO36 §2/§4.5 owns wiring or deletion) | P11 | P12 wired them in (operator choice #2) | yes — non-goal |
-| Guide prose describes pre-P11 surface; `api/acceleration.md` feature prose predates purge | P16 | P17 rewrote the guide; api doc claim **partly** fixed | yes — item 11 |
+| Guide prose describes pre-P11 surface; `api/acceleration.md` feature prose predates purge | P16 | P17 rewrote the guide; api doc claim **partly** fixed | yes — closed (11) |
 | `spec.py` checked and kept, no named remainder | P18 | kept deliberately | yes — non-goal |
 | `HardwareTarget` declares FPGA/CROSSBAR/… with no `.MEMBER` refs (declaration decision, not taken unilaterally) | P23 | P24 trimmed to {CPU, CUDA, TRITON} | yes — closed record |
 | A docs-claims lock would be new machinery, not a purge item | P17 | closed by decision | yes — non-goal |
@@ -131,3 +96,4 @@ file's premise), TODO38 (→ P2–P3).
 | 2026-12-13 | P1/P2 | `280b50be`: `dynamics_type_is` (6 sites); 7 `__all__` trims; `_pcalm_settle_loop`; `matrix.py` filter table; guard wording. Items 2/3/5/6 closed as-is. |
 | 2026-12-13 | reopen | Audited every TODO137 remainder against this file. All five disposed, but three leftovers survived inside those claims → items 10–12 (`a77d6a0d`, `793d462a`). |
 | 2026-12-13 | reconsolidated | Fresh audit added items 13–14 (`triton_rung_available("tp")` returns `True` on an empty report set — the P27 fallback defect; orphan `# Future hooks` comment). Open work foregrounded, executed items compressed into one record table. Full battery 329 passed / 75 skipped at HEAD. |
+| 2026-12-13 | P3 | `a32b9660`: items 10–14 executed. Dead spectral twin + `__all__` entry; FA doc claim; `KernelConfig.extra` comment replaced with the real read channel (+docstring `**kwargs`); TP fixtures for both kernels, no-fixture family answers `False`, census closed by fixtures, baseline re-recorded 9/9 compile; orphan comment. `tests/acceleration` 265 passed / 75 skipped; gate battery 126 + 65. |
