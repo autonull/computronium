@@ -11,20 +11,30 @@ This file replaced that open-ended log with a finite backlog.
 rationale: five in `a32b9660`, the `grid` census rule in `b2c710c1`, the dead
 export and API doc blocks in `df40948a`, and the two red gates the closing
 battery surfaced in `134a0833`. Each was a defect the audit's own evidence
-named, not a style preference. Package: 6,961 lines over 12 backends.
+named, not a style preference. Package: 6,961 lines over 12 backends. The
+2026-12-14 round close added two items (20–21) — three red stages and two
+measurements that outlived their population — and both are executed in this
+session.
 
 ## Done when
 
-- [x] Items 10–19 are executed or closed with recorded rationale.
+- [x] Items 10–21 are executed or closed with recorded rationale.
 - [x] Gate battery stays green: the full suite at close is 3,389 passed / 207
       skipped, 0 failed (3,596 selected of 3,644 collected). The narrower
       selections agree — `tests/acceleration` 265 passed / 75 skipped, gate
       battery 126 + 65.
+- [x] Every stage is green on the final tree (2026-12-14): static PASS
+      (1378 files formatted; pyright 0 errors / 523 files), base PASS
+      (2451 passed / 285 skipped, no gone-row warning), full PASS (property
+      2,208 passed / 30 deselected; rest; serial), measure PASS (coverage
+      held 26097 / 37723 with floor 25947; audit; build; docs). The
+      2026-12-13 battery recorded the test suites only; the static and
+      measure stages it implies were red at HEAD (items 20–21).
 
 ## Open work
 
-None. A new item here means a new audit found evidence; do not re-list a
-closed row.
+None. The 2026-12-14 round close found items 20–21 and executed both; a new
+item here still means a new audit found evidence; do not re-list a closed row.
 
 ### Found at close, outside the kernel layer
 
@@ -73,6 +83,8 @@ evidence wherever it lives — items 18 and 19.
 | 17 | `docs/api/acceleration.md` opened with three blocks the code contradicts | module map rebuilt from the 27 real modules (`export.py` gone — the doc's own Export Pipeline section already said so; `kernel_backend.py` is "protocol", not "protocol & registry"); `KernelConfig` block shows `extra`, not `beta` + `**kwargs`; `KernelBackend` shows `name: AlgorithmFamily`, `train_step`, `forward -> object` (`df40948a`). |
 | 18 | `test_settle_caller_census` floor 20 against a measured 15 — red, so not a lock | floor set to 15; TODO137's purges deleted the dead callers (P18 `1b8106cf` removed 4, `11a990ea` 2) and never lowered it. Rule recorded: lowering rides the commit that deletes a caller (`134a0833`). |
 | 19 | a gate-bypassed build left in `compose._compose_configs_cached`, keyed by structure not gate state | `test_declared_row_is_what_prunes_the_coordinate`'s `finally` clears the LRU; `test_compose_dry_run_catches_failure` was answering from the memo (`DID NOT RAISE`). Probe `scripts/probes/todo138_item19_gate_memo_diag.py` shows gate off → composes, gate restored → still composes, LRU cleared → refuses (`134a0833`). |
+| 20 | three stages the done-when claims green were red at HEAD: `static:format` (three TODO137 probes reformatted by ruff 0.17.5), `static:pyright-ratchet` (the ontology `System` protocol lacked `detach_kernel_backend`), `base:fast-suite` (the memristor fault test reached torchvision in the base lane) | probes reformatted (`todo137_phase12_launcher_diag.py`, `todo137_phase30_purge_diag.py`, `todo137_phase33_salvage_diag.py`); `detach_kernel_backend` declared on the protocol — `algorithms/ff/factory.py:32` is green, every concrete builder already defined both; test moved to `tests/property/test_memristor_faults.py` with its `family_tests.toml` row, so the file's seven family-free tests stay in the base lane. |
+| 21 | two measurements outlived their population: the coverage floor dated 2026-12-11 after 915 deleted statements, and the fast suite (2026-11-27) with 75 of 179 rows naming files TODO137 deleted — both red only when the release gate runs them end to end | coverage re-baselined (`statements 37723`, `covered 26097`, 69.18%: the deleted lines were covered at 31.7% against the population's 69.2%, so percent rose while covered fell); fast suite regenerated from this run's artifacts (194 files, 120.6 s, 95.7% of per-test lines) and filtered to the base lane (17 files reach a family package inside a function, so the module-scope table cannot skip them), leaving 177 files at 95.2 s / 2451 passed / 285 skipped. |
 
 ## Non-goals (closed — do not re-litigate)
 
@@ -130,3 +142,5 @@ file's premise), TODO38 (→ P2–P3).
 | 2026-12-13 | P4 | `b2c710c1`: item 15. `grid` is outside the census by rule, not by omission — its one launched kernel is fixtured twice (FA and TP alias it), its two device helpers have no launch site and no buildable fixture. Probe measured 9 discovered / 2 rows on the shared object; new lock pins the reading. Availability file 13 passed. |
 | 2026-12-13 | P5 | `df40948a`, `134a0833`: closing audit. Items 16–17 from a tree-wide `__all__` census (one dead name) and a doc-vs-code read; items 18–19 from the full battery (3,387 passed / 207 skipped / 2 failed at HEAD). Both gates were red before this session — verified in a worktree at `b92da075`. Full battery after: **3,389 passed, 207 skipped, 0 failed** (3,644 collected, 12:11). |
 | 2026-12-13 | audit | Closing censuses at HEAD are empty: no `__all__` name in `computronium/acceleration` lacks an external reference, no top-level def or class lacks a caller, and every symbol `docs/api/acceleration.md` names resolves in code (the eight it names as deleted are the ones its own sections narrate as deleted). Item 19's memo hazard is test-only — production's gate state is fixed. Nothing new to record. |
+| 2026-12-14 | round close | The release gate, run end to end at HEAD (`07a88a94`), was red at three stages: `static:format` (three TODO137 probes), `static:pyright-ratchet` (1 error, P40's `detach_kernel_backend`), `base:fast-suite` (the memristor fault test's call-time torchvision import). Repaired per item 20: probes reformatted; the protocol declares `detach_kernel_backend`; the test has its own file and family row. Re-runs: static 107 passed + 1378 files formatted + pyright 0 / 523 files; base 1305 passed / 173 skipped. |
+| 2026-12-14 | round close | `measure:coverage-ratchet` was red at 26097 covered < floor 26237, and `measure` never reached audit/build/docs. Re-baselined per item 21 (statements 38638 → 37723, covered 26387 → 26097; the deleted lines were 31.7% covered against the population's 69.2%, so percent rose 68.29 → 69.18). `configs/fast_suite.txt` had 75 of 179 rows naming deleted files; regenerated from this run's artifacts (`probe_fast_suite.py`, 194 files / 120.6 s / 95.7% of per-test lines) and lane-filtered to 177 files / 95.2 s / 2451 passed / 285 skipped with no gone-row warning. Final measure PASS: coverage held (floor 25947), audit, build, docs. |
