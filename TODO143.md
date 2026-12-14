@@ -24,8 +24,9 @@ confidence-sequence helper exists, `paired_comparison` is fixed-n"*
 watchdog"* (:307-308). One is a deferred capability, the other describes
 code that is not there.
 
-**Status: active, drafted 2026-12-14 at `b128b4e3`.** Successor to
-`TODO142.md`.
+**Status: active, drafted 2026-12-14 at `b128b4e3`; items 1-5 landed the
+same day.** Successor to `TODO142.md`; the release pass and the measurement
+rounds are open.
 
 ## Done when
 
@@ -35,19 +36,27 @@ code that is not there.
       is not narrower than the fixed-n interval. 2,000 runs: 0.0235 normal
       and 0.044 skewed at `alpha = 0.05`; the look-4 decision on the stored
       digits claim; the final interval 1.63× the fixed-n width.
-- [ ] A confirm batch stops at the first seed pair whose boundary decides, and
+- [x] A confirm batch stops at the first seed pair whose boundary decides, and
       records `n`, the boundary and `stop_reason`; a batch whose boundary never
-      decides runs to the frozen `n_max` and reports the same interval.
-- [ ] `comp report --batch <confirm> --gate decision` is a predicate: exit 0
-      when the interval is decided, 1 while it is not.
-- [ ] A child whose beat thread stops is killed on its stale heartbeat; a
+      decides runs to the frozen `n_max` and reports the same interval. The lock:
+      7 passed (`test_a_confirm_batch_stops_when_decided.py`); a decisive
+      effect stops after 2 looks (8 jobs of 20) and a null spends all 20.
+- [x] `comp report --batch <confirm> --gate decision` is a predicate: exit 0
+      when the interval is decided, 1 while it is not. The lock: 4 passed
+      (`test_the_decision_gate_is_a_predicate.py`), including a batch with no
+      confirm header (1) and a decided interval read from the JSON report (0).
+- [x] A child whose beat thread stops is killed on its stale heartbeat; a
       child that keeps beating is not; the timeout row carries the beat age and
-      names the stale cause.
-- [ ] The two stored fixed-n claims keep their verdicts: this changes what a
-      new claim may do, not what an old one said.
+      names the stale cause. The lock: 4 passed
+      (`test_a_wedged_child_is_killed_on_its_beat.py`) with real children and
+      real signals; the killed child exits on -9 and the row names the age.
+- [x] The two stored fixed-n claims keep their verdicts: this changes what a
+      new claim may do, not what an old one said. Re-read at the store:
+      `digits` claim (mde 0.0399, lo 0.1848) and `cifar10` descriptive
+      (hi 0.0110), both `looks = 1` and `stop_reason = n_max`.
 - [ ] Code round green: `static` plus the fast suite; the release pass at the
-      round close. Static is green. The fast suite is red only under host load
-      (4 tests, each passing in its serial step); the round close re-runs it.
+      round close. Static PASS (107 tests); fast suite 2451 passed, 285 skipped
+      in 82 s. The release pass is the round close's duty, not this landing.
 
 ## Audit (2026-12-14 at `b128b4e3`)
 
@@ -152,6 +161,14 @@ which is a statement about its spread, not about its verdict.
 | 2026-12-14 | audit corrected | the heartbeat is written by the child, not the parent (`runner.py:178`); the divergence is the missing kill and the doc's per-epoch claim, not a parent-side beat. |
 | 2026-12-14 | gates | static green (ruff format/check, pyright ratchet 0 errors); `tests/unit/validation` 137 passed; fast suite 2525 passed, 4 failed under host load (load average 20, a foreign `llama-server` holding 7.6 GB at 75% CPU), and the 4 pass in a serial step per `AGENTS.testing.md`'s contention rule. |
 | 2026-12-14 | items 1-2 landed | `core/statistics.py`: `confidence_sequence` + `ConfidenceSequence` (group-sequential t intervals, `looks = 1` is fixed-n); lock `tests/unit/validation/test_confidence_sequence_lock.py` 9 passed; null type-I 0.0235 (normal) and 0.044 (skew) over 2,000 runs; the stored digits claim decides at look 4. |
+| 2026-12-14 | item 3 landed | `SequentialComparison` + `sequential_comparison` read one boundary (`n`, interval, `stop_reason`, `resolves`); claims' `_combined` builds it from the frozen header's `looks`, and `_verdict_for` reads `decided`/`resolves` instead of re-deriving the power gate. Lock `test_sequential_verdict_lock.py` 7 passed; `looks = 1` equals the one-look interval exactly. |
+| 2026-12-14 | item 4 landed | the claim row carries `looks`, `stop_reason`, `decided` and `side`; `report --gate decision` exits 0 on a decided interval and 1 otherwise; the report's claim table and batch list name the stop (`n=… stop=…`, `stopped at a decided look`). Lock `test_the_decision_gate_is_a_predicate.py` 4 passed. |
+| 2026-12-14 | item 5 landed | the confirm pass freezes `looks = n_max` and `sequential` in the header, then runs one seed index per look and stops at the first decided look; `PassOutcome.stop_reason` and the loop's summary say which stop ran. Lock `test_a_confirm_batch_stops_when_decided.py` 7 passed. |
+| 2026-12-14 | item 6 landed | the beat file names the child's pid; the parent polls it and kills a job older than `2 × HEARTBEAT_S`, writing `status=timeout`, `cause="stale heartbeat"` and the age, and discards the pool. `Pool(heartbeat_s=…)` makes the rule testable at 20 ms. Lock `test_a_wedged_child_is_killed_on_its_beat.py` 4 passed with real children and real signals. |
+| 2026-12-14 | one p-value | `sign_flip_p` moved from `claims.py` to `core/statistics.py` (exact sign flips up to 20 pairs, sampled above); the claim path and the sequence read it, so the paired p has one home. |
+| 2026-12-14 | docs corrected | `AGENTS.experimenting.md`: the fixed-n-only sentence now names `confidence_sequence`, the frozen `looks` and the stopped batch; the per-epoch heartbeat claim is corrected to the 15 s beat and the stale kill; `floor_for` → `primary_pass_bar`. |
+| 2026-12-14 | gates | affected 1004 passed (48 s); static PASS (107 tests); fast suite 2451 passed, 285 skipped (82 s). The four new locks are not in `configs/fast_suite.txt` yet: that list is a measurement, regenerated at the next coverage run. |
+| 2026-12-14 | committed | `ff113542`: items 3-6, one p-value and the doc corrections; gates green. |
 
 ## Remaining work
 
@@ -165,8 +182,5 @@ which is a statement about its spread, not about its verdict.
 - **The archived campaign stores.** 50 DuckDB files under `results/` (636 MB)
   have no reader: `duckdb` is not in the environment. They are the retired v1
   surface's records, archived rather than analyzed.
-- **A stale doc name.** `AGENTS.experimenting.md:396` calls the effect floor
-  `floor_for`; the live function is `primary_pass_bar`
-  (`experiment/registry/task_registry.py:110`). One line, for a docs round.
 - **The 12 illegal-but-measured entries** are the known legality drift, not a
   defect: `experiment/legality_drift.py` owns that census (TODO128 R3).
