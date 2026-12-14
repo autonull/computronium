@@ -25,8 +25,8 @@ watchdog"* (:307-308). One is a deferred capability, the other describes
 code that is not there.
 
 **Status: active, drafted 2026-12-14 at `b128b4e3`; items 1-6 landed the
-same day and the release pass is green.** Successor to `TODO142.md`; the
-measurement rounds (§Remaining work) are open.
+same day and the release pass is green.** Successor to `TODO142.md`; the thin
+block is 645 → 76 and the failure map is the open round.
 
 ## Done when
 
@@ -175,16 +175,33 @@ which is a statement about its spread, not about its verdict.
 | 2026-12-14 | gates | affected 1004 passed (48 s); static PASS (107 tests); fast suite 2451 passed, 285 skipped (82 s; 132 s re-run at the commit). The four new locks are not in `configs/fast_suite.txt` yet: that list is a measurement, regenerated at the next coverage run. |
 | 2026-12-14 | committed | `ff113542`: items 3-6, one p-value and the doc corrections; gates green. |
 | 2026-12-14 | release pass | `run_gates.py full` at `95c3a973` (load 1.97): property 2208 (112 s), primitives 128 passed/132 skipped (27 s), acceleration 266 passed/75 skipped (233 s), unit 819 (378 s), serial smoke ok; `local gates: PASS`, exit 0. Item 6 closes; the measurement rounds stay open. |
+| 2026-12-14 | one seed per thin entry | `d19e550b`: `_classify` returns the scored seed ids, `_choose_pass` spends only the seeds an entry lacks. Lock `test_a_thin_entry_costs_one_seed` 4 passed; the score lock now reads the ids (`dfa8c55d`); live: 18 rows closed 18 thin entries where the old code spent 36 for 9. |
+| 2026-12-14 | thin: the four all-thin tasks | 196 thin entries → measured with 420 rows (pre-fix behaviour: two rows each, 224 wasted); 49 measured + 19 refused per task. |
+| 2026-12-14 | thin: the rest | 431 thin entries took 431 rows in one pass (ok 320), then 59 (ok 35); thin 645 → 76, measured 886 → 1455, rows 4620 → 5548, batches 48 → 55. The coverage gate's one reason is now `76 legal entries thin`. |
+| 2026-12-14 | committed | `d19e550b` + `dfa8c55d`: the fix and its two locks; static PASS (107 tests); measure + validation 101 passed. |
 
 ## Remaining work
 
-- **The thin block.** 645 legal entries hold one scored seed; one more row each
-  makes them `measured`. The four all-thin tasks (`char_ngram`, `circles`,
-  `quantum_circuit_learning`, `spiral`, 49 entries each) need 196 rows and are
-  the cheapest start; the loop's `price_s` prices the rest.
-- **The failure map.** `comp report` names 882 failure rows and 0 fix tests:
-  every cause has been recorded and none triaged into a failing test. That is a
-  defect-triage round of its own (the `comp fix` path exists and has never run).
+- **The thin block: 76 entries left of 645.** One more *scored* seed each
+  makes an entry `measured`, and after the fix one row buys it. Closed:
+  `char_ngram`, `circles`, `quantum_circuit_learning`, `spiral` (196 entries)
+  and the five cheapest (`cora`, `iris`, `xor`, `graph_classification`,
+  `citeseer`, 18); the general pass took 431 → 76 with 431 rows (ok 320) and
+  one more pass of 59 (ok 35). The 76 left are the entries whose extra seed
+  *failed* at least once — a defect signal, not a measurement gap: they are
+  the failure map's first 76, not another blind retry.
+- **The fast lane's list.** `configs/fast_suite.txt` predates five locks this
+  plan landed — `test_confidence_sequence_lock`, `test_sequential_verdict_lock`,
+  `test_the_decision_gate_is_a_predicate`, `test_a_confirm_batch_stops_when_decided`,
+  `test_a_thin_entry_costs_one_seed` — and `test_a_wedged_child_is_killed_on_its_beat`.
+  The list is a measurement, not a rule: regenerate it with
+  `scripts/probes/probe_fast_suite.py` at the next coverage run;
+  `configs/fast_suite.candidate.txt` is the pending proposal (193 files).
+- **The failure map.** `comp report` names 1,111 failure rows in 1,018
+  (cause × system × task) clusters over 44 causes and 0 fix tests: every cause
+  has been recorded and none triaged into a failing test. That is a
+  defect-triage round of its own (the `comp fix` path exists and has never run),
+  and the 76 thin entries left above start it.
 - **The archived campaign stores.** 50 DuckDB files under `results/` (636 MB)
   have no reader: `duckdb` is not in the environment. They are the retired v1
   surface's records, archived rather than analyzed.
