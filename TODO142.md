@@ -15,9 +15,9 @@ fixture no test asks for is a skip that never fires.
       are live (a string lookup, a hook pytest owns). One is kept:
       `_pin_reduction_threads`, an `autouse` fixture.
 - [x] The census reports zero dead helpers.
-- [ ] Code round green: `static` plus the fast suite (a conftest change
+- [x] Code round green: `static` plus the fast suite (a conftest change
       reaches no importing module, so `affected` maps nothing); the release
-      pass at the round close.
+      pass at the round close. `run_gates.py full` green at `78681424`.
 
 ## Audit
 
@@ -77,15 +77,22 @@ deletion of the two that held nothing live.
 | 2026-12-14 | census green | `support modules: 19; dead helpers: 0`, autouse root `_pin_reduction_threads`. |
 | 2026-12-14 | gates | `ruff format --check` + `ruff check` + pyright ratchet green; fast suite 2529 passed, 207 skipped; tier lock 6 passed. |
 | 2026-12-14 | committed | `eee4a467`: 29 helpers in 6 modules; the two emptied modules and both empty tiers removed; gates green. |
+| 2026-12-14 | release pass | `run_gates.py full` at `78681424`: property 2208, primitives 128, acceleration 266, unit 788, serial smoke ok; local gates PASS. |
 
 ## Remaining work
 
-- The release pass (`scripts/run_local_gates.sh`) belongs to the round close,
-  not this change: it runs the full env, the property shard and the serial
-  stages for hours.
+Nothing in this plan. Three findings from the audit outlive it, each recorded
+so a later round does not re-discover them:
+
+- `docs/sec/map.md` points the primitive recipe at
+  `tests/acceptance/test_extension_path.py`, retired a round before this one.
+  The page's generator is archived, so the page is hand-maintained and the
+  test that now holds that recipe has not been identified. It is a page repair
+  (TODO141's class), not a support helper.
 - `configs/fast_suite.candidate.txt` still lists two retired
   `tests/acceptance/` files. Nothing reads it; it is a measurement artifact,
-  not a helper. Regenerate it with `scripts/probes/probe_fast_suite.py` when
+  not a helper, and editing it by hand would pass a guess off as a
+  measurement. Regenerate it with `scripts/probes/probe_fast_suite.py` when
   the fast suite is next measured.
 - `.github/workflows.disabled/{nightly,release}.yml` still name
   `pytest tests/acceptance`. The workflows are disabled archives; a re-enable
