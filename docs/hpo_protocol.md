@@ -15,8 +15,8 @@ uv run biopl-hpo search \
   --output ./hpo_results
 ```
 
-Console script `biopl-hpo` resolves to `computronium/cli/hpo.py:main`, which dispatches to
-`computronium.cli.run`.
+The protocol is a specification for an external harness; `comp measure`
+does not enforce it.
 
 ## 2. Family mapping
 

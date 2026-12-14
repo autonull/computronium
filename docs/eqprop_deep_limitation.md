@@ -1,5 +1,9 @@
 # Deep EqProp Limitation
 
+> **Record.** This page records a past audit: the paths and figures in it
+> describe the tree at that date, not today's. Live claims live in the pages
+> that cite them.
+
 **Plan 8 §D5 / §B4.** Records the boundary conditions of deep Equilibrium
 Propagation as of the current diagnostic evidence. This document exists to
 state *what is known* — including negative results — so the codebase does not

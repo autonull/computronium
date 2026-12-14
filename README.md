@@ -853,7 +853,7 @@ not a claim about anyone else's motives.
 **What this does not claim.** All credit rules here are this project's
 re-implementations, with deviations declared and cited — not the inventors'
 reference code. Equal-effort HPO is a protocol (`docs/hpo_protocol.md`,
-`biopl-hpo`), not enforced by `comp measure`. There is no blinding. And no rule in
+not enforced by `comp measure`. There is no blinding. And no rule in
 this repository is the author's invention; the comparison stack is the
 contribution.
 
@@ -1324,23 +1324,25 @@ gain, not SNR gain); shipped as the Lab `stable_amplification` recipe.
 
 **Toolchain** — uv (single `uv.lock`), ruff (format always; lint changed files), pyright (strict on new modules), pre-commit, pytest. Config lives in `pyproject.toml`.
 
-**Testing tiers** — run the cheapest tier that can catch your change:
+**Testing tiers** — run the cheapest tier that can decide the question
+(the table, its commands and their measured costs are in
+[`AGENTS.testing.md`](AGENTS.testing.md)):
 
-```bash
-uv run python -m pytest tests/<path> -k <signature> -q      # targeted (default)
-uv run python -m pytest tests/integration/ -k "demo or gallery_lock" -q   # fast gate
-uv run python -m pytest                                     # round close only
-```
+- **docs** — the builders' `--check` flags plus the three page locks;
+- **affected** — `scripts/run_affected_tests.sh` maps the change to its tests;
+- **fast** — `scripts/run_fast_gates.sh`, the measured `configs/fast_suite.txt`;
+- **release** — `scripts/run_local_gates.sh`, at the round close;
+- **coverage** — `COVERAGE=1 scripts/run_local_gates.sh`, when code changed.
 
 **Kernel locks** — these tests must stay green and are never bypassed:
 
 ```bash
-uv run python -m pytest tests/property/test_kernel_isolation_lock.py \
-    tests/property/test_full_import_isolation_lock.py \
-    tests/property/test_schema_forward_tolerance.py \
-    tests/property/test_single_writer_enforcement.py \
-    tests/property/test_cli_readme_lock.py \
-    tests/property/test_atomic_append_kill_proof.py -q
+uv run python -m pytest tests/property/test_full_import_isolation_lock.py \
+    tests/property/test_dynamics_wiring_lock.py \
+    tests/property/test_public_surface_lock.py \
+    tests/property/test_layering_lock.py \
+    tests/property/test_registry_completeness_lock.py \
+    tests/property/test_axes_capabilities_totality_lock.py -q
 ```
 
 **Commit checklist** (per commit, scoped): dev-env smoke → `ruff format` + `ruff check --fix` on changed files → `pyright` on changed files → targeted tests. Full suite, repo-wide lint/type, and `pip-audit` are round-close work only.
@@ -1385,111 +1387,19 @@ one time limit and one crash row per attempt) over the one training path
 
 ### 🛠️ Kernel Development Workflow
 
-Tooling to promote kernels through the ladder with parity + microbench evidence at each rung.
+The kernel ladder is declared in the primitive spec. Add or change a kernel in
+`computronium/acceleration/`, then let the registry checks decide the rung:
 
-#### `scaffold_kernel.py` — Generate Kernel Stubs
+- `tests/acceleration/test_all_implementations.py` — every kernel claim
+  carries its parity and microbench evidence;
+- `tests/acceleration/test_rung_parity.py` — the kernel path matches the
+  reference it replaces;
+- `computronium/acceleration/matrix.py` — the rung per spec, rendered as a
+  table.
 
-```bash
-# Torch.compile rung (default first rung for StateDynamics primitives)
-uv run python scripts/scaffold_kernel.py \
-    --primitive primitive.state_dynamics.energy_minimization \
-    --technology compile
-
-# Triton rung (for credit primitives, or where compile insufficient)
-uv run python scripts/scaffold_kernel.py \
-    --primitive primitive.credit_assignment.random_projections \
-    --technology triton
-```
-
-Generates `kernel.py` with:
-- `is_available()` — runtime capability check
-- `step(case)` — kernel entrypoint delegating to reference when unavailable
-- Parity tolerance pulled from spec's `ParityTolerance`
-
-#### `kernel_dev.py` — Watch & Re-test
-
-```bash
-# Watch mode: re-runs parity on file change (polling, no deps)
-uv run python scripts/kernel_dev.py \
-    --primitive primitive.credit_assignment.random_projections \
-    --watch
-
-# Single run
-uv run python scripts/kernel_dev.py \
-    --primitive primitive.credit_assignment.random_projections \
-    --once
-```
-
-#### `validate_composition.py` — Algorithm Dependency Audit
-
-```bash
-# Validate all 21 algorithm specs
-uv run python scripts/validate_composition.py --all-algorithms
-
-# Validate single algorithm
-uv run python scripts/validate_composition.py --algorithm algorithm.backprop
-```
-
-Static check: each algorithm's `uses_primitives ⊆ actually-imported primitives`. Wired into CI (`.github/workflows/ci.yml`).
-
-
-### 📚 Documentation & Bench Tools from Specs
-
-#### `generate_docs.py` — Render Spec Metadata
-
-```bash
-# Generate all docs + implementation matrix
-uv run python scripts/generate_docs.py --all --output docs/generated/
-
-# Single implementation
-uv run python scripts/generate_docs.py --id primitive.state_dynamics.energy_minimization
-```
-
-Outputs:
-- `docs/generated/primitives/<axis>/<name>.md` — Purpose, Mathematics (equations), Invariants, Reference, Kernel, Parity tolerance, Status, Tags
-- `docs/generated/algorithms/<name>.md`
-- `docs/generated/IMPLEMENTATION_MATRIX.md` — from `matrix.py --format github-markdown`
-
-#### `generate_property_tests.py` — Hypothesis Tests from Invariants
-
-```bash
-uv run python scripts/generate_property_tests.py --all --output tests/property/generated/
-```
-
-Generates 73 tests for 48 specs (excludes geometry/substrate with different interfaces):
-- **Deterministic seed**: same seed → bitwise-equal outputs
-- **Finite state**: no NaN/Inf in outputs (covers `state remains finite`, `activations remain finite`, `parameters remain finite`, etc.)
-
-#### `bench_dashboard.py` — Latency/Memory vs Commit
-
-```bash
-# Generate dashboard plots from microbench JSONL artifacts
-uv run python scripts/bench_dashboard.py --input artifacts/benchmarks/ --png artifacts/bench_dashboard.png
-
-# Text summary only
-uv run python scripts/bench_dashboard.py --input artifacts/benchmarks/ --summary-only
-
-# Filter to specific spec
-uv run python scripts/bench_dashboard.py --input artifacts/benchmarks/ --spec primitive.state_dynamics.energy_minimization
-```
-
-Plots median/p95 latency and peak memory across git commits from microbench JSONL (which embeds git SHA via `--tag`).
-
-
-### 🧪 Enhanced CLI Tools
-
-#### `matrix.py` — Implementation Matrix
-
-```bash
-# GitHub-flavored markdown (renders in PR comments)
-uv run python -m computronium.acceleration.matrix --format github-markdown
-
-# Composable filters for CI subsets
-uv run python -m computronium.acceleration.matrix \
-    --filter axis=state_dynamics,kind=primitive,status=kernel_unverified \
-    --format json
-```
-
+The three kernel-era scripts (`scaffold_kernel.py`, `kernel_dev.py`,
+`validate_composition.py`) are retired to `scripts/archive/`; they are not
+part of the workflow and do not run against the current ladder.
 
 ### 🧪 Registry Integrity Locks (Extended Verification Framework)
 
@@ -1500,7 +1410,7 @@ These locks protect the 96-spec registry from silent drift — extending TODO32'
 | **Completeness** | `tests/property/test_registry_completeness_lock.py` | Every ontology class ↔ exactly one primitive spec; every spec resolves to live class (13 tests) |
 | **Scaffolder round-trip** | Template rendering verified | `scaffold_primitive.py`/`scaffold_algorithm.py` output passes own tests |
 | **Structural equivalence** | Geometry/Substrate primitives | Factory determinism: same config → bitwise-equal state tensors; spec round-trip |
-| **Promotion rule** | `tests/property/test_kernel_verified_promotion_rule.py` | `kernel_verified` requires: (a) parity on CPU+GPU, (b) microbench JSONL evidence, (c) dispatch `auto` routes to kernel (24 tests) |
+| **Promotion rule** | `tests/acceleration/test_all_implementations.py`, `test_rung_parity.py` | `kernel_verified` requires: (a) parity on CPU+GPU, (b) microbench JSONL evidence, (c) dispatch `auto` routes to kernel (24 tests) |
 
 ## Status and scope
 

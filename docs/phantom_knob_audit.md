@@ -1,5 +1,9 @@
 # Phantom-Knob Audit
 
+> **Record.** This page records a past audit: the paths and figures in it
+> describe the tree at that date, not today's. Live claims live in the pages
+> that cite them.
+
 **Plan 8 §D2 artifact.** Status: maintained as model registry evolves.
 
 A "phantom knob" is a search-space key that a sweep samples but the model

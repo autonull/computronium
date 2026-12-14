@@ -1,5 +1,12 @@
 # Hardware Target Guide
 
+> **Record.** This page records a past audit: the paths and figures in it
+> describe the tree at that date, not today's. Live claims live in the pages
+> that cite them.
+
+Live surface: `computronium/acceleration/kernel_backend.py`
+(`HardwareTarget`, three targets).
+
 Status: 2026-08-16 (REFACTOR7 Phase 11)
 
 How the seven hardware targets map to facades, kernel backends, and export.

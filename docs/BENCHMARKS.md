@@ -1,5 +1,10 @@
 # Benchmarks — published parity and measured complexity
 
+> **Record.** This page records a past audit: the paths and figures in it
+> describe the tree at that date, not today's. Live claims live in the pages
+> that cite them. The D2/F1 gate modules (`validation.matched_substrate`,
+> `validation.composition_ladder`) retired with the validation suite.
+
 Two tables, one purpose: every number a claim rests on is named with the
 coordinate it was measured at, so a reader can rerun it and a defect can be told
 apart from a result.

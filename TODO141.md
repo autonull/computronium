@@ -11,16 +11,19 @@ never-bypassed lock list: five of its six tests are gone, so an operator who
 runs it gets collection errors, not locks. Three more are the retired scripts
 now under `scripts/archive/`.
 
-**Status: active, drafted 2026-12-14.** Successor to `TODO140.md`.
+**Status: closed (2026-12-14).** Successor to `TODO140.md`. Items 1–6 are
+executed; the census reads 0 missing paths over 62 live pages.
 
 ## Done when
 
-- [ ] The developer guide's lock list names live tests, and the command runs
-      green.
-- [ ] No live page names a path that is not on disk, except the record pages
+- [x] The developer guide's lock list names live tests, and the command runs
+      green: 64 passed in 14.2 s.
+- [x] No live page names a path that is not on disk, except the record pages
       this file archives or marks as records.
-- [ ] The census probe reports zero missing paths on live pages.
-- [ ] Docs tier green (the round is docs-only; no release pass).
+- [x] The census probe reports zero missing paths on live pages (62 scanned,
+      `logs/todo141_path_census.log`).
+- [x] Docs tier green (the round is docs-only; no release pass):
+      `logs/todo141_docs_tier.log`.
 
 ## Audit (2026-12-14, at `3d780287`)
 
@@ -55,12 +58,12 @@ The three scripts are at `scripts/archive/{kernel_dev,scaffold_kernel,`
 
 | # | item | evidence | resolution |
 |---|---|---|---|
-| 1 | developer guide lock list | 5 of 6 tests absent; the list is the guide's "never bypassed" contract | replace with live kernel-path locks (isolation, dynamics wiring, public surface, layering, registry completeness, axes/capabilities totality); run the command green |
-| 2 | three archived scripts | `kernel_dev.py`, `scaffold_kernel.py`, `validate_composition.py` moved to `scripts/archive/` | point at the archive paths |
-| 3 | six missing test names in README/developers | 5 store-era names lost their tests with the store; `test_unified_kernel.py` was already dropped from the evidence table | drop the store-era names; keep only live tests |
-| 4 | `docs/DASHBOARD.md`, `metric_provenance.md`, `hpo_protocol.md`, `joint_system_composition.md`, `hardware_targets.md` | one absent path each | repoint or drop per page |
-| 5 | four record pages | 14 absent paths in pages that record past audits | decide once: archive them (the TODO140 pattern) or leave as records |
-| 6 | lock the class | nothing runs the path census | move the probe to `scripts/probes/` and record it as the round's ruler; no gate hook (the site is gitignored, a fresh clone has no twin) |
+| 1 | developer guide lock list | 5 of 6 tests absent; the list is the guide's "never bypassed" contract | replaced with six live locks (full import isolation, dynamics wiring, public surface, layering, registry completeness, axes/capabilities totality); 64 passed |
+| 2 | three archived scripts | `kernel_dev.py`, `scaffold_kernel.py`, `validate_composition.py` moved to `scripts/archive/` | the "Kernel Development Workflow" section now names the live registry checks and says the three scripts are retired to `scripts/archive/` |
+| 3 | six missing test names in README/developers | 5 store-era names lost their tests with the store; `test_unified_kernel.py` was already dropped from the evidence table | the lock list and the promotion row carry live tests (`test_all_implementations.py`, `test_rung_parity.py`); the guide's testing block now reads the five tiers |
+| 4 | `docs/DASHBOARD.md`, `metric_provenance.md`, `hpo_protocol.md`, `joint_system_composition.md`, `hardware_targets.md` | one absent path each | dashboard lock repointed to `test_the_dashboard_serves_the_report.py`; metric provenance no longer claims a test that does not exist; `biopl-hpo`/`cli/hpo.py` dropped (the protocol is a spec, not a script); composition path → `core/system_trainer/joint.py`; hardware guide marked a record, live surface named |
+| 5 | four record pages | 14 absent paths in pages that record past audits | three linked pages carry a `> **Record.**` note (user decision); `full_regression_suite.md` (unlinked) moved to `docs/archive/20261214/`; `BENCHMARKS.md` (already a record note) marked too |
+| 6 | lock the class | nothing runs the path census | probe in `scripts/probes/todo141_path_census.py` skips `docs/archive/`, gitignored twins and `> **Record.**` pages; reading in `logs/todo141_path_census.log` |
 
 ## Tier (optimized)
 
@@ -82,3 +85,5 @@ library code.
 | date | marker | evidence |
 |---|---|---|
 | 2026-12-14 | drafted | 29 missing paths over 69 pages; lock list 5/6 absent; no code change. |
+| 2026-12-14 | P1 | Items 1–6 executed. Lock list → six live locks (64 passed); testing block → five tiers; kernel workflow section → live registry checks (three scripts retired); promotion row → `test_all_implementations.py` + `test_rung_parity.py`; five single-path pages repointed; `> **Record.**` marker added to `PROOF`, `phantom_knob_audit`, `eqprop_deep_limitation`, `hardware_targets`, `BENCHMARKS`; `full_regression_suite.md` archived. |
+| 2026-12-14 | close | Census 0 of 62 live pages (`logs/todo141_path_census.log`); docs tier + static green (`logs/todo141_docs_tier.log`: builders 7.6 s, locks 8 passed, static 107 passed). No open items. |

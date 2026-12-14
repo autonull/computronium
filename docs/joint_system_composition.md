@@ -267,7 +267,7 @@ joint = compose_joint_system(
 
 ## References
 
-- `computronium/core/system_trainer.py::compose_joint_system` — Main factory
+- `computronium/core/system_trainer/joint.py::compose_joint_system` — Main factory
 - `computronium/core/joint/transition.py` — PlasticityPrimitive protocol
 - `computronium/core/plasticity/` — Built-in plasticity implementations
 - `tests/property/joint/test_composability.py` — Property tests for 6-D composition

@@ -1,5 +1,9 @@
 # Computronium: Proof Research Specification
 
+> **Record.** This page records a past audit: the paths and figures in it
+> describe the tree at that date, not today's. Live claims live in the pages
+> that cite them.
+
 Research plan · Rocq proof assistant · Computational theory · Architecture and plasticity
 
 ## 1. Research objective

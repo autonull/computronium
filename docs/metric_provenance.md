@@ -1,9 +1,8 @@
 # Metric Provenance Table (R7 probe #4 — imp-46)
 
 > Census of every metric that can influence a claim, with the state it is
-> computed on. Machine counterpart: `tests/property/test_metric_provenance.py`
-> (closed pipeline schema + strict free-read claim extraction). A schema change
-> must update both.
+> computed on. The table is hand-maintained: no test guards it today, so a
+> schema change must update it.
 >
 > **Rule (hard):** any metric computed on a nudged/target-conditioned state is
 > named `nudged_*`/`*_fit_*` and is excluded from learning claims, adaptation

@@ -12,7 +12,7 @@ Every verb the reader can press is declared once, in `src/bindings.ts`. The tabl
 - The panel rail (in `panels.ts`)
 - The help overlay (in `help-overlay.ts`)
 - The command palette (in `palette.ts`)
-- The property lock test (in `tests/property/test_dashboard_keys_lock.py`)
+- The dashboard lock (in `tests/unit/measure/test_the_dashboard_serves_the_report.py`)
 
 ### Binding Record
 
