@@ -19,7 +19,7 @@ import subprocess  # ruff: ignore[suspicious-subprocess-import] - the supervised
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING, Self, cast
 
 from computronium.measure.batch import ExperimentBatch, scan_batches
 from computronium.measure.claims import freeze_confirm
@@ -52,6 +52,8 @@ __all__ = [
 #: The explore stages, cheapest deciding step first: a starts-up check
 #: (one seed, two epochs so the curve can show movement), then a
 #: two-seed short experiment.
+# Each stage's seed pool and epochs. A pass spends only the seeds an entry
+# lacks, so a thin entry costs one row, not a re-run of the seed it holds.
 _STAGES: dict[str, tuple[tuple[int, ...], int]] = {
     "startup": ((0,), 2),
     "short": ((0, 1), 1),
@@ -293,14 +295,22 @@ def run_loop(
             supervisor.release()
 
 
+def _missing_seeds(entry: Mapping[str, object], stage: str) -> tuple[int, ...]:
+    """The stage's seeds this entry does not hold: what one pass may spend."""
+    held = {int(seed) for seed in cast("Sequence[int]", entry.get("seeds", ()))}
+    return tuple(seed for seed in _STAGES[stage][0] if seed not in held)
+
+
 def _choose_pass(
     pending: Sequence[tuple[Mapping[str, object], str]], stage: str, remaining: int
 ) -> list[tuple[Mapping[str, object], tuple[int, ...]]]:
     """Top entries at one stage, truncated to the remaining result budget."""
     chosen: list[tuple[Mapping[str, object], tuple[int, ...]]] = []
-    seeds = _STAGES[stage][0]
     for entry, entry_stage in pending:
         if entry_stage != stage:
+            continue
+        seeds = _missing_seeds(entry, stage)
+        if not seeds:
             continue
         if sum(len(s) for _, s in chosen) + len(seeds) > remaining:
             if not chosen and remaining > 0:
@@ -354,7 +364,7 @@ def _execute_pass(
             "systems": [dict(entry["system"]) for entry, _ in chosen]  # type: ignore[arg-type]
         },
         "tasks": sorted(set(job_tasks)),
-        "seeds": list(_STAGES[stage][0]),
+        "seeds": sorted({seed for _, seeds in chosen for seed in seeds}),
         "epochs": _STAGES[stage][1],
         "fidelity": "L1",
         "max_results": len(jobs),
