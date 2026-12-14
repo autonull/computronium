@@ -1464,3 +1464,14 @@ Two findings (diag: `scripts/probes/todo137_phase43_purge_diag.py`):
 | 2026-12-13 | Phase 41: feedforward loop dedup | Six copied activation loops (FA/FF/PEPITA/EqProp/MEP/Hebbian, incl. vestigial hasattr guard) → shared `forward_acts`; backprop pre/post variant kept. Locks 153 passed; ruff/pyright clean. |
 | 2026-12-13 | Phase 42: register_module dead param | `docstring` parameter (never read) deleted with its doc entry and all 21 `__doc__` call-site lines (20 literal "No docstring."); extra-key flow audit clean, float-of extraction considered and kept. Locks 153 passed; ruff/pyright clean. |
 | 2026-12-13 | Phase 43: bound guards to base + docstring fix | 18 copied unbound/unaligned guards → `_require_aligned`/`_require_bound` on `_LinearBoundBackend` (type-name interpolation); stale `families.BINDINGS` docstring corrected to the real `__init__` registration table. Locks 153 passed; ruff/pyright clean. |
+| 2026-12-13 | closed by TODO138 | Frozen at Phase 43 (1,466 lines, 42 phases, 44 progress rows) — growth pattern no longer tracks well as a plan file. Successor `TODO138.md` collects the deferred backlog (KernelRegistry resolution first), carries forward the diag-first/wire-or-delete/locks discipline, and records closed non-goals. |
+
+## Closed (2026-12-13) — frozen; successor TODO138
+
+TODO137 is closed at Phase 43. The file is frozen as the historical
+record (1,466 lines, 42 phases): the bound-only kernel protocol,
+momentum-complete attachment, and the P21–P43 purge waves are done and
+lock-verified. Remaining surfaces found along the way — the write-only
+`KernelRegistry` census, deferred extraction/loop dedup decisions, and
+`__all__` hygiene — are collected, prioritized, and re-scoped in
+`TODO138.md`; no further phases append here.

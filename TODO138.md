@@ -1,0 +1,140 @@
+# TODO138 — acceleration kernel layer: reconsolidation after TODO137
+
+## Why
+
+TODO137 closed at Phase 43 (2026-12-13): 1,466 lines, 42 phase sections,
+44 progress rows, and still growing ~35 lines per phase with no natural
+end — the open-ended purge pattern itself stopped tracking well. This
+plan reconsolidates: it freezes TODO137's record, collects every deferred
+or newly-found surface in one prioritized backlog, and closes the
+decisions TODO137 deliberately left open.
+
+What TODO137 accomplished, in one paragraph: the kernel rung gained
+euclidean momentum (F7 residual), every family attached at momentum 0.9
+under parity gates or was locked unreachable-by-design, and the
+acceleration surface was purged to a bound-only protocol — legacy
+standalone modes, unwired launchers, dead dispatch/compile/registry
+machinery, and dead protocol/config/export surface deleted phase by
+phase (P21–P43), each deletion diag-probed, lock-verified, and
+salvage-audited. The kernel layer today: 12 backends over one shared
+binding base, shared helpers in `kernel_backend.py`, census fixtures
+over module-level Triton kernels, parity locks per family.
+
+## Design (carried forward from TODO137)
+
+- **Diag-first phases.** Every change starts as a probe under
+  `scripts/probes/` that prints the before-state; the after-state is the
+  same script re-run. No deletion without a census.
+- **Wire in or delete.** Nothing is kept for legacy sake; no backwards
+  compatibility. A surface with no production caller is deleted or
+  wired to its production path in the same phase.
+- **One source of truth per rule.** Legality, selection, census, and
+  extraction semantics each live in exactly one place; a second table
+  that re-derives one is a defect (see backlog item 3).
+- **Locks are the evidence.** The standing gate battery is the
+  momentum/truth/reach/rung-parity/undefined-name/availability/
+  defect-audit/grid-convention suites plus the nine family parity locks
+  (153 tests at TODO137 close). A phase that cannot run its locks does
+  not land.
+
+## Done when
+
+- [ ] `KernelRegistry`'s role is resolved (backlog 1): no write-only
+      production surface; census reads run against the selection source.
+- [ ] Every P1 decision below is executed or closed with recorded
+      rationale in this file.
+- [ ] P2 surface decisions recorded; privatizations applied where the
+      census supports them.
+- [ ] Fresh duplicate/dead audit over `computronium/acceleration/`
+      returns empty (the TODO137 phase pattern, one final sweep).
+
+## Backlog
+
+### P0 — verified write-only / dead surface
+
+1. **`KernelRegistry` is a test-only census table with a production
+   registration side effect.** `acceleration/__init__.py` registers
+   10 families × 3 hardware targets at import; no production code reads
+   `_backends` (selection is `coordinate.select_backend_class`, a match
+   over the coordinate — `dispatch.py:264`). Readers are three test
+   sites (`tests/acceleration/conftest.py:37`,
+   `tests/acceleration/test_defect_class_audit.py:421`,
+   `tests/integration/test_kernel_equivalence.py:114`), and the class
+   docstring's claim that readers enumerate `_backends` for selection is
+   stale. Decide: delete the registry and point the three censuses at
+   the coordinate arms / specs (preferred — one selection source), or
+   keep explicitly as a test census with the docstring corrected.
+   First step: re-census readers; if deleting, move each test census to
+   `select_backend_class` reachability (the `test_backend_reach` lock
+   already asserts arms attach).
+
+### P1 — deferred dedups (evidence recorded, decision pending)
+
+2. **Config-object extraction family (~52 sites).**
+   `float/int/getattr(cfg, key, default)` reads repeat across
+   `_bind_reference` methods. Deferred at TODO137 P42: the config
+   *objects* are fetched centrally (`credit_config`/`dynamics_config`),
+   per-key defaults are each backend's vocabulary, and a `float_of`
+   rename adds indirection without semantic centralization (the
+   `or`-guarded producer sites in `coordinate.py` differ anyway).
+   Decide once, with a shape census: helper family vs close-as-is.
+3. **`initialize` optimizer window.** `_momentum`/`_velocity`/
+   `_grad_clip`/`_reference_aligned = False` repeat across backends
+   (4-gram evidence, TODO137 P41), with `_lr` vs `_learning_rate`
+   naming divergence (Hebbian). A base `_init_optimizer` was skipped as
+   net-neutral; revisit only together with the naming unification.
+4. **Dynamics-type guards (2 sites).** `dynamics_type` string guards in
+   TP (`predictive_settling`) and EqProp (`energy_minimization`), plus
+   EqProp's `credit_norm` guard — sibling-shaped to P39's
+   `credit_type_is`. Decide with item 2 (same extraction question).
+5. **Device+flatten pair (14 sites).** `x.to(device=self._device,
+   dtype=self._dtype)` followed by `flatten_batch(x)`. Deferred at
+   TODO137 P39: two trivial calls; a combined helper needs device/dtype
+   plumbing. Revisit only if a `_prep` on the base becomes natural.
+6. **Feedback-projection kernels (FA/TP/PC).** The `tl.dot` projection
+   kernels share tile-load fragments (4-gram evidence) but bodies are
+   not equal (TODO137 P40 verified FA vs TP). Re-verify equality before
+   any dedup; expect keep.
+
+### P2 — surface hygiene decisions
+
+7. **`__all__` exports with zero external references.** From the
+   TODO137 P37 census: `availability.KernelFixture` /
+   `discover_kernels` / `record_baseline`, `dispatch.SelectedRung`,
+   `status.RungStatus` / `technology_of`, `pcalm_kernels.pcalm_settle_loop`
+   (compiled and used only inside its own module), `activations.activation_name`
+   (called internally only). Several are CLI-module public surfaces
+   (`status.py`/`matrix.py`/`availability.py` mains) — decide per name:
+   privatize (P37 flag precedent), drop from `__all__`, or keep as
+   stated CLI API. Verify `pcalm_settle_loop` dynamics callers first
+   (P21 recorded a compiled use; census says internal only — reconcile).
+8. **`matrix.py` filter predicates.** Five one-line `_match_*`
+   functions feeding `_FILTER_FUNCS`; collapse to a table if touched
+   for item 7 anyway. Micro.
+9. **`bound_backends` guard message.** The bound trio's raise lacks the
+   `call bind_system(system) first` tail the base guards carry
+   (TODO137 P43 kept the separate base). Align wording when next touched.
+
+### Non-goals (closed decisions — do not re-litigate)
+
+- `ParityTolerance` fields are alive (read in `parity.py` gates).
+- `LinearView.source` is alive (`getattr` read in FA `_bind_reference`).
+- `TritonEqPropOps._init_triton` / `MEP_TritonOps._init_muon` are alive
+  (`cls.` callers in `triton_kernels.py`).
+- `KernelReport.detail` / `Regression.was` / `Regression.detail` /
+  `RungStatus.compiles` are alive (own-file rendering + `asdict`).
+- Read-only extra keys (`activation`, `lr`, `step_size`,
+  `spike_threshold`) are deliberate override channels: written by tests
+  and direct `KernelConfig` constructions, defaulted in production,
+  overridden by `_bind_reference` adoption on aligned cells.
+- Backprop keeps its own `_require_bound` (not a `_LinearBoundBackend`
+  subclass); `ImplementationSpec` enums `ImplementationKind`/
+  `ImplementationStatus` stay public as dataclass field types.
+- The bound-only protocol itself (no standalone/unbound backend modes)
+  stays: unbound `train_step` raises, layers only via `bind_system`.
+
+## Progress
+
+| date | marker | evidence |
+|---|---|---|
+| 2026-12-13 | drafted | TODO137 frozen at Phase 43 (1,466 lines, 42 phases); backlog collected from TODO137 phase records P36–P43 plus a closing census (KernelRegistry write-only in production verified: readers are 3 test sites, selection is `coordinate.select_backend_class`). |
