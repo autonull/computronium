@@ -17,17 +17,24 @@ dev-env smoke, the SEC validation methodology and the testability design
 principle stay in `AGENTS.md`: they are environment, CI, experiment or
 architecture policy, and moving them would scatter unrelated rules.
 
-## The four tiers
+## The five tiers
 
 Run the cheapest tier that can decide the question.
 
 | Tier | Command | Question | Where its number lives |
 |---|---|---|---|
+| docs | `docs/build_site.py --check`; `docs/readme/build_readme.py --check`; `docs/cheatsheet/cheatsheet_create.py --check`; `tests/property/test_{readme_build,findings,identity_cards_drift}_lock.py` | Does every page still match the code and its sources? | the run's log |
 | affected | `scripts/run_affected_tests.sh` | Did my change break its own contracts? | the run's log |
 | fast | `scripts/run_fast_gates.sh` | Is the machine still coherent? | the run's log; the coverage share in the plan |
 | release | `scripts/run_local_gates.sh` | May this tree be released? | the run's log |
 | coverage | `COVERAGE=1 scripts/run_local_gates.sh` | Did coverage fall? | `configs/coverage_ratchet.json` |
 
+- **Docs** is prose plus a builder, and no test tier can decide it: the
+  builders' own `--check` flags, the readme lock and the static stage do.
+  A docs-only change never pays for the release: the release answers a
+  question about running code, and the page cannot reach it. Measured
+  2026-12-14: the docs tier 100 s against a release pass ~20 min, and the
+  release's test stages found nothing a docs change could break.
 - **Affected** maps a change to the test files that import the changed module
   or its parent package, then bounds the run by the fast suite's own prices; a
   reached file outside that list is a long learnability test, named and left
@@ -53,7 +60,7 @@ Run the cheapest tier that can decide the question.
   `COVERAGE=1 scripts/run_local_gates.sh` and held by the ratchet in
   `configs/coverage_ratchet.json`.
 *   **Test execution tiers** — run the cheapest tier that can catch your
-  change; the four tiers and their measured costs are the table above.
+  change; the five tiers and their measured costs are the table above.
   Always show output + walltime (never truncate failures).
 *   **Never `pytest tests/`.** It bypasses `testpaths` and pulls in every demo;
   two attempts hard-killed at test 873/3699 with no traceback (TODO45 §12.1).
