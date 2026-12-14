@@ -39,14 +39,23 @@ over module-level Triton kernels, parity locks per family.
 
 ## Done when
 
-- [ ] `KernelRegistry`'s role is resolved (backlog 1): no write-only
-      production surface; census reads run against the selection source.
-- [ ] Every P1 decision below is executed or closed with recorded
-      rationale in this file.
-- [ ] P2 surface decisions recorded; privatizations applied where the
-      census supports them.
-- [ ] Fresh duplicate/dead audit over `computronium/acceleration/`
+- [x] `KernelRegistry`'s role is resolved (backlog 1): deleted
+      (commit `1539cc7f`); censuses repointed to defining modules/specs;
+      no registration side effect remains.
+- [x] Every P1 decision below is executed or closed with recorded
+      rationale in this file (item 4 implemented; items 2, 3, 5, 6
+      closed as-is with rationale).
+- [x] P2 surface decisions recorded; privatizations applied where the
+      census supports them (items 7–9 executed).
+- [x] Fresh duplicate/dead audit over `computronium/acceleration/`
       returns empty (the TODO137 phase pattern, one final sweep).
+      **Result**: 6,961 lines; zero cross-file duplicate bodies except
+      `fa_batched_outer_triton`/`tp_batched_outer_triton` — byte-equal
+      launchers that **must** stay separate module attributes because the
+      FA/TP parity locks monkeypatch them per module (TODO137 P40). All
+      remaining zero-external-reference names are the items 7–9
+      dispositions above (CLI modules and internal helper wiring), each
+      recorded with its reason.
 
 ## Backlog
 
@@ -67,6 +76,11 @@ over module-level Triton kernels, parity locks per family.
    First step: re-census readers; if deleting, move each test census to
    `select_backend_class` reachability (the `test_backend_reach` lock
    already asserts arms attach).
+   **Done** (`1539cc7f`): class, registration table, and package-import
+   side effect deleted; truth lock enumerates classes in their
+   defining modules; twin censuses dropped the (verified-empty)
+   bound subtraction; equivalence test resolves classes directly;
+   guides/api docs updated.
 
 ### P1 — deferred dedups (evidence recorded, decision pending)
 
@@ -78,23 +92,34 @@ over module-level Triton kernels, parity locks per family.
    rename adds indirection without semantic centralization (the
    `or`-guarded producer sites in `coordinate.py` differ anyway).
    Decide once, with a shape census: helper family vs close-as-is.
+   **Closed as-is**: objects are centralized; a rename-only helper
+   family was judged indirection without semantic gain. Revisit only
+   if a third extraction shape appears.
 3. **`initialize` optimizer window.** `_momentum`/`_velocity`/
    `_grad_clip`/`_reference_aligned = False` repeat across backends
    (4-gram evidence, TODO137 P41), with `_lr` vs `_learning_rate`
    naming divergence (Hebbian). A base `_init_optimizer` was skipped as
    net-neutral; revisit only together with the naming unification.
+   **Closed as-is**: net-neutral at best (P41 evidence); the
+   `_lr`/`_learning_rate` divergence is internal to one file each.
 4. **Dynamics-type guards (2 sites).** `dynamics_type` string guards in
    TP (`predictive_settling`) and EqProp (`energy_minimization`), plus
    EqProp's `credit_norm` guard — sibling-shaped to P39's
-   `credit_type_is`. Decide with item 2 (same extraction question).
+   `credit_type_is`.
+   **Done**: `dynamics_type_is` in `kernel_backend` (6 sites:
+   TP/EqProp/Hebbian/PC/MEP/SNN — census found 6, not 2), symmetric
+   to `credit_type_is`. EqProp's one-off `credit_norm` guard stays
+   inline (unique shape).
 5. **Device+flatten pair (14 sites).** `x.to(device=self._device,
    dtype=self._dtype)` followed by `flatten_batch(x)`. Deferred at
    TODO137 P39: two trivial calls; a combined helper needs device/dtype
    plumbing. Revisit only if a `_prep` on the base becomes natural.
+   **Closed as-is** (P39 rationale stands).
 6. **Feedback-projection kernels (FA/TP/PC).** The `tl.dot` projection
    kernels share tile-load fragments (4-gram evidence) but bodies are
    not equal (TODO137 P40 verified FA vs TP). Re-verify equality before
    any dedup; expect keep.
+   **Closed as-is** (P40 AST inequality).
 
 ### P2 — surface hygiene decisions
 
@@ -108,12 +133,22 @@ over module-level Triton kernels, parity locks per family.
    privatize (P37 flag precedent), drop from `__all__`, or keep as
    stated CLI API. Verify `pcalm_settle_loop` dynamics callers first
    (P21 recorded a compiled use; census says internal only — reconcile).
+   **Done**: all seven verified zero external references tree-wide;
+   dropped from `__all__` (functions/classes stay for internal and
+   CLI use). `pcalm_settle_loop` additionally privatized to
+   `_pcalm_settle_loop` (ontology imports only the compiled bundle,
+   which keeps its existing cross-module name). Dynamics-caller
+   question reconciled: `_dynamics.py:2545` imports
+   `_compiled_pcalm_settle`, never the raw loop.
 8. **`matrix.py` filter predicates.** Five one-line `_match_*`
    functions feeding `_FILTER_FUNCS`; collapse to a table if touched
    for item 7 anyway. Micro.
+   **Done**: predicates are now inline lambdas in `_FILTER_FUNCS`.
 9. **`bound_backends` guard message.** The bound trio's raise lacks the
    `call bind_system(system) first` tail the base guards carry
    (TODO137 P43 kept the separate base). Align wording when next touched.
+   **Done**: both raises carry the tail now; messages match the
+   base-guard form exactly.
 
 ### Non-goals (closed decisions — do not re-litigate)
 
@@ -138,3 +173,7 @@ over module-level Triton kernels, parity locks per family.
 | date | marker | evidence |
 |---|---|---|
 | 2026-12-13 | drafted | TODO137 frozen at Phase 43 (1,466 lines, 42 phases); backlog collected from TODO137 phase records P36–P43 plus a closing census (KernelRegistry write-only in production verified: readers are 3 test sites, selection is `coordinate.select_backend_class`). |
+| 2026-12-13 | P0: KernelRegistry deleted | `1539cc7f`: class + package-import registration table deleted (write-only in production; selection is `coordinate.select_backend_class`). Truth lock enumerates `*KernelBackend` classes in defining modules; twin censuses drop the verified-empty bound subtraction; equivalence test resolves classes directly; both guides + api/acceleration.md updated. Targeted suites 67 passed. |
+| 2026-12-13 | P1/P2: dynamics guard + surface hygiene | `dynamics_type_is` (6 guard sites); `__all__` trims for 7 verified-internal names; `_pcalm_settle_loop` privatized; `matrix.py` filter table collapsed; bound-trio guard wording aligned. Items 2/3/5/6 closed as-is with rationale. Ruff/pyright clean. |
+| 2026-12-13 | final sweep | Duplicate/dead audit over `computronium/acceleration/` (6,961 lines) clean: only `fa_/tp_batched_outer_triton` remain byte-equal, intentionally (per-module monkeypatch targets, P40). Full gate battery + `tests/acceleration/` 329 passed / 75 skipped. Ruff/pyright clean. |
+| 2026-12-13 | closed | All checkboxes satisfied: P0 resolved by deletion (`1539cc7f`), P1/P2 executed or closed as-is with rationale, non-goals recorded. TODO138 complete — no successor file needed; the kernel layer is a bound-only protocol with no registration table, one helper home per rule, and a census/lock battery that proves it. |

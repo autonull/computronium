@@ -2,7 +2,7 @@
 
 Two acceleration surfaces for ``PCALMDynamics``:
 
-1. ``pcalm_settle_loop`` — the whole T-step primal-dual relaxation as one
+1. ``_pcalm_settle_loop`` — the whole T-step primal-dual relaxation as one
    function, compiled via ``torch.compile`` (``_compiled_pcalm_settle``) so a
    settle is one graph launch instead of ``T * L`` eager kernel launches.
    Digital-substrate arithmetic is inlined (``x @ w.T``), bitwise-equal to
@@ -44,7 +44,7 @@ def _one_hot(target: Tensor, like: Tensor) -> Tensor:
     return target
 
 
-def pcalm_settle_loop(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
+def _pcalm_settle_loop(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
     acts: list[Tensor],
     dual_vars: list[Tensor],
     weights: Sequence[Tensor],
@@ -99,7 +99,7 @@ def pcalm_settle_loop(  # ruff: ignore[too-many-arguments, too-many-positional-a
     return acts, dual_vars
 
 
-_compiled_pcalm_settle = torch.compile(pcalm_settle_loop, dynamic=False)
+_compiled_pcalm_settle = torch.compile(_pcalm_settle_loop, dynamic=False)
 
 
 def _triton_available(device: torch.device) -> bool:
@@ -238,5 +238,4 @@ def fused_dual_primal_update(
 __all__ = [
     "_compiled_pcalm_settle",
     "fused_dual_primal_update",
-    "pcalm_settle_loop",
 ]

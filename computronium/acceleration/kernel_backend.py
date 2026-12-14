@@ -330,6 +330,11 @@ def credit_type_is(credit_cfg: object | None, expected: str) -> bool:
     return str(getattr(credit_cfg, "credit_type", "")) == expected
 
 
+def dynamics_type_is(dynamics_cfg: object | None, expected: str) -> bool:
+    """Whether the bound dynamics config declares ``expected`` as its type."""
+    return str(getattr(dynamics_cfg, "dynamics_type", "")) == expected
+
+
 def geometry_activation_name(system: System) -> str | None:
     """Class name of the geometry's own activation layer, if it has one.
 
@@ -438,6 +443,7 @@ __all__ = [
     "credit_type_is",
     "device_dtype_of",
     "dynamics_config",
+    "dynamics_type_is",
     "extra_bool",
     "extra_float",
     "extra_str",

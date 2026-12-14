@@ -50,15 +50,12 @@ if TYPE_CHECKING:
 
 __all__ = [
     "CompileState",
-    "KernelFixture",
     "KernelReport",
     "Regression",
     "compile_report",
     "compile_state",
-    "discover_kernels",
     "fixtures",
     "main",
-    "record_baseline",
     "regressions",
     "triton_rung_available",
     "triton_stack_available",

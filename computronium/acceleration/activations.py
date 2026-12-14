@@ -25,7 +25,6 @@ __all__ = [
     "ACTIVATIONS",
     "activation_derivative",
     "activation_from_name",
-    "activation_name",
 ]
 
 ACTIVATIONS: dict[str, nn.Module] = {

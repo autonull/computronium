@@ -9,33 +9,12 @@ import sys
 
 from computronium.acceleration.registry import all_specs
 
-
-def _match_axis(spec, value: str) -> bool:
-    return spec.axis == value
-
-
-def _match_kind(spec, value: str) -> bool:
-    return spec.kind == value
-
-
-def _match_status(spec, value: str) -> bool:
-    return spec.status == value
-
-
-def _match_id(spec, value: str) -> bool:
-    return value in spec.id
-
-
-def _match_name(spec, value: str) -> bool:
-    return value.lower() in spec.name.lower()
-
-
 _FILTER_FUNCS = {
-    "axis": _match_axis,
-    "kind": _match_kind,
-    "status": _match_status,
-    "id": _match_id,
-    "name": _match_name,
+    "axis": lambda spec, value: spec.axis == value,
+    "kind": lambda spec, value: spec.kind == value,
+    "status": lambda spec, value: spec.status == value,
+    "id": lambda spec, value: value in spec.id,
+    "name": lambda spec, value: value.lower() in spec.name.lower(),
 }
 
 

@@ -23,6 +23,7 @@ from computronium.acceleration.kernel_backend import (
     credit_type_is,
     device_dtype_of,
     dynamics_config,
+    dynamics_type_is,
     flatten_batch,
     forward_acts,
     geometry_activation_name,
@@ -84,7 +85,7 @@ class MEPKernelBackend(_LinearBoundBackend):
         dynamics_cfg = dynamics_config(system)
         if not credit_type_is(credit_cfg, "gradient"):
             return
-        if str(getattr(dynamics_cfg, "dynamics_type", "")) != "instantaneous":
+        if not dynamics_type_is(dynamics_cfg, "instantaneous"):
             return
         topology = str(
             getattr(getattr(system.geometry, "config", None), "topology_type", "") or ""

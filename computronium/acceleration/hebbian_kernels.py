@@ -22,6 +22,7 @@ from computronium.acceleration.kernel_backend import (
     credit_type_is,
     device_dtype_of,
     dynamics_config,
+    dynamics_type_is,
     extra_float,
     flatten_batch,
     forward_acts,
@@ -84,7 +85,7 @@ class HebbianKernelBackend(_LinearBoundBackend):
         dynamics_cfg = dynamics_config(system)
         if not credit_type_is(credit_cfg, "temporal_trace"):
             return
-        if str(getattr(dynamics_cfg, "dynamics_type", "")) != "instantaneous":
+        if not dynamics_type_is(dynamics_cfg, "instantaneous"):
             return
         if getattr(credit_cfg, "homeostatic_scaling", False):
             return

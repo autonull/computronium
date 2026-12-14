@@ -20,6 +20,7 @@ from computronium.acceleration.kernel_backend import (
     credit_config,
     device_dtype_of,
     dynamics_config,
+    dynamics_type_is,
     extra_float,
     extra_str,
     flatten_batch,
@@ -86,7 +87,7 @@ class PCKernelBackend(_LinearBoundBackend):
         dynamics_cfg = dynamics_config(system)
         if str(getattr(credit_cfg, "local_objective", "")) != "ff":
             return
-        if str(getattr(dynamics_cfg, "dynamics_type", "")) != "predictive_settling":
+        if not dynamics_type_is(dynamics_cfg, "predictive_settling"):
             return
         params = getattr(system.geometry, "params", None)
         if params is None or len(params) != 2 * len(self._layers):

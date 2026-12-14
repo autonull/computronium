@@ -34,12 +34,10 @@ if TYPE_CHECKING:
     from computronium.acceleration.spec import ImplementationSpec
 
 __all__ = [
-    "RungStatus",
     "coordinate_of",
     "gpu_rungs",
     "main",
     "rows",
-    "technology_of",
 ]
 
 _BENCH_DIR = pathlib.Path("artifacts/benchmarks")

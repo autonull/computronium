@@ -22,6 +22,7 @@ from computronium.acceleration.kernel_backend import (
     credit_type_is,
     device_dtype_of,
     dynamics_config,
+    dynamics_type_is,
     extra_float,
     flatten_batch,
     forward_acts,
@@ -97,7 +98,7 @@ class EqPropKernelBackend(_LinearBoundBackend):
         dynamics_cfg = dynamics_config(system)
         if not credit_type_is(credit_cfg, "thermodynamic_contrast"):
             return
-        if str(getattr(dynamics_cfg, "dynamics_type", "")) != "energy_minimization":
+        if not dynamics_type_is(dynamics_cfg, "energy_minimization"):
             return
         if str(getattr(credit_cfg, "credit_norm", "none")) not in {"none", ""}:
             return

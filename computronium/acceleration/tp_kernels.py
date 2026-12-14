@@ -25,6 +25,7 @@ from computronium.acceleration.kernel_backend import (
     credit_type_is,
     device_dtype_of,
     dynamics_config,
+    dynamics_type_is,
     flatten_batch,
     geometry_activation_name,
     heavy_ball,
@@ -102,7 +103,7 @@ class TPKernelBackend(_LinearBoundBackend):
         dynamics_cfg = dynamics_config(system)
         if not credit_type_is(credit_cfg, "target_inversion"):
             return
-        if str(getattr(dynamics_cfg, "dynamics_type", "")) != "predictive_settling":
+        if not dynamics_type_is(dynamics_cfg, "predictive_settling"):
             return
         if (
             getattr(credit_cfg, "learned_feedback", False)

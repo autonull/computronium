@@ -90,7 +90,10 @@ class _BoundSystemBackend:
     def forward(self, x: Tensor) -> tuple[Tensor, list[Tensor]]:
         """The bound system's own forward (the attach gate's probe surface)."""
         if self._system is None:
-            raise RuntimeError(f"{type(self).__name__} is not bound to a system")
+            raise RuntimeError(
+                f"{type(self).__name__} is not bound to a system; "
+                "call bind_system(system) first"
+            )
         return self._system.forward(x), []
 
     def train_step(self, x: Tensor, y: Tensor) -> dict[str, float]:
@@ -98,7 +101,10 @@ class _BoundSystemBackend:
 
         system = self._system
         if system is None:
-            raise RuntimeError(f"{type(self).__name__} is not bound to a system")
+            raise RuntimeError(
+                f"{type(self).__name__} is not bound to a system; "
+                "call bind_system(system) first"
+            )
         axes = (
             system.substrate,
             system.geometry,

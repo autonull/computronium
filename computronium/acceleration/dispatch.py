@@ -68,7 +68,6 @@ class _DispatchableSystem(Protocol):
 logger = get_logger()
 
 __all__ = [
-    "SelectedRung",
     "finish_with_backend",
     "make_factory",
     "resolve_rung",
