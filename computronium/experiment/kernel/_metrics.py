@@ -6,7 +6,6 @@ in evaluate.py, keeping the main evaluation logic clean and focused.
 
 from __future__ import annotations
 
-import math
 from typing import TYPE_CHECKING, Any
 
 import torch
@@ -116,10 +115,6 @@ def _defect(
                 "training stopped before the requested epochs; "
                 f"{param_count} parameters exceeds the declared ceiling {param_budget}"
             )
-
-
-def _finite(metrics: Mapping[str, float]) -> bool:
-    return all(math.isfinite(v) for v in metrics.values())
 
 
 def _energy_family(dynamics_type: str) -> str:

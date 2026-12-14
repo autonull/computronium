@@ -105,11 +105,6 @@ class BenchmarkResult:
     metadata: dict[str, Any] | None = None
 
 
-def _generate_task_id(task_name: str, seed: int) -> str:
-    """Generate a unique task ID for a task-seed combination."""
-    return hashlib.sha256(f"{task_name}|{seed}".encode()).hexdigest()[:16]
-
-
 def embedding_dims(dimension: int) -> list[HyperparameterSpec]:
     """First ``dimension`` Range specs in harvest order (fixed embedding dims)."""
     from computronium.experiment.schema.harvest import harvest_schema

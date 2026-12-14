@@ -152,14 +152,6 @@ class EnergyProfile:
     requires_backward: bool  # from ModelSpec
 
 
-def _infer_model_device(model: nn.Module) -> str:
-    """Infer the model's device so CPU-only callers measure honestly."""
-    try:
-        return next(model.parameters()).device.type
-    except StopIteration:
-        return "cpu"
-
-
 def _build_spatial_dummy(model: nn.Module, device: torch.device) -> torch.Tensor:
     """Build a spatial dummy input for the model's expected input format.
 

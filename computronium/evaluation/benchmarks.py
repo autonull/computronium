@@ -18,7 +18,6 @@ if TYPE_CHECKING:
 
     from torch import nn
 
-    from computronium.domains import DomainTask
 
 # ---------------------------------------------------------------------------
 # Benchmark Registry
@@ -60,31 +59,6 @@ def list_benchmarks() -> list[str]:
 # ---------------------------------------------------------------------------
 # Domain-specific evaluator helper
 # ---------------------------------------------------------------------------
-
-
-def _make_benchmark(
-    name: str,
-    task_factory: Callable[[], DomainTask],
-    metric_suite: MetricSuite,
-    description: str = "",
-    max_batches: int | None = None,
-) -> Callable:
-    """Create a benchmark function from a task factory."""
-
-    def benchmark_fn(model: nn.Module) -> BenchmarkResult:
-        task = task_factory()
-        task.setup()
-        return evaluate_model_on_task(
-            model,
-            task,
-            metric_suite=metric_suite,
-            max_batches=max_batches,
-        )
-
-    benchmark_fn.__name__ = name
-    benchmark_fn.__doc__ = description
-    BenchmarkRegistry.register(name, benchmark_fn)
-    return benchmark_fn
 
 
 # ---------------------------------------------------------------------------

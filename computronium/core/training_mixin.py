@@ -7,7 +7,6 @@ computation, metrics dict return).
 
 from __future__ import annotations
 
-from abc import abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol, Self
@@ -21,19 +20,6 @@ type LossFn = Callable[
     [nn.Module, torch.Tensor, torch.Tensor],
     tuple[torch.Tensor, torch.Tensor, dict[str, float] | None],
 ]
-
-
-class _HasTrainStep(Protocol):  # ruff: ignore[unused-private-protocol]
-    """Protocol for objects that implement _forward_train."""
-
-    @abstractmethod
-    def _forward_train(
-        self, x: torch.Tensor, y: torch.Tensor
-    ) -> tuple[torch.Tensor, dict]: ...
-
-    def compute_loss(self, logits: torch.Tensor, y: torch.Tensor) -> torch.Tensor: ...
-
-    def compute_metrics(self, logits: torch.Tensor, y: torch.Tensor) -> float: ...
 
 
 class _TrainingMixinBase(Protocol):

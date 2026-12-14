@@ -21,11 +21,6 @@ class Expr(Protocol):
     def to_json(self) -> dict[str, Any]: ...
 
 
-# Base class for all expression types - using a protocol-like pattern
-class _ExprBase:
-    """Base marker for expression types."""
-
-
 @dataclass(frozen=True, slots=True)
 class Var(Expr):
     """Variable reference: axis.param or schedule.field"""
@@ -875,37 +870,6 @@ class CampaignContext:
             ):
                 return False
         return True
-
-
-def _eval_binary(  # ruff: ignore[complex-structure, too-many-return-statements] - binary op dispatcher
-    left: Expr, right: Expr, ctx: CoordinateContext, op: str
-) -> bool:
-    """Evaluate binary comparison."""
-    left_val = _eval_value(left, ctx)
-    right_val = _eval_value(right, ctx)
-    match op:
-        case "eq":
-            return left_val == right_val
-        case "ne":
-            return left_val != right_val
-        case "lt":
-            return left_val < right_val
-        case "le":
-            return left_val <= right_val
-        case "gt":
-            return left_val > right_val
-        case "ge":
-            return left_val >= right_val
-        case "in":
-            if isinstance(right_val, (list, tuple, set, frozenset, dict, str)):
-                return left_val in right_val
-            return False
-        case "not_in":
-            if isinstance(right_val, (list, tuple, set, frozenset, dict, str)):
-                return left_val not in right_val
-            return True
-        case _:
-            raise ValueError(f"Unknown binary op: {op}")
 
 
 def _eval_value(  # ruff: ignore[complex-structure, too-many-return-statements, too-many-branches, too-many-locals, too-many-statements] - match/case evaluator

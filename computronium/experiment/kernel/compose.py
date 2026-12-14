@@ -527,10 +527,6 @@ def _fit_explicit_width(
     return best or fallback
 
 
-def _allowed_keys(topology: str) -> frozenset[str]:
-    return allowed_geometry_keys(topology)
-
-
 def build_geometry_config(
     geometry: dict[str, object],
     *,

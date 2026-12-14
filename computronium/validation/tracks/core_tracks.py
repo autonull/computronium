@@ -82,35 +82,6 @@ def _train_model(
     return losses
 
 
-def _train_model_sn(
-    model, X: torch.Tensor, y: torch.Tensor, epochs: int, name: str
-) -> list[float]:
-    """Train a native model using its train_step method (system's own lr)."""
-    losses = []
-
-    for epoch in range(epochs):
-        model.train()  # type: ignore[attr-defined]
-        metrics = model.train_step(X, y)
-        loss = float(metrics.get("loss", 0.0))
-        losses.append(loss)
-
-        logits = metrics.get("logits")
-        if logits is None:
-            logits = model.forward(X)
-        acc = compute_accuracy(logits, y, scale=100)
-        logger.debug(
-            "  %s: Epoch %d/%d loss=%.3f acc=%.1f%%",
-            name,
-            epoch + 1,
-            epochs,
-            loss,
-            acc,
-        )
-
-    logger.info("Training complete for %s", name)
-    return losses
-
-
 def _evaluate_accuracy(model, X: torch.Tensor, y: torch.Tensor) -> float:
     """Evaluate accuracy of a native model."""
     model.eval()  # type: ignore[attr-defined]
