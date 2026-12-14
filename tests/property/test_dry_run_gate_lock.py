@@ -112,6 +112,10 @@ def test_declared_row_is_what_prunes_the_coordinate() -> None:
         compose_module._dry_run_trainable = original_dry_run
         CONSTRAINTS_REGISTRY.register(spec)
         search_space_module._composable_cache.clear()
+        # The bypassed dry run's build is memoized by structure, not by gate
+        # state: leaving it in the LRU lets a later compose answer from a
+        # system built while the gate was off (TODO138 item 19).
+        compose_module._compose_configs_cached.cache_clear()
 
 
 def test_random_projections_accepts_feedforward_digits() -> None:

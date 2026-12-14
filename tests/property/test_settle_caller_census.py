@@ -20,7 +20,11 @@ from pathlib import Path
 
 PACKAGE_ROOT = Path(__file__).parents[2] / "computronium"
 CALLEE_NAME = "settle"
-MIN_KNOWN_CALL_SITES = 20
+# Measured at TODO138's close: 15 sites. The floor started at 20, and TODO137's
+# purges deleted dead callers without lowering it (P18 `1b8106cf` removed 4,
+# `11a990ea` 2), so this lock went red and stopped being a lock. Lowering the
+# floor rides the commit that deletes a caller; a commit that adds one raises it.
+MIN_KNOWN_CALL_SITES = 15
 
 VIOLATION_SNIPPET = """
 def bad(dynamics, state, geometry, substrate):
