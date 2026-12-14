@@ -68,7 +68,15 @@ _BASELINE_PATH = Path(__file__).with_name("triton_compile_baseline.json")
 #: question. Chosen because it is in the baseline as ``compiles``.
 _CANARY = "fa_kernels._fa_batched_outer_kernel"
 
-#: Modules searched for module-level ``@triton.jit`` functions.
+#: Modules searched for module-level ``@triton.jit`` functions — the modules
+#: that own a family's kernels. ``grid`` is deliberately absent (TODO138 item
+#: 15): it holds shared definitions. One is ``batched_outer_kernel``, which FA
+#: and TP each alias by name, so it is discovered and measured under both
+#: aliases — two fixture rows for one object. The others are ``tile_2d`` and
+#: ``store_2d``, device helpers no launch site runs and no fixture can be built
+#: for (``store_2d`` takes index tensors ``tile_2d`` produces inside a kernel);
+#: they compile inside every kernel inlining them. Counting ``grid`` would need
+#: an allowlist row for those two — the vacuous count item 13 deleted.
 _KERNEL_MODULES: tuple[str, ...] = (
     "computronium.acceleration.fa_kernels",
     "computronium.acceleration.ff_kernels",

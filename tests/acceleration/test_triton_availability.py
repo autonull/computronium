@@ -13,6 +13,9 @@ marks one family broken and reads the flag, which is a stronger test than the ol
 one because it cannot rot into a tautology.
 """
 
+import importlib
+import inspect
+
 import pytest
 import torch
 
@@ -111,6 +114,34 @@ def test_fixture_names_match_their_modules() -> None:
 def test_census_is_closed() -> None:
     """No module-level triton kernel escapes the fixture table."""
     assert unfixtured_kernels() == ()
+
+
+@requires_triton
+def test_the_shared_kernel_module_is_covered_by_its_alias_rows() -> None:
+    """TODO138 item 15: ``grid`` stays out of the census, and why.
+
+    ``grid.batched_outer_kernel`` serves FA and TP; each aliases it by name and
+    each alias row is a fixture, so the shared definition is discovered and
+    measured twice. ``grid``'s other two kernels are inlined device helpers: no
+    launch site runs them, ``store_2d`` takes index tensors ``tile_2d`` builds
+    inside a kernel, and they compile inside every kernel that inlines them —
+    here the fixtured Hebbian one. Adding ``grid`` to the census would force an
+    allowlist row for those two, the vacuous count item 13 deleted.
+    """
+    from computronium.acceleration import grid
+    from computronium.acceleration.hebbian_kernels import _hebbian_update_kernel
+
+    shared = grid.batched_outer_kernel
+    aliased = sum(
+        getattr(importlib.import_module(f.module), f.attr) is shared for f in fixtures()
+    )
+    assert aliased == 2, "FA and TP each alias the shared kernel, one row each"
+    assert "computronium.acceleration.grid" not in availability._KERNEL_MODULES  # ruff: ignore[private-member-access]  (the census module list is the claim)
+
+    inlined = inspect.getsource(_hebbian_update_kernel.fn)
+    for helper in (grid.tile_2d, grid.store_2d):
+        assert helper is not shared
+        assert f"grid.{helper.fn.__name__}(" in inlined
 
 
 @requires_triton
