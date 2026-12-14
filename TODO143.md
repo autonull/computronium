@@ -56,7 +56,8 @@ rounds are open.
       (hi 0.0110), both `looks = 1` and `stop_reason = n_max`.
 - [ ] Code round green: `static` plus the fast suite; the release pass at the
       round close. Static PASS (107 tests); fast suite 2451 passed, 285 skipped
-      in 82 s. The release pass is the round close's duty, not this landing.
+      (82 s, and 132 s on a re-run at the commit under host load). The release
+      pass is the round close's duty, not this landing.
 
 ## Audit (2026-12-14 at `b128b4e3`)
 
@@ -167,7 +168,7 @@ which is a statement about its spread, not about its verdict.
 | 2026-12-14 | item 6 landed | the beat file names the child's pid; the parent polls it and kills a job older than `2 × HEARTBEAT_S`, writing `status=timeout`, `cause="stale heartbeat"` and the age, and discards the pool. `Pool(heartbeat_s=…)` makes the rule testable at 20 ms. Lock `test_a_wedged_child_is_killed_on_its_beat.py` 4 passed with real children and real signals. |
 | 2026-12-14 | one p-value | `sign_flip_p` moved from `claims.py` to `core/statistics.py` (exact sign flips up to 20 pairs, sampled above); the claim path and the sequence read it, so the paired p has one home. |
 | 2026-12-14 | docs corrected | `AGENTS.experimenting.md`: the fixed-n-only sentence now names `confidence_sequence`, the frozen `looks` and the stopped batch; the per-epoch heartbeat claim is corrected to the 15 s beat and the stale kill; `floor_for` → `primary_pass_bar`. |
-| 2026-12-14 | gates | affected 1004 passed (48 s); static PASS (107 tests); fast suite 2451 passed, 285 skipped (82 s). The four new locks are not in `configs/fast_suite.txt` yet: that list is a measurement, regenerated at the next coverage run. |
+| 2026-12-14 | gates | affected 1004 passed (48 s); static PASS (107 tests); fast suite 2451 passed, 285 skipped (82 s; 132 s re-run at the commit). The four new locks are not in `configs/fast_suite.txt` yet: that list is a measurement, regenerated at the next coverage run. |
 | 2026-12-14 | committed | `ff113542`: items 3-6, one p-value and the doc corrections; gates green. |
 
 ## Remaining work
