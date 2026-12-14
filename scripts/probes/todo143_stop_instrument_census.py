@@ -88,6 +88,38 @@ def _heartbeat(snapshots) -> None:
     )
 
 
+def _sequences(snapshots) -> None:
+    """Each confirm batch's paired differences through the sequence."""
+    from computronium.core.statistics import confidence_sequence
+
+    for snap in snapshots:
+        if snap.header.get("kind") != "confirm":
+            continue
+        confirm = snap.header.get("confirm") or {}
+        hashes = [meta["system_hash"] for meta in confirm.get("systems", [])]
+        scores = {
+            (row.seed, row.system_hash): row.score()
+            for row in snap.results
+            if row.status == "ok"
+        }
+        diffs = [
+            float(scores[seed, hashes[0]]) - float(scores[seed, hashes[1]])
+            for seed in sorted({seed for seed, _ in scores})
+            if (seed, hashes[0]) in scores and (seed, hashes[1]) in scores
+        ]
+        if len(diffs) < 2:
+            continue
+        margin = float(confirm.get("margin", 0.0))
+        sequence = confidence_sequence(diffs, looks=len(diffs))
+        fixed = confidence_sequence(diffs, looks=1)
+        task = (snap.header.get("tasks") or ["?"])[0]
+        print(
+            f"sequence: {task} {len(diffs)} pairs; decided {sequence.decided(margin)} at margin {margin}; "
+            f"final half-width {(sequence.upper[-1] - sequence.lower[-1]) / 2:.4f} "
+            f"vs fixed {(fixed.upper[0] - fixed.lower[0]) / 2:.4f}"
+        )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--results-dir", type=Path, default=Path("results/exp"))
@@ -97,6 +129,7 @@ def main() -> None:
     _store(snapshots)
     _coverage(entries)
     _claims(snapshots)
+    _sequences(snapshots)
     _heartbeat(snapshots)
 
 

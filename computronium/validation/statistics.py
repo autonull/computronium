@@ -23,11 +23,13 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from computronium.core.statistics import (
+    ConfidenceSequence,
     Statistic,
     bootstrap_percentile_ci,
     cliffs_delta,
     cohens_d,
     cohens_dz,
+    confidence_sequence,
     permutation_test_p,
     power_for_two_sample,
 )
@@ -36,6 +38,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
 __all__ = [
+    "ConfidenceSequence",
     "Statistic",
     "benjamini_hochberg",
     "bootstrap_bca_ci",
@@ -44,6 +47,7 @@ __all__ = [
     "cliffs_delta",
     "cohens_d",
     "cohens_dz",
+    "confidence_sequence",
     "fisher_exact_p_one_sided",
     "permutation_test_p",
     "power_for_two_sample",
