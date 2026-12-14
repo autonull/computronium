@@ -24,9 +24,9 @@ confidence-sequence helper exists, `paired_comparison` is fixed-n"*
 watchdog"* (:307-308). One is a deferred capability, the other describes
 code that is not there.
 
-**Status: active, drafted 2026-12-14 at `b128b4e3`; items 1-5 landed the
-same day.** Successor to `TODO142.md`; the release pass and the measurement
-rounds are open.
+**Status: active, drafted 2026-12-14 at `b128b4e3`; items 1-6 landed the
+same day and the release pass is green.** Successor to `TODO142.md`; the
+measurement rounds (§Remaining work) are open.
 
 ## Done when
 
@@ -54,10 +54,14 @@ rounds are open.
       new claim may do, not what an old one said. Re-read at the store:
       `digits` claim (mde 0.0399, lo 0.1848) and `cifar10` descriptive
       (hi 0.0110), both `looks = 1` and `stop_reason = n_max`.
-- [ ] Code round green: `static` plus the fast suite; the release pass at the
+- [x] Code round green: `static` plus the fast suite; the release pass at the
       round close. Static PASS (107 tests); fast suite 2451 passed, 285 skipped
-      (82 s, and 132 s on a re-run at the commit under host load). The release
-      pass is the round close's duty, not this landing.
+      (82 s, and 132 s on a re-run at the commit under host load). Release
+      pass at `95c3a973`: property 2208 passed (112 s); primitives 128 passed,
+      132 skipped (27 s); acceleration 266 passed, 75 skipped (233 s); unit 819
+      passed (378 s); serial smoke ok; `local gates: PASS`. The serial smoke's
+      `Coverage gate: FAIL` line is the demo store's data verdict (48
+      `not_measured` entries), not the gate's status.
 
 ## Audit (2026-12-14 at `b128b4e3`)
 
@@ -170,6 +174,7 @@ which is a statement about its spread, not about its verdict.
 | 2026-12-14 | docs corrected | `AGENTS.experimenting.md`: the fixed-n-only sentence now names `confidence_sequence`, the frozen `looks` and the stopped batch; the per-epoch heartbeat claim is corrected to the 15 s beat and the stale kill; `floor_for` → `primary_pass_bar`. |
 | 2026-12-14 | gates | affected 1004 passed (48 s); static PASS (107 tests); fast suite 2451 passed, 285 skipped (82 s; 132 s re-run at the commit). The four new locks are not in `configs/fast_suite.txt` yet: that list is a measurement, regenerated at the next coverage run. |
 | 2026-12-14 | committed | `ff113542`: items 3-6, one p-value and the doc corrections; gates green. |
+| 2026-12-14 | release pass | `run_gates.py full` at `95c3a973` (load 1.97): property 2208 (112 s), primitives 128 passed/132 skipped (27 s), acceleration 266 passed/75 skipped (233 s), unit 819 (378 s), serial smoke ok; `local gates: PASS`, exit 0. Item 6 closes; the measurement rounds stay open. |
 
 ## Remaining work
 

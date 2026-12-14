@@ -92,9 +92,9 @@ Nothing in this plan. Four landings after its close (`TODO143.md` items 1-6)
 left the census and the measured candidate list unchanged, which is the
 reading items 1-8 were meant to produce.
 
-The chain continues at `TODO143.md`; its one open item is item 6's round-close
-release pass (`run_gates.py full`), which measures the four locks that landed
-after this plan closed. That is the round close's duty, not a finding here.
+The chain continues at `TODO143.md`; its code round closed with the release
+pass recorded there, and what it leaves open is measurement work: the thin
+block, the failure map, the archived campaign stores and the 12 drift entries.
 
 Lesson for the next census: a stale measurement artifact is not two rows but
 the whole file — count every row against the filesystem, not the one tier the
