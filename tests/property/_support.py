@@ -11,8 +11,7 @@ from typing import TYPE_CHECKING
 import torch
 from torch import Tensor
 
-from computronium.core.pipeline import task_loss
-from computronium.ontology import System, SystemState
+from computronium.ontology import SystemState
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -76,53 +75,8 @@ def tiny_batch(seed: int) -> tuple[Tensor, Tensor]:
 
 
 # ----------------------------------------------------------------------
-# Protocol conformance (TypeIs narrowers per Protocol)
+# State perturbation
 # ----------------------------------------------------------------------
-def _conforms(obj: object, methods: dict[str, object]) -> bool:
-    """Runtime protocol check: obj has all methods with callable values."""
-    return all(hasattr(obj, name) and callable(getattr(obj, name)) for name in methods)
-
-
-def conforms(obj: object, methods: dict[str, object]) -> bool:
-    """Public re-export of _conforms for test use."""
-    return _conforms(obj, methods)
-
-
-# ----------------------------------------------------------------------
-# Settling helpers
-# ----------------------------------------------------------------------
-def settle_phases(
-    system: System,
-    x: Tensor,
-    y: Tensor,
-) -> tuple[SystemState, SystemState]:
-    """Run free phase (target=None) then nudged phase (target=y).
-
-    Mirrors compose_system ordering: free first, then nudged.
-    """
-    state = SystemState(x=x, y=y)
-
-    # 1. Substrate + Geometry: Forward pass
-    state.activations = system.geometry.forward(x, system.substrate)
-    if state.activations is not None:
-        state.activations = system.substrate.inject_state_noise(state.activations)
-
-    # 2. Free phase
-    free_state = system.dynamics.settle(
-        state, system.geometry, system.substrate, target=None
-    )
-    free_state.energy = system.dynamics.compute_energy(free_state, system.geometry)
-
-    # 3. Nudged phase
-    nudged_state = system.dynamics.settle(
-        state, system.geometry, system.substrate, target=y
-    )
-    nudged_state.energy = system.dynamics.compute_energy(nudged_state, system.geometry)
-    nudged_state.loss = task_loss(nudged_state, y)
-
-    return free_state, nudged_state
-
-
 def perturb_nonlocal(state: SystemState, layer: int, eps: float) -> SystemState:
     """Return a new state with entries outside layer `layer`'s pre/post support modified.
 
@@ -157,96 +111,3 @@ def perturb_nonlocal(state: SystemState, layer: int, eps: float) -> SystemState:
         metrics=state.metrics.copy() if state.metrics else {},
     )
     return new_state
-
-
-def _round_trip_configs(system: System) -> System:  # ruff: ignore[too-many-locals]
-    """Serialize system configs to JSON and reconstruct.
-
-    For now, this is a placeholder that re-creates from configs.
-    Full implementation would need JSON serialization of all 5 layer configs.
-    """
-    # Extract configs
-    substrate_cfg = system.substrate.config
-    geometry_cfg = system.geometry.config
-    dynamics_cfg = system.dynamics.config
-    credit_cfg = system.credit.config
-    update_cfg = system.update.config
-
-    # Reconstruct from configs
-    from computronium.ontology import (
-        BackpropCredit,
-        DigitalSubstrate,
-        ElasticConsolidationUpdate,
-        EnergyMinimizationDynamics,
-        EuclideanUpdate,
-        FeedforwardGeometry,
-        InstantaneousDynamics,
-        LocalGoodnessCredit,
-        MeanNormUpdate,
-        RandomProjectionsCredit,
-        RecurrentGeometry,
-        RiemannianOrthogonalUpdate,
-        SpectralConstrainedUpdate,
-        TargetInversionCredit,
-        TemporalTraceCredit,
-        ThermodynamicContrast,
-    )
-
-    # Map substrate type to class
-    substrate_map = {
-        "digital": DigitalSubstrate,
-        "analog": lambda c: DigitalSubstrate(c),  # ruff: ignore[unnecessary-lambda]
-        "memristor": lambda c: DigitalSubstrate(c),  # ruff: ignore[unnecessary-lambda]
-        "optical": lambda c: DigitalSubstrate(c),  # ruff: ignore[unnecessary-lambda]
-        "neuromorphic": lambda c: DigitalSubstrate(c),  # ruff: ignore[unnecessary-lambda]
-        "quantum": lambda c: DigitalSubstrate(c),  # ruff: ignore[unnecessary-lambda]
-    }
-    substrate_cls = substrate_map.get(substrate_cfg.device, DigitalSubstrate)
-    substrate = substrate_cls(substrate_cfg)
-
-    # Map geometry type to class
-    if geometry_cfg.topology_type == "recurrent":
-        geometry = RecurrentGeometry(geometry_cfg)
-    elif geometry_cfg.topology_type == "tile_mesh":
-        from computronium.ontology import TileGeometry
-
-        geometry = TileGeometry(geometry_cfg)
-    else:
-        geometry = FeedforwardGeometry(geometry_cfg)
-
-    # Map dynamics type to class
-    dynamics_map = {
-        "instantaneous": InstantaneousDynamics,
-        "energy_minimization": EnergyMinimizationDynamics,
-        "predictive_settling": EnergyMinimizationDynamics,
-        "spike_integration": EnergyMinimizationDynamics,
-    }
-    dynamics_cls = dynamics_map.get(dynamics_cfg.dynamics_type, InstantaneousDynamics)
-    dynamics = dynamics_cls(dynamics_cfg)
-
-    # Map credit type to class
-    credit_map = {
-        "thermodynamic_contrast": ThermodynamicContrast,
-        "random_projections": RandomProjectionsCredit,
-        "local_goodness": LocalGoodnessCredit,
-        "temporal_trace": TemporalTraceCredit,
-        "target_inversion": TargetInversionCredit,
-        "gradient": BackpropCredit,
-    }
-    credit_cls = credit_map.get(credit_cfg.credit_type, BackpropCredit)
-    credit = credit_cls(credit_cfg)
-
-    # Map update type to class
-    update_map = {
-        "euclidean": EuclideanUpdate,
-        "riemannian_orthogonal": RiemannianOrthogonalUpdate,
-        "spectral_constrained": SpectralConstrainedUpdate,
-        "mean_norm": MeanNormUpdate,
-        "elastic_consolidation": ElasticConsolidationUpdate,
-    }
-    update_cls = update_map.get(update_cfg.update_type, EuclideanUpdate)
-    update = update_cls(update_cfg)
-
-    from computronium.core.system_trainer import compose_system
-
-    return compose_system(substrate, geometry, dynamics, credit, update)

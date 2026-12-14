@@ -26,7 +26,7 @@ heavy=0
 while IFS= read -r path; do
     [ -z "$path" ] && continue
     case "$path" in
-        tests/acceptance/* | */test_demo_*.py)
+        */test_demo_*.py)
             heavy=$((heavy + 1))
             ;;
         *)

@@ -2,61 +2,91 @@
 
 ## Why
 
-TODO139 closed on 2026-12-14 and deleted 10 dead private top-level defs in
+TODO139 closed on 2026-12-14 and deleted 10 dead private defs in
 `computronium/`; its census walked only the package. The test support
 modules — `conftest.py` and the `_*.py` helpers — were never audited. A
-census of their top-level defs and classes finds **18 with no reference
-outside their own definition**, 10 of them `@pytest.fixture` functions and 8
-plain helpers. A fixture no test asks for is a skip that never fires.
+fixture no test asks for is a skip that never fires.
 
-**Status: active, drafted 2026-12-14.** Successor to `TODO141.md`.
+**Status: done, drafted 2026-12-14, closed 2026-12-14.** Successor to
+`TODO141.md`.
 
 ## Done when
 
-- [ ] The 18 helpers are deleted, or kept with a recorded reason they are
-      live (a string lookup, a hook pytest owns).
-- [ ] The census reports zero dead helpers.
+- [x] The 29 dead helpers are deleted, or kept with a recorded reason they
+      are live (a string lookup, a hook pytest owns). One is kept:
+      `_pin_reduction_threads`, an `autouse` fixture.
+- [x] The census reports zero dead helpers.
 - [ ] Code round green: `static` plus the fast suite (a conftest change
       reaches no importing module, so `affected` maps nothing); the release
       pass at the round close.
 
-## Audit (2026-12-14, at `57809ef1`)
+## Audit
 
-Probe `scripts/probes/todo142_dead_test_helpers.py` walks the 21 support
-modules (`conftest.py`, `_*.py`), skips `pytest_*` hooks and `Test*` classes,
-and counts each name's references outside its own definition across
-`computronium`, `tests` and `scripts`. Reading:
-**18 dead helpers** (`logs/todo142_test_helper_census.log`).
+Two readings. The drafted census (2026-12-14, at `57809ef1`) counted 18 dead
+helpers by scanning each name's text. The corrected census counts 29 over the
+same 21 modules. Five shapes made the first reading wrong in both directions:
+
+| # | shape | drafted reading | correction |
+|---|---|---|---|
+| 1 | `autouse` fixture | `_pin_reduction_threads` dead | pytest runs it by marker; live |
+| 2 | helper reached only by a dead helper | `conforms` kept, `_conforms` kept | both die at the fixpoint (`conforms` re-exports `_conforms`) |
+| 3 | name two modules define | `SimpleMLP` kept by `tests/integration`'s copy | a Python reference counts only from an importing module |
+| 4 | local variable shadowing a fixture | `cuda_available`, `eqprop_model` kept by `_support.py`'s locals | a binding in a scope that declares it is not a reference |
+| 5 | string that names a task, not a fixture | `synthetic_classification` kept by `cross_domain.py` | only a fixture-request call's string counts |
+
+Reading: **29 dead helpers** over 21 support modules
+(`logs/todo142_test_helper_census.log`), and 21 → 19 modules after the
+deletion of the two that held nothing live.
 
 | # | file | helpers | kind |
 |---|---|---|---|
-| 1 | `tests/conftest.py` | `capture_screenshots`, `simple_mlp`, `sample_batch`, `mnist_quick_task`, `synthetic_batch`, `synthetic_vision_task`, `synthetic_lm_task`, `synthetic_batch_gpu`, `synthetic_vision_task_gpu`, `synthetic_lm_task_gpu` | fixtures |
-| 2 | `tests/integration/conftest.py` | `_pin_reduction_threads` | helper |
-| 3 | `tests/primitives/_contract.py` | `case_class`, `config_reads`, `tensor_vector` | helpers |
-| 4 | `tests/property/_site.py` | `load_site_builder` | helper |
-| 5 | `tests/property/_support.py` | `conforms`, `settle_phases`, `_round_trip_configs` | helpers |
+| 1 | `tests/conftest.py` | `capture_screenshots`, `simple_mlp`, `sample_batch`, `mnist_quick_task`, `synthetic_classification`, `synthetic_batch`, `synthetic_vision_task`, `synthetic_lm_task`, `gpu_device`, `synthetic_batch_gpu`, `synthetic_vision_task_gpu`, `synthetic_lm_task_gpu`, `cuda_available`, `eqprop_model`, `SimpleMLP` | fixtures, class |
+| 2 | `tests/primitives/_contract.py` | `case_class`, `config_reads`, `tensor_vector`, `RecordingConfig`, `_literal_config_read`, `_static_config_reads`, `_runtime_config_reads` | helpers, class |
+| 3 | `tests/property/_site.py` | `load_site_builder` | helper (module emptied) |
+| 4 | `tests/property/_specs.py` | `filtered_spec` | helper (kept by its `__all__` string) |
+| 5 | `tests/property/_support.py` | `conforms`, `_conforms`, `settle_phases`, `_round_trip_configs` | helpers |
+| 6 | `tests/acceptance/_campaign.py` | `Campaign` | class (module emptied) |
 
 ## Items
 
 | # | item | evidence | resolution |
 |---|---|---|---|
-| 1 | 10 conftest fixtures | no test names them; `capture_screenshots` reads the `--capture-screenshots` option | delete the dead ones; keep what the option's tests reach, if any |
-| 2 | `_pin_reduction_threads` | no caller in `tests/integration/conftest.py` | delete |
-| 3 | three `_contract.py` helpers | no caller in the contract suite | delete |
-| 4 | `load_site_builder` | `_site.py` has no users since the site locks' only reader went | delete `_site.py` if the module empties |
-| 5 | three `_support.py` helpers | no caller in the property suite | delete |
-| 6 | lock the class | nothing runs the probe | keep the probe as the round's ruler; no gate (a support helper has no runtime claim) |
+| 1 | 14 conftest fixtures + `SimpleMLP` | no test names them; `gpu_device` is reached only by the GPU fixtures that die with it | delete; `--capture-screenshots` and its `screenshots` marker went with the only reader, and `device` (live) stays |
+| 2 | `_pin_reduction_threads` | `autouse=True`, session scoped | keep: a marker call has no name reference, and `tests/property/test_determinism_thread_lock.py` holds the pin |
+| 3 | seven `_contract.py` names | no caller in the contract suite | delete; `ast`, `inspect` and `import_module` imports went with them |
+| 4 | `load_site_builder` | no importer of `_site.py` | delete the module |
+| 5 | four `_support.py` names | no caller in the property suite | delete; `task_loss` and `System` imports went with them |
+| 6 | `Campaign` | `tests/acceptance/` holds no test file and no importer | delete the module, then the directory |
+| 7 | lock the census | nothing runs the probe | keep the probe as the round's ruler; no gate (a support helper has no runtime claim) |
+| 8 | empty tiers | `tests/acceptance` held only item 6's module; `tests/composition` held no tracked file at all | drop both from `EXCLUDED_TIERS`, the runner's `find` and `testpaths`; the tier lock now reports a directory left with no tests instead of excluding it |
 
 ## Non-goals (closed — do not re-litigate)
 
-- A fixture that pytest calls by name (`pytest_*`, `Test*`) is not a helper;
-  the census skips those.
-- A helper reached by a string (`getfixturevalue("…")`) is live; the census
-  counts the string's text, so a zero reading rules that out.
-- No new lock machinery: item 6 records the probe, it does not add a test.
+- A fixture that pytest calls by name (`pytest_*`, `Test*`, `autouse=True`)
+  is not a helper; the census skips the first two and roots the third.
+- A helper reached by a string (`getfixturevalue("…")`, `usefixtures`) is
+  live; the census counts the string's text in those calls only.
+- No new lock machinery: item 7 records the probe, it does not add a test.
 
 ## Progress
 
 | date | marker | evidence |
 |---|---|---|
 | 2026-12-14 | drafted | Census at `57809ef1`: 18 dead helpers over 21 support modules; probe written. |
+| 2026-12-14 | census corrected | 29 dead at `57809ef1`: autouse root, fixpoint, import attribution, shadowed bindings, request strings (`logs/todo142_test_helper_census.log`). |
+| 2026-12-14 | deletion | 29 names in 6 modules; `_site.py` and `_campaign.py` emptied and removed; `tests/acceptance` and `tests/composition` carried no tracked file. |
+| 2026-12-14 | census green | `support modules: 19; dead helpers: 0`, autouse root `_pin_reduction_threads`. |
+| 2026-12-14 | gates | `ruff format --check` + `ruff check` + pyright ratchet green; fast suite 2529 passed, 207 skipped; tier lock 6 passed. |
+
+## Remaining work
+
+- The release pass (`scripts/run_local_gates.sh`) belongs to the round close,
+  not this change: it runs the full env, the property shard and the serial
+  stages for hours.
+- `configs/fast_suite.candidate.txt` still lists two retired
+  `tests/acceptance/` files. Nothing reads it; it is a measurement artifact,
+  not a helper. Regenerate it with `scripts/probes/probe_fast_suite.py` when
+  the fast suite is next measured.
+- `.github/workflows.disabled/{nightly,release}.yml` still name
+  `pytest tests/acceptance`. The workflows are disabled archives; a re-enable
+  needs the tier list, not just that path.

@@ -17,8 +17,6 @@ mkdir -p logs/tiers
 # tests/slow is excluded because it is the marker pass below, not a tier.
 TIERS=$(find tests -mindepth 1 -maxdepth 1 -type d -not -name 'slow' \
           -not -name '__pycache__' \
-          -not -name 'acceptance' \
-          -not -name 'composition' \
           -printf '%f\n' | sort)
 for tier in $TIERS; do
   start=$SECONDS

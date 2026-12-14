@@ -61,25 +61,4 @@ def mechanism_spec(*, budget_seconds: float | None = 600.0) -> RunSpec:
     )
 
 
-def filtered_spec() -> RunSpec:
-    """A declaration whose credit rules out one of its declared dynamics.
-
-    ``thermodynamic_contrast`` needs energy-based dynamics; paired with
-    ``instantaneous`` it composes for nothing. The space builder must drop
-    ``instantaneous`` rather than propose dead cells, leaving
-    ``energy_minimization`` as the only reachable dynamics.
-    """
-    spec = mechanism_spec()
-    return spec.model_copy(
-        update={
-            "axes": tuple(
-                selection.model_copy(update={"primitives": ("thermodynamic_contrast",)})
-                if selection.axis is StructuralAxis.CREDIT
-                else selection
-                for selection in spec.axes
-            )
-        }
-    )
-
-
-__all__ = ["filtered_spec", "mechanism_spec"]
+__all__ = ["mechanism_spec"]
