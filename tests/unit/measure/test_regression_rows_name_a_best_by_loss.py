@@ -84,7 +84,7 @@ def test_coverage_counts_only_scored_rows() -> None:
     mixed = [*scored, _row(seed=2, metrics={"val_acc": 0.0})]
     classification, _, seeds, _ = _classify(mixed)
     assert classification == "measured"
-    assert seeds == 2
+    assert seeds == frozenset({0, 1})
 
 
 def test_best_per_task_names_minimum_loss_system() -> None:
