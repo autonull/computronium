@@ -83,6 +83,7 @@ deletion of the two that held nothing live.
 | 2026-12-14 | follow-up 2 | `.github/workflows.disabled/{nightly,release}.yml`: the `acceptance` input choice and both `pytest tests/acceptance` steps are gone; the input's four tiers are the four in `testpaths`. |
 | 2026-12-14 | follow-up 3 | Measured the population (`tests/{unit,property,primitives,acceleration}`, 3399 passed / 207 skipped in 13m41s at `-n 2`) and regenerated `configs/fast_suite.candidate.txt` with `probe_fast_suite.py`: 193 files, every row live, no `integration` or retired tier. |
 | 2026-12-14 | gates (follow-up) | `static` PASS (107 tests); fast suite 2451 passed, 285 skipped in 138.7 s. |
+| 2026-12-14 | committed | `96c3fbcd`: the three findings closed; gates green. |
 
 ## Remaining work
 
