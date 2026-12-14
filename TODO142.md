@@ -84,10 +84,18 @@ deletion of the two that held nothing live.
 | 2026-12-14 | follow-up 3 | Measured the population (`tests/{unit,property,primitives,acceleration}`, 3399 passed / 207 skipped in 13m41s at `-n 2`) and regenerated `configs/fast_suite.candidate.txt` with `probe_fast_suite.py`: 193 files, every row live, no `integration` or retired tier. |
 | 2026-12-14 | gates (follow-up) | `static` PASS (107 tests); fast suite 2451 passed, 285 skipped in 138.7 s. |
 | 2026-12-14 | committed | `96c3fbcd`: the three findings closed; gates green. |
+| 2026-12-14 | closure verified | Re-read after `TODO143.md` items 1-6 landed at `78a0ed2f`: census `support modules: 19; dead helpers: 0` (autouse root `_pin_reduction_threads`); `configs/fast_suite.candidate.txt` 193 rows, every row live; tier lock 6 passed; `run_gates.py static` PASS (107 tests). |
 
 ## Remaining work
 
-Nothing. The three findings the audit left behind are closed above; the
-lesson for the next census is that a stale measurement artifact is not two
-rows but the whole file — count every row against the filesystem, not the
-one tier the round happened to delete.
+Nothing in this plan. Four landings after its close (`TODO143.md` items 1-6)
+left the census and the measured candidate list unchanged, which is the
+reading items 1-8 were meant to produce.
+
+The chain continues at `TODO143.md`; its one open item is item 6's round-close
+release pass (`run_gates.py full`), which measures the four locks that landed
+after this plan closed. That is the round close's duty, not a finding here.
+
+Lesson for the next census: a stale measurement artifact is not two rows but
+the whole file — count every row against the filesystem, not the one tier the
+round happened to delete.
