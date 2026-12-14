@@ -40,6 +40,12 @@ evidence wherever it lives — items 18 and 19.
   state, so compose answered from the memo and never re-ran the gate. Green in
   a run that started at that test, red in any run that did not — a lock whose
   colour depends on what ran before it.
+
+  In production the gate state is fixed, so the memo cannot cross a change
+  there: `seed_all_registries` clears and re-seeds the same static tables, and
+  `register_constraint` has exactly one caller — that seeder. The hazard is a
+  caller that mutates the gate, which is what the lock does; hence the fix is
+  the lock's own cleanup, not a cache-key change.
 - **18 is a floor nobody lowered.** TODO137 deleted dead `.settle(` callers and
   left `MIN_KNOWN_CALL_SITES = 20` against a measured 15, so the census that
   cannot "go silently blind" was instead permanently red.
@@ -123,3 +129,4 @@ file's premise), TODO38 (→ P2–P3).
 | 2026-12-13 | P3 | `a32b9660`: items 10–14 executed. Dead spectral twin + `__all__` entry; FA doc claim; `KernelConfig.extra` comment replaced with the real read channel (+docstring `**kwargs`); TP fixtures for both kernels, no-fixture family answers `False`, census closed by fixtures, baseline re-recorded 9/9 compile; orphan comment. `tests/acceleration` 265 passed / 75 skipped; gate battery 126 + 65. |
 | 2026-12-13 | P4 | `b2c710c1`: item 15. `grid` is outside the census by rule, not by omission — its one launched kernel is fixtured twice (FA and TP alias it), its two device helpers have no launch site and no buildable fixture. Probe measured 9 discovered / 2 rows on the shared object; new lock pins the reading. Availability file 13 passed. |
 | 2026-12-13 | P5 | `df40948a`, `134a0833`: closing audit. Items 16–17 from a tree-wide `__all__` census (one dead name) and a doc-vs-code read; items 18–19 from the full battery (3,387 passed / 207 skipped / 2 failed at HEAD). Both gates were red before this session — verified in a worktree at `b92da075`. Full battery after: **3,389 passed, 207 skipped, 0 failed** (3,644 collected, 12:11). |
+| 2026-12-13 | audit | Closing censuses at HEAD are empty: no `__all__` name in `computronium/acceleration` lacks an external reference, no top-level def or class lacks a caller, and every symbol `docs/api/acceleration.md` names resolves in code (the eight it names as deleted are the ones its own sections narrate as deleted). Item 19's memo hazard is test-only — production's gate state is fixed. Nothing new to record. |
