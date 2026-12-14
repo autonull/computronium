@@ -171,6 +171,9 @@ over module-level Triton kernels, parity locks per family.
   `ImplementationStatus` stay public as dataclass field types.
 - The bound-only protocol itself (no standalone/unbound backend modes)
   stays: unbound `train_step` raises, layers only via `bind_system`.
+- A docs-claims lock (asserting documentation matches the code) is new
+  machinery, not a purge item — closed by TODO137 P17 decision. Doc
+  corrections ride the same pass as the code they describe.
 
 ## Reconciliation with TODO137 (completeness check)
 
@@ -194,7 +197,7 @@ Forward references used as ownership pointers, all resolved:
 `TODO36 §2/§4.5` (launcher wiring → P12), `TODO94 §4` (SEC primitive
 metadata), `TODO107 D5`, `TODO136 F7`, `TODO38`.
 
-### P0 — leftovers found by auditing TODO137's claims (open)
+### Items 10–12 — leftovers from auditing TODO137's claims (open)
 
 10. **`contrastive_primitives.spectral_norm_power_iteration` is dead.**
     Zero callers tree-wide. P21's isolated-dead-function census missed it
