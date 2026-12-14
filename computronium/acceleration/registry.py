@@ -15,7 +15,6 @@ if TYPE_CHECKING:
 
 def register_module(
     module_name: str,
-    docstring: str | None,
     *,
     has_factory: bool = False,
     factory_name: str | None = None,
@@ -28,7 +27,6 @@ def register_module(
 
     Args:
         module_name: The module's __name__ (e.g., "computronium.algorithms.fa").
-        docstring: The module's docstring.
         has_factory: Whether the module has a factory.py with a create_* function.
         factory_name: The name of the factory function to export (e.g., "create_fa_mlp").
             Required if has_factory is True.

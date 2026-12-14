@@ -1367,6 +1367,32 @@ gates); the package has no dead locals.
   locks 153 passed. Ruff/pyright clean. Diag after: `hasattr` guard 0
   sites; loop survives only in genuinely different algorithms.
 
+## Phase 42 (2026-12-13) — register_module dead parameter deleted
+
+One finding (diag: `scripts/probes/todo137_phase42_purge_diag.py`):
+
+- `registry.register_module(module_name, docstring, ...)` never read its
+  `docstring` parameter (exports are built from submodule imports only).
+  All 21 algorithm `__init__.py` callers passed `__doc__` — 20 of them a
+  literal "No docstring." placeholder. Same dead-parameter class as P40's
+  `extra_params`: parameter, docstring entry, and the 21 call-site lines
+  deleted.
+
+Audits run clean: extra-key flow (`kernel_config_of` writes vs backend
+reads — every written key read; read-only keys `activation`/`lr`/
+`step_size`/`spike_threshold` are deliberate test/override channels
+defaulted in production). Considered and kept: the ~52
+`float/int(getattr(cfg, ...))` config-object extractions in
+`_bind_reference` methods — the config objects are already fetched
+centrally (P37), per-key defaults are each backend's vocabulary, and a
+`float_of` rename would add indirection without semantic centralization
+(the `or`-guarded producer sites in `coordinate.py` differ anyway).
+
+- Locks: momentum+truth+reach+rung/attach parity+undefined+triton
+  availability/defect audit+FA dispatch+grid convention+all nine parity
+  locks 153 passed. Ruff/pyright clean; all 21 algorithm packages import
+  clean. Diag after: `docstring` param 0 refs; `__doc__` passes 0.
+
 ## Progress
 
 | date | marker | evidence |
@@ -1413,3 +1439,4 @@ gates); the package has no dead locals.
 | 2026-12-13 | Phase 39: fragment helpers consolidated | `geometry_activation_name` (×5 scan copies), `credit_type_is` (×6 guards), `class_target` (×4), `accuracy_of` (×10) → shared `kernel_backend` helpers; device+flatten pair considered and kept. Locks 153 passed; ruff/pyright clean. |
 | 2026-12-13 | Phase 40: twin launchers + dead plumbing | FA/TP batched-outer launchers → shared `grid.launch_batched_outer` (wrappers/guards/monkeypatch surfaces kept); TP convergence config plumbing deleted end-to-end (params were documented unused); `make_factory(extra_params)` dead parameter + 20 call-site lines deleted. Locks 153 passed; ruff/pyright clean (1 pre-existing algorithms error at base). |
 | 2026-12-13 | Phase 41: feedforward loop dedup | Six copied activation loops (FA/FF/PEPITA/EqProp/MEP/Hebbian, incl. vestigial hasattr guard) → shared `forward_acts`; backprop pre/post variant kept. Locks 153 passed; ruff/pyright clean. |
+| 2026-12-13 | Phase 42: register_module dead param | `docstring` parameter (never read) deleted with its doc entry and all 21 `__doc__` call-site lines (20 literal "No docstring."); extra-key flow audit clean, float-of extraction considered and kept. Locks 153 passed; ruff/pyright clean. |

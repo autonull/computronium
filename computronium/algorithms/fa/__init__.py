@@ -18,7 +18,6 @@ from computronium.acceleration.registry import register_module
 globals().update(
     register_module(
         __name__,
-        __doc__,
         has_factory=True,
         factory_name="create_fa_mlp",
     )
