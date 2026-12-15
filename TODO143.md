@@ -33,8 +33,8 @@ refusals) and the coverage gate is PASS again at 73 batches. The loop's
 pending list now asks only legal entries, so the 59 illegal `not_measured`
 pairs no longer write startup refusal rows. The retired v1 DuckDB stores in
 ignored `results/` were dropped from this plan: the current package and tests
-do not import DuckDB. Successor to `TODO142.md`; the 12 drift entries are
-TODO128 R3's work.
+do not import DuckDB. Successor to `TODO142.md`; the 8 stored illegal rows
+and the 56-row drift census are TODO128 R3's work.
 
 ## Done when
 
@@ -202,6 +202,7 @@ which is a statement about its spread, not about its verdict.
 | 2026-12-15 | archived stores dropped | The current package and tests do not import DuckDB; `test_no_duckdb_imports` bans it from both trees. The 56 DuckDB-format files under ignored `results/` (475 MiB) are retired v1 campaign records with no consumer, so reading them is not this plan's work; the files stay untouched. |
 | 2026-12-15 | routing rule adopted; freeze and drift current | The registry's new `routing_geometry_random_projections` void is adopted by the cell path (`_ADOPTED_DECLARED_RULES`): `SystemConfig.validate` refuses it by name and gradient credit still composes. Locks: `test_the_cell_path_refuses_what_the_sweep_corroborated.py` 2 new tests; the five affected lock files 83 passed; affected tier 865 passed (59 s). Capability freeze regenerated with named diffs: `backend` added to the `comp fix` and `comp measure` flags, `target_inversion` legal under `predictive_settling`/`error_predictive_coding`, and `routing × random_projections` illegal. Legality drift census current at 153 (4 validate-only, 149 registry-only); both `capability.py --check` and `legality_drift.py --check` pass. |
 | 2026-12-15 | pc_alm credit rule adopted; drift 153 -> 104 | The stored digits/mnist/split_mnist/xor rows with `credit=pc_alm` under instantaneous dynamics stayed at chance (0.14, 0.10, 0.54-0.73, 0.51) while the starting system trained (0.80, 0.96, 0.999, 1.0); every row still landed `ok`, which is why the status-only adjudication called the rule contradicted. `pc_alm_credit_dynamics` is now in `_ADOPTED_DECLARED_RULES`: the cell path refuses it by name and `pc_alm` dynamics still composes. Freeze diff exactly 49 ok -> illegal (18 credit|update, 11 geometry|credit, 9 substrate|credit, 8 plasticity|credit, 3 dynamics|credit). Locks: `test_the_cell_path_refuses_what_the_sweep_corroborated.py` + `test_legality_single_source_lock.py` 56 passed; static PASS. The 4 stored pc_alm rows remain illegal historical measurements, not gate failures. |
+| 2026-12-15 | fast-weight rule removed; drift 104 -> 56 | The stored digits/mnist/split_mnist/xor rows with `plasticity=fast_weights` under instantaneous dynamics trained at baseline (0.41/0.96/0.9995/1.0) and ran ~10x the starting system's wall time on mnist (296 s against 30 s), so the fast-weight path was active; `FastWeightPlasticity` reads the pipeline's settled pre/post and updates ψ per batch, with dynamics not its carrier. Removed `dynamics_plasticity_compatibility` from the registry; `refusal_for` now allows the pairing and the cell path composes it. Freeze unchanged (validate already allowed it); drift 104 -> 56 (52 complex + 4 validate-only). Locks: the five affected lock files 98 passed; affected tier 485 passed (40 s); static PASS. Coverage gate still PASS; illegal measured entries 12 -> 8 (4 complex + 4 pc_alm). |
 
 ## Remaining work
 
@@ -230,6 +231,9 @@ which is a statement about its spread, not about its verdict.
   `routing_geometry_random_projections`, and `dvs_gestures`/`conv` and
   `causal_transformer` are refused because a pixel-grid geometry needs a
   (C, H, W) sample (`rank == 3`).
-- **Nothing else in this plan.** The 12 illegal-but-measured entries are the
-  known legality drift, not a defect: `experiment/legality_drift.py` owns that
-  census (TODO128 R3).
+- **Nothing else in this plan.** The remaining work is TODO128 R3's: the
+  56-row legality drift (52 `complex_substrate_real_compute` rows where the
+  retired `complex()` factory declares digital, plus 4 validate-only rows)
+  and the 8 stored illegal-but-measured entries (4 complex and 4 pc_alm
+  chance-level rows from before the rule adoption). The coverage gate still
+  passes.

@@ -470,13 +470,21 @@ registry onto one evaluator over declared constraints, with
   `pc_alm_credit_dynamics` void is adopted by `validate`
   (`_ADOPTED_DECLARED_RULES`); the freeze moves exactly 49 ok -> illegal and
   the drift census falls 153 -> 104.
-- **Still owed**: 4 `validate`-only rules — 3 raw `sequence=False`
-  pairings (the flag half, by design) and `pc_alm_credit_dynamics` (the
-  contradicted rule's semantics round). The 149 registry-only pairings
-  are the remaining decision: each is a structural rule `validate` has
-  no helper for, so adopting one moves freeze rows and re-classifies
-  the measured boxes it refuses (`complex_substrate_real_compute` is the
-  largest, 53 pairings).
+- **Landed 2026-12-15 (the fast-weight rule removed, TODO143)**: the
+  stored rows with `plasticity=fast_weights` under instantaneous dynamics
+  trained at baseline and ran ~10x the wall time; the fast-weight update
+  reads settled pre/post and does not depend on dynamics. The contradicted
+  `dynamics_plasticity_compatibility` rule is removed from the registry;
+  its 49 drift rows leave, and the census falls 104 -> 56 (52
+  `complex_substrate_real_compute` plus 4 validate-only). The freeze is
+  unchanged because `validate` already allowed the pairing.
+- **Still owed**: 4 `validate`-only rows — 3 raw `sequence=False`
+  pairings (the flag half, by design) and the `pc_alm` defaults beta
+  mismatch. The remaining 52 registry-only pairings are the
+  `complex_substrate_real_compute` decision: the retired `complex()`
+  factory declares `substrate_type=digital`, so `validate` cannot read
+  the name the freeze pairs; the `ntm_substrate_inert` rule is one of
+  those 52 rows. The drift census is 56 (52 + 4).
 
 ### R4 — artifacts and references belong to their owner — landed
 

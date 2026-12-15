@@ -1230,19 +1230,6 @@ OBJECTIVES = _measured([
 CONSTRAINTS = [
     # Void constraints (logical infeasibility — globally suppressive at S4)
     # proof_kind: TYPE_MISMATCH | RESOURCE | LOGICAL
-    ConstraintSpec(
-        name="dynamics_plasticity_compatibility",
-        kind=ConstraintKind.VOID,
-        description="Instantaneous dynamics cannot use fast-weight plasticity",
-        predicate=not_(
-            and_(
-                eq(var("dynamics"), const("instantaneous")),
-                eq(var("plasticity"), const("fast_weights")),
-            )
-        ),
-        proof_kind=ProofKind.TYPE_MISMATCH,
-        origin="DECLARED",
-    ),
     # Task-Credit: the RL lane is credit-blind. DDPG optimises
     # ``system.geometry.params`` and never calls the composed credit, so six
     # error-aware and error-blind rows measured one value (-126.4 at 30

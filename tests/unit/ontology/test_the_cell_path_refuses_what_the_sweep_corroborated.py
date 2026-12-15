@@ -222,3 +222,24 @@ def test_an_inert_ntm_substrate_is_refused_by_name() -> None:
 
 def test_the_ntm_rule_still_composes_on_a_digital_substrate() -> None:
     _composed(geometry=GeometryConfig.ntm(input_dim=64, output_dim=10)).validate()
+
+
+def test_fast_weights_are_not_refused_by_instantaneous_dynamics() -> None:
+    """The removed dynamics/plasticity rule contradicted its own stored rows.
+
+    Measured 2026-12-12: digits/mnist/split_mnist/xor with `fast_weights`
+    trained at baseline (0.41/0.96/0.9995/1.0) and ran ~10x the starting
+    system's wall time on mnist (296 s against 30 s). FastWeightPlasticity
+    reads the pipeline's settled pre/post and updates ψ per batch; dynamics
+    is not its carrier (TODO143).
+    """
+    from dataclasses import replace
+
+    from computronium.measure.systems import reference_system, refusal_for
+
+    ref = reference_system("xor", device="cpu")
+    assert (
+        refusal_for(replace(ref, plasticity="fast_weights"), "xor", device="cpu")
+        is None
+    )
+    _composed(plasticity=PlasticityConfig.fast_weights()).validate()
