@@ -18,13 +18,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from torch import Tensor
+
 from computronium.acceleration.kernel_backend import AlgorithmFamily
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from typing import Protocol
-
-    from torch import Tensor
 
     from computronium.acceleration.kernel_backend import KernelConfig
     from computronium.ontology import (
@@ -96,7 +96,9 @@ class _BoundSystemBackend:
             )
         return self._system.forward(x), []
 
-    def train_step(self, x: Tensor, y: Tensor) -> dict[str, float]:
+    def train_step(
+        self, x: Tensor, y: Tensor, **graph_kwargs: object
+    ) -> dict[str, float]:
         from computronium.core.pipeline import run_train_step
 
         system = self._system
@@ -112,8 +114,19 @@ class _BoundSystemBackend:
             system.credit,
             system.update,
         )
+        graph_inputs: dict[str, Tensor] = {}
+        for key in ("edge_index", "batch"):
+            value = graph_kwargs.get(key)
+            if isinstance(value, Tensor):
+                graph_inputs[key] = value
         if not self._plastic:
-            return run_train_step(*axes, x, y, loss_fn=system.loss_fn)
+            return run_train_step(
+                *axes,
+                x,
+                y,
+                loss_fn=system.loss_fn,
+                **graph_inputs,  # pyright: ignore[reportArgumentType] - graph_inputs holds only edge_index/batch
+            )
         psi = system.plasticity.initial_psi(system.context, batch_size=x.shape[0])
         return run_train_step(
             *axes,
@@ -123,6 +136,7 @@ class _BoundSystemBackend:
             psi=psi,
             context=system.context,
             loss_fn=system.loss_fn,
+            **graph_inputs,
         )
 
 

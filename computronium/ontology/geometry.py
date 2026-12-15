@@ -1780,19 +1780,41 @@ class TransformerGeometry(nn.Module):
     def activation_layout(self, batch_size: int) -> ActivationLayout:
         """Return the activation layout for causal transformer geometry.
 
-        All intermediate layers use sequence-mode batch [B*T, features].
-        The readout layer also uses sequence-mode batch.
+        Token-mode layers use sequence-mode batch [B*T, features]; a patched
+        vision readout pools the tokens first, so the readout input and logits
+        use sample-mode batch [B, features].
         """
         d_model = self.config.hidden_dims[0]
         layers: list[LayerLayout] = []
-        # Input embedding (per token)
-        layers.append(
-            LayerLayout(
-                name="input",
-                batch_mode="sequence",
-                feature_shape=(d_model,),
+        readout_mode: Literal["sample", "sequence"]
+        if self.patch_size > 0:
+            patch_dim = self.in_channels * self.patch_size * self.patch_size
+            embed_dim = self.patch_embed_dim if self.patch_embed_dim > 0 else d_model
+            layers.append(
+                LayerLayout(
+                    name="input",
+                    batch_mode="sequence",
+                    feature_shape=(patch_dim,),
+                )
             )
-        )
+            if embed_dim != d_model:
+                layers.append(
+                    LayerLayout(
+                        name="patch_proj",
+                        batch_mode="sequence",
+                        feature_shape=(embed_dim,),
+                    )
+                )
+            readout_mode = "sample"
+        else:
+            layers.append(
+                LayerLayout(
+                    name="input",
+                    batch_mode="sequence",
+                    feature_shape=(self.config.input_dim,),
+                )
+            )
+            readout_mode = "sequence"
         # Per-block intermediate layers (all B*T, d_model)
         for i in range(self.config.num_layers):
             layers.append(
@@ -1820,14 +1842,20 @@ class TransformerGeometry(nn.Module):
                 LayerLayout(
                     name=f"block_{i}_ffn",
                     batch_mode="sequence",
-                    feature_shape=(d_model,),
+                    feature_shape=(4 * d_model,),
                 )
             )
-        # Output logits (per token)
+        layers.append(
+            LayerLayout(
+                name="readout_input",
+                batch_mode=readout_mode,
+                feature_shape=(d_model,),
+            )
+        )
         layers.append(
             LayerLayout(
                 name="output",
-                batch_mode="sequence",
+                batch_mode=readout_mode,
                 feature_shape=(self.config.output_dim,),
                 is_readout=True,
             )

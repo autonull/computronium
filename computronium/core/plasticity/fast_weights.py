@@ -45,26 +45,103 @@ def _broadcast_to(weights: Tensor, target: Tensor) -> Tensor:
     return weights.reshape(*extras, weights.shape[-1])
 
 
-def _tile_for_cell_mode(
+def _layout_span(
+    weights: Tensor,
+    target: Tensor,
+    layout: ActivationLayout,
+    index: int,
+) -> int:
+    """Rows each sample covers at a sequence or cell layout layer."""
+    rows, batch = target.shape[0], weights.shape[0]
+    if rows == batch or batch <= 0 or rows % batch or index >= len(layout.layers):
+        return 1
+    span = rows // batch
+    match layout.layers[index].batch_mode:
+        case "sequence":
+            return span
+        case "cell":
+            if layout.spatial_dims is None:
+                return 1
+            h, w = layout.spatial_dims
+            return span if span == h * w else 1
+        case _:
+            return 1
+
+
+def _broadcast_layout(
     weights: Tensor,
     target: Tensor,
     layout: ActivationLayout | None,
     index: int,
 ) -> Tensor:
-    """Repeat per-sample weights across a cell-mode layer's spatial axis.
+    """Broadcast per-sample weights to a layout's row axis.
 
-    fast_weights has ``batch_size B``, but a cell-mode layer has ``B*H*W`` rows.
+    A pooled graph readout copies each graph row to its nodes; a sequence
+    layer tiles each sample over its tokens; a cell layer repeats over its
+    spatial axis.
     """
-    if (
-        layout is None
-        or target.shape[0] == weights.shape[0]
-        or index >= len(layout.layers)
-        or layout.layers[index].batch_mode != "cell"
-        or layout.spatial_dims is None
-    ):
+    if layout is None or target.dim() != 2 or weights.dim() != 2:
         return weights
-    h, w = layout.spatial_dims
-    return weights.repeat_interleave(h * w, dim=0)
+    pool = layout.pool
+    if (
+        pool is not None
+        and target.shape[0] == pool.index.numel()
+        and weights.shape[0] == pool.counts.numel()
+    ):
+        return pool.broadcast(weights)
+    span = _layout_span(weights, target, layout, index)
+    return weights.repeat_interleave(span, dim=0) if span > 1 else weights
+
+
+def _layout_for(context: object, batch_size: int) -> ActivationLayout | None:
+    """The geometry's activation layout, when the context exposes one."""
+    geometry = getattr(context, "geometry", None)
+    build = getattr(geometry, "activation_layout", None)
+    if not callable(build):
+        return None
+    return cast("ActivationLayout | None", build(batch_size=batch_size))
+
+
+def _sample_groups(act: Tensor, batch_size: int) -> Tensor | None:
+    """Per-sample row groups ``[B, R, F]`` when rows are batch-major."""
+    if act.dim() != 2 or batch_size <= 0 or act.shape[0] % batch_size:
+        return None
+    rows = act.shape[0] // batch_size
+    if rows <= 0:
+        return None
+    return act.reshape(batch_size, rows, act.shape[1])
+
+
+def _sample_pairing(
+    pre: Tensor,
+    post: Tensor,
+    batch_size: int,
+    layout: ActivationLayout | None,
+) -> tuple[Tensor, Tensor, bool]:
+    """Align expanded activity rows to per-sample groups.
+
+    Returns ``(pre, post, paired)`` where ``paired`` is true when both
+    stacks are grouped per sample; otherwise the caller keeps the
+    per-sample row indexing.
+    """
+    if pre.shape[0] == batch_size and post.shape[0] == batch_size:
+        return pre, post, False
+    pool = layout.pool if layout is not None else None
+    if (
+        pool is not None
+        and pre.dim() == 2
+        and pre.shape[0] == pool.index.numel()
+        and pool.counts.numel() == batch_size
+    ):
+        pre = pool.pool(pre)
+    pre_groups = _sample_groups(pre, batch_size)
+    post_groups = _sample_groups(post, batch_size)
+    if pre_groups is None or post_groups is None:
+        return pre, post, False
+    if pre_groups.shape[1] != post_groups.shape[1]:
+        pre_groups = pre_groups.mean(dim=1, keepdim=True)
+        post_groups = post_groups.mean(dim=1, keepdim=True)
+    return pre_groups, post_groups, True
 
 
 @dataclass(frozen=True, slots=True)
@@ -235,6 +312,13 @@ class FastWeightPlasticity:
             Updated plastic state with evolved fast weights.
         """
         fast_weights = psi["fast_weights"]
+        layout = _layout_for(context, fast_weights.shape[0])
+        pool = layout.pool if layout is not None else None
+        if pool is not None and fast_weights.shape[0] != pool.counts.numel():
+            if fast_weights.shape[0] == pool.index.numel():
+                fast_weights = pool.pool(fast_weights)
+            elif fast_weights.shape[0] == 1:
+                fast_weights = fast_weights.expand(pool.counts.numel(), -1).clone()
         batch_size = fast_weights.shape[0]
         device = fast_weights.device
 
@@ -254,13 +338,20 @@ class FastWeightPlasticity:
             elif post.dim() > 2:
                 post = post.flatten(1)  # [batch, ...]
 
-            # Compute outer product per batch element
-            # pre: [batch, input_dim], post: [batch, output_dim]
-            # outer: [batch, input_dim * output_dim]  # ruff: ignore[commented-out-code]
+            # An activity stack can be row-expanded per sample (sequence
+            # tokens, graph nodes, cells). Pool a graph's nodes back to
+            # its graphs, then accumulate the Hebbian outer product over
+            # each sample's rows instead of reading only the first B rows.
+            pre, post, paired = _sample_pairing(pre, post, batch_size, layout)
             for b in range(batch_size):
-                pre_b = pre[b].flatten()
-                post_b = post[b].flatten()
-                outer = torch.outer(pre_b, post_b).flatten()  # [input_dim * output_dim]
+                if paired:
+                    pre_b = pre[b]
+                    post_b = post[b]
+                    outer = (pre_b.T @ post_b).flatten()
+                else:
+                    pre_b = pre[b].flatten()
+                    post_b = post[b].flatten()
+                    outer = torch.outer(pre_b, post_b).flatten()
 
                 # Project to fast_weight_dim using fixed random projection
                 # (avoids truncation bias that discards informative dimensions)
@@ -308,7 +399,7 @@ class FastWeightPlasticity:
 
             fw = _fit_features(fw, expected_feat_dim)
             fw = _broadcast_to(fw, a)
-            fw = _tile_for_cell_mode(fw, a, layout, i) if uses_layout else fw
+            fw = _broadcast_layout(fw, a, layout, i) if uses_layout else fw
 
             modulated.append(a + fw)
 

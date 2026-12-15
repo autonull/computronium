@@ -156,7 +156,7 @@ def compose_joint_system(  # ruff: ignore[complex-structure]
         def train_step(self, x: Tensor, y: Tensor, **graph_kwargs) -> dict[str, float]:
             """Execute one training step through the family-neutral pipeline."""
             if self._kernel_backend is not None:
-                return self._kernel_backend.train_step(x, y)
+                return self._kernel_backend.train_step(x, y, **graph_kwargs)
             # Initialize ψ for this episode
             psi = self.plasticity.initial_psi(self.context, batch_size=x.shape[0])
             from computronium.core.pipeline import run_train_step

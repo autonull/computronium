@@ -31,8 +31,9 @@ never been measured; the loop should now test them. TODO128 R3 owns the
 separate 56-row legality drift and the 8 stored illegal measured rows.
 
 **Status: closed 2026-12-15.** Drafted 2026-12-15 at `fc0515da`; code
-round, experiment round and release pass green. Successor to
-`TODO143.md`.
+round, experiment round and release pass green; follow-up closed
+2026-12-15 with all four remaining fast-weight cells measured. Successor
+to `TODO143.md`.
 
 ## Done when
 
@@ -128,6 +129,13 @@ measured. That line is corrected with this draft.
   `fast_weights` plasticity; this plan re-measures a retired refusal, not a
   knob sweep. The 56-row drift and the 8 illegal measured entries stay
   TODO128 R3's.
+- **A layout-aware fast-weight state.** `step` pools node rows onto graphs
+  with `layout.pool` and groups each sample's rows before the Hebbian
+  outer product; `modulate` broadcasts each sample through
+  `layout.pool.broadcast`, sequence tiling, or cell tiling.
+  `TransformerGeometry.activation_layout` matches its token acts (vocab
+  input, 4× FFN width, readout input); bound kernel backends forward
+  `edge_index`/`batch` to the pipeline.
 
 ## Items
 
@@ -165,27 +173,17 @@ measured. That line is corrected with this draft.
 | 2026-12-15 | stale refusal retried + classified | `ExperimentBatch.settled_keys` replaced by `ok_keys` + `refused_keys`; `execute_jobs` retries a refused key when `refusal_for` now returns `None`, skips an `ok` key and a current refusal; `_stage_for` queues a legal `refused` entry at `startup`; `_UNFINISHED` adds `refused`; `_classify` reads the live legality flag and lets a newer error/timeout outrank a stale refusal. `AGENTS.experimenting.md` names the retired-refusal rule. Locks: `test_a_legal_refusal_is_retried.py` 4 passed; `test_an_illegal_entry_is_never_pending.py` + `test_the_coverage_check_counts_legal_pairs.py` 13 passed together with it; measure suite 103 passed (57 s); affected tier 71 passed (15.3 s). |
 | 2026-12-15 | experiment round | First `comp loop --up-to explore --results 60 --workers 4` wrote the 30 startup rows: 24 ok, 6 error (3 runtime shape, 1 CUDA OOM, 2 signal 9); its next startup pass wrote 2 ok + 4 error before the run was stopped to fix `_classify` (the stale refusal still outranked the new errors). After the fix, `comp loop --up-to explore --results 60 --workers 2` ran 26 short rows (25 ok, 1 signal-9 `optical_mnist_sim`) and 1 retried short row (`optical_mnist_sim` ok): spent 27, stopped `no entries left at the explore stages`, coverage gate PASS. Post census: 77 batches / 5,720 rows; legal 1,594 (1,553 measured, 35 blocked, 6 unattributed); illegal 786 (717 refused, 59 not_measured, 8 measured, 2 unattributed); 0 stale refusals; 30 legal measured fast-weight entries. |
 | 2026-12-15 | gates | Static PASS (`ruff format/check`; `pyright` 0 errors; identity locks 107 passed, 10.3 s); base fast suite 1,992 passed, 282 skipped (71.7 s); import-lock 9 passed (22.8 s); full release pass: property 2,216 passed (143.6 s), rest 128 passed / 132 skipped (20.6 s), acceleration 266 passed / 75 skipped (268.6 s), unit 842 passed / 2 xfailed (273.1 s), serial smoke ok; `local gates: PASS`. |
+| 2026-12-15 | layout-aware fast weights | `FastWeightPlasticity.initial_psi` keeps the input row count; `step` pools node state/activity onto graphs through `layout.pool` and groups each sample's rows before the Hebbian outer product; `modulate` broadcasts via `layout.pool.broadcast`, sequence tiling, or cell tiling. `TransformerGeometry.activation_layout` now matches its token acts (vocab input, 4× FFN width, readout input); `_BoundSystemBackend` forwards filtered `edge_index`/`batch` through `KernelBackend.train_step`. The two strict xfails are removed and extended; `test_fast_weights_layout_gap.py` 6 passed and with `test_plasticity.py` 24 passed (11.8 s). |
+| 2026-12-15 | follow-up experiment round | Targeted `comp measure --seeds 2 --epochs 1` wrote ok rows for `graph_classification`, `proteins` (workers 1) and `tiny_shakespeare` (workers 2). For `memristor_simulation` at workers 1 the spawned workers were OOM-killed (`signal 9` at 0.0 s; `memory.events` `oom_kill` 476→477); single-job in-process retries (seeds 0/1, 44.5 s + 43.4 s) wrote 2 ok rows into `memristor_simulation-explore-20261215T203127.sqlite3`. Post census: 86 batches / 5,752 rows; legal 1,594 (1,557 measured, 34 blocked, 3 unattributed); illegal 786 (717 refused, 59 not_measured, 8 measured, 2 unattributed); gate PASS; 0 stale refusals; 34 legal measured fast-weight entries. Targeted batches also wrote their auto-inserted reference rows; failed pre-fix attempt rows remain as history. |
+| 2026-12-15 | follow-up gates | Static PASS (`ruff format/check` repo-wide; `pyright` 0 errors; pyright ratchet held 0/0; identity locks 107 passed, 6.4 s); affected tier 1,380 passed / 207 skipped (78.9 s); base fast suite 1,992 passed / 282 skipped (59.5 s); import-lock 9 passed (22.6 s); focused layout lock 24 passed (11.8 s); full release pass: property 2,216 passed (152.9 s), rest 128 passed / 132 skipped (23.6 s), acceleration 266 passed / 75 skipped (240.4 s), unit 848 passed (229.1 s), serial smoke ok, build/docs ok; `local gates: PASS` (`logs/todo144_followup_release_pass.log`). |
 
 ## Remaining work
 
-- **The four fast-weight cells that did not measure.** The 30 stale
-  refusals closed: 26 became measured (2 seeds each); the other 4 follow-ups:
-  - `graph_classification`, `proteins`, `tiny_shakespeare`: live
-    `runtime_error` shape mismatch (570 / 944 / 4096 rows against 32 graphs
-    or tokens). This is a capability gap: `FastWeightPlasticity` is
-    batch-major; `modulate` adds `[B, fw]` to `[B*N or B*T, feat]` and
-    `step` reads only the first `B` rows. The closing feature is a
-    layout-aware fast-weight state and broadcast (`layout.pool.broadcast`
-    for graph nodes, sequence tiling for tokens); cost: one layout-aware
-    `step`/`modulate`; tasks unlocked: graph and token-task families.
-    Strict xfails: `tests/unit/core/test_fast_weights_layout_gap.py`
-    2 xfailed.
-  - `memristor_simulation`: signal 9 from outside at 99.1 s (startup) and
-    0.0 s (partial second pass); a machine/instrument kill, not a
-    primitive failure. Retry at one worker is the next step.
+None for TODO144: the four fast-weight follow-ups are closed.
+
 - **The deferred legality work.** The 56-row drift (52
   `complex_substrate_real_compute` rows + 4 validate-only) and the 8 stored
   illegal-but-measured rows (4 complex + 4 pc_alm) remain TODO128 R3's.
-  The gate passes at 1,594 legal (1,553 measured, 35 blocked, 6
+  The gate passes at 1,594 legal (1,557 measured, 34 blocked, 3
   unattributed) / 786 illegal (717 refused, 59 not_measured, 8 measured, 2
   unattributed), 0 stale refusals.
