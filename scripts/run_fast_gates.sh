@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The fast suite: the test files that buy the most line coverage per second
-# (measured 2026-12-14, TODO138 close: 177 files, 120.6 s of
-# coverage-instrumented serial call time before the base-lane filter). It is the iteration gate, not the
+# (measured 2026-12-15, TODO143: 185 files, 120.4 s of coverage-instrumented
+# serial call time before the base-lane filter; 172 files in the base lane,
+# 1982 passed / 282 skipped in 71.2 s). It is the iteration gate, not the
 # release: primitives, the demo artifacts and the serial acceptance steps stay
 # in scripts/run_local_gates.sh.
 #

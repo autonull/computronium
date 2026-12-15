@@ -26,8 +26,9 @@ code that is not there.
 
 **Status: closed 2026-12-15.** Drafted 2026-12-14 at `b128b4e3`; items 1-6
 landed the same day and the release pass is green (2026-12-14). The thin
-block closed 2026-12-15 and the coverage gate passes. Successor to
-`TODO142.md`; the failure map and the archived stores are what remain.
+block closed, the fast lane list was regenerated and the coverage ratchet
+re-baselined on 2026-12-15. Successor to `TODO142.md`; the failure map, the
+archived stores and the 12 drift entries are what remain.
 
 ## Done when
 
@@ -184,6 +185,7 @@ which is a statement about its spread, not about its verdict.
 | 2026-12-14 | thin: the failing cell | `tiny_shakespeare` / `credit=random_projections` raised a shape error on some runs only (feedback reused across geometries). `6cb68512` keys the cache and refuses an unsupported chain by name; the cell is `measured` at `[0, 1]`; fast suite 2529 passed, 207 skipped (88 s), static PASS. Thin 2: `acrobot`/`pendulum` `dynamics=lazy`, seed 1 timeouts at 120/300/400 s, seed 0 ok. |
 | 2026-12-15 | thin block closed | `--timeout-s 3600`: `acrobot` seed 1 ok at 104 s, `pendulum` seed 1 ok at 154 s — slow cells, my own shorter timeouts, under the runner's 600 s default. Thin 2 → 0. Coverage gate PASS: 1,531 measured, 739 refused, 34 blocked, 9 unattributed, 67 not measured (illegal). Rows 5,636, batches 59. |
 | 2026-12-15 | committed | `a0072084` (plan) and `6cb68512` (fix); coverage gate PASS. |
+| 2026-12-15 | fast lane list regenerated | `COVERAGE=1 scripts/run_local_gates.sh` PASS (property 2208 / 287 s; primitives 128 passed, 132 skipped; acceleration 266 / 75; unit 826 / 229 s; serial smoke ok); probe 185 files, 120.4 s, 94.3% of per-test lines; base lane failed 20 tests in 14 files (13 files reach torchvision or torch_geometric; one Hypothesis deadline under load); filtered list 172 files, fast suite 1982 passed, 282 skipped in 71.2 s; coverage rose 26097 -> 26252 (37,825 statements, 69.4%), re-baselined. The list adds the four measure locks; confidence (5 unique lines / 4.5 s) and sequential verdict (0 new lines) stay below the 120 s cut. |
 
 ## Remaining work
 
@@ -194,13 +196,6 @@ which is a statement about its spread, not about its verdict.
   104 s and `pendulum` seed 1 at 154 s; the 120–400 s timeouts were my
   own knobs, under the runner's 600 s default. The failure map below is
   the open round.
-- **The fast lane's list.** `configs/fast_suite.txt` predates five locks this
-  plan landed — `test_confidence_sequence_lock`, `test_sequential_verdict_lock`,
-  `test_the_decision_gate_is_a_predicate`, `test_a_confirm_batch_stops_when_decided`,
-  `test_a_thin_entry_costs_one_seed` — and `test_a_wedged_child_is_killed_on_its_beat`.
-  The list is a measurement, not a rule: regenerate it with
-  `scripts/probes/probe_fast_suite.py` at the next coverage run;
-  `configs/fast_suite.candidate.txt` is the pending proposal (193 files).
 - **The failure map.** `comp report` names 1,123 failure rows in 1,019
   (cause × system × task) clusters over 44 causes and 0 fix tests: every cause
   has been recorded and none triaged into a failing test. That is a
