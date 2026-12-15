@@ -92,9 +92,10 @@ Nothing in this plan. Four landings after its close (`TODO143.md` items 1-6)
 left the census and the measured candidate list unchanged, which is the
 reading items 1-8 were meant to produce.
 
-The chain continues at `TODO143.md`; its code round closed with the release
-pass recorded there, and what it leaves open is measurement work: the thin
-block, the failure map, the archived campaign stores and the 12 drift entries.
+The chain continues at `TODO143.md`; its code and measurement rounds closed
+with the release pass and coverage gate recorded there. The thin block and
+failure map closed; the retired DuckDB stores were dropped; the 12 drift
+entries remain with TODO128 R3.
 
 Lesson for the next census: a stale measurement artifact is not two rows but
 the whole file — count every row against the filesystem, not the one tier the

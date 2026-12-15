@@ -31,8 +31,10 @@ re-baselined on 2026-12-15. The failure map's runtime_error round closed the
 same day: 23 cells re-run, 18 stale, 5 live (2 defect fixes, 3 declared
 refusals) and the coverage gate is PASS again at 73 batches. The loop's
 pending list now asks only legal entries, so the 59 illegal `not_measured`
-pairs no longer write startup refusal rows. Successor to `TODO142.md`; the
-archived stores and the 12 drift entries are what remain.
+pairs no longer write startup refusal rows. The retired v1 DuckDB stores in
+ignored `results/` were dropped from this plan: the current package and tests
+do not import DuckDB. Successor to `TODO142.md`; the 12 drift entries are
+TODO128 R3's work.
 
 ## Done when
 
@@ -197,6 +199,7 @@ which is a statement about its spread, not about its verdict.
 | 2026-12-15 | fix batches + coverage gate | `comp fix` at `20e13d15` for both fixed defects, two seeds and two epochs each: `fix-test_sparse_substrate_lock` 2 ok (test 4 passed), `fix-test_synaptic_intelligence_steps_weights_only` 2 ok (test 1 passed). The 2026-12-15 fix batches had left two legal thin entries (cora and tiny_shakespeare `plasticity=closed_form_ridge`); one seed each closed them: `comp loop --tasks tiny_shakespeare` 1 ok (149 s after one signal-9 instrument kill), cora 0.12 s. Gate PASS: 73 batches, 5,657 rows, 1,560 legal (1,523 measured, 34 blocked, 3 unattributed), 820 illegal (747 refused, 59 not measured, 12 measured, 2 unattributed), 0 thin. The loop's pending list includes the 59 illegal `delayed_cue` `not_measured` entries, so four startup passes wrote 8 refusals (spend 0). |
 | 2026-12-15 | gates | Static PASS (ruff format/check; pyright 0 errors on changed files); fast suite 2,063 passed, 207 skipped (122 s); affected locks and legality/dry-run/registry locks 27 + 151 + 31 passed. The new lock file is not in `configs/fast_suite.txt` yet (regenerated at the next coverage run). |
 | 2026-12-15 | loop pending list: legal only | `_stage_for` reads `entry["legal"]`: the 59 `delayed_cue` illegal `not_measured` pairs never enter the pending list, so startup passes no longer write refusal rows for them. Lock `test_an_illegal_entry_is_never_pending.py` 4 passed; the runner's refusal lock still writes a refused row with zero epochs and wall time (`test_a_refusal_spends_no_measurement.py`); measure suite 96 passed; affected tier 56 passed (16 s); static PASS (ruff format/check, pyright 0 errors). The new lock file is not in `configs/fast_suite.txt` yet. |
+| 2026-12-15 | archived stores dropped | The current package and tests do not import DuckDB; `test_no_duckdb_imports` bans it from both trees. The 56 DuckDB-format files under ignored `results/` (475 MiB) are retired v1 campaign records with no consumer, so reading them is not this plan's work; the files stay untouched. |
 
 ## Remaining work
 
@@ -225,9 +228,6 @@ which is a statement about its spread, not about its verdict.
   `routing_geometry_random_projections`, and `dvs_gestures`/`conv` and
   `causal_transformer` are refused because a pixel-grid geometry needs a
   (C, H, W) sample (`rank == 3`).
-- **The archived campaign stores.** 50 DuckDB files under `results/` (636 MB)
-  have no reader: `duckdb` is not in the environment. They are the retired
-  surface's records archived rather than analyzed; reading them needs a
-  dependency add, not a loop change.
-- **The 12 illegal-but-measured entries** are the known legality drift, not a
-  defect: `experiment/legality_drift.py` owns that census (TODO128 R3).
+- **Nothing else in this plan.** The 12 illegal-but-measured entries are the
+  known legality drift, not a defect: `experiment/legality_drift.py` owns that
+  census (TODO128 R3).
