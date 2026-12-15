@@ -243,7 +243,7 @@ def compose_system[  # ruff: ignore[complex-structure]
             """
             # Delegate to kernel backend if attached
             if self._kernel_backend is not None:
-                return self._kernel_backend.train_step(x, y)
+                return self._kernel_backend.train_step(x, y, **graph_kwargs)
             from computronium.core.pipeline import run_train_step
 
             return run_train_step(

@@ -1526,10 +1526,12 @@ class _AdaptedSystem:
         self._kernel_backend: KernelBackend | None = None
         self.loss_fn: Callable[[Tensor, Tensor], Tensor] | None = None
 
-    def train_step(self, x: Tensor, y: Tensor) -> dict[str, float]:
+    def train_step(
+        self, x: Tensor, y: Tensor, **graph_kwargs: object
+    ) -> dict[str, float]:
         # Delegate to kernel backend if attached
         if self._kernel_backend is not None:
-            return self._kernel_backend.train_step(x, y)
+            return self._kernel_backend.train_step(x, y, **graph_kwargs)
         model_train_step = cast(
             "Callable[[Tensor, Tensor], dict[str, float]] | None",
             getattr(self._model, "train_step", None),
@@ -1550,11 +1552,11 @@ class _AdaptedSystem:
             raise TypeError(f"bptt_step returned non-numeric loss: {type(loss_raw)!r}")
         return {"loss": float(loss_raw), "accuracy": acc}
 
-    def forward(self, x: Tensor) -> Tensor:
-        return self._model(x)
+    def forward(self, x: Tensor, *args: object, **kwargs: object) -> Tensor:
+        return self._model(x, *args, **kwargs)
 
-    def __call__(self, x: Tensor) -> Tensor:
-        return self.forward(x)
+    def __call__(self, x: Tensor, *args: object, **kwargs: object) -> Tensor:
+        return self.forward(x, *args, **kwargs)
 
     @property
     def training(self) -> bool:

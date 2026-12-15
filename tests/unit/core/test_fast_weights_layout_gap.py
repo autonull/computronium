@@ -146,6 +146,38 @@ def test_fast_weights_step_pools_graph_nodes_per_sample() -> None:
     assert fast_weights[1].abs().sum() > 0
 
 
+def test_fast_weights_step_pools_node_posts_per_graph() -> None:
+    plasticity = _plasticity()
+    pool = PoolContext(
+        index=torch.tensor([0, 0, 1, 1, 1]),
+        counts=torch.tensor([2.0, 3.0]),
+        mean=True,
+    )
+    layout = ActivationLayout(
+        layers=(
+            LayerLayout(
+                name="hidden",
+                batch_mode="sample",
+                feature_shape=(3, 4),
+            ),
+        ),
+        batch_size=2,
+        pool=pool,
+    )
+    pre = torch.zeros(5, 4)
+    pre[3] = torch.ones(4)
+    post = torch.zeros(5, 2)
+    post[4] = torch.ones(2)
+    psi = {"fast_weights": torch.zeros(5, 16)}
+    z = CompositeState(activity={"x": pre, "y": post}, plastic={}, substrate={})
+
+    result = plasticity.step(psi, z, _context(layout))
+    fast_weights = result["fast_weights"]
+    assert fast_weights.shape == (2, 16)
+    assert fast_weights[0].abs().sum() == 0
+    assert fast_weights[1].abs().sum() > 0
+
+
 def test_causal_transformer_layout_matches_token_acts() -> None:
     from computronium.ontology.geometry import GeometryConfig, geometry_from_config
     from computronium.ontology.substrate import DigitalSubstrate
@@ -209,3 +241,103 @@ def test_bound_backend_forwards_graph_kwargs(
     assert seen["edge_index"] is edge_index
     assert seen["batch"] is batch
     assert "ignored" not in seen
+
+
+def test_composed_system_forwards_graph_kwargs_to_kernel_backend() -> None:
+    from computronium.core.system_trainer import compose_system
+
+    seen: dict[str, object] = {}
+
+    class _Backend:
+        def bind_system(self, _system: object) -> None:
+            return None
+
+        def train_step(
+            self, _x: torch.Tensor, _y: torch.Tensor, **kwargs: object
+        ) -> dict[str, float]:
+            seen.update(kwargs)
+            return {"loss": 0.0}
+
+    system = compose_system(*(SimpleNamespace() for _ in range(5)))  # type: ignore[arg-type]
+    system.attach_kernel_backend(_Backend())  # type: ignore[arg-type]
+    edge_index = torch.tensor([[0], [0]])
+    batch = torch.tensor([0])
+    system.train_step(
+        torch.zeros(2, 3), torch.zeros(1), edge_index=edge_index, batch=batch
+    )
+
+    assert seen["edge_index"] is edge_index
+    assert seen["batch"] is batch
+
+
+def test_null_joint_system_forwards_graph_kwargs() -> None:
+    from computronium.core.system_trainer import compose_joint_system
+    from computronium.ontology import NullPlasticity
+
+    seen: dict[str, object] = {}
+
+    class _Backend:
+        def bind_system(self, _system: object) -> None:
+            return None
+
+        def train_step(
+            self, _x: torch.Tensor, _y: torch.Tensor, **kwargs: object
+        ) -> dict[str, float]:
+            seen.update(kwargs)
+            return {"loss": 0.0}
+
+    system = compose_joint_system(
+        substrate=SimpleNamespace(),  # type: ignore[arg-type]
+        geometry=SimpleNamespace(),  # type: ignore[arg-type]
+        dynamics=SimpleNamespace(),  # type: ignore[arg-type]
+        plasticity=NullPlasticity(),
+        credit=SimpleNamespace(),  # type: ignore[arg-type]
+        update=SimpleNamespace(),  # type: ignore[arg-type]
+    )
+    system.attach_kernel_backend(_Backend())  # type: ignore[arg-type]
+    edge_index = torch.tensor([[0], [0]])
+    batch = torch.tensor([0])
+    system.train_step(
+        torch.zeros(2, 3), torch.zeros(1), edge_index=edge_index, batch=batch
+    )
+
+    assert seen["edge_index"] is edge_index
+    assert seen["batch"] is batch
+
+
+def test_null_joint_system_forwards_forward_graph_kwargs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from computronium.core.system_trainer import factory, joint
+    from computronium.ontology import NullPlasticity
+
+    seen: dict[str, object] = {}
+
+    class _Inner:
+        substrate = SimpleNamespace()
+        geometry = SimpleNamespace()
+        dynamics = SimpleNamespace()
+        credit = SimpleNamespace()
+        update = SimpleNamespace()
+        loss_fn = None
+
+        def forward(self, x: torch.Tensor, **kwargs: object) -> torch.Tensor:
+            seen.update(kwargs)
+            return x
+
+    monkeypatch.setattr(factory, "compose_system", lambda *a, **k: _Inner())
+    system = joint.compose_joint_system(
+        substrate=SimpleNamespace(),  # type: ignore[arg-type]
+        geometry=SimpleNamespace(),  # type: ignore[arg-type]
+        dynamics=SimpleNamespace(),  # type: ignore[arg-type]
+        plasticity=NullPlasticity(),
+        credit=SimpleNamespace(),  # type: ignore[arg-type]
+        update=SimpleNamespace(),  # type: ignore[arg-type]
+    )
+    edge_index = torch.tensor([[0], [0]])
+    batch = torch.tensor([0])
+    out = system.forward(torch.zeros(2, 3), edge_index=edge_index, batch=batch)
+
+    assert out.shape == (2, 3)
+    assert seen["edge_index"] is edge_index
+    assert seen["batch"] is batch

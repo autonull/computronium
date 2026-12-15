@@ -127,13 +127,11 @@ def _sample_pairing(
     if pre.shape[0] == batch_size and post.shape[0] == batch_size:
         return pre, post, False
     pool = layout.pool if layout is not None else None
-    if (
-        pool is not None
-        and pre.dim() == 2
-        and pre.shape[0] == pool.index.numel()
-        and pool.counts.numel() == batch_size
-    ):
-        pre = pool.pool(pre)
+    if pool is not None and pool.counts.numel() == batch_size:
+        if pre.dim() == 2 and pre.shape[0] == pool.index.numel():
+            pre = pool.pool(pre)
+        if post.dim() == 2 and post.shape[0] == pool.index.numel():
+            post = pool.pool(post)
     pre_groups = _sample_groups(pre, batch_size)
     post_groups = _sample_groups(post, batch_size)
     if pre_groups is None or post_groups is None:

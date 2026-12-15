@@ -338,11 +338,14 @@ def compose_joint_system(  # ruff: ignore[complex-structure]
                 self, x: Tensor, y: Tensor, **graph_kwargs
             ) -> dict[str, float]:
                 if self._kernel_backend is not None:
-                    return self._kernel_backend.train_step(x, y)
+                    return self._kernel_backend.train_step(x, y, **graph_kwargs)
                 return self._system.train_step(x, y, **graph_kwargs)  # type: ignore[attr-defined]
 
-            def forward(self, x: Tensor) -> Tensor:
-                return self._system.forward(x)  # type: ignore[attr-defined]
+            def forward(self, x: Tensor, *args, **kwargs) -> Tensor:
+                return self._system.forward(x, *args, **kwargs)  # type: ignore[attr-defined]
+
+            def __call__(self, x: Tensor, *args, **kwargs) -> Tensor:
+                return self.forward(x, *args, **kwargs)
 
             @property
             def device(self) -> torch.device:
