@@ -1236,6 +1236,7 @@ class RandomProjectionsCredit(FeedbackMatrixMixin, TileFeedbackMixin, InertZeros
     def __init__(self, config: CreditAssignmentConfig | None = None):
         self.config = config or CreditAssignmentConfig.random_projections()
         self._feedback_weights: dict[str, Tensor] = {}
+        self._chain_key: tuple[tuple[str, ...], tuple[int, ...]] | None = None
 
     def compute_pseudo_gradient(  # ruff: ignore[too-many-return-statements]
         self,
@@ -1254,9 +1255,7 @@ class RandomProjectionsCredit(FeedbackMatrixMixin, TileFeedbackMixin, InertZeros
             return []
 
         self._sync_feedback_device(geometry)
-        if _is_transformer(geometry):
-            self._init_chain_feedback(geometry, weight_names, acts[-1].device)
-        else:
+        if not _is_transformer(geometry):
             self._init_feedback_weights(geometry, acts[-1].device)
         logits = acts[-1]
         if not logits.requires_grad:
@@ -1370,9 +1369,12 @@ class RandomProjectionsCredit(FeedbackMatrixMixin, TileFeedbackMixin, InertZeros
         consecutive weights is shaped by their error widths, not by
         either weight's shape.
         """
-        if self._feedback_weights:
+        widths = [int(geometry.params[name].shape[0]) for name in weight_names]
+        key = (tuple(weight_names), tuple(widths))
+        if key == self._chain_key:
             return
-        widths = [geometry.params[name].shape[0] for name in weight_names]
+        self._feedback_weights.clear()
+        self._chain_key = key
         for i, name in enumerate(weight_names):
             if i == 0:
                 continue
@@ -1482,11 +1484,19 @@ class RandomProjectionsCredit(FeedbackMatrixMixin, TileFeedbackMixin, InertZeros
                 return self._inert_zeros(geometry, weight_names)
 
         # err_at[L] = ∂L/∂a_L; err_at[k] = err_at[k+1] @ B_k, where B_k
-        # spans the two consecutive error widths.
+        # spans the two consecutive error widths. An error whose width is
+        # not the weight's output width means the parameter order is not
+        # the forward order (a fused transformer's head may be built before
+        # its blocks): zeros, never fabricated signal — the layered path's
+        # contract.
+        widths = [int(geometry.params[name].shape[0]) for name in weight_names]
+        self._init_chain_feedback(geometry, weight_names, delta_out.device)
         grads: list[Tensor] = []
         err = apply_norm([delta_out], self.config.credit_norm)[0]
         for i in range(n - 1, -1, -1):
             act = pre[i]
+            if err.shape[-1] != widths[i]:
+                return self._inert_zeros(geometry, weight_names)
             grads.append(err.T @ act / act.shape[0])
             if i == 0:
                 break
