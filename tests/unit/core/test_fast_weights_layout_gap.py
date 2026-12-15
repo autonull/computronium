@@ -88,6 +88,36 @@ def test_fast_weights_broadcasts_a_pooled_graph_layout() -> None:
     assert torch.equal(result[0], expected)
 
 
+def test_fast_weights_broadcasts_node_weights_to_a_graph_readout() -> None:
+    plasticity = _plasticity()
+    target = torch.zeros(2, 8)
+    weights = torch.arange(80, dtype=torch.float32).reshape(5, 16)
+    psi = {"fast_weights": weights}
+    pool = PoolContext(
+        index=torch.tensor([0, 0, 1, 1, 1]),
+        counts=torch.tensor([2.0, 3.0]),
+        mean=True,
+    )
+    layout = ActivationLayout(
+        layers=(
+            LayerLayout(
+                name="output",
+                batch_mode="sample",
+                feature_shape=(8,),
+                is_readout=True,
+            ),
+        ),
+        batch_size=2,
+        pool=pool,
+    )
+
+    result = plasticity.modulate([target], psi, layout)
+    assert isinstance(result, list)
+    assert result[0].shape == target.shape
+    expected = pool.pool(weights[:, :8])
+    assert torch.equal(result[0], expected)
+
+
 def test_fast_weights_step_reads_each_sequence_sample() -> None:
     plasticity = _plasticity()
     batch_size, tokens, in_dim, out_dim = 2, 3, 4, 2

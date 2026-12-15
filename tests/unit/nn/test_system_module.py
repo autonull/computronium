@@ -93,3 +93,31 @@ def test_to_moves_geometry_to_target_device() -> None:
     assert out is model
     for p in model.system.geometry.params.values():
         assert p.device.type == target
+
+
+def test_graph_kwargs_pass_to_forward_and_fit_step() -> None:
+    seen: dict[str, object] = {}
+
+    class _System:
+        def forward(self, x: torch.Tensor, **kwargs: object) -> torch.Tensor:
+            seen["forward"] = kwargs
+            return x
+
+        def train_step(
+            self, _x: torch.Tensor, _y: torch.Tensor, **kwargs: object
+        ) -> dict[str, float]:
+            seen["train_step"] = kwargs
+            return {"loss": 0.0}
+
+    model = SystemModule(_System())  # type: ignore[arg-type]
+    edge_index = torch.tensor([[0], [0]])
+    batch = torch.tensor([0])
+    x = torch.zeros(2, 3)
+    assert model.forward(x, edge_index=edge_index, batch=batch).shape == (2, 3)
+    model.fit_step(x, torch.zeros(1), edge_index=edge_index, batch=batch)
+
+    for key in ("forward", "train_step"):
+        kwargs = seen[key]
+        assert isinstance(kwargs, dict)
+        assert kwargs["edge_index"] is edge_index
+        assert kwargs["batch"] is batch

@@ -83,12 +83,17 @@ def _broadcast_layout(
     if layout is None or target.dim() != 2 or weights.dim() != 2:
         return weights
     pool = layout.pool
-    if (
-        pool is not None
-        and target.shape[0] == pool.index.numel()
-        and weights.shape[0] == pool.counts.numel()
-    ):
-        return pool.broadcast(weights)
+    if pool is not None:
+        if (
+            target.shape[0] == pool.index.numel()
+            and weights.shape[0] == pool.counts.numel()
+        ):
+            return pool.broadcast(weights)
+        if (
+            target.shape[0] == pool.counts.numel()
+            and weights.shape[0] == pool.index.numel()
+        ):
+            return pool.pool(weights)
     span = _layout_span(weights, target, layout, index)
     return weights.repeat_interleave(span, dim=0) if span > 1 else weights
 

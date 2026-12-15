@@ -34,12 +34,14 @@ class SystemModule(nn.Module):
         super().__init__()
         self.system = system
 
-    def forward(self, x: Tensor) -> Tensor:
-        return self.system.forward(x)
+    def forward(self, x: Tensor, *args: object, **kwargs: object) -> Tensor:
+        return self.system.forward(x, *args, **kwargs)
 
-    def fit_step(self, x: Tensor, y: Tensor) -> dict[str, float]:
+    def fit_step(
+        self, x: Tensor, y: Tensor, **graph_kwargs: object
+    ) -> dict[str, float]:
         """One pipeline training step (settle → credit → update)."""
-        return self.system.train_step(x, y)
+        return self.system.train_step(x, y, **graph_kwargs)
 
     def parameters(self, recurse: bool = True) -> Iterator[Tensor]:
         yield from self.system.geometry.parameters()
