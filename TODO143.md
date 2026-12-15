@@ -182,14 +182,19 @@ which is a statement about its spread, not about its verdict.
 
 ## Remaining work
 
-- **The thin block: 76 entries left of 645.** One more *scored* seed each
+- **The thin block: 3 entries left of 645.** One more *scored* seed each
   makes an entry `measured`, and after the fix one row buys it. Closed:
   `char_ngram`, `circles`, `quantum_circuit_learning`, `spiral` (196 entries)
   and the five cheapest (`cora`, `iris`, `xor`, `graph_classification`,
   `citeseer`, 18); the general pass took 431 → 76 with 431 rows (ok 320) and
-  one more pass of 59 (ok 35). The 76 left are the entries whose extra seed
-  *failed* at least once — a defect signal, not a measurement gap: they are
-  the failure map's first 76, not another blind retry.
+  59 (ok 35); a fourth pass at 4 workers closed 67 more.
+  **The 16-worker passes read as failures, not measurements:**
+  `journalctl -k` shows global OOM kills in the same hour and a foreign
+  `llama-server` held 6.6 GB of this 31 GB box, so the thin rows carried
+  `cause=instrument` (`signal 9 from outside`) and `timeout`. At
+  `--workers 4` the same entries ran: 76 rows, ok 67. The three left are
+  `acrobot`/`pendulum` with `dynamics=lazy` and `tiny_shakespeare` with
+  `credit=random_projections` — the last one a deterministic `runtime_error`.
 - **The fast lane's list.** `configs/fast_suite.txt` predates five locks this
   plan landed — `test_confidence_sequence_lock`, `test_sequential_verdict_lock`,
   `test_the_decision_gate_is_a_predicate`, `test_a_confirm_batch_stops_when_decided`,
