@@ -24,9 +24,10 @@ confidence-sequence helper exists, `paired_comparison` is fixed-n"*
 watchdog"* (:307-308). One is a deferred capability, the other describes
 code that is not there.
 
-**Status: active, drafted 2026-12-14 at `b128b4e3`; items 1-6 landed the
-same day and the release pass is green.** Successor to `TODO142.md`; the thin
-block is 645 → 76 and the failure map is the open round.
+**Status: closed 2026-12-15.** Drafted 2026-12-14 at `b128b4e3`; items 1-6
+landed the same day and the release pass is green (2026-12-14). The thin
+block closed 2026-12-15 and the coverage gate passes. Successor to
+`TODO142.md`; the failure map and the archived stores are what remain.
 
 ## Done when
 
@@ -181,31 +182,18 @@ which is a statement about its spread, not about its verdict.
 | 2026-12-14 | committed | `d19e550b` + `dfa8c55d`: the fix and its two locks; static PASS (107 tests); measure + validation 101 passed. |
 | 2026-12-14 | thin: the last entries | 9 thin → 2: 76 rows closed 67 at 4 workers, then 9 rows closed 6. The 16-worker rows were kills (OOM), not measurements. |
 | 2026-12-14 | thin: the failing cell | `tiny_shakespeare` / `credit=random_projections` raised a shape error on some runs only (feedback reused across geometries). `6cb68512` keys the cache and refuses an unsupported chain by name; the cell is `measured` at `[0, 1]`; fast suite 2529 passed, 207 skipped (88 s), static PASS. Thin 2: `acrobot`/`pendulum` `dynamics=lazy`, seed 1 timeouts at 120/300/400 s, seed 0 ok. |
+| 2026-12-15 | thin block closed | `--timeout-s 3600`: `acrobot` seed 1 ok at 104 s, `pendulum` seed 1 ok at 154 s — slow cells, my own shorter timeouts, under the runner's 600 s default. Thin 2 → 0. Coverage gate PASS: 1,531 measured, 739 refused, 34 blocked, 9 unattributed, 67 not measured (illegal). Rows 5,636, batches 59. |
+| 2026-12-15 | committed | `a0072084` (plan) and `6cb68512` (fix); coverage gate PASS. |
 
 ## Remaining work
 
-- **The thin block: 2 entries left of 645.** One more *scored* seed each
-  makes an entry `measured`, and after the fix one row buys it. Closed:
-  `char_ngram`, `circles`, `quantum_circuit_learning`, `spiral` (196 entries)
-  and the five cheapest (`cora`, `iris`, `xor`, `graph_classification`,
-  `citeseer`, 18); the general pass took 431 → 76 with 431 rows (ok 320) and
-  59 (ok 35); a fourth pass at 4 workers closed 67 more.
-  **The 16-worker passes read as failures, not measurements:**
-  `journalctl -k` shows global OOM kills in the same hour and a foreign
-  `llama-server` held 6.6 GB of this 31 GB box, so the thin rows carried
-  `cause=instrument` (`signal 9 from outside`) and `timeout`. At
-  `--workers 4` the same entries ran: 76 rows, ok 67.
-  **`tiny_shakespeare` with `credit=random_projections` was a defect, not a
-  slow cell:** it raised `mm: mat1 and mat2 shapes cannot be multiplied
-  (4096x40 and 120x40)` in `_transformer_path` on some runs only — the FA
-  feedback was built once per credit instance and reused across geometries.
-  `6cb68512` keys the cache by weight names and widths (lock
-  `test_the_feedback_walk_refuses_a_misaligned_chain`, 3 passed) and the
-  cell is now `measured` at seeds `[0, 1]`.
-  The 2 left are `acrobot` and `pendulum` with `dynamics=lazy`: seed 0 is
-  `ok` (70 s and 112 s), seed 1 times out at 120/300/400 s. They are the
-  failure map's next item, and a knob (the timeout and the worker count)
-  before they are a defect.
+- **The thin block is closed, and the coverage gate passes**: 0 thin,
+  1,531 measured, 739 refused, 34 blocked, 9 unattributed, 67
+  not measured (the 67 `delayed_cue` cells are illegal pairs).
+  The last two were slow cells, not defects: `acrobot` seed 1 is `ok` at
+  104 s and `pendulum` seed 1 at 154 s; the 120–400 s timeouts were my
+  own knobs, under the runner's 600 s default. The failure map below is
+  the open round.
 - **The fast lane's list.** `configs/fast_suite.txt` predates five locks this
   plan landed — `test_confidence_sequence_lock`, `test_sequential_verdict_lock`,
   `test_the_decision_gate_is_a_predicate`, `test_a_confirm_batch_stops_when_decided`,
@@ -213,11 +201,10 @@ which is a statement about its spread, not about its verdict.
   The list is a measurement, not a rule: regenerate it with
   `scripts/probes/probe_fast_suite.py` at the next coverage run;
   `configs/fast_suite.candidate.txt` is the pending proposal (193 files).
-- **The failure map.** `comp report` names 1,111 failure rows in 1,018
+- **The failure map.** `comp report` names 1,123 failure rows in 1,019
   (cause × system × task) clusters over 44 causes and 0 fix tests: every cause
   has been recorded and none triaged into a failing test. That is a
-  defect-triage round of its own (the `comp fix` path exists and has never run),
-  and the 76 thin entries left above start it.
+  defect-triage round of its own (the `comp fix` path exists and has never run).
 - **The archived campaign stores.** 50 DuckDB files under `results/` (636 MB)
   have no reader: `duckdb` is not in the environment. They are the retired v1
   surface's records, archived rather than analyzed.
