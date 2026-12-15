@@ -179,10 +179,12 @@ which is a statement about its spread, not about its verdict.
 | 2026-12-14 | thin: the four all-thin tasks | 196 thin entries → measured with 420 rows (pre-fix behaviour: two rows each, 224 wasted); 49 measured + 19 refused per task. |
 | 2026-12-14 | thin: the rest | 431 thin entries took 431 rows in one pass (ok 320), then 59 (ok 35); thin 645 → 76, measured 886 → 1455, rows 4620 → 5548, batches 48 → 55. The coverage gate's one reason is now `76 legal entries thin`. |
 | 2026-12-14 | committed | `d19e550b` + `dfa8c55d`: the fix and its two locks; static PASS (107 tests); measure + validation 101 passed. |
+| 2026-12-14 | thin: the last entries | 9 thin → 2: 76 rows closed 67 at 4 workers, then 9 rows closed 6. The 16-worker rows were kills (OOM), not measurements. |
+| 2026-12-14 | thin: the failing cell | `tiny_shakespeare` / `credit=random_projections` raised a shape error on some runs only (feedback reused across geometries). `6cb68512` keys the cache and refuses an unsupported chain by name; the cell is `measured` at `[0, 1]`; fast suite 2529 passed, 207 skipped (88 s), static PASS. Thin 2: `acrobot`/`pendulum` `dynamics=lazy`, seed 1 timeouts at 120/300/400 s, seed 0 ok. |
 
 ## Remaining work
 
-- **The thin block: 3 entries left of 645.** One more *scored* seed each
+- **The thin block: 2 entries left of 645.** One more *scored* seed each
   makes an entry `measured`, and after the fix one row buys it. Closed:
   `char_ngram`, `circles`, `quantum_circuit_learning`, `spiral` (196 entries)
   and the five cheapest (`cora`, `iris`, `xor`, `graph_classification`,
@@ -192,9 +194,18 @@ which is a statement about its spread, not about its verdict.
   `journalctl -k` shows global OOM kills in the same hour and a foreign
   `llama-server` held 6.6 GB of this 31 GB box, so the thin rows carried
   `cause=instrument` (`signal 9 from outside`) and `timeout`. At
-  `--workers 4` the same entries ran: 76 rows, ok 67. The three left are
-  `acrobot`/`pendulum` with `dynamics=lazy` and `tiny_shakespeare` with
-  `credit=random_projections` — the last one a deterministic `runtime_error`.
+  `--workers 4` the same entries ran: 76 rows, ok 67.
+  **`tiny_shakespeare` with `credit=random_projections` was a defect, not a
+  slow cell:** it raised `mm: mat1 and mat2 shapes cannot be multiplied
+  (4096x40 and 120x40)` in `_transformer_path` on some runs only — the FA
+  feedback was built once per credit instance and reused across geometries.
+  `6cb68512` keys the cache by weight names and widths (lock
+  `test_the_feedback_walk_refuses_a_misaligned_chain`, 3 passed) and the
+  cell is now `measured` at seeds `[0, 1]`.
+  The 2 left are `acrobot` and `pendulum` with `dynamics=lazy`: seed 0 is
+  `ok` (70 s and 112 s), seed 1 times out at 120/300/400 s. They are the
+  failure map's next item, and a knob (the timeout and the worker count)
+  before they are a defect.
 - **The fast lane's list.** `configs/fast_suite.txt` predates five locks this
   plan landed — `test_confidence_sequence_lock`, `test_sequential_verdict_lock`,
   `test_the_decision_gate_is_a_predicate`, `test_a_confirm_batch_stops_when_decided`,
