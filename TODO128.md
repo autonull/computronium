@@ -463,6 +463,13 @@ registry onto one evaluator over declared constraints, with
   cell path refuses it by name and gradient credit still composes. The
   capability freeze is current (also capturing the earlier `backend` flags
   and `target_inversion` legality) and the drift census is current at 153.
+- **Landed 2026-12-15 (the pc_alm credit rule, TODO143)**: the stored
+  digits/mnist/split_mnist/xor rows with `credit=pc_alm` under
+  instantaneous dynamics stayed at chance while the starting system trained,
+  so the status-only `ok` rows were not evidence the credit worked. The
+  `pc_alm_credit_dynamics` void is adopted by `validate`
+  (`_ADOPTED_DECLARED_RULES`); the freeze moves exactly 49 ok -> illegal and
+  the drift census falls 153 -> 104.
 - **Still owed**: 4 `validate`-only rules — 3 raw `sequence=False`
   pairings (the flag half, by design) and `pc_alm_credit_dynamics` (the
   contradicted rule's semantics round). The 149 registry-only pairings

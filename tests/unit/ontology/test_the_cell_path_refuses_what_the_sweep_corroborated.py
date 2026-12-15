@@ -64,15 +64,25 @@ def test_the_rule_it_names_still_composes() -> None:
     _system(CreditAssignmentConfig.surrogate(), routing=True).validate()
 
 
-def test_a_contradicted_rule_still_composes() -> None:
-    """The sweep's boxes trained ``ok``, so the refusal is not adopted.
+def test_the_pc_alm_credit_refuses_other_dynamics_by_name() -> None:
+    """PC-ALM credit reads dual variables only PC-ALM dynamics writes.
 
-    ``pc_alm_credit_dynamics`` refuses PC-ALM's dual-phase credit under
-    instantaneous dynamics; that box ran 45 cells and every one landed.
-    Adopting it would refuse what measured fine, so the census keeps it
-    counted instead (TODO128 R3).
+    The stored digits/mnist/split_mnist/xor rows under instantaneous
+    dynamics stayed at chance (0.14, 0.10, 0.54-0.73, 0.51) where the
+    starting system trained (0.80, 0.96, 0.999, 1.0), even though every
+    row landed ``ok`` (measured 2026-12-12, TODO143).
     """
-    _system(CreditAssignmentConfig.pc_alm()).validate()
+    with pytest.raises(StructuralVoidError) as raised:
+        _system(CreditAssignmentConfig.pc_alm()).validate()
+
+    assert "pc_alm_credit_dynamics" in str(raised.value)
+
+
+def test_the_pc_alm_credit_still_composes_on_pc_alm_dynamics() -> None:
+    _composed(
+        dynamics=StateDynamicsConfig.pc_alm(),
+        credit=CreditAssignmentConfig.pc_alm(beta=0.05),
+    ).validate()
 
 
 def _recurrent_system(*, sequence: bool) -> SystemConfig:

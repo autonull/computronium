@@ -77,10 +77,12 @@ def test_the_runtime_refusal_names_the_declared_row() -> None:
 
 
 def test_the_runtime_reads_the_shared_table(monkeypatch: pytest.MonkeyPatch) -> None:
-    # pc_alm is only refused because the table names it. Remove it there and the
-    # same configuration validates: the registry copy is not the authority.
+    # homeostatic is only refused because the table names it. Remove it there
+    # and the same configuration validates: the registry copy is not the
+    # authority.
+    monkeypatch.setattr(system_module, "NCA_CELL_MODE_CREDITS", ())
+    _nca("homeostatic").validate()
     monkeypatch.setattr(system_module, "NCA_CELL_MODE_CREDITS", ("homeostatic",))
-    _nca("pc_alm").validate()
     with pytest.raises(ValueError, match="homeostatic"):
         _nca("homeostatic").validate()
 

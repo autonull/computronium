@@ -57,10 +57,11 @@ from computronium.state import PlasticityConfig
 #: three credit rules (measured 2026-12-09 on ``sweep128b``: 165, 45 and 27
 #: rows, no ``ok``); the stored rows corroborated the three inert-axis
 #: rules (the substrate, projector and goodness measurements cited on each
-#: rule), and the routing random-projection measurement (TODO143) added the
-#: gated-mixture rule. A rule the measurements contradict is *not* adopted
-#: here: it is a semantics question for its own round, and the drift census
-#: keeps it counted.
+#: rule), the routing random-projection measurement (TODO143) added the
+#: gated-mixture rule, and the stored digits/mnist/split_mnist/xor rows
+#: showed the pc_alm credit at chance under other dynamics (TODO143). A
+#: rule the measurements contradict is *not* adopted here: it is a semantics
+#: question for its own round, and the drift census keeps it counted.
 _ADOPTED_DECLARED_RULES: Final[frozenset[str]] = frozenset({
     "readout_replacing_plasticity_gradient_credit",
     "surrogate_credit_requires_routing_geometry",
@@ -70,6 +71,7 @@ _ADOPTED_DECLARED_RULES: Final[frozenset[str]] = frozenset({
     "ntm_substrate_inert",
     "diffusion_dynamics_credit",
     "routing_geometry_random_projections",
+    "pc_alm_credit_dynamics",
 })
 
 # Declared structural voids: credits that assume sample-mode activations cannot
