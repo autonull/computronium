@@ -1877,7 +1877,7 @@ class SynapticIntelligenceUpdate(BufferManager, ClippingMixin, StateSnapshotMixi
             self._intelligence.start_task()
         self._intelligence.accumulate_pseudo_grads(grads, geometry)
         penalty = self._intelligence.penalty_gradients()
-        names = [name for name in self._store if "weight" in name]
+        names = _learnable_weight_names(self._store)
         updated = dict(self._store)
         for name, grad in zip(names, grads, strict=True):
             identity = id(self._store[name])

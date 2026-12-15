@@ -27,8 +27,10 @@ code that is not there.
 **Status: closed 2026-12-15.** Drafted 2026-12-14 at `b128b4e3`; items 1-6
 landed the same day and the release pass is green (2026-12-14). The thin
 block closed, the fast lane list was regenerated and the coverage ratchet
-re-baselined on 2026-12-15. Successor to `TODO142.md`; the failure map, the
-archived stores and the 12 drift entries are what remain.
+re-baselined on 2026-12-15. The failure map's runtime_error round closed the
+same day: 23 cells re-run, 18 stale, 5 live (2 defect fixes, 3 declared
+refusals) and the coverage gate is PASS again at 73 batches. Successor to
+`TODO142.md`; the archived stores and the 12 drift entries are what remain.
 
 ## Done when
 
@@ -187,31 +189,45 @@ which is a statement about its spread, not about its verdict.
 | 2026-12-15 | committed | `a0072084` (plan) and `6cb68512` (fix); coverage gate PASS. |
 | 2026-12-15 | fast lane list regenerated | `COVERAGE=1 scripts/run_local_gates.sh` PASS (property 2208 / 287 s; primitives 128 passed, 132 skipped; acceleration 266 / 75; unit 826 / 229 s; serial smoke ok); probe 185 files, 120.4 s, 94.3% of per-test lines; base lane failed 20 tests in 14 files (13 files reach torchvision or torch_geometric; one Hypothesis deadline under load); filtered list 172 files, fast suite 1982 passed, 282 skipped in 71.2 s; coverage rose 26097 -> 26252 (37,825 statements, 69.4%), re-baselined. The list adds the four measure locks; confidence (5 unique lines / 4.5 s) and sequential verdict (0 new lines) stay below the 120 s cut. |
 | 2026-12-15 | failure map: first triage | 1,123 rows in 1,019 clusters over 44 causes: 810 declared refusals (illegal, void constraints, geometry × task, class-index, batch-layout), 168 machine/instrument (166 signal 9 from outside, 2 CUDA OOM), 69 watchdog timeouts, 51 numerical, 25 runtime_error. Two live runtime defects fixed at `4c6bdb84`: graph node `IGNORE_INDEX` (-100) reaching `closed_form_ridge`, and causal-transformer token targets `[B,T]` against `[B*T,V]` logits; `temporal_psi` and `conflict_adaptive` follow the same rules. Locks: `test_masked_target_lock` 6 passed; `test_lm_target_alignment_lock` 9 passed; graph/plasticity 44 passed; static PASS; fast suite 1984 passed, 282 skipped in 71.5 s. `comp fix` at `4c6bdb84`: both fix tests passed and both cora/tiny_shakespeare probes ok; report tests view: 2 passed, 63 batches. |
+| 2026-12-15 | failure map: runtime_error cells re-run | Probe `scripts/probes/todo143_runtime_triage.py` re-ran the 23 distinct `runtime_error` cells under `baeb0500` with their stored coordinate and schedule: 18 pass (stale rows) and 5 are live. Stale: six `graph_classification`, six `proteins`, citeseer/cora/pubmed `closed_form_ridge`, spiral `spectral_constrained`, `tiny_shakespeare` `credit=random_projections` and `plasticity=closed_form_ridge` (220.5 s). Live: `tiny_shakespeare`/`update=synaptic_intelligence` (store 120 vs grad 40), `dvs_gestures`/`substrate=sparse` (no gradient to index 1), `digits`/`routing`/`credit=random_projections` (all-zero FA), `dvs_gestures`/`geometry=conv` and `causal_transformer`. |
+| 2026-12-15 | runtime_error defects fixed | `SynapticIntelligenceUpdate.step` pairs pseudo-gradients with `_learnable_weight_names` (2-D weights, not every `weight` name: 1-D LayerNorm entries slid the zip onto 120 vs 40); `SparseSubstrate.prune_weights` multiplies a fully pruned tensor by its zero mask, so the weight stays reachable instead of `zeros_like` severing the graph. Locks: `test_synaptic_intelligence_steps_weights_only.py` 1 passed, `test_sparse_substrate_lock.py` 4 passed. |
+| 2026-12-15 | runtime_error refusals declared | `routing_geometry_random_projections` void row added (the FA layered chain cannot span a gated mixture; dead `routing_compatible_credits` removed); pixel-grid geometries (conv and causal-transformer patch mode) now require a (C, H, W) sample (`rank == 3`), refusing `dvs_gestures` conv and causal_transformer; `test_task_shape_refusal_lock.py` 22 passed. |
+| 2026-12-15 | fix batches + coverage gate | `comp fix` at `20e13d15` for both fixed defects, two seeds and two epochs each: `fix-test_sparse_substrate_lock` 2 ok (test 4 passed), `fix-test_synaptic_intelligence_steps_weights_only` 2 ok (test 1 passed). The 2026-12-15 fix batches had left two legal thin entries (cora and tiny_shakespeare `plasticity=closed_form_ridge`); one seed each closed them: `comp loop --tasks tiny_shakespeare` 1 ok (149 s after one signal-9 instrument kill), cora 0.12 s. Gate PASS: 73 batches, 5,657 rows, 1,560 legal (1,523 measured, 34 blocked, 3 unattributed), 820 illegal (747 refused, 59 not measured, 12 measured, 2 unattributed), 0 thin. The loop's pending list includes the 59 illegal `delayed_cue` `not_measured` entries, so four startup passes wrote 8 refusals (spend 0). |
+| 2026-12-15 | gates | Static PASS (ruff format/check; pyright 0 errors on changed files); fast suite 2,063 passed, 207 skipped (122 s); affected locks and legality/dry-run/registry locks 27 + 151 + 31 passed. The new lock file is not in `configs/fast_suite.txt` yet (regenerated at the next coverage run). |
 
 ## Remaining work
 
-- **The thin block is closed, and the coverage gate passes**: 0 thin,
-  1,531 measured, 739 refused, 34 blocked, 9 unattributed, 67
-  not measured (the 67 `delayed_cue` cells are illegal pairs).
-  The last two were slow cells, not defects: `acrobot` seed 1 is `ok` at
-  104 s and `pendulum` seed 1 at 154 s; the 120–400 s timeouts were my
-  own knobs, under the runner's 600 s default. The failure map below is
-  the open round.
-- **The failure map.** The first triage pass classified all 44 causes across
-  1,123 rows / 1,019 clusters: 810 are declared refusals (illegal, void
-  constraints, geometry × task shape, class-index, credit × task batch-layout),
-  168 machine/instrument (166 signal 9 kills, 2 CUDA OOM), 69 watchdog
-  timeouts, 51 numerical and 25 `runtime_error`. Two live runtime defects are
-  fixed at `4c6bdb84` with fix tests passing in the report's tests view:
-  graph node `IGNORE_INDEX` into `closed_form_ridge`, and token targets
-  `[B,T]` into causal-transformer logits. Remaining `runtime_error` cells to
-  triage: `dvs_gestures` / `causal_transformer` (patch embed expects 4-D,
-  receives 3-D), `dvs_gestures` / `conv` (out/target row mismatch),
-  `tiny_shakespeare` / `update=synaptic_intelligence` (store 120 vs grad 40),
-  `dvs_gestures` / sparse `GradientCredit` (no gradient to index 1), and
-  `digits` / `credit=random_projections` on routing (all-zero pseudo-gradient).
-  The batched graph shape rows and `tiny_shakespeare` random-projections rows
-  are stale: they pass under the current code (TODO136 F11 and `6cb68512`).
+- **The coverage gate passes**: 0 thin over 73 batches / 5,657 rows:
+  1,560 legal (1,523 measured, 34 blocked, 3 unattributed) and 820
+  illegal (747 refused, 59 not measured, 12 measured, 2 unattributed).
+  The 2 thin entries the 2026-12-15 fix batches had created (cora and
+  tiny_shakespeare `plasticity=closed_form_ridge`) closed with one
+  missing seed each: cora 0.12 s, tiny_shakespeare 149 s after one
+  signal-9 instrument kill. The 3 legal unattributed entries are the
+  stale citeseer/pubmed `closed_form_ridge` error rows and the
+  optical_mnist_sim conv timeout; the 34 blocked are instrument kills.
+- **The failure map's runtime_error round is closed.** The first triage
+  classified all 44 causes across 1,123 rows / 1,019 clusters: 810
+  declared refusals, 168 machine/instrument (166 signal 9 kills, 2 CUDA
+  OOM), 69 watchdog timeouts, 51 numerical and 25 `runtime_error`. The
+  first two live defects were fixed at `4c6bdb84` (graph node
+  `IGNORE_INDEX` into `closed_form_ridge`, token targets `[B,T]` into
+  causal-transformer logits). The 23 runtime_error cells re-ran on
+  2026-12-15: 18 are stale (six graph and six proteins cells,
+  citeseer/cora/pubmed `closed_form_ridge`, spiral `spectral_constrained`,
+  tiny_shakespeare `credit=random_projections` and `plasticity=closed_form_ridge`)
+  and 5 were live: `tiny_shakespeare`/`update=synaptic_intelligence` and
+  `dvs_gestures`/`substrate=sparse` were fixed (see Progress), `digits`/`routing`/
+  `credit=random_projections` is now refused by the void row
+  `routing_geometry_random_projections`, and `dvs_gestures`/`conv` and
+  `causal_transformer` are refused because a pixel-grid geometry needs a
+  (C, H, W) sample (`rank == 3`).
+- **The loop's pending list includes illegal `not_measured` entries.**
+  The 59 `delayed_cue` illegal pairs have no rows, so `_stage_for` puts
+  them in `startup` and a `comp loop` pass writes a refusal row for each
+  (8 rows in 4 startup passes on 2026-12-15, spend 0). Filtering
+  `entry["legal"]` in the pending list would close it; the rows are
+  harmless to the gate.
 - **The archived campaign stores.** 50 DuckDB files under `results/` (636 MB)
   have no reader: `duckdb` is not in the environment. They are the retired v1
   surface's records, archived rather than analyzed.

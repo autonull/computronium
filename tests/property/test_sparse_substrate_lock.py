@@ -55,3 +55,22 @@ def test_no_declared_sparsity_leaves_the_weights_alone() -> None:
     weights = _weights()
 
     assert torch.equal(substrate.prune_weights(weights), weights)
+
+
+def test_a_fully_pruned_weight_stays_in_the_graph() -> None:
+    """A zeroed weight is reachable: the gradient is zero, not missing.
+
+    A hidden width-1 layer at sparsity 0.5 rounds its kept count to 0; the old
+    ``zeros_like`` branch returned a constant and the gradient credit read the
+    weight as detached (measured 2026-12-15, dvs_gestures / sparse /
+    gradient: ``no gradient reached target indices [1]``).
+    """
+    substrate = SparseSubstrate(SubstrateConfig.sparse(sparsity=0.5))
+    weights = torch.randn(1, 1, requires_grad=True)
+
+    pruned = substrate.prune_weights(weights)
+    gradient = torch.autograd.grad(pruned.sum(), weights, allow_unused=True)[0]
+
+    assert torch.count_nonzero(pruned) == 0
+    assert gradient is not None
+    assert torch.equal(gradient, torch.zeros_like(weights))

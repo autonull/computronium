@@ -35,6 +35,8 @@ REFUSED = (
     ("char_ngram", "causal_transformer", TOKEN_LANE_RULE),
     ("cartpole", "conv", GEOMETRY_TASK_RULE),
     ("cartpole", "causal_transformer", TOKEN_LANE_RULE),
+    ("dvs_gestures", "conv", GEOMETRY_TASK_RULE),
+    ("dvs_gestures", "causal_transformer", TOKEN_LANE_RULE),
     ("xor", "conv", GEOMETRY_TASK_RULE),
     ("xor", "graph", GEOMETRY_TASK_RULE),
     ("digits", "graph", GEOMETRY_TASK_RULE),
@@ -135,7 +137,10 @@ def test_a_void_cross_axis_pairing_is_refused_by_name() -> None:
     Measured 2026-12-12 (TODO135 C2/C3): surrogate-off-routing,
     thermodynamic-on-instantaneous and readout-replacing-plasticity x
     gradient cells died in workers as ``illegal`` errors; the correct
-    pairings train (probe-verified on xor).
+    pairings train (probe-verified on xor). Measured 2026-12-15:
+    digits / routing / random_projections returned an all-zero
+    pseudo-gradient for 31 weights; the layered FA chain cannot span a
+    gated mixture, and gradient on the same routing geometry is legal.
     """
     surrogate = task_refusal(
         _coordinate("xor", "feedforward", credit="surrogate"),
@@ -143,6 +148,24 @@ def test_a_void_cross_axis_pairing_is_refused_by_name() -> None:
         "xor",
     )
     assert surrogate is not None and "surrogate" in surrogate
+
+    routing_credit = task_refusal(
+        _coordinate("digits", "routing", credit="random_projections"),
+        task_shape("digits", "cpu"),
+        "digits",
+    )
+    assert (
+        routing_credit is not None
+        and "routing_geometry_random_projections" in routing_credit
+    )
+    assert (
+        task_refusal(
+            _coordinate("digits", "routing", credit="gradient"),
+            task_shape("digits", "cpu"),
+            "digits",
+        )
+        is None
+    )
 
     thermo = task_refusal(
         _coordinate("xor", "feedforward", credit="thermodynamic_contrast"),
@@ -181,6 +204,25 @@ def test_nca_and_spatial_lattice_consume_flat_tasks() -> None:
                 _coordinate(task, geometry), task_shape(task, "cpu"), task
             )
             assert refusal is None, (task, geometry, refusal)
+
+
+def test_a_pixel_geometry_keeps_a_pixel_task_legal() -> None:
+    """A (C, H, W) sample is a pixel grid; the rank==3 rule is not a blanket.
+
+    Measured 2026-12-15: dvs_gestures' (20, 2, 32, 32) event stream is
+    flattened to a 3-D batch by its loader and died in patch embed and conv;
+    the rank-3 tasks stay legal for both geometries, and feedforward stays
+    legal on the event stream.
+    """
+    for task, geometry in (
+        ("digits", "conv"),
+        ("cifar10", "causal_transformer"),
+        ("dvs_gestures", "feedforward"),
+    ):
+        refusal = task_refusal(
+            _coordinate(task, geometry), task_shape(task, "cpu"), task
+        )
+        assert refusal is None, (task, geometry, refusal)
 
 
 SETTLE_LEGAL = (

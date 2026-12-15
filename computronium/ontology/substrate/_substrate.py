@@ -827,7 +827,14 @@ class SparseSubstrate:
         return w
 
     def prune_weights(self, w: Tensor) -> Tensor:
-        """Zero all but the largest ``1 - sparsity`` fraction of ``w``."""
+        """Zero all but the largest ``1 - sparsity`` fraction of ``w``.
+
+        A fully pruned tensor still multiplies by its zero mask: the product
+        stays in the autograd graph, so a reachability check reads the weight
+        as reachable with zero gradient instead of detached (measured
+        2026-12-15: a hidden width-1 layer at sparsity 0.5 rounded to keep 0
+        and ``zeros_like`` severed the graph, failing the gradient credit).
+        """
         sparsity = self.config.sparsity
         if not sparsity or sparsity <= 0:
             return w
@@ -835,10 +842,9 @@ class SparseSubstrate:
         keep = min(flat.numel(), max(0, round(flat.numel() * (1.0 - sparsity))))
         if keep >= flat.numel():
             return w
-        if keep == 0:
-            return torch.zeros_like(w)
         mask = torch.zeros(flat.numel(), dtype=w.dtype, device=w.device)
-        mask[torch.topk(flat, keep).indices] = 1
+        if keep > 0:
+            mask[torch.topk(flat, keep).indices] = 1
         return w * mask.view(w.shape)
 
     def inject_state_noise(self, s: Tensor) -> Tensor:

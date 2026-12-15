@@ -1406,6 +1406,29 @@ CONSTRAINTS = [
         proof_kind=ProofKind.TYPE_MISMATCH,
         origin="DECLARED",
     ),
+    # Geometry-Credit: routing mixes top-k experts through a gate, so it is
+    # not a layered linear chain. RandomProjectionsCredit walks one layered
+    # chain for its fixed feedback, finds no pairing on routing's 31 weights
+    # and returns all-zero pseudo-gradients (measured 2026-12-15, digits /
+    # routing / random_projections: "layered FA contract would return
+    # all-zero pseudo-gradient for 31 weights"). The credit refuses the box
+    # itself, so the declared space refuses it by name.
+    ConstraintSpec(
+        name="routing_geometry_random_projections",
+        kind=ConstraintKind.VOID,
+        description=(
+            "A gated mixture of experts has no layered chain for the "
+            "random-projections FA contract to span"
+        ),
+        predicate=not_(
+            and_(
+                eq(var("geometry"), const("routing")),
+                eq(var("credit"), const("random_projections")),
+            )
+        ),
+        proof_kind=ProofKind.TYPE_MISMATCH,
+        origin="DECLARED",
+    ),
     # Plasticity-Credit: a readout-replacing ψ law computes the logits itself,
     # so the geometry's output projection never enters the loss graph and the
     # gradient credit's reachability contract refuses the cell (measured

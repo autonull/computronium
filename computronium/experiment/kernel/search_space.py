@@ -294,16 +294,19 @@ def _is_geometry_task_compatible(
     if domain == "graph" or geometry == "graph":
         return domain == "graph" and geometry == "graph"
 
-    # conv unfolds a 2-D/3-D grid: a flat feature vector has no grid to
-    # unfold. Measured 2026-12-10: cora's 2708x1433 input died in unfold;
-    # a flat char_ngram/cartpole input died in the first flatten. NCA and
-    # spatial_lattice are not in this branch: both builders consume a flat
-    # vector by construction (nca reshapes it onto its grid, a spatial
-    # lattice projects any input width onto its sites), measured
-    # 2026-12-12 (TODO136 C5: both train bypassed on xor/char_ngram while
-    # conv dies in training on the same tasks).
+    # conv unfolds a (C, H, W) sample: a flat feature vector has no grid to
+    # unfold, and a higher-rank sample (time, C, H, W) is not a pixel grid
+    # either. Measured 2026-12-10: cora's 2708x1433 input died in unfold;
+    # a flat char_ngram/cartpole input died in the first flatten. Measured
+    # 2026-12-15: dvs_gestures (20, 2, 32, 32), flattened to a 3-D batch by
+    # its loader, died on the readout row mismatch. NCA and spatial_lattice
+    # are not in this branch: both builders consume a flat vector by
+    # construction (nca reshapes it onto its grid, a spatial lattice
+    # projects any input width onto its sites), measured 2026-12-12 (TODO136
+    # C5: both train bypassed on xor/char_ngram while conv dies in training
+    # on the same tasks).
     if geometry == "conv":
-        return rank >= 3
+        return rank == 3
 
     # The token lane is a property of both sides: the task declares token ids
     # and a per-token target, and the geometry declares that it reads them.
@@ -355,12 +358,15 @@ def _is_token_lane_compatible(geometry: str, task_shape: TaskShape) -> bool:
     per token, so only a geometry that declares ``reads_tokens`` can consume
     it. The reverse also fails: a token geometry folds the sequence into its
     readout, so a per-row task's target cannot broadcast — except vision
-    patch mode (a rank >= 3 input), which the token geometry reads as pixels.
+    patch mode (a (C, H, W) sample), which the token geometry reads as
+    pixels. A rank-4 sample is not a pixel grid: dvs_gestures'
+    (20, 2, 32, 32) event stream is flattened to a 3-D batch by its loader,
+    and patch embed died on the 4-D unpack (measured 2026-12-15).
     """
     reads = _reads_tokens(geometry)
     if task_shape.token_lane:
         return reads
-    return not reads or len(task_shape.input_shape) >= 3
+    return not reads or len(task_shape.input_shape) == 3
 
 
 def _token_lane_rule(coordinate: Coordinate, task_shape: TaskShape) -> str | None:
@@ -400,44 +406,6 @@ def _is_target_lane_compatible(axis: str, name: str, target_kind: str) -> bool:
     from computronium.experiment.schema.axis import AXES_REGISTRIES, StructuralAxis
 
     return AXES_REGISTRIES[StructuralAxis[axis.upper()]][name].target_kind == "any"
-
-
-def routing_compatible_credits() -> frozenset[str]:
-    """Credits compatible with routing geometry.
-
-    Routing geometry supports credits that do not require a dense Linear stack
-    (unlike LOCAL_STACK_CREDITS). The surrogate credit is the canonical pairing
-    (it differentiates the hard top-k gate), but gradient, random_projections,
-    target_inversion, and temporal credits also work.
-    """
-    from computronium.ontology.system import LOCAL_STACK_CREDITS
-
-    all_credits = {
-        "gradient",
-        "backprop",
-        "random_projections",
-        "local_goodness",
-        "local_contrastive",
-        "target_inversion",
-        "homeostatic",
-        "pepita",
-        "hybrid",
-        "pc_alm",
-        "forward_tangent",
-        "score_function",
-        "zeroth_order",
-        "surrogate",
-        "local_supervision",
-        "eligibility_prop",
-        "unbiased_rtrl",
-        "rtrl_reference",
-        "thermodynamic_contrast",
-        "temporal_trace",
-    }
-    # Exclude credits that require feedforward geometry (LOCAL_STACK_CREDITS)
-    # and credits with specific dynamics requirements incompatible with routing
-    excluded = LOCAL_STACK_CREDITS | {"hybrid", "pc_alm", "thermodynamic_contrast"}
-    return frozenset(all_credits - excluded)
 
 
 def _target_lane_rule(coordinate: Coordinate, target_kind: str) -> str | None:
