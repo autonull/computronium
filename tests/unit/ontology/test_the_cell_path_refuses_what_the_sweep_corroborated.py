@@ -175,6 +175,29 @@ def test_the_projector_rule_still_composes_on_a_feedforward_geometry() -> None:
     _composed(credit=CreditAssignmentConfig.random_projections()).validate()
 
 
+def test_the_gated_mixture_refuses_random_projections_by_name() -> None:
+    """Routing's hard top-k mixture has no layered chain for FA feedback.
+
+    Measured 2026-12-15: digits / routing / random_projections returned
+    all-zero pseudo-gradients for all 31 weights, so the cell cannot train.
+    """
+    system = _composed(
+        geometry=GeometryConfig.routing(input_dim=64, output_dim=10, hidden_dims=(32,)),
+        credit=CreditAssignmentConfig.random_projections(),
+    )
+    with pytest.raises(StructuralVoidError) as raised:
+        system.validate()
+
+    assert "routing_geometry_random_projections" in str(raised.value)
+
+
+def test_the_routing_rule_still_composes_with_gradient_credit() -> None:
+    _composed(
+        geometry=GeometryConfig.routing(input_dim=64, output_dim=10, hidden_dims=(32,)),
+        credit=CreditAssignmentConfig.gradient(),
+    ).validate()
+
+
 def test_an_inert_ntm_substrate_is_refused_by_name() -> None:
     """NTM's stock LSTM controller calls no substrate operator."""
     system = _composed(

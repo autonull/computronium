@@ -3540,6 +3540,7 @@
       "results_dir"
     ],
     "fix": [
+      "backend",
       "batch",
       "batch_limit",
       "batch_size",
@@ -3570,6 +3571,7 @@
     ],
     "measure": [
       "alpha",
+      "backend",
       "batch",
       "batch_limit",
       "batch_size",
@@ -6244,7 +6246,7 @@
         "rtrl_reference": "illegal",
         "score_function": "illegal",
         "surrogate": "illegal",
-        "target_inversion": "illegal",
+        "target_inversion": "ok",
         "temporal_trace": "illegal",
         "thermodynamic_contrast": "ok",
         "unbiased_rtrl": "illegal",
@@ -6328,7 +6330,7 @@
         "rtrl_reference": "illegal",
         "score_function": "illegal",
         "surrogate": "illegal",
-        "target_inversion": "illegal",
+        "target_inversion": "ok",
         "temporal_trace": "illegal",
         "thermodynamic_contrast": "ok",
         "unbiased_rtrl": "illegal",
@@ -6780,7 +6782,7 @@
         "local_supervision": "illegal",
         "pc_alm": "ok",
         "pepita": "illegal",
-        "random_projections": "ok",
+        "random_projections": "illegal",
         "rtrl_reference": "illegal",
         "score_function": "ok",
         "surrogate": "ok",

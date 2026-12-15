@@ -457,6 +457,12 @@ registry onto one evaluator over declared constraints, with
   generated-composability property's sample list lost its
   `energy_minimization × local_goodness` row, so the gate, not the
   list, answers that pairing.
+- **Landed 2026-12-15 (the gated-mixture rule, TODO143)**: the
+  `routing_geometry_random_projections` void declared from the digits
+  runtime_error is adopted by `validate` (`_ADOPTED_DECLARED_RULES`); the
+  cell path refuses it by name and gradient credit still composes. The
+  capability freeze is current (also capturing the earlier `backend` flags
+  and `target_inversion` legality) and the drift census is current at 153.
 - **Still owed**: 4 `validate`-only rules — 3 raw `sequence=False`
   pairings (the flag half, by design) and `pc_alm_credit_dynamics` (the
   contradicted rule's semantics round). The 149 registry-only pairings
