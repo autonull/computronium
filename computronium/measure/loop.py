@@ -233,7 +233,7 @@ def _stage_for(entry: Mapping[str, object]) -> str | None:
     if not entry.get("legal"):
         return None
     classification = entry.get("classification")
-    if classification == "not_measured":
+    if classification in {"not_measured", "refused"}:
         return "startup"
     if classification == "thin":
         return "short"

@@ -42,3 +42,17 @@ def test_the_gate_fails_while_a_legal_pair_is_unfinished() -> None:
     assert finished["passed"] is True
     assert finished["legal_pairs"] == 1
     assert finished["illegal_pairs"] == 1
+
+
+def test_the_gate_fails_on_a_legal_refusal() -> None:
+    unfinished = coverage_gate([{"classification": "refused", "legal": True}])
+    assert unfinished["passed"] is False
+    assert unfinished["legal_pairs"] == 1
+
+    finished = coverage_gate([
+        {"classification": "refused", "legal": False},
+        {"classification": "measured", "legal": True},
+    ])
+    assert finished["passed"] is True
+    assert finished["legal_pairs"] == 1
+    assert finished["illegal_pairs"] == 1

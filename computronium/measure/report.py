@@ -38,8 +38,9 @@ __all__ = [
     "render_report_md",
 ]
 
-#: Classifications that fail the coverage gate while they remain.
-_UNFINISHED: frozenset[str] = frozenset({"not_measured", "thin"})
+#: Classifications that fail the coverage gate while they remain. A legal
+#: refusal is stale: the legality code now allows the pair.
+_UNFINISHED: frozenset[str] = frozenset({"not_measured", "thin", "refused"})
 
 
 def counts(snapshots: Sequence[BatchSnapshot]) -> dict[str, object]:
@@ -115,7 +116,7 @@ def render_counts(data: dict[str, object]) -> str:
 
 
 def _classify(
-    rows: Sequence[Result],
+    rows: Sequence[Result], *, legal: bool = True
 ) -> tuple[str, str | None, frozenset[int], str | None]:
     """One entry's classification from its rows: class, cause, ok seeds, error.
 
@@ -124,7 +125,10 @@ def _classify(
     cannot make the entry read measured/thin (TODO136 F8 — regression
     rows once read measured on a hollow ``val_acc = 0.0`` sentinel).
 
-    The seeds themselves are returned, not only their count: a stage that
+    A stale refused row from a retired rule does not outrank a later
+    attempt: when the live legality code allows the pair, the refused
+    rows are history and the newer error/timeout decides the class. The
+    seeds themselves are returned, not only their count: a stage that
     needs one more seed asks for the one the entry lacks instead of
     re-running the one it holds.
     """
@@ -135,15 +139,18 @@ def _classify(
     if any(row.status == "ok" for row in rows):
         return "unattributed", None, frozenset(), None
     refused = [row for row in rows if row.status == "refused"]
-    if refused:
+    non_refused = [row for row in rows if row.status != "refused"]
+    if refused and (not legal or not non_refused):
         return "refused", refused[0].cause, frozenset(), refused[0].error
-    if rows:
-        causes = Counter(row.cause or row.status for row in rows if row.status != "ok")
+    if non_refused:
+        causes = Counter(
+            row.cause or row.status for row in non_refused if row.status != "ok"
+        )
         cause = causes.most_common(1)[0][0] if causes else None
         if cause == "illegal":
-            return "refused", cause, frozenset(), rows[0].error
+            return "refused", cause, frozenset(), non_refused[0].error
         classification = "blocked" if cause == "instrument" else "unattributed"
-        return classification, cause, frozenset(), rows[-1].error
+        return classification, cause, frozenset(), non_refused[-1].error
     return "not_measured", None, frozenset(), None
 
 
@@ -222,8 +229,8 @@ def _task_entries(
                 axis, value = name, str(getattr(system, name))
                 break
         rows = indexed.get((task, system.cell_key()), [])
-        classification, cause, seeds, error = _classify(rows)
         refusal = refusal_for(system, task)
+        classification, cause, seeds, error = _classify(rows, legal=refusal is None)
         own_times = [
             r.walltime_s for r in rows if r.status == "ok" and r.walltime_s > 0
         ]
@@ -265,7 +272,7 @@ def order_entries(
         return (
             -len(failing_tasks.get(option, set())),
             0 if str(entry.get("task")) not in touched else 1,
-            0 if entry.get("classification") == "not_measured" else 1,
+            0 if entry.get("classification") in {"not_measured", "refused"} else 1,
             float(price) if isinstance(price, int | float) else float("inf"),
             str(entry.get("task")),
             str(entry.get("axis")),
@@ -276,11 +283,13 @@ def order_entries(
 
 
 def coverage_gate(entries: Sequence[Mapping[str, object]]) -> dict[str, object]:
-    """Whether every legal pair is classified finished; thin/not-measured fail.
+    """Whether every legal pair is classified finished; unfinished fail.
 
     Legal pairs are counted from the legality code (each entry's ``legal``
-    flag, set by ``refusal_for``); an illegal pair needs no measurement to
-    be finished, though a refused row may still record why.
+    flag, set by ``refusal_for``); a legal ``refused`` entry is a stale
+    refusal from a retired rule and fails until retried. An illegal pair
+    needs no measurement to be finished, though a refused row may still
+    record why.
     """
     legal = [e for e in entries if e.get("legal", True)]
     legal_by_class = Counter(str(e.get("classification")) for e in legal)

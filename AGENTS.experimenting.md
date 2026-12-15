@@ -229,7 +229,10 @@ descriptive, not a claim.
    **capability gap** (the primitive/feature that closes it + its cost + the task
    family it unlocks), or **coordinate result** (record the box). A low number is
    none of these until triage says so. "Refused" is a box statement
-   (infeasible, or over budget); it never closes a mechanism. For run-level
+   (infeasible, or over budget); it never closes a mechanism. A stored
+   refusal is retired with the rule that made it: when `refusal_for` no longer
+   refuses the pair, the loop queues the legal pair again and the coverage
+   gate counts the old refusal as unfinished until it is retried. For run-level
    symptoms (task count, fidelity count, worker crashes, dedup), use
    `comp report` — its failures view names the clusters and its tests view the
    fix outcomes.

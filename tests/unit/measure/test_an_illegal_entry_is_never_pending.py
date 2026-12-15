@@ -28,3 +28,13 @@ def test_an_illegal_thin_entry_is_not_pending() -> None:
 def test_a_legal_thin_entry_is_short() -> None:
     entry = {"classification": "thin", "legal": True}
     assert _stage_for(entry) == "short"
+
+
+def test_a_legal_refused_entry_starts_at_startup() -> None:
+    entry = {"classification": "refused", "legal": True}
+    assert _stage_for(entry) == "startup"
+
+
+def test_an_illegal_refused_entry_is_not_pending() -> None:
+    entry = {"classification": "refused", "legal": False}
+    assert _stage_for(entry) is None

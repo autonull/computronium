@@ -538,9 +538,9 @@ class ExperimentBatch:
         with self._connect() as connection:
             return [_result_from_row(row) for row in connection.execute(query, args)]
 
-    def settled_keys(self) -> set[str]:
-        """Keys whose measurement stands: one successful row, or a refusal."""
-        return {row.key for row in self.results() if row.status in {"ok", "refused"}}
+    def refused_keys(self) -> set[str]:
+        """Keys with a stored refusal row; the live rule decides if it stands."""
+        return {row.key for row in self.results(status="refused")}
 
     def ok_keys(self) -> set[str]:
         """Keys with their one successful row."""

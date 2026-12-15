@@ -681,22 +681,27 @@ def execute_jobs(
 ) -> list[Result]:
     """Run the missing jobs into ``batch``; return the rows written.
 
-    Settled experiments (one successful row, or a refusal) are not
-    measured again; failures retry as new attempts. A refusal is written
-    by the parent from the legality code — it spends no measurement.
+    An ``ok`` row settles the key. A refusal settles it only while the live
+    legality code refuses the same system: a refusal row from a retired rule
+    is stale and the job is retried; a current refusal is not rewritten.
+    Failures retry as new attempts. A refusal is written by the parent from
+    the legality code — it spends no measurement.
     """
     from computronium.measure.systems import refusal_for
 
-    settled = batch.settled_keys()
+    ok = batch.ok_keys()
+    refused = batch.refused_keys()
     written: list[Result] = []
     legal: list[Job] = []
     for job in jobs:
-        if job.key in settled:
+        if job.key in ok:
             continue
         refusal = refusal_for(
             job.coordinate, job.schedule.task_id, device=job.schedule.device
         )
         if refusal is not None:
+            if job.key in refused:
+                continue
             metric, direction, bar = ruler_for(job.schedule.task_id)
             row = Result(
                 key=job.key,
@@ -715,7 +720,7 @@ def execute_jobs(
             attempt = batch.append(row)
             if attempt is not None:
                 written.append(replace(row, attempt=attempt))
-                settled.add(job.key)
+                refused.add(job.key)
             continue
         timeout_s = timeout_for(job) if timeout_for is not None else job.timeout_s
         legal.append(replace(job, timeout_s=timeout_s))
