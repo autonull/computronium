@@ -13,6 +13,8 @@ fails if a second scatter returns, or if a masked graph cell crashes again.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, cast
+
 import torch
 
 from computronium.core.losses import class_one_hot, one_hot_like
@@ -20,6 +22,9 @@ from computronium.experiment.kernel.evaluate import cell_record
 from computronium.experiment.schema.coordinate import Coordinate, Provenance, Schedule
 from computronium.ontology._settle_kernel import nudged_output
 from computronium.ontology._utils import output_target
+
+if TYPE_CHECKING:
+    from computronium.state import SystemContext
 
 V = 7
 
@@ -47,6 +52,78 @@ class TestTheIgnoreRowStaysFree:
         nudged = nudged_output(out, y, 0.5)
         assert torch.equal(nudged[1], out[1])
         assert not torch.equal(nudged[0], out[0])
+
+    def test_closed_form_ridge_ignores_the_sentinel(self) -> None:
+        from computronium.core.plasticity.closed_form import (
+            ClosedFormRidgePlasticity,
+        )
+        from computronium.state import CompositeState
+
+        torch.manual_seed(0)
+        h = torch.randn(4, 3)
+        post = torch.randn(4, V)
+        target = torch.tensor([1, -100, 2, 0])
+        context = cast("SystemContext", None)
+        psi = ClosedFormRidgePlasticity().step(
+            {},
+            CompositeState(
+                activity={"h": h, "target": target, "y": post},
+                plastic={},
+                substrate={},
+            ),
+            context,
+        )
+        valid = torch.tensor([0, 2, 3])
+        expected = ClosedFormRidgePlasticity().step(
+            {},
+            CompositeState(
+                activity={
+                    "h": h[valid],
+                    "target": target[valid],
+                    "y": post[valid],
+                },
+                plastic={},
+                substrate={},
+            ),
+            context,
+        )
+        assert torch.allclose(psi["gram"], expected["gram"])
+        assert torch.allclose(psi["cross"], expected["cross"])
+
+    def test_temporal_psi_ignores_the_sentinel(self) -> None:
+        from computronium.core.plasticity.temporal_psi import TemporalPsiPlasticity
+        from computronium.state import CompositeState
+
+        torch.manual_seed(0)
+        h = torch.randn(4, 3)
+        post = torch.randn(4, V)
+        target = torch.tensor([1, -100, 2, 0])
+        context = cast("SystemContext", None)
+        psi = TemporalPsiPlasticity().step(
+            {},
+            CompositeState(
+                activity={"h": h, "target": target, "y": post},
+                plastic={},
+                substrate={},
+            ),
+            context,
+        )
+        valid = torch.tensor([0, 2, 3])
+        expected = TemporalPsiPlasticity().step(
+            {},
+            CompositeState(
+                activity={
+                    "h": h[valid],
+                    "target": target[valid],
+                    "y": post[valid],
+                },
+                plastic={},
+                substrate={},
+            ),
+            context,
+        )
+        assert torch.allclose(psi["readout_m"], expected["readout_m"])
+        assert torch.allclose(psi["readout_b"], expected["readout_b"])
 
 
 class TestTheMeasuredGraphCellTrains:

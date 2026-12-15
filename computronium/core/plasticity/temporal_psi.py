@@ -32,6 +32,7 @@ from psi_peft.math import decayed, solve_trace_readout  # pyright: ignore[report
 from torch import Tensor
 
 from computronium.core.identity_card import AlgorithmIdentityCard
+from computronium.core.losses import class_one_hot
 
 if TYPE_CHECKING:
     from computronium.core.joint.transition import PlasticityConfig
@@ -136,33 +137,30 @@ class TemporalPsiPlasticity:
             return None
         if not isinstance(post, Tensor):
             return None
+        from computronium.ontology._utils import _align_target_rows
+
         h = h.detach().float()
-        # Guard against batch size mismatch between h and target (pre-existing bug)
-        batch_h = h.shape[0]
-        batch_t = target.shape[0]
-        if batch_h != batch_t:
-            min_batch = min(batch_h, batch_t)
-            h = h[:min_batch]
-            target = target[:min_batch]
-            post = post[:min_batch]
+        target = _align_target_rows(post, target)
+        if (
+            target.dim() != 1
+            or target.shape[0] != h.shape[0]
+            or post.shape[0] != h.shape[0]
+        ):
+            return None
         # A task may carry the CE ignore sentinel for unlabeled rows (graph node
         # mode masks every non-train node). Those rows have no target, so they
         # must not enter the ridge fit — and ``one_hot`` refuses a negative
         # class outright.
-        if target.dim() == 1:
-            labeled = target >= 0
-            if not bool(labeled.all()):
-                if not bool(labeled.any()):
-                    return None
-                h = h[labeled]
-                target = target[labeled]
-                post = post[labeled]
+        labeled = target >= 0
+        if not bool(labeled.all()):
+            if not bool(labeled.any()):
+                return None
+            h = h[labeled]
+            target = target[labeled]
+            post = post[labeled]
         ones = torch.ones(h.shape[0], 1, device=h.device, dtype=h.dtype)
         h_aug = torch.cat((h, ones), dim=-1)
-        num_classes = post.shape[-1]
-        onehot = (
-            torch.nn.functional.one_hot(target, num_classes).float().to(post.device)
-        )
+        onehot = class_one_hot(target, post).to(post.device)
         residual = onehot - 0.5
         return h_aug.T @ h_aug, h_aug.T @ residual.to(h.device)
 

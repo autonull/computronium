@@ -20,6 +20,7 @@ from torch import Tensor
 
 from computronium.core.identity_card import AlgorithmIdentityCard
 from computronium.core.joint.transition import PlasticityPrimitive
+from computronium.core.losses import class_one_hot
 from computronium.core.plasticity._config import knob
 
 if TYPE_CHECKING:
@@ -96,15 +97,27 @@ class ClosedFormRidgePlasticity(PlasticityPrimitive):
             return psi
         if not isinstance(post, Tensor):
             return psi
+        from computronium.ontology._utils import _align_target_rows
+
         h = h.detach().float()
+        target = _align_target_rows(post, target)
+        if (
+            target.dim() != 1
+            or target.shape[0] != h.shape[0]
+            or post.shape[0] != h.shape[0]
+        ):
+            return psi
+        valid = target >= 0
+        if not bool(valid.any()):
+            return psi
+        h = h[valid]
+        target = target[valid]
+        post = post[valid]
         # Bias-augmented ridge: a constant column absorbs systematic logit
         # offsets (a pure weight-space correction has no intercept).
         ones = torch.ones(h.shape[0], 1, device=h.device, dtype=h.dtype)
         h_aug = torch.cat((h, ones), dim=-1)
-        num_classes = post.shape[-1]
-        onehot = (
-            torch.nn.functional.one_hot(target, num_classes).float().to(post.device)
-        )
+        onehot = class_one_hot(target, post)
         residual = onehot - torch.softmax(post.detach().float(), dim=-1)
         g = h_aug.T @ h_aug
         c = h_aug.T @ residual.to(h.device)

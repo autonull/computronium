@@ -137,10 +137,18 @@ class ConflictAdaptivePsiPlasticity(TemporalPsiPlasticity):
         if m is None:
             agreement = 0.0
         else:
+            from computronium.ontology._utils import _align_target_rows
+
             logits = h.detach().float() @ m.detach().float()
             if (bias := psi.get("readout_b")) is not None:
                 logits += bias.detach().float()
-            agreement = (logits.argmax(-1) == target).float().mean().item()
+            aligned = _align_target_rows(logits, target)
+            if aligned.shape == logits.shape[:-1]:
+                valid = aligned >= 0
+                hits = logits.argmax(-1)[valid] == aligned[valid]
+                agreement = hits.float().mean().item() if bool(valid.any()) else 0.0
+            else:
+                agreement = 0.0
         rho = (
             self.config.forget_decay
             if agreement < self.config.conflict_threshold

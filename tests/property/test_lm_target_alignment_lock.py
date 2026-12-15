@@ -11,6 +11,7 @@ in settle before a single weight moves. Each test fails if the fold is removed
 from __future__ import annotations
 
 import math
+from typing import TYPE_CHECKING, cast
 
 import pytest
 import torch
@@ -30,8 +31,22 @@ from computronium import (
 from computronium.core.pipeline import run_train_step
 from computronium.ontology._settle_kernel import nudged_output
 from computronium.ontology.geometry import GeometryConfig, geometry_from_config
+from computronium.state import CompositeState
+
+if TYPE_CHECKING:
+    from computronium.state import SystemContext
 
 V, T, D, H = 17, 8, 16, 2
+
+
+def _activity_state(
+    h: torch.Tensor, target: torch.Tensor, post: torch.Tensor
+) -> CompositeState:
+    return CompositeState(
+        activity={"h": h, "target": target, "y": post},
+        plastic={},
+        substrate={},
+    )
 
 
 def _geometry():
@@ -76,6 +91,42 @@ def test_nudged_output_keeps_ignore_index_free() -> None:
     assert not torch.equal(nudged[0], out[0])
 
 
+def test_closed_form_ridge_folds_token_targets() -> None:
+    from computronium.core.plasticity.closed_form import (
+        ClosedFormRidgePlasticity,
+    )
+
+    torch.manual_seed(0)
+    h = torch.randn(2 * T, D)
+    post = torch.randn(2 * T, V)
+    target = torch.randint(0, V, (2, T))
+    context = cast("SystemContext", None)
+    folded = ClosedFormRidgePlasticity().step(
+        {}, _activity_state(h, target, post), context
+    )
+    flat = ClosedFormRidgePlasticity().step(
+        {}, _activity_state(h, target.reshape(-1), post), context
+    )
+    assert torch.allclose(folded["gram"], flat["gram"])
+    assert torch.allclose(folded["cross"], flat["cross"])
+
+
+def test_temporal_psi_folds_token_targets() -> None:
+    from computronium.core.plasticity.temporal_psi import TemporalPsiPlasticity
+
+    torch.manual_seed(0)
+    h = torch.randn(2 * T, D)
+    post = torch.randn(2 * T, V)
+    target = torch.randint(0, V, (2, T))
+    context = cast("SystemContext", None)
+    folded = TemporalPsiPlasticity().step({}, _activity_state(h, target, post), context)
+    flat = TemporalPsiPlasticity().step(
+        {}, _activity_state(h, target.reshape(-1), post), context
+    )
+    assert torch.allclose(folded["readout_m"], flat["readout_m"])
+    assert torch.allclose(folded["readout_b"], flat["readout_b"])
+
+
 @pytest.mark.timeout(120)
 def test_settle_accepts_sequence_targets() -> None:
     system = _system()
@@ -85,6 +136,7 @@ def test_settle_accepts_sequence_targets() -> None:
     nudged = system.dynamics.settle(state, system.geometry, system.substrate, target=y)
     acts = nudged.activations
     logits = acts[-1] if isinstance(acts, list) else acts
+    assert logits is not None
     assert logits.shape == (2 * T, V)
 
 
