@@ -44,8 +44,10 @@ to `TODO143.md`.
       refusal is retried; an `ok` key and an illegal refusal stay settled);
       `test_a_refusal_spends_no_measurement.py` still passes.
 - [x] A legal pair whose stale refusal is followed by a newer error or
-      timeout is classified from that later attempt, not as `refused`; the
-      loop stops requeueing a failed pair. Lock:
+      timeout is classified from that later attempt, not as `refused`; a
+      later `illegal`-caused error row is also a later attempt when the
+      live code allows the pair, so the loop stops requeueing a failed
+      pair. Lock:
       `test_a_stale_refusal_does_not_outrank_a_newer_error` in
       `test_a_legal_refusal_is_retried.py`.
 - [x] The loop queues a legal `refused` entry at `startup` and never queues
@@ -176,6 +178,7 @@ measured. That line is corrected with this draft.
 | 2026-12-15 | layout-aware fast weights | `FastWeightPlasticity.initial_psi` keeps the input row count; `step` pools node state/activity onto graphs through `layout.pool` and groups each sample's rows before the Hebbian outer product; `modulate` broadcasts via `layout.pool.broadcast`, sequence tiling, or cell tiling. `TransformerGeometry.activation_layout` now matches its token acts (vocab input, 4× FFN width, readout input); `_BoundSystemBackend` forwards filtered `edge_index`/`batch` through `KernelBackend.train_step`. The two strict xfails are removed and extended; `test_fast_weights_layout_gap.py` 6 passed and with `test_plasticity.py` 24 passed (11.8 s). |
 | 2026-12-15 | follow-up experiment round | Targeted `comp measure --seeds 2 --epochs 1` wrote ok rows for `graph_classification`, `proteins` (workers 1) and `tiny_shakespeare` (workers 2). For `memristor_simulation` at workers 1 the spawned workers were OOM-killed (`signal 9` at 0.0 s; `memory.events` `oom_kill` 476→477); single-job in-process retries (seeds 0/1, 44.5 s + 43.4 s) wrote 2 ok rows into `memristor_simulation-explore-20261215T203127.sqlite3`. Post census: 86 batches / 5,752 rows; legal 1,594 (1,557 measured, 34 blocked, 3 unattributed); illegal 786 (717 refused, 59 not_measured, 8 measured, 2 unattributed); gate PASS; 0 stale refusals; 34 legal measured fast-weight entries. Targeted batches also wrote their auto-inserted reference rows; failed pre-fix attempt rows remain as history. |
 | 2026-12-15 | follow-up gates | Static PASS (`ruff format/check` repo-wide; `pyright` 0 errors; pyright ratchet held 0/0; identity locks 107 passed, 6.4 s); affected tier 1,380 passed / 207 skipped (78.9 s); base fast suite 1,992 passed / 282 skipped (59.5 s); import-lock 9 passed (22.6 s); focused layout lock 24 passed (11.8 s); full release pass: property 2,216 passed (152.9 s), rest 128 passed / 132 skipped (23.6 s), acceleration 266 passed / 75 skipped (240.4 s), unit 848 passed (229.1 s), serial smoke ok, build/docs ok; `local gates: PASS` (`logs/todo144_followup_release_pass.log`). |
+| 2026-12-15 | classification guard | `_classify` reads an `illegal`-caused error row as a refusal only for an illegal pair: a legal pair with a stale refusal followed by a later `illegal`-caused error is classified from that attempt (`unattributed`), so the loop does not requeue a failed pair. Lock extended in `test_a_legal_refusal_is_retried.py`; focused locks 14 passed; measure suite 103 passed (101 s); `ruff format/check` and `pyright` clean on changed files; census probe: 86 batches / 5,752 rows, 0 stale refusals, gate PASS. |
 
 ## Remaining work
 

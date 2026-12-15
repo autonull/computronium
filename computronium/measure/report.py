@@ -147,7 +147,7 @@ def _classify(
             row.cause or row.status for row in non_refused if row.status != "ok"
         )
         cause = causes.most_common(1)[0][0] if causes else None
-        if cause == "illegal":
+        if cause == "illegal" and not legal:
             return "refused", cause, frozenset(), non_refused[0].error
         classification = "blocked" if cause == "instrument" else "unattributed"
         return classification, cause, frozenset(), non_refused[-1].error

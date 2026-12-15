@@ -115,14 +115,17 @@ def test_a_stale_refusal_does_not_outrank_a_newer_error() -> None:
     job = _job(_legal_fast_weight(task), task)
     refused = _row(job, "refused", _STALE_CAUSE)
     error = _row(job, "error", "runtime_error")
+    stale_error = _row(job, "error", "illegal")
 
     classification, cause, seeds, message = _classify([refused, error], legal=True)
     assert classification == "unattributed"
     assert cause == "runtime_error"
     assert seeds == frozenset()
     assert message == "runtime_error"
+    assert _classify([refused, stale_error], legal=True)[0] == "unattributed"
     assert _classify([refused], legal=True)[0] == "refused"
     assert _classify([refused, error], legal=False)[0] == "refused"
+    assert _classify([refused, stale_error], legal=False)[0] == "refused"
 
 
 def test_a_stale_refusal_of_a_legal_pair_is_retried(
