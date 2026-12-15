@@ -186,6 +186,7 @@ which is a statement about its spread, not about its verdict.
 | 2026-12-15 | thin block closed | `--timeout-s 3600`: `acrobot` seed 1 ok at 104 s, `pendulum` seed 1 ok at 154 s — slow cells, my own shorter timeouts, under the runner's 600 s default. Thin 2 → 0. Coverage gate PASS: 1,531 measured, 739 refused, 34 blocked, 9 unattributed, 67 not measured (illegal). Rows 5,636, batches 59. |
 | 2026-12-15 | committed | `a0072084` (plan) and `6cb68512` (fix); coverage gate PASS. |
 | 2026-12-15 | fast lane list regenerated | `COVERAGE=1 scripts/run_local_gates.sh` PASS (property 2208 / 287 s; primitives 128 passed, 132 skipped; acceleration 266 / 75; unit 826 / 229 s; serial smoke ok); probe 185 files, 120.4 s, 94.3% of per-test lines; base lane failed 20 tests in 14 files (13 files reach torchvision or torch_geometric; one Hypothesis deadline under load); filtered list 172 files, fast suite 1982 passed, 282 skipped in 71.2 s; coverage rose 26097 -> 26252 (37,825 statements, 69.4%), re-baselined. The list adds the four measure locks; confidence (5 unique lines / 4.5 s) and sequential verdict (0 new lines) stay below the 120 s cut. |
+| 2026-12-15 | failure map: first triage | 1,123 rows in 1,019 clusters over 44 causes: 810 declared refusals (illegal, void constraints, geometry × task, class-index, batch-layout), 168 machine/instrument (166 signal 9 from outside, 2 CUDA OOM), 69 watchdog timeouts, 51 numerical, 25 runtime_error. Two live runtime defects fixed at `4c6bdb84`: graph node `IGNORE_INDEX` (-100) reaching `closed_form_ridge`, and causal-transformer token targets `[B,T]` against `[B*T,V]` logits; `temporal_psi` and `conflict_adaptive` follow the same rules. Locks: `test_masked_target_lock` 6 passed; `test_lm_target_alignment_lock` 9 passed; graph/plasticity 44 passed; static PASS; fast suite 1984 passed, 282 skipped in 71.5 s. `comp fix` at `4c6bdb84`: both fix tests passed and both cora/tiny_shakespeare probes ok; report tests view: 2 passed, 63 batches. |
 
 ## Remaining work
 
@@ -196,10 +197,21 @@ which is a statement about its spread, not about its verdict.
   104 s and `pendulum` seed 1 at 154 s; the 120–400 s timeouts were my
   own knobs, under the runner's 600 s default. The failure map below is
   the open round.
-- **The failure map.** `comp report` names 1,123 failure rows in 1,019
-  (cause × system × task) clusters over 44 causes and 0 fix tests: every cause
-  has been recorded and none triaged into a failing test. That is a
-  defect-triage round of its own (the `comp fix` path exists and has never run).
+- **The failure map.** The first triage pass classified all 44 causes across
+  1,123 rows / 1,019 clusters: 810 are declared refusals (illegal, void
+  constraints, geometry × task shape, class-index, credit × task batch-layout),
+  168 machine/instrument (166 signal 9 kills, 2 CUDA OOM), 69 watchdog
+  timeouts, 51 numerical and 25 `runtime_error`. Two live runtime defects are
+  fixed at `4c6bdb84` with fix tests passing in the report's tests view:
+  graph node `IGNORE_INDEX` into `closed_form_ridge`, and token targets
+  `[B,T]` into causal-transformer logits. Remaining `runtime_error` cells to
+  triage: `dvs_gestures` / `causal_transformer` (patch embed expects 4-D,
+  receives 3-D), `dvs_gestures` / `conv` (out/target row mismatch),
+  `tiny_shakespeare` / `update=synaptic_intelligence` (store 120 vs grad 40),
+  `dvs_gestures` / sparse `GradientCredit` (no gradient to index 1), and
+  `digits` / `credit=random_projections` on routing (all-zero pseudo-gradient).
+  The batched graph shape rows and `tiny_shakespeare` random-projections rows
+  are stale: they pass under the current code (TODO136 F11 and `6cb68512`).
 - **The archived campaign stores.** 50 DuckDB files under `results/` (636 MB)
   have no reader: `duckdb` is not in the environment. They are the retired v1
   surface's records, archived rather than analyzed.
