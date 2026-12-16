@@ -125,8 +125,7 @@ attempts without a later ok row.
 
 None for TODO146: the failure map separates 720 expected illegal
 clusters, 298 resolved history and 19 live legal clusters; findings count
-only the 19 live. The next round reads those 19 live clusters first: the
-memristor lazy repeat kills (instrument, 7 rows), the other legal
-coverage repeat kills (6 instrument rows), and the 12 old search /
-parameter-variant failures (instrument 4, illegal 3, timeout 3,
-numerical 2).
+only the 19 live. The next round is `TODO147.md`: it fixes the explicit
+width fit (6 instrument parameter-variant cells), the first dirty code
+path, and retries those six cells under clean code. The failure map then
+reads 1,041 clusters = 720 expected, 300 resolved, 21 live legal.
