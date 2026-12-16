@@ -38,3 +38,29 @@ def test_memristor_fault_semantics_after_masked_draw() -> None:
     raw = clean._train_loader.dataset.tensors[0]  # type: ignore[attr-defined]
     assert float(raw.min()) == 0.0
     assert float(raw.max()) == 1.0
+
+
+def test_memristor_effects_apply_in_bounded_chunks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from computronium.domains.analog import MemristorSimulationTask
+
+    task = MemristorSimulationTask(
+        stuck_at_fault_rate=0.01,
+        conductance_variability=0.05,
+        non_linearity=0.0,
+    )
+    images = torch.rand(10_000, 4)
+    chunk_rows: list[int] = []
+    real = torch.randn_like
+
+    def recording(
+        tensor: torch.Tensor, *args: object, **kwargs: object
+    ) -> torch.Tensor:
+        chunk_rows.append(int(tensor.shape[0]))
+        return real(tensor, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(torch, "randn_like", recording)
+    task._apply_memristor_effects(images)
+    assert chunk_rows
+    assert max(chunk_rows) <= 4096

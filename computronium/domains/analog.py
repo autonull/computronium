@@ -71,34 +71,35 @@ class MemristorSimulationTask(DomainTask):
             tags=["analog", "memristor", "crossbar", "mnist", "simulation"],
         )
 
+    def _apply_memristor_effects(self, images: torch.Tensor) -> torch.Tensor:
+        """Apply simulated memristor crossbar effects in 4096-row chunks.
+
+        Full-dataset temporaries peaked setup at ~1.5 GB and let the host
+        OOM killer take the worker before its first batch; chunking keeps
+        the same effect semantics at ~50 MB of scratch (TODO145).
+        """
+        chunk_rows = 4096
+        for start in range(0, images.shape[0], chunk_rows):
+            chunk = images[start : start + chunk_rows]
+            noise = torch.randn_like(chunk)
+            noise.mul_(self.conductance_variability)
+            chunk.add_(noise)
+            chunk.clamp_(0, 1)
+            if self.stuck_at_fault_rate > 0:
+                fault_mask = torch.rand_like(chunk) < self.stuck_at_fault_rate
+                stuck_values = torch.randint(
+                    0, 2, (int(fault_mask.sum()),), device=chunk.device
+                )
+                chunk[fault_mask] = stuck_values.to(chunk.dtype)
+            if self.non_linearity > 0:
+                chunk.clamp_(1e-6, 1 - 1e-6)
+                chunk.copy_(
+                    torch.sigmoid(torch.logit(chunk) * (1 + self.non_linearity))
+                )
+        return images
+
     def setup(self) -> None:
         datasets = require("torchvision.datasets")
-
-        def apply_memristor_effects(images: torch.Tensor) -> torch.Tensor:
-            """Apply simulated memristor crossbar effects."""
-            # images: [B, 1, 28, 28] normalized to [0, 1]
-            # Simulate conductance variability
-            noise = torch.randn_like(images) * self.conductance_variability
-            images = (images + noise).clamp(0, 1)
-
-            # Simulate stuck-at faults (random pixels stuck at 0 or 1).
-            # Values are drawn only at fault positions: a full-shape
-            # randint over 47M pixels cost ~0.4 s of setup to serve the
-            # ~1% of sites the mask selects (TODO136 F6 profile).
-            if self.stuck_at_fault_rate > 0:
-                fault_mask = torch.rand_like(images) < self.stuck_at_fault_rate
-                stuck_values = torch.randint(
-                    0, 2, (int(fault_mask.sum()),), device=images.device
-                )
-                images[fault_mask] = stuck_values.to(images.dtype)
-
-            # Simulate non-linear I-V characteristic
-            if self.non_linearity > 0:
-                images = torch.sigmoid(
-                    torch.logit(images.clamp(1e-6, 1 - 1e-6)) * (1 + self.non_linearity)
-                )
-
-            return images
 
         transform = None
         train_ds = datasets.MNIST(
@@ -108,14 +109,16 @@ class MemristorSimulationTask(DomainTask):
             self.data_dir, train=False, download=self.download, transform=transform
         )
 
-        train_x = train_ds.data.float() / 255.0
+        train_x = train_ds.data.float()
+        train_x.div_(255.0)
         train_x = train_x.unsqueeze(1)  # [B, 1, 28, 28]
-        train_x = apply_memristor_effects(train_x)
+        train_x = self._apply_memristor_effects(train_x)
         train_y = train_ds.targets
 
-        val_x = val_ds.data.float() / 255.0
+        val_x = val_ds.data.float()
+        val_x.div_(255.0)
         val_x = val_x.unsqueeze(1)
-        val_x = apply_memristor_effects(val_x)
+        val_x = self._apply_memristor_effects(val_x)
         val_y = val_ds.targets
 
         train_ds = TensorDataset(train_x, train_y)
