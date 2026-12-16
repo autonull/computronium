@@ -121,11 +121,34 @@ def refusal_for(
 
 
 def reference_system(task: str, *, device: str = "auto") -> Coordinate:
-    """The task's starting system, or its first legal system in registry order."""
+    """The task's starting system, else its first legal repair in registry order.
+
+    The one-axis star covers most tasks. A task whose batch layout and credit
+    agree only with a companion geometry needs a two-axis repair; the repair
+    prefers the base digital substrate and moves the other axes in registry
+    order, so its first legal cell is deterministic.
+    """
     base = coordinate_for(dict(DEFAULT_AXES), task, device=device)
     for candidate in _star(task, base, device=device):
         if refusal_for(candidate, task, device=device) is None:
             return candidate
+    from itertools import combinations, product
+
+    repair_axes = [axis for axis in AXES if axis != "substrate"] + ["substrate"]
+    levels = levels_for_task(task)
+    for moved in combinations(repair_axes, 2):
+        choices = [
+            [value for value in levels[axis] if value != getattr(base, axis)]
+            for axis in moved
+        ]
+        if any(not values for values in choices):
+            continue
+        for values in product(*choices):
+            candidate = base
+            for axis, value in zip(moved, values, strict=True):
+                candidate = arm(candidate, axis, value)
+            if refusal_for(candidate, task, device=device) is None:
+                return candidate
     return base
 
 
