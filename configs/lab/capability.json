@@ -5103,7 +5103,7 @@
             "name": "noise_level"
           },
           {
-            "default": "(-1.0, 1.0)",
+            "default": "None",
             "has_default": true,
             "name": "weight_bounds"
           },

@@ -207,8 +207,8 @@ which is a statement about its spread, not about its verdict.
 
 ## Remaining work
 
-- **The coverage gate passes**: 0 thin over 73 batches / 5,657 rows:
-  1,594 legal (1,527 measured, 30 refused, 34 blocked, 3 unattributed)
+- **The coverage gate passes**: 0 thin over 86 batches / 5,752 rows:
+  1,594 legal (1,557 measured, 0 refused, 34 blocked, 3 unattributed)
   and 786 illegal (717 refused, 59 not measured, 8 measured, 2
   unattributed).
   The 2 thin entries the 2026-12-15 fix batches had created (cora and
@@ -217,8 +217,8 @@ which is a statement about its spread, not about its verdict.
   signal-9 instrument kill. The 3 legal unattributed entries are the
   stale citeseer/pubmed `closed_form_ridge` error rows and the
   optical_mnist_sim conv timeout; the 34 blocked are instrument kills.
-  The 30 legal refused are the retired `plasticity=fast_weights` pairs
-  (TODO144).
+  The 30 former legal refused `plasticity=fast_weights` pairs are now
+  measured (TODO144).
 - **The failure map's runtime_error round is closed.** The first triage
   classified all 44 causes across 1,123 rows / 1,019 clusters: 810
   declared refusals, 168 machine/instrument (166 signal 9 kills, 2 CUDA

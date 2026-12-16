@@ -155,7 +155,9 @@ class SubstrateSpec:
             config.precision, NumericRepresentation.REAL
         )
         # Complex substrate is emulated via float32 with a special flag
-        if config.precision == "float32" and getattr(config, "_complex_emulated", False):
+        if config.precision == "float32" and getattr(
+            config, "_complex_emulated", False
+        ):
             numeric = NumericRepresentation.COMPLEX
         if config.substrate_type == SubstrateType.TERNARY:
             numeric = NumericRepresentation.TERNARY
