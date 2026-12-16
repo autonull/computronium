@@ -15,6 +15,8 @@ row and its justification.
 
 from __future__ import annotations
 
+import re
+
 from computronium.experiment.legality.classify import (
     DEFECT_REGISTRY,
 )
@@ -73,7 +75,10 @@ def _declared_specs() -> list[ConstraintSpec]:
 
 def _first_keyword(spec: ConstraintSpec, keywords: tuple[str, ...]) -> str | None:
     text = f"{spec.description} {spec.predicate}".lower()
-    return next((kw for kw in keywords if kw in text), None)
+    return next(
+        (kw for kw in keywords if re.search(rf"\b{re.escape(kw)}\b", text) is not None),
+        None,
+    )
 
 
 class TestLegalityBoundary:

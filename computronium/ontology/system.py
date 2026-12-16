@@ -72,6 +72,7 @@ _ADOPTED_DECLARED_RULES: Final[frozenset[str]] = frozenset({
     "diffusion_dynamics_credit",
     "routing_geometry_random_projections",
     "pc_alm_credit_dynamics",
+    "estimator_credit_requires_instantaneous_dynamics",
 })
 
 # Declared structural voids: credits that assume sample-mode activations cannot
@@ -492,6 +493,18 @@ def stability_ceiling(dynamics: str, knob: str) -> float | None:
 # writes; with any other dynamics it degenerates to a zero update.
 PC_ALM_DUAL_CREDITS: Final[frozenset[str]] = frozenset({"pc_alm"})
 PC_ALM_CREDIT_DYNAMICS: Final[frozenset[str]] = frozenset({"pc_alm"})
+#: Estimator credits evaluate the geometry's forward closure at ``(x, y)`` and
+#: never read the settled state. Measured 2026-12-16: ``forward_tangent`` on
+#: ``recurrent+instantaneous`` and ``recurrent+diffusion`` gives bit-identical
+#: pseudo-gradients, so a settling dynamics is inert in the estimator update.
+#: The family declares its compatibility here: instantaneous only.
+ESTIMATOR_CREDITS: Final[frozenset[str]] = frozenset({
+    "forward_tangent",
+    "score_function",
+    "zeroth_order",
+    "surrogate",
+})
+INSTANTANEOUS_DYNAMICS: Final[frozenset[str]] = frozenset({"instantaneous"})
 # Fast-weight plasticity modulates per-sample activations ``[B, fw_dim]``;
 # these geometries give per-cell (nca/ntm) or tiled (tile/tile_mesh)
 # activations instead.
@@ -504,6 +517,8 @@ NO_FAST_WEIGHT_GEOMETRIES: Final[frozenset[str]] = frozenset({
 
 __all__ = [
     "ATTENTION_INCOMPATIBLE_CREDITS",
+    "ESTIMATOR_CREDITS",
+    "INSTANTANEOUS_DYNAMICS",
     "LOCAL_STACK_CREDITS",
     "LOCAL_STACK_GEOMETRIES",
     "NO_FAST_WEIGHT_GEOMETRIES",

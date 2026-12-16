@@ -74,11 +74,14 @@ None for TODO149's decision: all 64 active digital primitives have a
 current-code legal measured cell through the companion exercise gate. The
 next round reads first:
 
-- **Viability of the 2 at-chance rung-1 cells.** `recurrent + diffusion +
-  forward_tangent` (0.086) and `feedforward + spike_integration +
-  target_inversion` (0.078) are coordinate rows after one epoch. A rung-2
-  probe (label channel, non-zero update, 3-point ladder) decides whether
-  they are defects, coordinate results or capability gaps.
+- **The 2 at-chance rung-1 cells were read in TODO150.** `recurrent +
+  diffusion + forward_tangent` (0.086) was a defect: the estimator credit
+  ignores the settle, so the rule `estimator_credit_requires_instantaneous_dynamics`
+  now refuses it, and the diffusion companion is `recurrent + diffusion +
+  homeostatic` (batch `todo150-diffusion-homeostatic-explore`, 2 ok rows).
+  `feedforward + spike_integration + target_inversion` reads the dynamics
+  (pseudo-gradients move with the settle) and remains a rung-1 coordinate
+  row; a rung-2 ladder decides viability.
 - **The 10 live legal failure clusters from TODO148** remain unchanged:
   3 `illegal` `digits` `pc_alm` parameter boxes (`TODO128` R3),
   2 `numerical` `digits` `lazy` cells, 3 `timeout` clusters and

@@ -72,6 +72,8 @@ from computronium.experiment.schema.registries import (
 from computronium.ontology.dynamics import SETTLE_STEP_DEFAULT, settle_step_default
 from computronium.ontology.system import (
     ATTENTION_INCOMPATIBLE_CREDITS,
+    ESTIMATOR_CREDITS,
+    INSTANTANEOUS_DYNAMICS,
     LOCAL_STACK_CREDITS,
     LOCAL_STACK_GEOMETRIES,
     NCA_CELL_MODE_CREDITS,
@@ -1597,6 +1599,29 @@ CONSTRAINTS = [
         predicate=or_(
             not_in(var("credit"), const(sorted(PC_ALM_DUAL_CREDITS))),
             in_(var("dynamics"), const(sorted(PC_ALM_CREDIT_DYNAMICS))),
+        ),
+        proof_kind=ProofKind.TYPE_MISMATCH,
+        origin="DECLARED",
+    ),
+    # Credit-Dynamics: the estimator family evaluates the geometry's forward
+    # closure at (x, y) and never reads the settled state. Measured
+    # 2026-12-16: forward_tangent on recurrent+instantaneous and
+    # recurrent+diffusion gives bit-identical pseudo-gradients, so a settling
+    # dynamics is inert in the estimator update. The family declares its
+    # compatibility: instantaneous only.
+    ConstraintSpec(
+        name="estimator_credit_requires_instantaneous_dynamics",
+        kind=ConstraintKind.VOID,
+        description=(
+            "Estimator credits ("
+            + ", ".join(sorted(ESTIMATOR_CREDITS))
+            + ") evaluate the geometry forward and ignore the settle; only "
+            + ", ".join(sorted(INSTANTANEOUS_DYNAMICS))
+            + " dynamics is compatible"
+        ),
+        predicate=or_(
+            not_in(var("credit"), const(sorted(ESTIMATOR_CREDITS))),
+            in_(var("dynamics"), const(sorted(INSTANTANEOUS_DYNAMICS))),
         ),
         proof_kind=ProofKind.TYPE_MISMATCH,
         origin="DECLARED",

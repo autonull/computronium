@@ -246,6 +246,14 @@ _RULE_CASES = (
         "FAST_WEIGHT_TRIGGER",
         "not_in",
     ),
+    _RuleCase(
+        "estimator_credit_requires_instantaneous_dynamics",
+        "credit",
+        "ESTIMATOR_CREDITS",
+        "dynamics",
+        "INSTANTANEOUS_DYNAMICS",
+        "in",
+    ),
 )
 
 # Trigger sets that are a literal of the row (one value or the dependent axis'
