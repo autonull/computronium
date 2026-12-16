@@ -127,7 +127,7 @@ def code_fingerprint(
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
-def _git(root: Path, *args: str) -> str:
+def _git(root: Path, *args: str, strip: bool = True) -> str:
     git = shutil.which("git")
     if git is None:
         return ""
@@ -141,7 +141,11 @@ def _git(root: Path, *args: str) -> str:
         )
     except OSError, subprocess.TimeoutExpired:
         return ""
-    return result.stdout.strip() if result.returncode == 0 else ""
+    if result.returncode != 0:
+        return ""
+    if strip:
+        return result.stdout.strip()
+    return result.stdout.rstrip("\n")
 
 
 def _torch_info() -> tuple[str, str]:
@@ -158,7 +162,7 @@ def code_version_details(root: Path | None = None) -> dict[str, object]:
     commit = _git(base, "rev-parse", "HEAD") or "nogit"
     dirty: list[tuple[str, str]] = []
     for line in _git(
-        base, "status", "--porcelain", "--untracked-files=all"
+        base, "status", "--porcelain", "--untracked-files=all", strip=False
     ).splitlines():
         path = line[3:].strip() if len(line) > 3 else ""
         if " -> " in path:

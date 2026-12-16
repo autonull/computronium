@@ -112,3 +112,24 @@ def test_documentation_changes_do_not_move_the_fingerprint() -> None:
         )
         != base
     )
+
+
+def test_the_first_dirty_code_path_is_in_the_version(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Git porcelain keeps its leading status space: the first path still counts."""
+    from computronium.measure import batch as batch_module
+
+    target = tmp_path / "computronium" / "measure" / "batch.py"
+    target.parent.mkdir(parents=True)
+    target.write_text("dirty", encoding="utf-8")
+
+    def fake_git(root: Path, *args: str, strip: bool = True) -> str:
+        _ = root, strip
+        if args[:1] == ("rev-parse",):
+            return "abc"
+        return " M computronium/measure/batch.py\n?? README.md\n"
+
+    monkeypatch.setattr(batch_module, "_git", fake_git)
+    details = batch_module.code_version_details(tmp_path)
+    assert details["dirty_code"] == ["computronium/measure/batch.py"]
