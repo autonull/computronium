@@ -424,6 +424,22 @@ def _fit_geometry(
 
     if param_budget <= 0:
         return build(0)
+    if isinstance(mapping.get("hidden_dim"), int | float):
+        smallest = build_geometry_config(
+            {**mapping, "hidden_dim": _min_explicit_width(mapping, topology)},
+            topology=topology,
+            input_shape=input_shape,
+            output_dim=output_dim,
+            param_budget=param_budget,
+        )
+        return _fit_explicit_width(
+            mapping,
+            topology=topology,
+            input_shape=input_shape,
+            output_dim=output_dim,
+            param_budget=param_budget,
+            fallback=smallest,
+        )
     lo, hi, best = 1, param_budget, None
     smallest = build(lo)
     while lo <= hi:
@@ -486,6 +502,40 @@ def _fit_tile_compression(
     return best or smallest
 
 
+def _min_explicit_width(mapping: Mapping[str, object], topology: str) -> int:
+    """The smallest valid explicit width for this topology."""
+    if topology in {"attention", "causal_transformer"}:
+        num_heads = mapping.get("num_heads", 1)
+        heads = max(1, int(num_heads)) if isinstance(num_heads, int | float) else 1
+        head_dim = mapping.get("head_dim")
+        if isinstance(head_dim, int | float) and head_dim > 0:
+            return max(1, heads * int(head_dim))
+        return heads
+    return 1
+
+
+def _explicit_candidate(
+    mapping: Mapping[str, object],
+    *,
+    topology: str,
+    input_shape: tuple[int, ...],
+    output_dim: int,
+    param_budget: int,
+    value: int,
+) -> tuple[GeometryConfig, int] | None:
+    try:
+        candidate = build_geometry_config(
+            {**mapping, "hidden_dim": value},
+            topology=topology,
+            input_shape=input_shape,
+            output_dim=output_dim,
+            param_budget=param_budget,
+        )
+        return candidate, geometry_param_count(candidate)
+    except ValueError, RuntimeError:
+        return None
+
+
 def _fit_explicit_width(
     mapping: Mapping[str, object],
     *,
@@ -497,33 +547,54 @@ def _fit_explicit_width(
 ) -> GeometryConfig:
     """The largest explicit ``hidden_dim`` whose built geometry fits the budget.
 
-    A cell that fixes its width bypasses the derived search, so the ceiling
-    must shrink the width it was handed. Returns ``fallback`` (its tightest
-    build) when the mapping fixes no width or no width fits.
+    An exponential search starts at the smallest valid width, so the raw huge
+    width is never built. A candidate is built for ground-truth counting, but
+    only at widths near the fit.
     """
     width = mapping.get("hidden_dim")
     if not isinstance(width, int | float):
         return fallback
-    lo, hi, best = 1, int(width) - 1, None
-    while lo <= hi:
-        mid = (lo + hi) // 2
-        try:
-            candidate = build_geometry_config(
-                {**mapping, "hidden_dim": mid},
-                topology=topology,
-                input_shape=input_shape,
-                output_dim=output_dim,
-                param_budget=param_budget,
-            )
-            count = geometry_param_count(candidate)
-        except ValueError, RuntimeError:
-            hi = mid - 1
+    max_width = max(1, int(width))
+    min_width = _min_explicit_width(mapping, topology)
+    if min_width > max_width:
+        return fallback
+    best: GeometryConfig | None = None
+    low = 0
+    high = min_width
+    while high <= max_width:
+        outcome = _explicit_candidate(
+            mapping,
+            topology=topology,
+            input_shape=input_shape,
+            output_dim=output_dim,
+            param_budget=param_budget,
+            value=high,
+        )
+        if outcome is None or outcome[1] > param_budget:
+            break
+        best = outcome[0]
+        low = high
+        if high == max_width:
+            return best
+        high = min(max_width, max(high + 1, high * 2))
+    if high > max_width:
+        return best or fallback
+    left, right = low + 1, high - 1
+    while left <= right:
+        mid = (left + right) // 2
+        outcome = _explicit_candidate(
+            mapping,
+            topology=topology,
+            input_shape=input_shape,
+            output_dim=output_dim,
+            param_budget=param_budget,
+            value=mid,
+        )
+        if outcome is None or outcome[1] > param_budget:
+            right = mid - 1
             continue
-        if count <= param_budget:
-            best = candidate
-            lo = mid + 1
-        else:
-            hi = mid - 1
+        best = outcome[0]
+        left = mid + 1
     return best or fallback
 
 
