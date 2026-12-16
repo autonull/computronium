@@ -80,8 +80,9 @@ next round reads first:
   now refuses it, and the diffusion companion is `recurrent + diffusion +
   homeostatic` (batch `todo150-diffusion-homeostatic-explore`, 2 ok rows).
   `feedforward + spike_integration + target_inversion` reads the dynamics
-  (pseudo-gradients move with the settle) and remains a rung-1 coordinate
-  row; a rung-2 ladder decides viability.
+  (pseudo-gradients move with the settle); its rung-2 ladder was read in
+  TODO151 (best `credit.feedback_scale=0.1` at 0.219444 / 0.144444 vs floor
+  0.100), a provisional coordinate.
 - **The 10 live legal failure clusters from TODO148** remain unchanged:
   3 `illegal` `digits` `pc_alm` parameter boxes (`TODO128` R3),
   2 `numerical` `digits` `lazy` cells, 3 `timeout` clusters and

@@ -75,10 +75,12 @@ None for TODO150's decision: the estimator family refuses a settling
 dynamics, the invalid cell is replaced, and the exercise gate still covers
 all 64 active digital primitives. The next round reads first:
 
-- **Viability of `spike_integration + target_inversion`.** Its dynamics
-  reaches the credit, so the 0.0778 rung-1 row is a coordinate; the prior
-  4-epoch row at `digits-explore-20261212T232657` reads 0.1306 (floor
-  0.100). A rung-2 ladder decides viability; it is not a negative claim.
+- **Viability of `spike_integration + target_inversion` was read in
+  TODO151.** The rung-2 ladder on `credit.feedback_scale` (0.001 / 0.01 /
+  0.1, digits, L1, 4 epochs) read 0.086111 / 0.102778 / 0.219444 on seed
+  0 and confirmed the best point 0.1 on seed 1 at 0.144444, both above the
+  0.100 floor. The cell is a provisional coordinate, not a claim; the best
+  point is at the ladder's upper edge.
 - **Capability gap: a settle-aware estimator.** The estimator family has
   O(1)-memory unbiased gradients only for `instantaneous` dynamics. A
   differentiable settle or implicit-function estimator would unlock a
