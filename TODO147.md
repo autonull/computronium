@@ -122,7 +122,7 @@ After the fix and retries, the map has 1,041 clusters / 21 live legal.
 | 3 | dirty code version | first `git status --porcelain` line lost its leading status space | `_git(..., strip=False)` for status; lock `test_the_first_dirty_code_path_is_in_the_version` |
 | 4 | retry round | six instrument cells were live legal failures | retry under clean `9a64e51a6bd3`: 1f1 and 79e ok; fb4/b58 shape error; 9d0 numerical; d54 timeout |
 | 5 | final map | 1,041 clusters = 720 expected, 300 resolved, 21 live | live causes instrument 11, illegal 3, timeout 3, numerical 2, error 2; probe log above |
-| 6 | close-out | plan and handoff | `TODO146.md` points to `TODO147.md`; `TODO147.md` names the next round |
+| 6 | close-out | plan and handoff | `TODO146.md` points to `TODO147.md`; `TODO147.md` names the next round (`TODO148.md`) |
 
 ## Non-goals (closed — do not re-litigate)
 
@@ -150,8 +150,9 @@ After the fix and retries, the map has 1,041 clusters / 21 live legal.
 
 None for TODO147: the explicit width fit no longer builds the raw width,
 the first dirty code path moves the version, and the retried instrument
-cells are resolved or named. The next round reads the 21 live legal
-clusters first:
+cells are resolved or named. The next round is `TODO148.md`; it reads the
+21 live legal clusters first. After that read, 11 are resolved and the map
+reads 1,041 clusters = 720 expected, 311 resolved, 10 live. The 21 were:
 
 - 11 `instrument` clusters: the memristor `dynamics=lazy` repeat kills
   (7 rows), six legal coverage-pair repeat kills, and four `digits`
