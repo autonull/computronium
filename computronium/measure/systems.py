@@ -21,6 +21,8 @@ if TYPE_CHECKING:
 __all__ = [
     "AXES",
     "arm",
+    "companion_repair",
+    "companion_systems",
     "coordinate_for",
     "declared_step_size",
     "every_option_systems",
@@ -165,6 +167,119 @@ def one_axis_systems(
     if not legal_only:
         return systems
     return [s for s in systems if refusal_for(s, task, device=device) is None]
+
+
+def _repair_plan(
+    reference: Coordinate,
+    levels: Mapping[str, list[str]],
+    axis: str,
+    value: str,
+    extra: tuple[str, ...],
+) -> tuple[tuple[str, ...], list[list[str]]] | None:
+    moved = tuple(a for a in AXES if a == axis or a in extra)
+    choices: list[list[str]] = []
+    for a in moved:
+        if a == axis:
+            choices.append([value])
+            continue
+        alternatives = [v for v in levels.get(a, []) if v != getattr(reference, a)]
+        if not alternatives:
+            return None
+        choices.append(alternatives)
+    return moved, choices
+
+
+def _apply_moves(
+    reference: Coordinate, moved: Sequence[str], values: Sequence[str]
+) -> Coordinate:
+    candidate = reference
+    for a, chosen in zip(moved, values, strict=True):
+        candidate = arm(candidate, a, chosen)
+    return candidate
+
+
+def companion_repair(
+    task: str,
+    axis: str,
+    value: str,
+    reference: Coordinate | None = None,
+    *,
+    device: str = "auto",
+) -> Coordinate | None:
+    """The first legal cell that sets one axis value the one-axis star misses.
+
+    The target axis is held at ``value``; companion axes move only as many as
+    needed, non-substrate axes in registry order before the substrate, so the
+    digital base stays in place when it can. Returns ``None`` when no companion
+    repair is legal or the value is not declared for the task.
+    """
+    from itertools import combinations, product
+
+    if axis not in AXES:
+        msg = f"unknown axis {axis!r}; the axes are {AXES}"
+        raise KeyError(msg)
+    ref = reference_system(task, device=device) if reference is None else reference
+    levels = levels_for_task(task)
+    if value not in levels.get(axis, []):
+        return None
+    ordered = [a for a in AXES if a not in {axis, "substrate"}]
+    if axis != "substrate":
+        ordered.append("substrate")
+    for extra_count in range(len(ordered) + 1):
+        for extra in combinations(ordered, extra_count):
+            plan = _repair_plan(ref, levels, axis, value, extra)
+            if plan is None:
+                continue
+            moved, choices = plan
+            for values in product(*choices):
+                candidate = _apply_moves(ref, moved, values)
+                if refusal_for(candidate, task, device=device) is None:
+                    return candidate
+    return None
+
+
+def companion_systems(
+    task: str,
+    reference: Coordinate | None = None,
+    *,
+    targets: Sequence[tuple[str, str]] | None = None,
+    device: str = "auto",
+) -> list[Coordinate]:
+    """One legal companion repair per axis value the one-axis star cannot reach.
+
+    A value counts as reached only when a legal one-axis cell sets it. A
+    ``targets`` list restricts the search to named axis values; the default is
+    every declared value the star cannot reach. The repairs are deduplicated by
+    cell key; a single cell can cover more than one missed value
+    (``dynamics=pc_alm`` and ``credit=pc_alm`` share one).
+    """
+    ref = reference_system(task, device=device) if reference is None else reference
+    levels = levels_for_task(task)
+    present = {
+        (axis, str(getattr(system, axis)))
+        for system in _star(task, ref, device=device)
+        if refusal_for(system, task, device=device) is None
+        for axis in AXES
+    }
+    candidates = (
+        [(axis, value) for axis in AXES for value in levels.get(axis, [])]
+        if targets is None
+        else [(str(axis), str(value)) for axis, value in targets]
+    )
+    repairs: list[Coordinate] = []
+    seen: set[str] = set()
+    for axis, value in candidates:
+        if (axis, value) in present:
+            continue
+        candidate = companion_repair(task, axis, value, ref, device=device)
+        if candidate is None:
+            continue
+        key = candidate.cell_key()
+        if key in seen:
+            continue
+        seen.add(key)
+        repairs.append(candidate)
+    return repairs
 
 
 def every_option_systems(
