@@ -1449,6 +1449,23 @@ CONSTRAINTS = [
         proof_kind=ProofKind.TYPE_MISMATCH,
         origin="DECLARED",
     ),
+    # Dynamics-Credit: diffusion settles one batch; a time-major credit asks
+    # the composer for a sequence geometry, which unrolls a second time axis.
+    ConstraintSpec(
+        name="diffusion_dynamics_sequence_credit",
+        kind=ConstraintKind.VOID,
+        description=(
+            "Diffusion dynamics settle one batch; a time-major credit ("
+            + ", ".join(_sequence_credits())
+            + ") requires a sequence geometry"
+        ),
+        predicate=or_(
+            not_(eq(var("dynamics"), const("diffusion"))),
+            not_in(var("credit"), const(list(_sequence_credits()))),
+        ),
+        proof_kind=ProofKind.TYPE_MISMATCH,
+        origin="DECLARED",
+    ),
     # Dynamics-Credit: spike_integration needs temporal trace or target inversion credit
     ConstraintSpec(
         name="spike_integration_credit",
