@@ -11,6 +11,12 @@ unfinished, stored price 2,231.6 s. The 34 blocked are all instrument
 kills; the 3 unattributed are two ``closed_form_ridge`` graph runtime
 errors and one ``conv`` timeout. The failure map has 1,036 clusters;
 259 have a later ok row for the same task/system, 777 do not.
+
+After the round (``da7cd885``): 102 batches, 5,900 rows; 1,594 legal
+measured; gate PASS; 0 legal unfinished; failure clusters 1,037, 298
+resolved with a later ok row / 739 without; unresolved error/timeout
+rows: instrument 17, numerical 2, runtime_error 3, timeout 3 (plus 70
+illegal errors).
 """
 
 from __future__ import annotations

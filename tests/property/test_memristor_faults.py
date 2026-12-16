@@ -50,6 +50,7 @@ def test_memristor_effects_apply_in_bounded_chunks(
         conductance_variability=0.05,
         non_linearity=0.0,
     )
+    torch.manual_seed(0)
     images = torch.rand(10_000, 4)
     chunk_rows: list[int] = []
     real = torch.randn_like
