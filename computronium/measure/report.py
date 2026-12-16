@@ -49,6 +49,13 @@ _UNFINISHED: frozenset[str] = frozenset({
     "unattributed",
 })
 
+#: Failure-map display order: live legal failures first, history after.
+_FAILURE_STATE_ORDER: dict[str, int] = {
+    "live": 0,
+    "resolved": 1,
+    "expected": 2,
+}
+
 
 def counts(snapshots: Sequence[BatchSnapshot]) -> dict[str, object]:
     """Outcome counts over every result row in the scanned files."""
@@ -333,10 +340,79 @@ def coverage_gate(entries: Sequence[Mapping[str, object]]) -> dict[str, object]:
     }
 
 
-def _failure_map(snapshots: Sequence[BatchSnapshot]) -> list[dict[str, object]]:
+def _failure_index(
+    entries: Sequence[Mapping[str, object]] | None,
+) -> dict[tuple[str, str], Mapping[str, object]] | None:
+    if entries is None:
+        return None
+    return {
+        (str(entry.get("task")), str(entry.get("system_hash"))): entry
+        for entry in entries
+    }
+
+
+def _failure_legal(
+    task: str,
+    system_key: tuple[str, str],
+    system: Mapping[str, object],
+    index: Mapping[tuple[str, str], Mapping[str, object]] | None,
+) -> bool:
+    if index is None:
+        return True
+    entry = index.get(system_key)
+    if entry is not None:
+        return bool(entry.get("legal", True))
+    from computronium.experiment.schema.coordinate import Coordinate
+    from computronium.measure.systems import refusal_for
+
+    return refusal_for(Coordinate.from_dict(dict(system)), task) is None
+
+
+def _record_failure(
+    clusters: dict[tuple[str, str, str], dict[str, object]],
+    systems: dict[tuple[str, str, str], Mapping[str, object]],
+    snap: BatchSnapshot,
+    row: Result,
+) -> None:
     from computronium.experiment.schema.coordinate import DEFAULT_AXES
 
+    key = (row.cause or row.status, row.task, row.system_hash)
+    cluster = clusters.get(key)
+    if cluster is None:
+        option = ";".join(
+            f"{axis}={row.system.get(axis)}"
+            for axis in DEFAULT_AXES
+            if row.system.get(axis) not in {None, DEFAULT_AXES[axis]}
+        )
+        cluster = {
+            "cause": key[0],
+            "task": row.task,
+            "option": option or "reference",
+            "system_hash": row.system_hash,
+            "count": 0,
+            "error": row.error,
+            "batches": [],
+            "versions": [],
+            "state": "live",
+        }
+        clusters[key] = cluster
+        systems[key] = row.system
+    cluster["count"] = int(cast("int", cluster["count"])) + 1
+    batches = cast("list[str]", cluster["batches"])
+    if snap.id not in batches:
+        batches.append(snap.id)
+    versions = cast("list[str]", cluster["versions"])
+    if snap.version not in versions:
+        versions.append(snap.version)
+
+
+def _failure_map(
+    snapshots: Sequence[BatchSnapshot],
+    entries: Sequence[Mapping[str, object]] | None = None,
+) -> list[dict[str, object]]:
+    index = _failure_index(entries)
     clusters: dict[tuple[str, str, str], dict[str, object]] = {}
+    systems: dict[tuple[str, str, str], Mapping[str, object]] = {}
     latest_ok: dict[tuple[str, str], str] = {}
     latest_failed: dict[tuple[str, str], str] = {}
     for snap in snapshots:
@@ -349,42 +425,24 @@ def _failure_map(snapshots: Sequence[BatchSnapshot]) -> list[dict[str, object]]:
                 continue
             if created >= latest_failed.get(system_key, ""):
                 latest_failed[system_key] = created
-            key = (row.cause or row.status, row.task, row.system_hash)
-            option = ";".join(
-                f"{axis}={row.system.get(axis)}"
-                for axis in DEFAULT_AXES
-                if row.system.get(axis) not in {None, DEFAULT_AXES[axis]}
-            )
-            cluster = clusters.setdefault(
-                key,
-                {
-                    "cause": key[0],
-                    "task": row.task,
-                    "option": option or "reference",
-                    "system_hash": row.system_hash,
-                    "count": 0,
-                    "error": row.error,
-                    "batches": [],
-                    "versions": [],
-                    "resolved": False,
-                },
-            )
-            cluster["count"] = int(cast("int", cluster["count"])) + 1
-            batches = cast("list[str]", cluster["batches"])
-            if snap.id not in batches:
-                batches.append(snap.id)
-            versions = cast("list[str]", cluster["versions"])
-            if snap.version not in versions:
-                versions.append(snap.version)
-    for cluster in clusters.values():
-        system_key = (str(cluster["task"]), str(cluster["system_hash"]))
-        cluster["resolved"] = system_key in latest_ok and latest_ok[
+            _record_failure(clusters, systems, snap, row)
+    for key, cluster in clusters.items():
+        task = str(cluster["task"])
+        system_key = (task, str(cluster["system_hash"]))
+        resolved = system_key in latest_ok and latest_ok[
             system_key
         ] >= latest_failed.get(system_key, "")
+        legal = _failure_legal(task, system_key, systems[key], index)
+        if resolved:
+            cluster["state"] = "resolved"
+        elif legal:
+            cluster["state"] = "live"
+        else:
+            cluster["state"] = "expected"
     return sorted(
         clusters.values(),
         key=lambda c: (
-            1 if c.get("resolved") else 0,
+            _FAILURE_STATE_ORDER.get(str(c.get("state")), 3),
             -int(cast("int", c["count"])),
             str(c["cause"]),
             str(c["task"]),
@@ -552,7 +610,7 @@ def build_report(
     )
     entries = coverage_entries(snapshots, chosen) if chosen else []
     gate = coverage_gate(entries)
-    failures = _failure_map(snapshots)
+    failures = _failure_map(snapshots, entries)
     best = _best_per_task(snapshots)
     classified = sum(
         int(n)
@@ -587,7 +645,7 @@ def build_report(
         + (f" effect {claim['effect']}" if claim.get("effect") is not None else "")
         for claim in cast("list[dict[str, object]]", claims_section["claims"])
     )
-    live_failures = [failure for failure in failures if not failure.get("resolved")]
+    live_failures = [failure for failure in failures if failure.get("state") == "live"]
     if live_failures:
         findings.append(
             f"{len(live_failures)} live failure cluster(s); "
@@ -657,7 +715,11 @@ def render_report_md(report: Mapping[str, object]) -> str:
             [
                 (
                     f"{f.get('cause')} × {f.get('task')} × {f.get('option', '')}"
-                    + (" — resolved" if f.get("resolved") else ""),
+                    + (
+                        f" — {f.get('state')}"
+                        if f.get("state") not in {None, "live"}
+                        else ""
+                    ),
                     f"x{f.get('count')} — {_md_cell(str(f.get('error') or '')[:80])}",
                 )
                 for f in failures
@@ -811,12 +873,13 @@ def render_report_html(report: Mapping[str, object]) -> str:
             ],
         )
         + _html_table(
-            ["cause", "task", "option", "count", "representative error"],
+            ["cause", "task", "option", "state", "count", "representative error"],
             [
                 (
                     _esc(f.get("cause")),
                     _esc(f.get("task")),
                     _esc(f.get("option")),
+                    _esc(f.get("state", "live")),
                     _esc(f.get("count")),
                     _esc(str(f.get("error") or "")[:160]),
                 )
@@ -947,7 +1010,7 @@ def _failures_page(
             _esc(failure["cause"]),
             _esc(failure["task"]),
             _esc(failure.get("option", "")),
-            _esc("resolved" if failure.get("resolved") else "live"),
+            _esc(failure.get("state", "live")),
             _esc(failure["count"]),
             _esc(str(failure["error"] or "")[:160]),
             _evidence_link(

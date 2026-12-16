@@ -52,7 +52,7 @@ def test_a_later_ok_row_resolves_the_cluster() -> None:
     ]
     failures = _failure_map([_snap(rows)])  # type: ignore[arg-type]
     assert len(failures) == 1
-    assert failures[0]["resolved"] is True
+    assert failures[0]["state"] == "resolved"
 
 
 def test_an_earlier_ok_row_does_not_resolve_a_later_failure() -> None:
@@ -61,13 +61,13 @@ def test_an_earlier_ok_row_does_not_resolve_a_later_failure() -> None:
         _row("error", created="2026-12-16T00:00:00", cause="runtime_error"),
     ]
     failures = _failure_map([_snap(rows)])  # type: ignore[arg-type]
-    assert failures[0]["resolved"] is False
+    assert failures[0]["state"] == "live"
 
 
 def test_a_cluster_without_a_later_ok_row_is_live() -> None:
     rows = [_row("error", created="2026-12-12T00:00:00", cause="runtime_error")]
     failures = _failure_map([_snap(rows)])  # type: ignore[arg-type]
-    assert failures[0]["resolved"] is False
+    assert failures[0]["state"] == "live"
 
 
 def test_live_clusters_sort_before_resolved_history() -> None:
@@ -83,5 +83,5 @@ def test_live_clusters_sort_before_resolved_history() -> None:
     live = [_row("error", created="2026-12-16T00:00:00", cause="timeout", hash_="live")]
     failures = _failure_map([_snap(count + live)])  # type: ignore[arg-type]
     assert [failure["cause"] for failure in failures] == ["timeout", "runtime_error"]
-    assert failures[0]["resolved"] is False
-    assert failures[1]["resolved"] is True
+    assert failures[0]["state"] == "live"
+    assert failures[1]["state"] == "resolved"

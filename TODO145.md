@@ -241,7 +241,7 @@ fixed with its lock.
 
 - **The deferred legality work stays separate.** The 56-row legality
   drift and the 8 stored illegal measured rows remain `TODO128` R3's.
-- **The new report views are available for the next round.** A future
-  round reads live clusters (739) before resolved history (298) and the
-  17 instrument, 3 `runtime_error`, 3 timeout and 2 numerical unresolved
-  non-ok rows before opening a new plan.
+- **The next round is `TODO146.md`.** It separates the 739 live clusters
+  into 720 expected illegal, 298 resolved history and 19 live legal
+  clusters; the next round reads those 19 live clusters (instrument 11,
+  illegal 3, timeout 3, numerical 2) before opening a new plan.

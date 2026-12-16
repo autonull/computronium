@@ -238,9 +238,11 @@ descriptive, not a claim.
    once while the latest attempt predates the current code; a repeat failure
    under the current code is a live defect or capability gap, not a permanent
    blocked row. For run-level symptoms (task count, fidelity count, worker
-   crashes, dedup), use `comp report` — its failures view names the clusters
-   and marks a cluster resolved when the same task/system has a later ok row;
-   its tests view names the fix outcomes.
+   crashes, dedup), use `comp report` — its failures view names each
+   cluster's state: **live** legal failures, **resolved** clusters with a
+   later ok row, and **expected** illegal refusals (a box statement, not a
+   live failure). Its findings count only live legal clusters; its tests
+   view names the fix outcomes.
 3. **FIX** — Only a named defect. Correctness or infrastructure, never a knob
    sweep: tuning belongs to the ladder, not to the fix. If the cause is not
    found before the rung watchdog, file the symptom with a failing test and stop.
