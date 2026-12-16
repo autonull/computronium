@@ -6,8 +6,8 @@ coverage-pair kills and the memristor ``dynamics=lazy`` seed 1 kill.
 Fixing the odd-width sinusoidal positional encoding resolved the
 causal-transformer shape errors and their earlier instrument kills.
 
-Measured 2026-12-16: 1,041 clusters = 720 expected, 311 resolved, 10 live.
-The 10 live legal clusters are 3 illegal ``digits`` pc_alm boxes, 2 old
+Measured 2026-12-16: 1,077 clusters = 756 expected, 311 resolved, 10
+live. The 10 live legal clusters are 3 illegal ``digits`` pc_alm boxes, 2 old
 instrument kills superseded by the numerical/timeout repeats, 2 numerical
 ``lazy`` cells and 3 timeouts.
 """
