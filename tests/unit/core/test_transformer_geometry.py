@@ -44,6 +44,20 @@ def _geometry():
     )
 
 
+def test_an_odd_width_builds_a_positional_encoding():
+    """An odd d_model fills the last sinusoidal column with sin.
+
+    The width fit can pick the head count as an odd ``hidden_dim``.
+    """
+    g = geometry_from_config(
+        GeometryConfig.causal_transformer(
+            vocab_size=10, d_model=3, n_layers=1, n_heads=3, seq_len=4
+        )
+    )
+    ids = torch.randint(0, 10, (2, 4))
+    assert g.forward(ids, DigitalSubstrate()).shape == (8, 10)
+
+
 def test_acts_aligned_to_weight_transitions():
     g = _geometry()
     subs = DigitalSubstrate()

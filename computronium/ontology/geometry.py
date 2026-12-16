@@ -1526,7 +1526,7 @@ def _sinusoidal_pe(seq_len: int, d_model: int) -> Tensor:
         torch.arange(0, d_model, 2, dtype=torch.float) * (-math.log(10000.0) / d_model)
     )
     pe[:, 0::2] = torch.sin(pos * div)
-    pe[:, 1::2] = torch.cos(pos * div)
+    pe[:, 1::2] = torch.cos(pos * div[: d_model // 2])
     return pe
 
 
