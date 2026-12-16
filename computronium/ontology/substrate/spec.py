@@ -154,6 +154,9 @@ class SubstrateSpec:
         numeric = _PRECISION_TO_NUMERIC.get(
             config.precision, NumericRepresentation.REAL
         )
+        # Complex substrate is emulated via float32 with a special flag
+        if config.precision == "float32" and getattr(config, "_complex_emulated", False):
+            numeric = NumericRepresentation.COMPLEX
         if config.substrate_type == SubstrateType.TERNARY:
             numeric = NumericRepresentation.TERNARY
         return cls(
@@ -184,7 +187,7 @@ class SubstrateSpec:
 
         numeric_to_precision = {
             NumericRepresentation.REAL: "float32",
-            NumericRepresentation.COMPLEX: "complex",
+            NumericRepresentation.COMPLEX: "float32",
             NumericRepresentation.TERNARY: "ternary",
             NumericRepresentation.INT8: "int8",
         }
@@ -209,13 +212,22 @@ class SubstrateSpec:
                 substrate_type = SubstrateType.SPARSE
             else:
                 substrate_type = SubstrateType.DIGITAL
+
+        # Complex emulation uses float32 precision with internal flag
+        precision = numeric_to_precision[self.numeric_representation]
+        complex_emulated = (
+            self.numeric_representation == NumericRepresentation.COMPLEX
+            and substrate_type == SubstrateType.DIGITAL
+        )
+
         return SubstrateConfig(
             substrate_type=substrate_type,
-            precision=numeric_to_precision[self.numeric_representation],
+            precision=precision,
             noise_level=self.noise_model.level,
             weight_bounds=self.structural_constraints.weight_bounds,
             sparsity=self.structural_constraints.sparsity,
             device="cpu",
+            _complex_emulated=complex_emulated,
         )
 
 

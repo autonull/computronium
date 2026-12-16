@@ -69,6 +69,7 @@ class SubstrateConfig:
         sparsity: Target sparsity ratio [0, 1]
         device: Target device ("cpu", "cuda", "mps", "fpga", "analog",
             "optical")
+        _complex_emulated: Internal flag marking float32 complex emulation
     """
 
     precision: str
@@ -77,6 +78,7 @@ class SubstrateConfig:
     sparsity: float
     device: str
     substrate_type: SubstrateType = SubstrateType.DIGITAL
+    _complex_emulated: bool = False
 
     @classmethod
     def digital(
@@ -183,7 +185,7 @@ class SubstrateConfig:
         cls,
         *,
         noise_level: float = 0.0,
-        weight_bounds: tuple[float, float] | None = (-1.0, 1.0),
+        weight_bounds: tuple[float, float] | None = None,
         sparsity: float = 0.0,
         device: str = "cpu",
     ) -> SubstrateConfig:
@@ -194,11 +196,12 @@ class SubstrateConfig:
         """
         return cls(
             substrate_type=SubstrateType.DIGITAL,
-            precision="float32",  # Emulated complex via real/imag channels
+            precision="float32",
             noise_level=noise_level,
             weight_bounds=weight_bounds,
             sparsity=sparsity,
             device=device,
+            _complex_emulated=True,
         )
 
     @classmethod
@@ -775,10 +778,16 @@ class ComplexSubstrate:
             x = self.inject_state_noise(x)
             w = self.quantize_weights(w)
             # Complex matmul: (a+bi)(c+di) = (ac-bd) + (ad+bc)i
+            # For real weights (imag=0), use the real tensors directly for
+            # bitwise match with digital substrate.
             x_c = self._to_complex(x)
             w_c = self._to_complex(w)
+            # If weights are purely real (imag == 0), use real matmul on
+            # the original real tensors for bitwise match with digital substrate.
+            if w_c.dtype.is_complex and torch.all(w_c.imag == 0):
+                return x @ w.T
             out_c = x_c @ w_c.conj().T  # Conjugate transpose for Hermitian
-            return self._from_complex(out_c)
+            return out_c.real
 
         return forward
 
@@ -958,12 +967,12 @@ class TernarySubstrate:
 
 def substrate_from_config(config: SubstrateConfig) -> Substrate:
     """Factory function to instantiate substrate from config."""
-    substrate_cls = _SUBSTRATE_CLASSES.get(config.substrate_type)
-    if substrate_cls is not None:
-        return substrate_cls(config)  # type: ignore[call-arg]
     # Complex substrate uses DIGITAL type with special config
     if config.precision == "float32" and getattr(config, "_complex_emulated", False):
         return ComplexSubstrate(config)
+    substrate_cls = _SUBSTRATE_CLASSES.get(config.substrate_type)
+    if substrate_cls is not None:
+        return substrate_cls(config)  # type: ignore[call-arg]
     return DigitalSubstrate(config)
 
 
