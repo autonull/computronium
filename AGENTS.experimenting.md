@@ -232,10 +232,15 @@ descriptive, not a claim.
    (infeasible, or over budget); it never closes a mechanism. A stored
    refusal is retired with the rule that made it: when `refusal_for` no longer
    refuses the pair, the loop queues the legal pair again and the coverage
-   gate counts the old refusal as unfinished until it is retried. For run-level
-   symptoms (task count, fidelity count, worker crashes, dedup), use
-   `comp report` — its failures view names the clusters and its tests view the
-   fix outcomes.
+   gate counts the old refusal as unfinished until it is retried. A legal
+   `blocked` (instrument kill) or `unattributed` (error/timeout with no scored
+   ok row) entry is unfinished too: the gate counts it, and the loop retries it
+   once while the latest attempt predates the current code; a repeat failure
+   under the current code is a live defect or capability gap, not a permanent
+   blocked row. For run-level symptoms (task count, fidelity count, worker
+   crashes, dedup), use `comp report` — its failures view names the clusters
+   and marks a cluster resolved when the same task/system has a later ok row;
+   its tests view names the fix outcomes.
 3. **FIX** — Only a named defect. Correctness or infrastructure, never a knob
    sweep: tuning belongs to the ladder, not to the fix. If the cause is not
    found before the rung watchdog, file the symptom with a failing test and stop.

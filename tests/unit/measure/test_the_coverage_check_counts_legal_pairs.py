@@ -56,3 +56,18 @@ def test_the_gate_fails_on_a_legal_refusal() -> None:
     assert finished["passed"] is True
     assert finished["legal_pairs"] == 1
     assert finished["illegal_pairs"] == 1
+
+
+@pytest.mark.parametrize("classification", ["blocked", "unattributed"])
+def test_the_gate_fails_on_a_legal_failed_attempt(classification: str) -> None:
+    unfinished = coverage_gate([{"classification": classification, "legal": True}])
+    assert unfinished["passed"] is False
+    assert unfinished["legal_pairs"] == 1
+
+    finished = coverage_gate([
+        {"classification": classification, "legal": False},
+        {"classification": "measured", "legal": True},
+    ])
+    assert finished["passed"] is True
+    assert finished["legal_pairs"] == 1
+    assert finished["illegal_pairs"] == 1

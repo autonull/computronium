@@ -21,7 +21,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, cast
 
-from computronium.measure.batch import ExperimentBatch, scan_batches
+from computronium.measure.batch import (
+    ExperimentBatch,
+    current_code_version,
+    scan_batches,
+)
 from computronium.measure.claims import freeze_confirm
 from computronium.measure.report import (
     build_report,
@@ -229,7 +233,9 @@ class LoopOutcome:
     reports: tuple[Path, ...]
 
 
-def _stage_for(entry: Mapping[str, object]) -> str | None:
+def _stage_for(
+    entry: Mapping[str, object], *, current_version: str | None = None
+) -> str | None:
     if not entry.get("legal"):
         return None
     classification = entry.get("classification")
@@ -237,7 +243,21 @@ def _stage_for(entry: Mapping[str, object]) -> str | None:
         return "startup"
     if classification == "thin":
         return "short"
+    if classification in {"blocked", "unattributed"}:
+        latest = entry.get("latest_version")
+        if current_version is None or latest != current_version:
+            return "startup"
     return None
+
+
+def _pending_entries(
+    entries: Sequence[Mapping[str, object]], current_version: str
+) -> list[tuple[Mapping[str, object], str]]:
+    return [
+        (entry, stage)
+        for entry in entries
+        if (stage := _stage_for(entry, current_version=current_version)) is not None
+    ]
 
 
 def _schedule_for(stage: str, task: str, seed: int, device: str) -> Schedule:
@@ -740,7 +760,7 @@ def _exhausted_pass(  # ruff: ignore[too-many-arguments] - search+confirm dispat
     return None, False, "no entries left at the explore stages"
 
 
-def _run_loop_body(  # ruff: ignore[too-many-locals] - one loop: budget, passes, failure streak, gate
+def _run_loop_body(  # ruff: ignore[too-many-locals, too-many-statements] - one loop: budget, passes, failure streak, gate
     *,
     results_dir: Path,
     budget_results: int,
@@ -751,6 +771,7 @@ def _run_loop_body(  # ruff: ignore[too-many-locals] - one loop: budget, passes,
     timeout_for: Callable[[Job], float] | None,
 ) -> LoopOutcome:
     reports_dir = results_dir / "reports"
+    current_version = current_code_version()
     passes: list[PassOutcome] = []
     report_paths: list[Path] = []
     spent = 0
@@ -761,11 +782,7 @@ def _run_loop_body(  # ruff: ignore[too-many-locals] - one loop: budget, passes,
     while spent < budget_results:
         snapshots = scan_batches(results_dir)
         entries = order_entries(coverage_entries(snapshots, tasks))
-        pending = [
-            (entry, stage)
-            for entry in entries
-            if (stage := _stage_for(entry)) is not None
-        ]
+        pending = _pending_entries(entries, current_version)
         if not pending:
             stage_pass, failed_delta, exhausted = _exhausted_pass(
                 results_dir,

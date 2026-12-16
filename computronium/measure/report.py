@@ -39,8 +39,15 @@ __all__ = [
 ]
 
 #: Classifications that fail the coverage gate while they remain. A legal
-#: refusal is stale: the legality code now allows the pair.
-_UNFINISHED: frozenset[str] = frozenset({"not_measured", "thin", "refused"})
+#: refusal is stale; a legal blocked/unattributed entry is a failed attempt,
+#: not a measurement (TODO145).
+_UNFINISHED: frozenset[str] = frozenset({
+    "not_measured",
+    "thin",
+    "refused",
+    "blocked",
+    "unattributed",
+})
 
 
 def counts(snapshots: Sequence[BatchSnapshot]) -> dict[str, object]:
@@ -157,19 +164,29 @@ def _classify(
 def _index_rows(
     snapshots: Sequence[BatchSnapshot],
 ) -> tuple[
-    dict[tuple[str, str], list[Result]], dict[str, list[float]], dict[str, list[float]]
+    dict[tuple[str, str], list[Result]],
+    dict[str, list[float]],
+    dict[str, list[float]],
+    dict[tuple[str, str], str],
 ]:
-    """Rows by (task, system), plus per-task wall times for pricing."""
+    """Rows by (task, system), wall times for pricing, and latest versions."""
     indexed: dict[tuple[str, str], list[Result]] = {}
     task_ok_times: dict[str, list[float]] = {}
     task_times: dict[str, list[float]] = {}
+    latest: dict[tuple[str, str], tuple[str, str]] = {}
     for snap in snapshots:
         for row in snap.results:
-            indexed.setdefault((row.task, row.system_hash), []).append(row)
+            key = (row.task, row.system_hash)
+            indexed.setdefault(key, []).append(row)
             task_times.setdefault(row.task, []).append(row.walltime_s)
             if row.status == "ok" and row.walltime_s > 0:
                 task_ok_times.setdefault(row.task, []).append(row.walltime_s)
-    return indexed, task_ok_times, task_times
+            created = str(getattr(row, "created", ""))
+            previous = latest.get(key)
+            if previous is None or created >= previous[0]:
+                latest[key] = (created, snap.version)
+    versions = {key: version for key, (_, version) in latest.items()}
+    return indexed, task_ok_times, task_times, versions
 
 
 def coverage_entries(
@@ -178,8 +195,9 @@ def coverage_entries(
     """Every-option entries per task, classified from the scanned rows.
 
     Legal systems come from the harvested registries via the starting
-    system; a classification counts whatever code version produced it
-    (its version is printed beside it in the failure map).
+    system; a classification counts whatever code version produced it,
+    and the latest attempt's batch version travels on the entry so the
+    loop retries an old failure once without requeueing a current one.
     """
     if tasks is None:
         from computronium.experiment.registry.task_registry import get_task_registry
@@ -187,12 +205,16 @@ def coverage_entries(
         chosen = list(get_task_registry().task_ids())
     else:
         chosen = list(tasks)
-    indexed, task_ok_times, task_times = _index_rows(snapshots)
+    indexed, task_ok_times, task_times, versions = _index_rows(snapshots)
     entries: list[dict[str, object]] = []
     for task in chosen:
         entries.extend(
             _task_entries(
-                task, indexed, task_ok_times.get(task, []), task_times.get(task, [])
+                task,
+                indexed,
+                task_ok_times.get(task, []),
+                task_times.get(task, []),
+                versions,
             )
         )
     return entries
@@ -207,6 +229,7 @@ def _task_entries(
     indexed: Mapping[tuple[str, str], Sequence[Result]],
     task_ok_times: Sequence[float],
     task_times: Sequence[float],
+    versions: Mapping[tuple[str, str], str],
 ) -> list[dict[str, object]]:
     """One task's every-option entries, classified and priced."""
     from computronium.measure.systems import every_option_systems, refusal_for
@@ -228,7 +251,8 @@ def _task_entries(
             if getattr(system, name) != getattr(reference, name):
                 axis, value = name, str(getattr(system, name))
                 break
-        rows = indexed.get((task, system.cell_key()), [])
+        key = (task, system.cell_key())
+        rows = indexed.get(key, [])
         refusal = refusal_for(system, task)
         classification, cause, seeds, error = _classify(rows, legal=refusal is None)
         own_times = [
@@ -246,6 +270,7 @@ def _task_entries(
             "cause": cause,
             "ok_seeds": len(seeds),
             "seeds": sorted(seeds),
+            "latest_version": versions.get(key),
             "price_s": _mean(own_times) or _mean(task_ok_times) or _mean(task_times),
             "error": error,
             "rows": len(rows),
@@ -272,7 +297,7 @@ def order_entries(
         return (
             -len(failing_tasks.get(option, set())),
             0 if str(entry.get("task")) not in touched else 1,
-            0 if entry.get("classification") in {"not_measured", "refused"} else 1,
+            0 if entry.get("classification") in _UNFINISHED else 1,
             float(price) if isinstance(price, int | float) else float("inf"),
             str(entry.get("task")),
             str(entry.get("axis")),
@@ -312,10 +337,18 @@ def _failure_map(snapshots: Sequence[BatchSnapshot]) -> list[dict[str, object]]:
     from computronium.experiment.schema.coordinate import DEFAULT_AXES
 
     clusters: dict[tuple[str, str, str], dict[str, object]] = {}
+    latest_ok: dict[tuple[str, str], str] = {}
+    latest_failed: dict[tuple[str, str], str] = {}
     for snap in snapshots:
         for row in snap.results:
+            created = str(getattr(row, "created", ""))
+            system_key = (row.task, row.system_hash)
             if row.status == "ok":
+                if created >= latest_ok.get(system_key, ""):
+                    latest_ok[system_key] = created
                 continue
+            if created >= latest_failed.get(system_key, ""):
+                latest_failed[system_key] = created
             key = (row.cause or row.status, row.task, row.system_hash)
             option = ";".join(
                 f"{axis}={row.system.get(axis)}"
@@ -333,6 +366,7 @@ def _failure_map(snapshots: Sequence[BatchSnapshot]) -> list[dict[str, object]]:
                     "error": row.error,
                     "batches": [],
                     "versions": [],
+                    "resolved": False,
                 },
             )
             cluster["count"] = int(cast("int", cluster["count"])) + 1
@@ -342,9 +376,15 @@ def _failure_map(snapshots: Sequence[BatchSnapshot]) -> list[dict[str, object]]:
             versions = cast("list[str]", cluster["versions"])
             if snap.version not in versions:
                 versions.append(snap.version)
+    for cluster in clusters.values():
+        system_key = (str(cluster["task"]), str(cluster["system_hash"]))
+        cluster["resolved"] = system_key in latest_ok and latest_ok[
+            system_key
+        ] >= latest_failed.get(system_key, "")
     return sorted(
         clusters.values(),
         key=lambda c: (
+            1 if c.get("resolved") else 0,
             -int(cast("int", c["count"])),
             str(c["cause"]),
             str(c["task"]),
@@ -547,9 +587,11 @@ def build_report(
         + (f" effect {claim['effect']}" if claim.get("effect") is not None else "")
         for claim in cast("list[dict[str, object]]", claims_section["claims"])
     )
-    if failures:
+    live_failures = [failure for failure in failures if not failure.get("resolved")]
+    if live_failures:
         findings.append(
-            f"{len(failures)} failure cluster(s); largest: {failures[0]['cause']}"
+            f"{len(live_failures)} live failure cluster(s); "
+            f"largest: {live_failures[0]['cause']}"
         )
     from computronium.measure.batch import current_code_version
 
@@ -614,7 +656,8 @@ def render_report_md(report: Mapping[str, object]) -> str:
             "failures by cause × task",
             [
                 (
-                    f"{f.get('cause')} × {f.get('task')} × {f.get('option', '')}",
+                    f"{f.get('cause')} × {f.get('task')} × {f.get('option', '')}"
+                    + (" — resolved" if f.get("resolved") else ""),
                     f"x{f.get('count')} — {_md_cell(str(f.get('error') or '')[:80])}",
                 )
                 for f in failures
@@ -904,6 +947,7 @@ def _failures_page(
             _esc(failure["cause"]),
             _esc(failure["task"]),
             _esc(failure.get("option", "")),
+            _esc("resolved" if failure.get("resolved") else "live"),
             _esc(failure["count"]),
             _esc(str(failure["error"] or "")[:160]),
             _evidence_link(
@@ -913,7 +957,15 @@ def _failures_page(
     return _page(
         "failures",
         _html_table(
-            ["cause", "task", "option", "count", "representative error", "evidence"],
+            [
+                "cause",
+                "task",
+                "option",
+                "state",
+                "count",
+                "representative error",
+                "evidence",
+            ],
             rows,
         ),
     )
