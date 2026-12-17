@@ -81,19 +81,22 @@ None for TODO151's decision: the best ladder point is above the floor on
 two seeds, so the cell is a provisional coordinate, not a claim. The next
 round reads first:
 
-- **Rung 3 or wider ladder if wanted.** The best point sits at the upper
-  edge (0.1), so the peak is not named; a wider ladder or a pre-registered
-  claim against the reference (0.803 / 0.742) is a separate decision. The
-  current row is a coordinate, not a competitiveness result.
+- **Rung 3 or wider ladder if wanted.** The wider ladder was read in
+  TODO152 (0.1 / 1.0 / 10.0): the best declared point is the domain
+  ceiling 10.0 at 0.816667 / 0.694444 on seeds 0 / 1 (reference 0.802778 /
+  0.741667), so no peak inside the declared domain is named. The 10.0 point
+  has effective step 0.1 against the reference's 0.01; a rung-3 claim needs
+  paired seeds, a pre-registered margin and a matched box, a separate
+  decision. The current row is a coordinate, not a competitiveness result.
 - **Capability gap: a settle-aware estimator** remains from TODO150. The
   estimator family still has no O(1)-memory unbiased gradient for a
   settling dynamics.
 - **Coverage of diffusion accuracy** remains from TODO150: `homeostatic`
   is error-blind, so its row cannot support an accuracy claim.
-- **The 10 live legal failure clusters from TODO148** remain unchanged:
-  3 `illegal` `digits` `pc_alm` parameter boxes (`TODO128` R3),
-  2 `numerical` `digits` `lazy` cells, 3 `timeout` clusters and
-  2 old `instrument` kills superseded by the repeats.
+- **The live legal failure clusters from TODO148 are now 8** (census in
+  TODO152): 3 `illegal` `digits` `pc_alm` parameter boxes (`TODO128`
+  R3), 1 `numerical` `digits` `lazy + temporal_trace` cell, 1 old
+  `instrument` kill and 3 `timeout` clusters.
 - **The eight companion cells stay outside the one-axis coverage gate**
   from TODO149; a later round may add companion-repaired entries to that
   catalogue.

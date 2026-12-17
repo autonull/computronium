@@ -90,7 +90,7 @@ all 64 active digital primitives. The next round reads first:
   coverage row cannot support an accuracy claim. A non-error-blind credit
   that reads the diffusion settle is the next capability question if one is
   wanted.
-- **The 10 live legal failure clusters from TODO148** remain unchanged:
-  3 `illegal` `digits` `pc_alm` parameter boxes (`TODO128` R3),
-  2 `numerical` `digits` `lazy` cells, 3 `timeout` clusters and
-  2 old `instrument` kills superseded by the repeats.
+- **The live legal failure clusters from TODO148 are now 8** (census in
+  TODO152): 3 `illegal` `digits` `pc_alm` parameter boxes (`TODO128`
+  R3), 1 `numerical` `digits` `lazy + temporal_trace` cell, 1 old
+  `instrument` kill and 3 `timeout` clusters.
