@@ -99,12 +99,12 @@ settle, the recurrent self-connection defect is fixed with a failing test,
 and the new composition sits at chance across its lower knob and three
 seeds. The next round reads first:
 
-- **Capability gap: a diffusion-aware target rule.** Target inversion's
-  deterministic transpose walk does not lower the loss on a stochastic
-  Langevin settle; the missing primitive is a target-propagation or
-  estimator rule that accounts for the diffusion noise (or a box that
-  refuses the composition). The recurrent self-connection is now updated,
-  so the gap is the diffusion target itself, not a silent weight skip.
+- **The diffusion-aware estimator was read in TODO154.** A mean-field
+  diffusion settle (`dynamics.temperature=0`) with `thermodynamic_contrast`
+  trains above the floor and the task reference on seeds 0 / 1 (0.861111 /
+  0.911111 vs 0.802778 / 0.741667). The target-inversion transpose walk
+  remains at chance, and a nonzero-temperature estimator remains the
+  capability gap.
 - **The knob meets the update clip.** `credit.feedback_scale` is clipped
   above ~0.044 at this box (`update.grad_clip=1.0`); a ladder on
   `update.grad_clip` or a lower-step update box is a new decision, not a
@@ -114,5 +114,6 @@ seeds. The next round reads first:
   `lazy + temporal_trace`, 1 instrument, 3 timeouts), and the eight
   companion cells stay outside the one-axis coverage gate.
 - **Capability gap: a settle-aware estimator** remains from TODO150.
-  Coverage of diffusion accuracy is now read by the target-inversion
-  composition, but the chance row still cannot support an accuracy claim.
+  Coverage of diffusion accuracy is now read by the non-error-blind
+  thermodynamic-contrast mean-field cell (TODO154); the target-inversion
+  chance row still cannot support an accuracy claim.

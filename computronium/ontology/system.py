@@ -402,6 +402,7 @@ THERMO_CREDIT_DYNAMICS: Final[frozenset[str]] = frozenset({
     "error_predictive_coding",
     "lazy",
     "pc_alm",
+    "diffusion",
 })
 SPIKE_INTEGRATION_CREDITS: Final[frozenset[str]] = frozenset({
     "temporal_trace",

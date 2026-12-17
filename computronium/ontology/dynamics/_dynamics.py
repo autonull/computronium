@@ -298,6 +298,10 @@ class StateDynamicsConfig:
         primal_clip: Maximum L2 norm for primal gradient updates (PC-ALM only).
             Clips the total primal gradient before applying the step.
             Default 1.0.
+        temperature: Langevin noise temperature for diffusion dynamics.
+            ``1.0`` is the standard fluctuation-dissipation noise
+            ``sqrt(2·step_size·temperature)``; ``0.0`` is the mean-field
+            drift, the stationary mean the noisy settle samples around.
     """
 
     dynamics_type: str
@@ -321,6 +325,7 @@ class StateDynamicsConfig:
     max_energy: float = 1e6
     dual_clip: float = 1.0
     primal_clip: float = 1.0
+    temperature: float = 1.0
 
     @classmethod
     def energy_minimization(  # ruff: ignore[too-many-arguments] (config mirrors the knobs)
@@ -446,11 +451,13 @@ class StateDynamicsConfig:
         beta: float = 0.5,
         momentum: float = 0.0,
         track_free_energy_per_iter: bool = False,
+        temperature: float = 1.0,
     ) -> StateDynamicsConfig:
         """Diffusion-based dynamics for continuous-time settling.
 
         Implements the dynamics: dh/dt = -∇E(h) + noise
         where E is the energy function and noise models diffusion.
+        ``temperature=0`` removes the noise and runs the mean-field drift.
         """
         return cls(
             dynamics_type="diffusion",
@@ -461,6 +468,7 @@ class StateDynamicsConfig:
             beta=beta,
             momentum=momentum,
             track_free_energy_per_iter=track_free_energy_per_iter,
+            temperature=temperature,
         )
 
     @classmethod
@@ -658,6 +666,12 @@ class StateDynamicsConfig:
             "momentum": {
                 "domain": (0.0, 0.99, "linear"),
                 "availability": expr_from_string('dynamics == "energy_minimization"'),
+                "prior": None,
+                "override_scope": "coordinate",
+            },
+            "temperature": {
+                "domain": (0.0, 1.0, "linear"),
+                "availability": expr_from_string('dynamics == "diffusion"'),
                 "prior": None,
                 "override_scope": "coordinate",
             },
@@ -3318,7 +3332,9 @@ class DiffusionDynamics(_SettleTelemetry):
 
     Layer-structured geometries only (the validate() constraint map
     already forbids the rest): the energy is defined over the full
-    activation stack. Falls back to a documented prior-only walk on the
+    activation stack. ``temperature=0`` removes the noise and runs the
+    mean-field drift to its energy minimum, the stationary mean the noisy
+    settle samples around. Falls back to a documented prior-only walk on the
     raw state when no layer structure exists (never reached through the
     campaign grid).
     """
@@ -3379,11 +3395,17 @@ class DiffusionDynamics(_SettleTelemetry):
                     )
                     grads = torch.autograd.grad(energy, leaves)
                 with torch.no_grad():
-                    noise_scale = math.sqrt(2 * self.config.step_size)
+                    noise_scale = math.sqrt(
+                        2 * self.config.step_size * self.config.temperature
+                    )
                     acts_box.value = [
                         a
                         - self.config.step_size * g
-                        + noise_scale * torch.randn_like(a)
+                        + (
+                            noise_scale * torch.randn_like(a)
+                            if noise_scale > 0
+                            else torch.zeros_like(a)
+                        )
                         for a, g in zip(leaves, grads, strict=True)
                     ]
                 acts_box.value[0] = input_act  # clamp the input
@@ -3412,7 +3434,7 @@ class DiffusionDynamics(_SettleTelemetry):
                     energy = self._prior_energy(h_box.value, target)
                     energy_grad = torch.autograd.grad(energy, h_box.value)[0]
                 noise = torch.randn_like(h_box.value) * math.sqrt(
-                    2 * self.config.step_size
+                    2 * self.config.step_size * self.config.temperature
                 )
                 with torch.no_grad():
                     h_box.value = (

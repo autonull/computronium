@@ -1565,7 +1565,7 @@ CONSTRAINTS = [
     # (t3_credit_breadth.py; attention 0.9472, spatial_lattice 0.9361, tile 0.9234
     # in t3_credit_gap_sweep.py). Constraint retired — all non-layered geometries
     # now measured with instantaneous + gradient/backprop.
-    # Credit-Dynamics: thermodynamic contrast needs energy/PC-family/lazy/pc_alm dynamics
+    # Credit-Dynamics: thermodynamic contrast needs energy/PC-family/lazy/pc_alm/diffusion dynamics
     ConstraintSpec(
         name="thermodynamic_contrast_dynamics",
         kind=ConstraintKind.VOID,
