@@ -116,11 +116,14 @@ round reads first:
   box; an estimator for a stochastic Langevin settle (variance reduction over
   independent samples, a longer horizon or an implicit stationary-mean solve)
   remains the next primitive.
-- **A finite-horizon frontier.** At the default `dynamics.step_size=0.01` the
-  first layer's pseudo-gradient is near zero (rung-0 probe 0.000338 vs
-  1.475906 at 0.3); the 0.03 step box still reads 0.780556. A longer horizon
-  or implicit solve that reaches all layers at the default step is a new
-  decision, not a defect in the contrast rule.
+- **The finite-horizon frontier was read in TODO155.** At the default
+  `dynamics.step_size=0.01`, temperature 0, beta 0.1, the first-layer probe
+  norm grows 0.000369 / 0.011762 / 0.071537 at `dynamics.max_steps`
+  30 / 100 / 200; the ladder reads val_acc 0.675000 / 0.794444 / 0.844444.
+  The domain ceiling 200 confirms on seeds 0 / 1 at 0.844444 / 0.847222
+  (reference 0.802778 / 0.741667): a provisional coordinate at the domain
+  ceiling. A horizon beyond 200, an implicit stationary-mean solve or a
+  matched box remains a new decision.
 - **The clipped beta plateau.** `credit.beta=0.1` has total pseudo-gradient
   7.170227 against `grad_clip=1.0`; the beta screen lowers accuracy as beta
   rises (0.1 / 0.3 / 0.5 → 0.861111 / 0.850000 / 0.813889), so lower beta
