@@ -843,6 +843,41 @@ class TestLocalGoodnessRealization:
         )
 
 
+class TestTargetInversionRecurrentSelfConnection:
+    """The recurrent self-connection gets the last hidden layer's target (TODO153)."""
+
+    def test_the_recurrent_self_connection_gets_a_target(self, device) -> None:
+        torch.manual_seed(0)
+        geometry = RecurrentGeometry(
+            GeometryConfig.recurrent(
+                input_dim=8,
+                output_dim=8,
+                hidden_dims=(16,),
+                init_scale=0.1,
+            ),
+            hidden_dim=16,
+        )
+        geometry.to(device)
+        substrate = DigitalSubstrate(SubstrateConfig.digital(device=device))
+        credit = TargetInversionCredit(CreditAssignmentConfig.target_inversion())
+        x = torch.randn(32, 8, device=device)
+        y = torch.randint(0, 8, (32,), device=device)
+        with torch.enable_grad():
+            state = SystemState(x=x, y=y)
+            state.activations = get_activations(geometry, substrate, x)
+            grads = credit.compute_pseudo_gradient(
+                {Phase.NUDGED: state}, None, geometry
+            )
+        weight_names = _learnable_weight_names(geometry.params)
+        assert "recurrent_weight" in weight_names
+        grad = grads[weight_names.index("recurrent_weight")]
+        assert grad.shape == geometry.params["recurrent_weight"].shape
+        assert torch.isfinite(grad).all()
+        assert grad.abs().max() > 0, (
+            "the recurrent self-connection must receive a target, not zeros"
+        )
+
+
 class TestTargetInversionLearnedInverse:
     """The learned-inverse box replaces the transpose walk (TODO114 H2)."""
 

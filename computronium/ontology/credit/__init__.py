@@ -2773,11 +2773,15 @@ class TargetInversionCredit:
             "``U Vᵀ`` — the same unit gain, a different direction",
             "output target is one-hot(y) for a class index and y itself for a "
             "continuous target (the propagation map is the same linear walk)",
+            "a recurrent self-connection uses the last hidden layer as pre and "
+            "post, so its pseudo-gradient is ΔW_rec = (h − t_h)ᵀ h / batch "
+            "with t_h the propagated hidden target; tile/ragged surplus "
+            "weights still receive zero",
             "tile meshes propagate targets over assembled blocks with "
             "per-edge scattering (R11.1.4)",
         ),
         objective_function="per-layer distance ‖acts_l − t_l‖² implied by the pseudo-gradient (no explicit loss returned)",
-        pseudo_gradient_def="ΔW_l = (acts_l − t_l)ᵀ a_{l−1} / batch, t_l = t_{l+1} @ W_{l+1}",
+        pseudo_gradient_def="ΔW_l = (acts_l − t_l)ᵀ a_{l−1} / batch, t_l = t_{l+1} @ W_{l+1}; ΔW_rec = (h − t_h)ᵀ h / batch",
         symmetry_requirements=(
             "transpose of forward weights as the backward map (weight-transport-adjacent)",
         ),
@@ -2865,6 +2869,17 @@ class TargetInversionCredit:
         if (cells := _cell_readout_shape(geometry)) is not None:
             return self._cell_target_grads(acts, y, weight_names, geometry, cells)
 
+        return self._transpose_grads(acts, y, weight_names, geometry, n_trans)
+
+    def _transpose_grads(
+        self,
+        acts: list[Tensor],
+        y: Tensor,
+        weight_names: list[str],
+        geometry: Geometry,
+        n_trans: int,
+    ) -> list[Tensor]:
+        """Layer-local deltas and pseudo-gradients of the transpose walk."""
         targets = (
             self._reconstruction_targets(acts, y, weight_names[:n_trans], geometry)
             if self.config.reconstruction_correction
@@ -2876,15 +2891,21 @@ class TargetInversionCredit:
         )
         pairs = _weight_acts(weight_names, acts, geometry)
 
-        # Layer-local deltas and pseudo-gradients
         grads = []
         for i, name in enumerate(weight_names):
             pair = pairs[i]
             tgt = targets[i + 1] if i + 1 < len(targets) else None
-            if pair is None or i >= n_trans or tgt is None:
-                # Surplus/ragged weights (recurrent self-connections, tile
-                # meshes) receive no propagated target — zeros, not
-                # fabricated signal.
+            if i >= n_trans:
+                if name != "recurrent_weight" or n_trans < 1:
+                    # Other surplus/ragged weights (tile meshes) receive no
+                    # propagated target — zeros, not fabricated signal.
+                    grads.append(torch.zeros_like(geometry.params[name]))
+                    continue
+                # The recurrent self-connection's pre and post act is the
+                # last hidden layer; its target is that hidden layer's
+                # propagated target (the self-term rule).
+                tgt = targets[n_trans - 1]
+            if pair is None or tgt is None:
                 grads.append(torch.zeros_like(geometry.params[name]))
                 continue
             pre, post = pair
@@ -2893,7 +2914,6 @@ class TargetInversionCredit:
             grad = delta.T @ pre / pre.shape[0]
             # Apply feedback_scale to compensate for vanishing targets in transpose feedback
             grads.append(grad * self.config.feedback_scale)
-
         return grads
 
     def _reconstruction_targets(

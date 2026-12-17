@@ -99,8 +99,13 @@ The next round reads first:
 - **Capability gap: a settle-aware estimator** remains from TODO150. The
   estimator family still has no O(1)-memory unbiased gradient for a
   settling dynamics.
-- **Coverage of diffusion accuracy** remains from TODO150: `homeostatic`
-  is error-blind, so its row cannot support an accuracy claim.
+- **Coverage of diffusion accuracy was read in TODO153.** The declared
+  composition `recurrent + diffusion + target_inversion` is error-aware
+  and reads the diffusion settle; its recurrent self-connection was a
+  silent zero-gradient defect (fixed with a failing test), and after the
+  fix the cell stays at chance on three seeds and the lower knob
+  (train_acc ~chance, loss not falling). It is a capability gap, not an
+  accuracy row.
 - **The eight companion cells stay outside the one-axis coverage gate**
   from TODO149; a later round may add companion-repaired entries to that
   catalogue.
