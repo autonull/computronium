@@ -150,6 +150,7 @@ if TYPE_CHECKING:
     from computronium.ontology.credit import (
         BackpropCredit,
         CreditAssignmentConfig,
+        DiffusionEstimatorCredit,
         ForwardTangentCredit,
         HybridCredit,
         LemmaCredit,
@@ -159,6 +160,7 @@ if TYPE_CHECKING:
         PepitaCredit,
         RandomProjectionsCredit,
         ScoreFunctionCredit,
+        SettleAwareEstimatorCredit,
         SurrogateCredit,
         TargetInversionCredit,
         TemporalTraceCredit,
@@ -252,6 +254,10 @@ _LAZY: dict[str, tuple[str, str | None]] = {  # ruff: ignore[non-empty-init-modu
     # Core 5-D Ontology (new decomposed modules)
     "AnalogSubstrate": ("computronium.ontology.substrate", "AnalogSubstrate"),
     "BackpropCredit": ("computronium.ontology.credit", "BackpropCredit"),
+    "DiffusionEstimatorCredit": (
+        "computronium.ontology.credit",
+        "DiffusionEstimatorCredit",
+    ),
     "ForwardTangentCredit": (
         "computronium.ontology.credit",
         "ForwardTangentCredit",
@@ -259,6 +265,10 @@ _LAZY: dict[str, tuple[str, str | None]] = {  # ruff: ignore[non-empty-init-modu
     "ScoreFunctionCredit": (
         "computronium.ontology.credit",
         "ScoreFunctionCredit",
+    ),
+    "SettleAwareEstimatorCredit": (
+        "computronium.ontology.credit",
+        "SettleAwareEstimatorCredit",
     ),
     "ZerothOrderCredit": (
         "computronium.ontology.credit",
@@ -554,6 +564,7 @@ __all__ = [
     "DataConfig",
     "DepthMetric",
     "DiffusionDynamics",
+    "DiffusionEstimatorCredit",
     "DigitalSubstrate",
     "ElasticConsolidationUpdate",
     "EnergyMinimizationDynamics",
@@ -603,6 +614,7 @@ __all__ = [
     "RoutingPlasticity",
     "RuleStatePlasticity",
     "ScoreFunctionCredit",
+    "SettleAwareEstimatorCredit",
     "ShortestPathDepth",
     "SpatialLattice3DGeometry",
     "SpectralConstrainedUpdate",

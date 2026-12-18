@@ -157,7 +157,7 @@ def _fold_cell_targets(
 CreditNormMode = Literal["none", "relative", "rms", "beta_adaptive", "spectral"]
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True)  # ruff: ignore[too-many-public-methods]
 class CreditAssignmentConfig:
     """Configuration for credit assignment.
 
@@ -692,6 +692,45 @@ class CreditAssignmentConfig:
         )
 
     @classmethod
+    def settle_aware_estimator(
+        cls,
+        *,
+        estimator_samples: int = 8,
+        credit_norm: CreditNormMode = "none",
+    ) -> CreditAssignmentConfig:
+        """Unbiased forward-mode estimate read at the settled free output."""
+        return cls(
+            credit_type="settle_aware_estimator",
+            beta=0.5,
+            feedback_matrix=None,
+            local_objective="ff",
+            orthogonal_init=False,
+            feedback_scale=0.01,
+            credit_norm=credit_norm,
+            estimator_samples=estimator_samples,
+        )
+
+    @classmethod
+    def diffusion_estimator(
+        cls,
+        *,
+        beta: float = 0.5,
+        estimator_samples: int = 8,
+        credit_norm: CreditNormMode = "none",
+    ) -> CreditAssignmentConfig:
+        """Implicit stationary-mean estimate for a diffusion settle."""
+        return cls(
+            credit_type="diffusion_estimator",
+            beta=beta,
+            feedback_matrix=None,
+            local_objective="ff",
+            orthogonal_init=False,
+            feedback_scale=0.01,
+            credit_norm=credit_norm,
+            estimator_samples=estimator_samples,
+        )
+
+    @classmethod
     def surrogate(
         cls,
         *,
@@ -908,7 +947,9 @@ class CreditAssignmentConfig:
             "estimator_samples": {
                 "domain": [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024],
                 "availability": expr_from_string(
-                    'credit in ["forward_tangent", "score_function", "zeroth_order"]'
+                    "credit in "
+                    '["forward_tangent", "score_function", "zeroth_order", '
+                    '"settle_aware_estimator", "diffusion_estimator"]'
                 ),
             },
             "fd_step": {
@@ -3838,10 +3879,16 @@ class GradientCredit:
 BackpropCredit = GradientCredit
 
 from computronium.ontology.credit._estimators import (  # ruff: ignore[module-import-not-at-top-of-file]
+    DiffusionEstimatorCredit as DiffusionEstimatorCredit,
+)
+from computronium.ontology.credit._estimators import (  # ruff: ignore[module-import-not-at-top-of-file]
     ForwardTangentCredit as ForwardTangentCredit,
 )
 from computronium.ontology.credit._estimators import (  # ruff: ignore[module-import-not-at-top-of-file]
     ScoreFunctionCredit as ScoreFunctionCredit,
+)
+from computronium.ontology.credit._estimators import (  # ruff: ignore[module-import-not-at-top-of-file]
+    SettleAwareEstimatorCredit as SettleAwareEstimatorCredit,
 )
 from computronium.ontology.credit._estimators import (  # ruff: ignore[module-import-not-at-top-of-file]
     ZerothOrderCredit as ZerothOrderCredit,

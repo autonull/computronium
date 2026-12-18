@@ -1,6 +1,6 @@
 """One registry gate for every primitive spec.
 
-The TODO97 migration replaced the per-primitive modules with a 75-row
+The TODO97 migration replaced the per-primitive modules with a 77-row
 ``PrimitiveSpec`` registry. This file guards that registry: every row is a
 declared spec, every kernel claim carries its evidence, and a kernel parity
 test can pass only when the selected path is ``implemented`` (a stub cannot).

@@ -1,4 +1,4 @@
-"""Primitive Registry — 75 PrimitiveSpec rows.
+"""Primitive Registry — 77 PrimitiveSpec rows.
 
 Single source of truth for all primitives. Replaces ~380 per-primitive files.
 Generated from the existing spec.py files (TODO97 migration).
@@ -13,7 +13,7 @@ from computronium.primitives.protocol import (
 
 # Map from primitive id to ontology class
 _ONTOLOGY_CLASSES = {
-    # Credit (19)
+    # Credit (21)
     "primitive.credit_assignment.random_projections": "computronium.ontology.credit.RandomProjectionsCredit",
     "primitive.credit_assignment.target_inversion": "computronium.ontology.credit.TargetInversionCredit",
     "primitive.credit_assignment.pc_alm": "computronium.ontology.credit.PCALMCredit",
@@ -28,6 +28,8 @@ _ONTOLOGY_CLASSES = {
     "primitive.credit_assignment.forward_tangent": "computronium.ontology.credit.ForwardTangentCredit",
     "primitive.credit_assignment.score_function": "computronium.ontology.credit.ScoreFunctionCredit",
     "primitive.credit_assignment.zeroth_order": "computronium.ontology.credit.ZerothOrderCredit",
+    "primitive.credit_assignment.diffusion_estimator": "computronium.ontology.credit.DiffusionEstimatorCredit",
+    "primitive.credit_assignment.settle_aware_estimator": "computronium.ontology.credit.SettleAwareEstimatorCredit",
     "primitive.credit_assignment.surrogate": "computronium.ontology.credit.SurrogateCredit",
     "primitive.credit_assignment.local_supervision": "computronium.ontology.credit.LocalSupervisionCredit",
     "primitive.credit_assignment.eligibility_prop": "computronium.ontology.credit.EligibilityPropCredit",
@@ -99,7 +101,7 @@ _ONTOLOGY_CLASSES = {
 
 # Map from primitive id to config factory
 _CONFIG_FACTORIES = {
-    # Credit (19)
+    # Credit (21)
     "primitive.credit_assignment.random_projections": "computronium.ontology.credit.CreditAssignmentConfig.random_projections",
     "primitive.credit_assignment.target_inversion": "computronium.ontology.credit.CreditAssignmentConfig.target_inversion",
     "primitive.credit_assignment.pc_alm": "computronium.ontology.credit.CreditAssignmentConfig.pc_alm",
@@ -114,6 +116,8 @@ _CONFIG_FACTORIES = {
     "primitive.credit_assignment.forward_tangent": "computronium.ontology.credit.CreditAssignmentConfig.forward_tangent",
     "primitive.credit_assignment.score_function": "computronium.ontology.credit.CreditAssignmentConfig.score_function",
     "primitive.credit_assignment.zeroth_order": "computronium.ontology.credit.CreditAssignmentConfig.zeroth_order",
+    "primitive.credit_assignment.diffusion_estimator": "computronium.ontology.credit.CreditAssignmentConfig.diffusion_estimator",
+    "primitive.credit_assignment.settle_aware_estimator": "computronium.ontology.credit.CreditAssignmentConfig.settle_aware_estimator",
     "primitive.credit_assignment.surrogate": "computronium.ontology.credit.CreditAssignmentConfig.surrogate",
     "primitive.credit_assignment.local_supervision": "computronium.ontology.credit.CreditAssignmentConfig.local_supervision",
     "primitive.credit_assignment.eligibility_prop": "computronium.ontology.credit.CreditAssignmentConfig.eligibility_prop",
@@ -185,7 +189,7 @@ _CONFIG_FACTORIES = {
 
 
 _TASK_FAMILIES = {
-    # Credit (19)
+    # Credit (21)
     "primitive.credit_assignment.random_projections": ("vision", "sequence", "tabular"),
     "primitive.credit_assignment.target_inversion": (
         "continual_energy_min",
@@ -223,6 +227,8 @@ _TASK_FAMILIES = {
     "primitive.credit_assignment.forward_tangent": ("vision", "sequence"),
     "primitive.credit_assignment.score_function": ("vision", "sequence", "tabular"),
     "primitive.credit_assignment.zeroth_order": ("vision", "sequence", "tabular"),
+    "primitive.credit_assignment.settle_aware_estimator": ("vision", "sequence"),
+    "primitive.credit_assignment.diffusion_estimator": ("vision",),
     "primitive.credit_assignment.surrogate": ("vision", "sequence", "tabular"),
     "primitive.credit_assignment.local_supervision": ("vision", "sequence"),
     "primitive.credit_assignment.eligibility_prop": ("sequence", "rl"),
@@ -401,7 +407,7 @@ _TASK_FAMILIES = {
 
 # Map from primitive id to invariants
 _INVARIANTS = {
-    # Credit (19)
+    # Credit (21)
     "primitive.credit_assignment.random_projections": (
         "feedback matrices are fixed (not learned)",
         "feedback matrices are not transposes of forward weights",
@@ -462,6 +468,14 @@ _INVARIANTS = {
         "state remains finite",
     ),
     "primitive.credit_assignment.zeroth_order": (
+        "deterministic under fixed seed",
+        "state remains finite",
+    ),
+    "primitive.credit_assignment.settle_aware_estimator": (
+        "deterministic under fixed seed",
+        "state remains finite",
+    ),
+    "primitive.credit_assignment.diffusion_estimator": (
         "deterministic under fixed seed",
         "state remains finite",
     ),
@@ -775,7 +789,7 @@ _INVARIANTS = {
 
 # Map from primitive id to summary
 _SUMMARIES = {
-    # Credit (19)
+    # Credit (21)
     "primitive.credit_assignment.random_projections": "Fixed random feedback matrix credit assignment (Feedback Alignment).",
     "primitive.credit_assignment.target_inversion": "Target Propagation with transpose feedback for local target propagation.",
     "primitive.credit_assignment.pc_alm": "Predictive Coding with local targets and Almeida-Pineda mean-field.",
@@ -790,6 +804,8 @@ _SUMMARIES = {
     "primitive.credit_assignment.forward_tangent": "Forward-mode tangent credit assignment.",
     "primitive.credit_assignment.score_function": "Score function (REINFORCE-style) credit assignment.",
     "primitive.credit_assignment.zeroth_order": "Zeroth-order (finite-difference) credit assignment.",
+    "primitive.credit_assignment.settle_aware_estimator": "Settle-aware forward-mode estimator at the settled output.",
+    "primitive.credit_assignment.diffusion_estimator": "Implicit stationary-mean estimator for a diffusion settle.",
     "primitive.credit_assignment.surrogate": "Surrogate gradient credit assignment.",
     "primitive.credit_assignment.local_supervision": "Local supervision with auxiliary targets.",
     "primitive.credit_assignment.eligibility_prop": "Eligibility propagation credit assignment.",
@@ -861,7 +877,7 @@ _SUMMARIES = {
 
 # Map from primitive id to capability_card
 _CAPABILITY_CARDS = {
-    # Credit (19)
+    # Credit (21)
     "primitive.credit_assignment.random_projections": "Feedback alignment with fixed random matrices; works without weight transport; biologically plausible",
     "primitive.credit_assignment.target_inversion": "Target propagation via inverse mapping; layerwise targets; no backprop",
     "primitive.credit_assignment.pc_alm": "Predictive coding with Almeida-Pineda; separates inference from learning",
@@ -876,6 +892,8 @@ _CAPABILITY_CARDS = {
     "primitive.credit_assignment.forward_tangent": "Forward-mode autograd; no backward pass",
     "primitive.credit_assignment.score_function": "Score function estimator; works on discrete outputs",
     "primitive.credit_assignment.zeroth_order": "Finite-difference gradients; no autograd needed",
+    "primitive.credit_assignment.settle_aware_estimator": "Settled-output gradient; O(1) memory in the settle horizon",
+    "primitive.credit_assignment.diffusion_estimator": "Implicit stationary mean; temperature-independent",
     "primitive.credit_assignment.surrogate": "Surrogate gradients for non-differentiable ops",
     "primitive.credit_assignment.local_supervision": "Auxiliary layer targets; local learning signals",
     "primitive.credit_assignment.eligibility_prop": "Eligibility traces; temporal credit assignment",
@@ -979,6 +997,8 @@ _KERNEL_STATUS_REASONS: dict[str, str] = {
     "primitive.credit_assignment.surrogate": "Requires routing geometry; no kernel for non-routing compositions",
     "primitive.credit_assignment.unbiased_rtrl": "No acceleration maths in layer; UORO estimator not implemented",
     "primitive.credit_assignment.zeroth_order": "No acceleration maths in layer; FD step size varies; reference is O(1)",
+    "primitive.credit_assignment.settle_aware_estimator": "No acceleration maths in layer; JVP-based settle-aware estimator not implemented",
+    "primitive.credit_assignment.diffusion_estimator": "No acceleration maths in layer; implicit stationary-mean solve is O(n^3)",
     # Dynamics (7 absent)
     "primitive.state_dynamics.diffusion": "No acceleration maths in layer; continuous-time settle not implemented",
     "primitive.state_dynamics.error_predictive_coding": "No acceleration maths in layer; predictive coding settle not implemented",
@@ -1094,9 +1114,10 @@ def _make_spec(primitive_id: str) -> PrimitiveSpec:
     )
 
 
-# Collect all primitive IDs from the existing spec files (exactly 75)
+# Collect all primitive IDs from the existing spec files (exactly 77)
 _PRIMITIVE_IDS = [
-    # Credit (19)
+    # Credit (21)
+    "primitive.credit_assignment.diffusion_estimator",
     "primitive.credit_assignment.eligibility_prop",
     "primitive.credit_assignment.forward_tangent",
     "primitive.credit_assignment.gradient",
@@ -1110,6 +1131,7 @@ _PRIMITIVE_IDS = [
     "primitive.credit_assignment.random_projections",
     "primitive.credit_assignment.rtrl_reference",
     "primitive.credit_assignment.score_function",
+    "primitive.credit_assignment.settle_aware_estimator",
     "primitive.credit_assignment.surrogate",
     "primitive.credit_assignment.target_inversion",
     "primitive.credit_assignment.temporal_trace",
@@ -1219,8 +1241,8 @@ def count_primitives() -> dict[str, int]:
 
 
 # The registry is the single source: a missing or extra row is a wiring defect.
-if len(REGISTRY) != 75:
-    msg = f"Expected 75 primitives, got {len(REGISTRY)}"
+if len(REGISTRY) != 77:
+    msg = f"Expected 77 primitives, got {len(REGISTRY)}"
     raise RuntimeError(msg)
 
 # Export

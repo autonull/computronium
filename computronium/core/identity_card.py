@@ -31,6 +31,8 @@ type EstimatorKind = Literal[
     "score_function",
     "forward_mode",
     "zeroth_order",
+    "settle_aware",
+    "implicit_mean",
     "temporal_local",
     "hybrid",
     "unspecified",

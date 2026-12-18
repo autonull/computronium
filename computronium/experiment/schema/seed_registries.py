@@ -72,6 +72,8 @@ from computronium.experiment.schema.registries import (
 from computronium.ontology.dynamics import SETTLE_STEP_DEFAULT, settle_step_default
 from computronium.ontology.system import (
     ATTENTION_INCOMPATIBLE_CREDITS,
+    DIFFUSION_ESTIMATOR_CREDITS,
+    DIFFUSION_ESTIMATOR_DYNAMICS,
     ESTIMATOR_CREDITS,
     INSTANTANEOUS_DYNAMICS,
     LOCAL_STACK_CREDITS,
@@ -86,6 +88,7 @@ from computronium.ontology.system import (
     PREDICTIVE_SETTLING_CREDITS,
     QUANTUM_DYNAMICS,
     RECURRENT_DYNAMICS,
+    SETTLE_AWARE_CREDITS,
     SETTLING_DYNAMICS,
     SPIKE_INTEGRATION_CREDITS,
     THERMO_CREDIT_DYNAMICS,
@@ -246,6 +249,16 @@ _CREDIT_PRIMS: list[tuple[str, str, tuple[str, ...]]] = [
         "zeroth_order",
         "Gradient-free SPSA finite-difference estimator",
         ("estimator_samples", "fd_step"),
+    ),
+    (
+        "settle_aware_estimator",
+        "Unbiased forward-mode estimator at the settled free output",
+        ("estimator_samples",),
+    ),
+    (
+        "diffusion_estimator",
+        "Implicit stationary-mean estimator for a diffusion settle",
+        ("estimator_samples",),
     ),
     ("surrogate", "Straight-through surrogate for hard top-k routing", ()),
     (
@@ -1622,6 +1635,45 @@ CONSTRAINTS = [
         predicate=or_(
             not_in(var("credit"), const(sorted(ESTIMATOR_CREDITS))),
             in_(var("dynamics"), const(sorted(INSTANTANEOUS_DYNAMICS))),
+        ),
+        proof_kind=ProofKind.TYPE_MISMATCH,
+        origin="DECLARED",
+    ),
+    # Credit-Dynamics: the settle-aware estimator reads the FREE state's
+    # settled activation stack; a settling dynamics is the only source of
+    # that state.
+    ConstraintSpec(
+        name="settle_aware_credit_requires_settling_dynamics",
+        kind=ConstraintKind.VOID,
+        description=(
+            "The settle-aware estimator ("
+            + ", ".join(sorted(SETTLE_AWARE_CREDITS))
+            + ") reads a settled FREE state; it requires one of "
+            + ", ".join(sorted(SETTLING_DYNAMICS))
+            + " dynamics"
+        ),
+        predicate=or_(
+            not_in(var("credit"), const(sorted(SETTLE_AWARE_CREDITS))),
+            in_(var("dynamics"), const(sorted(SETTLING_DYNAMICS))),
+        ),
+        proof_kind=ProofKind.TYPE_MISMATCH,
+        origin="DECLARED",
+    ),
+    # Credit-Dynamics: the diffusion estimator solves the Langevin drift's
+    # stationary mean; only the diffusion dynamics owns that fixed point.
+    ConstraintSpec(
+        name="diffusion_estimator_credit_requires_diffusion_dynamics",
+        kind=ConstraintKind.VOID,
+        description=(
+            "The diffusion estimator ("
+            + ", ".join(sorted(DIFFUSION_ESTIMATOR_CREDITS))
+            + ") solves the Langevin stationary mean; it requires one of "
+            + ", ".join(sorted(DIFFUSION_ESTIMATOR_DYNAMICS))
+            + " dynamics"
+        ),
+        predicate=or_(
+            not_in(var("credit"), const(sorted(DIFFUSION_ESTIMATOR_CREDITS))),
+            in_(var("dynamics"), const(sorted(DIFFUSION_ESTIMATOR_DYNAMICS))),
         ),
         proof_kind=ProofKind.TYPE_MISMATCH,
         origin="DECLARED",

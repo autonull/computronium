@@ -3,7 +3,7 @@
 This module provides the public API for the primitive layer (TODO97 migration).
 Replaces ~380 per-primitive spec/cases/reference/kernel files with:
 - protocol.py: StepResult, PrimitiveSpec, PrimitiveProtocol, ReferenceAdapter
-- registry.py: 75 PrimitiveSpec rows in REGISTRY
+- registry.py: 77 PrimitiveSpec rows in REGISTRY
 """
 
 from computronium.primitives.protocol import (

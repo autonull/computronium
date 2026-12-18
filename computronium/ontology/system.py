@@ -78,6 +78,8 @@ _ADOPTED_DECLARED_RULES: Final[frozenset[str]] = frozenset({
     "routing_geometry_random_projections",
     "pc_alm_credit_dynamics",
     "estimator_credit_requires_instantaneous_dynamics",
+    "settle_aware_credit_requires_settling_dynamics",
+    "diffusion_estimator_credit_requires_diffusion_dynamics",
 })
 
 # Declared structural voids: credits that assume sample-mode activations cannot
@@ -528,6 +530,17 @@ ESTIMATOR_CREDITS: Final[frozenset[str]] = frozenset({
     "surrogate",
 })
 INSTANTANEOUS_DYNAMICS: Final[frozenset[str]] = frozenset({"instantaneous"})
+#: The settle-aware estimator reads the FREE state's settled activation stack;
+#: a settling dynamics is the one source of that state.
+SETTLE_AWARE_CREDITS: Final[frozenset[str]] = frozenset({
+    "settle_aware_estimator",
+})
+#: The diffusion estimator solves the Langevin drift's stationary mean; only
+#: the diffusion dynamics owns that fixed point.
+DIFFUSION_ESTIMATOR_CREDITS: Final[frozenset[str]] = frozenset({
+    "diffusion_estimator",
+})
+DIFFUSION_ESTIMATOR_DYNAMICS: Final[frozenset[str]] = frozenset({"diffusion"})
 # Fast-weight plasticity modulates per-sample activations ``[B, fw_dim]``;
 # these geometries give per-cell (nca/ntm) or tiled (tile/tile_mesh)
 # activations instead.
@@ -568,6 +581,8 @@ ORTHO_ADAM_DISPLACEMENT_CEILING: Final[float] = 0.02
 
 __all__ = [
     "ATTENTION_INCOMPATIBLE_CREDITS",
+    "DIFFUSION_ESTIMATOR_CREDITS",
+    "DIFFUSION_ESTIMATOR_DYNAMICS",
     "ESTIMATOR_CREDITS",
     "FAST_WEIGHT_PROJECTION_CEILING",
     "GEOMETRY_INIT_GAIN_CEILING",
@@ -586,6 +601,7 @@ __all__ = [
     "QUANTUM_DYNAMICS",
     "RECURRENT_DYNAMICS",
     "RECURRENT_INIT_GAIN_CEILING",
+    "SETTLE_AWARE_CREDITS",
     "SPIKE_INTEGRATION_CREDITS",
     "STABILITY_CEILINGS",
     "THERMO_CREDITS",

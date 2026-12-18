@@ -94,12 +94,13 @@ the coverage gate.
 | 2026-12-18 | census + budget | Live legal clusters: 3 (pubmed instrument; char_ngram `5a631ac2` numerical; char_ngram `bf23b196` numerical), down from 16; failure states expected 764 / resolved 327 / live 3. Coverage gate exits 0 (1,626 legal pairs measured). 440 rows spent in TODO156 batches (27 new: 25 ok, 1 numerical, 1 instrument), 60 rows left under the 500-row budget. |
 | 2026-12-18 | remaining ceilings | `geometry_init_gains` scales the recurrent stack gain by depth and the recurrent spectral gain by width; `SystemConfig._validate_geometry_init_stability` refuses the 9-layer 582-wide `init_scale=2.098` box (stack gain 7.89e11 > 100; recurrent gain 5.06 > 2) while the `0.1` control composes. `GRAPH_SPIKE_RASTER_CEILING=100M` refuses pubmed `1509` wide × 11 layers × 116 steps (37.97B raster entries) while its base box 64 × 2 × 30 (77.5M) composes. `ORTHO_ADAM_DISPLACEMENT_CEILING=0.02` refuses `ortho_lr >= 0.02` (the 0.5916 box) while the 0.003 control composes; `ParameterUpdateConfig.hyperparameters()` narrows the `ortho_lr` domain to 0.01 (the calibrated range). `tests/unit/measure/test_todo156_remaining_ceilings.py` passes; coverage gate exits 0 (1,626 legal pairs). Live legal clusters 3 -> 0; failure states expected 767 / resolved 327 / live 0; 60 rows left under budget. |
 | 2026-12-18 | capability gaps closed (2 of 4) | `TargetInversionCredit.diffusion_aware = True` declares `diffusion_targets()`: the difference-target walk `t_l = a_l + (t_{l+1} − a_{l+1}) @ W_{l+1}ᵀ` uses the FREE/NUDGED mean baseline; the default transpose box is unchanged. `DiffusionDynamics.solve_stationary_mean()` solves `H h = b` directly for `∇E(h) = 0` with the input clamped and the β output nudge batch-scaled like `_langevin_energy`, with no step horizon (the `max_steps=200` ceiling does not cap it); prior-only layouts close in form. `tests/unit/core/test_todo156_capability_rules.py` passes (zero gradient residuals, baseline formula). `tests/unit/validation/test_capability_gaps.py` leaves 2 strict xfails; coverage gate exits 0. Remaining gaps: settle-aware estimator and nonzero-temperature diffusion estimator. |
+| 2026-12-18 | estimator capability gaps closed (4 of 4) | `SettleAwareEstimatorCredit` (`settle_aware_estimator`) reads the FREE state's settled output and estimates `J_g(θ)ᵀ c` with Rademacher forward tangents, `c = ∂ℓ/∂a(a*_L, y)`, with no settle graph (O(1) memory in the settle horizon). `DiffusionEstimatorCredit` (`diffusion_estimator`) solves the nudged stationary mean of the diffusion drift with `DiffusionDynamics.solve_stationary_mean` and evaluates the same estimate at `μ⁺_L`, so the temperature ladder does not enter the pseudo-gradient and the ladder does not collapse. Both are registered on the credit axis (77 primitives), with config classmethods, dispatch cases, identity cards and shared legality tables: `SETTLE_AWARE_CREDITS` requires `SETTLING_DYNAMICS` and `DIFFUSION_ESTIMATOR_CREDITS` requires the diffusion dynamics. `tests/unit/core/test_todo156_estimator_rules.py` passes (settled-output cosine > 0.85, temperature-independent estimates, stationary-mean tripwire, legality); `tests/unit/validation/test_capability_gaps.py` now holds 4 regression guards (no strict xfails). Coverage gate exits 0 (1,626 legal pairs; the new cells are refused on the instantaneous reference); identity cards regenerated. |
 
 ## Remaining work
 
 The plan's success criteria are met (one or more confirmed coordinates,
-no live legal failure clusters, 2 open capability gaps with failing tests,
-coverage gate exit 0). What remains:
+no live legal failure clusters, no open capability gaps, coverage gate
+exit 0). What remains:
 
 - **Confirmed coordinates from TODO156 (5, unchanged):** formal confirm
   batches at L1, 4 epochs, two fresh seed lists of 3, margin 2 pp, alpha
@@ -144,22 +145,29 @@ coverage gate exit 0). What remains:
   817.8 s (pc_alm, 4 epochs) and mnist 219.8 s (ternary causal
   transformer), so a future retry needs a watchdog ≥2× those measured
   times.
-- **Closed capability gaps (2 of 4):**
+- **Closed capability gaps (4 of 4):**
   - diffusion-aware target rule: `TargetInversionCredit.diffusion_aware`
     declares `diffusion_targets()`, the difference-target walk on the
     FREE/NUDGED mean baseline; the default transpose box is unchanged.
   - implicit stationary-mean solve: `DiffusionDynamics.solve_stationary_mean()`
     solves `H h = b` directly for `∇E(h) = 0` with the batch-scaled β
     nudge and no step horizon.
+  - settle-aware estimator (`settle_aware_estimator`): reads the FREE
+    state's settled output and averages Rademacher forward tangents
+    `(c · jvp(g, θ, v_i)) v_i` with `c = ∂ℓ/∂a(a*_L, y)`; O(1) memory
+    in the settle horizon and legal on a settling dynamics.
+  - nonzero-temperature diffusion estimator (`diffusion_estimator`):
+    solves the nudged stationary mean `μ⁺` and evaluates the same
+    forward-tangent estimate at `μ⁺_L`; temperature-independent and
+    legal only on the diffusion dynamics.
   `tests/unit/core/test_todo156_capability_rules.py` checks zero energy
-  gradients and the baseline-subtracted target formula.
-- **Open capability gaps (2, now with failing tests):** the strict xfails
-  in `tests/unit/validation/test_capability_gaps.py` name the missing
-  primitive for each:
-  - settle-aware estimator (`settle_aware_estimator`).
-  - nonzero-temperature diffusion estimator (`diffusion_estimator`).
-  Each reason names the blocker, the fix and the verify; the fix removes
-  the marker in the same change.
+  gradients and the baseline-subtracted target formula;
+  `tests/unit/core/test_todo156_estimator_rules.py` checks the estimator
+  parity, the stationarity tripwire, temperature independence and the
+  legality tables;
+  `tests/unit/validation/test_capability_gaps.py` holds the 4 registration
+  and declaration guards with no strict xfails.
+- **Open capability gaps: none.**
 - **Budget:** 60 rows remain under the 500-row cap; no new search or
   confirm stage was run this round, so the 5 confirmed coordinates from
   TODO156 remain the claim set.

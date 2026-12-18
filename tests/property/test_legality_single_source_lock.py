@@ -254,6 +254,22 @@ _RULE_CASES = (
         "INSTANTANEOUS_DYNAMICS",
         "in",
     ),
+    _RuleCase(
+        "settle_aware_credit_requires_settling_dynamics",
+        "credit",
+        "SETTLE_AWARE_CREDITS",
+        "dynamics",
+        "SETTLING_DYNAMICS",
+        "in",
+    ),
+    _RuleCase(
+        "diffusion_estimator_credit_requires_diffusion_dynamics",
+        "credit",
+        "DIFFUSION_ESTIMATOR_CREDITS",
+        "dynamics",
+        "DIFFUSION_ESTIMATOR_DYNAMICS",
+        "in",
+    ),
 )
 
 # Trigger sets that are a literal of the row (one value or the dependent axis'

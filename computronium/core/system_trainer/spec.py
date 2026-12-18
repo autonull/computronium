@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from computronium.ontology import (
     BackpropCredit,
     CreditAssignmentConfig,
+    DiffusionEstimatorCredit,
     EligibilityPropCredit,
     ForwardTangentCredit,
     GeometryConfig,
@@ -21,6 +22,7 @@ from computronium.ontology import (
     RandomProjectionsCredit,
     RTRLReference,
     ScoreFunctionCredit,
+    SettleAwareEstimatorCredit,
     StateDynamicsConfig,
     SubstrateConfig,
     SurrogateCredit,
@@ -118,6 +120,10 @@ def _credit_from_config(config: CreditAssignmentConfig) -> CreditAssignment:  # 
             return ScoreFunctionCredit(config)
         case "zeroth_order":
             return ZerothOrderCredit(config)
+        case "settle_aware_estimator":
+            return SettleAwareEstimatorCredit(config)
+        case "diffusion_estimator":
+            return DiffusionEstimatorCredit(config)
         case "surrogate":
             return SurrogateCredit(config)
         case "local_supervision":

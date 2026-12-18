@@ -326,6 +326,8 @@ _CREDIT_ONTOLOGY_CLASSES: dict[str, str] = {
     "forward_tangent": "ForwardTangentCredit",
     "score_function": "ScoreFunctionCredit",
     "zeroth_order": "ZerothOrderCredit",
+    "settle_aware_estimator": "SettleAwareEstimatorCredit",
+    "diffusion_estimator": "DiffusionEstimatorCredit",
 }
 
 
@@ -353,6 +355,7 @@ def test_credit_primitives_have_ontology_classes() -> None:
     """Every credit_assignment primitive has a corresponding ontology class."""
     from computronium.ontology.credit import (
         BackpropCredit,
+        DiffusionEstimatorCredit,
         EligibilityPropCredit,
         ForwardTangentCredit,
         HomeostaticCredit,
@@ -365,6 +368,7 @@ def test_credit_primitives_have_ontology_classes() -> None:
         RandomProjectionsCredit,
         RTRLReference,
         ScoreFunctionCredit,
+        SettleAwareEstimatorCredit,
         SurrogateCredit,
         TargetInversionCredit,
         TemporalTraceCredit,
@@ -388,6 +392,10 @@ def test_credit_primitives_have_ontology_classes() -> None:
         "primitive.credit_assignment.forward_tangent": ForwardTangentCredit,
         "primitive.credit_assignment.score_function": ScoreFunctionCredit,
         "primitive.credit_assignment.zeroth_order": ZerothOrderCredit,
+        "primitive.credit_assignment.settle_aware_estimator": (
+            SettleAwareEstimatorCredit
+        ),
+        "primitive.credit_assignment.diffusion_estimator": DiffusionEstimatorCredit,
         "primitive.credit_assignment.surrogate": SurrogateCredit,
         "primitive.credit_assignment.local_supervision": LocalSupervisionCredit,
         "primitive.credit_assignment.eligibility_prop": EligibilityPropCredit,
@@ -733,6 +741,10 @@ ALL_ONTOLOGY_MAPS: dict[str, dict[str, str]] = {
         "primitive.credit_assignment.forward_tangent": "ForwardTangentCredit",
         "primitive.credit_assignment.score_function": "ScoreFunctionCredit",
         "primitive.credit_assignment.zeroth_order": "ZerothOrderCredit",
+        "primitive.credit_assignment.settle_aware_estimator": (
+            "SettleAwareEstimatorCredit"
+        ),
+        "primitive.credit_assignment.diffusion_estimator": "DiffusionEstimatorCredit",
         "primitive.credit_assignment.surrogate": "SurrogateCredit",
         "primitive.credit_assignment.local_supervision": "LocalSupervisionCredit",
         "primitive.credit_assignment.eligibility_prop": "EligibilityPropCredit",

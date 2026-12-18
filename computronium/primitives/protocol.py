@@ -2,7 +2,7 @@
 
 This module defines the core types for the primitive layer migration (TODO97).
 Replaces ~380 per-primitive spec/cases/reference/kernel files with a single
-registry of 75 PrimitiveSpec rows and a generic ReferenceAdapter.
+registry of 77 PrimitiveSpec rows and a generic ReferenceAdapter.
 """
 
 from __future__ import annotations

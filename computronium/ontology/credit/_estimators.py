@@ -1,10 +1,13 @@
-"""Gradient-estimator credits: forward-mode, score-function, zeroth-order.
+"""Gradient-estimator credits: forward-mode, score-function, zeroth-order,
+settle-aware and implicit stationary-mean.
 
 Each estimator is an unbiased estimate of the exact gradient of a scalar
 objective, built from forward evaluations only. The reference uses
 ``torch.func`` (jvp / grad / two forwards) so the estimator's sampling
 variance is isolated from reverse-mode plumbing; a kernel can replace the
 functional closure with a cheaper device path without changing the signal.
+The settle-aware and diffusion estimators read a settled or
+stationary-mean output, so a settling dynamics is not inert in them.
 """
 
 from __future__ import annotations
@@ -74,7 +77,7 @@ def _functional_names(geometry: Geometry) -> tuple[list[str], list[str]]:
 
 
 class _EstimatorCredit:
-    """Shared functional evaluator for the three unbiased estimators."""
+    """Shared functional evaluator for the estimator family."""
 
     config: CreditAssignmentConfig
     phases: ClassVar[tuple[Phase, ...]] = (Phase.FREE,)
@@ -161,6 +164,65 @@ class _EstimatorCredit:
         by_name = dict(zip(names, grads, strict=True))
         ordered = [by_name[name] for name in _learnable_weight_names(geometry.params)]
         return apply_norm(ordered, self.config.credit_norm)
+
+    def _forward_output(
+        self,
+        geometry: Geometry,
+        x: Tensor,
+        forward_kwargs: dict[str, Tensor] | None = None,
+    ) -> Tensor:
+        """The geometry's forward output under one functional call."""
+        _names, functional = _functional_names(geometry)
+        env = dict(zip(functional, list(geometry.params.values()), strict=True))
+        return functional_call(
+            cast("nn.Module", geometry), env, (x,), forward_kwargs or {}
+        )
+
+    def _loss_gradient_at(self, output: Tensor, y: Tensor) -> Tensor:
+        """The task-loss gradient ``∂ℓ/∂a`` at a fixed output tensor."""
+        out = output.detach().clone().requires_grad_(True)
+        with torch.enable_grad():
+            return torch.autograd.grad(_task_loss(out, y), out)[0].detach()
+
+    def _pathwise_at_output(
+        self,
+        geometry: Geometry,
+        x: Tensor,
+        output: Tensor,
+        y: Tensor,
+        forward_kwargs: dict[str, Tensor] | None = None,
+    ) -> list[Tensor]:
+        """Rademacher forward-tangent estimate of ``J_g(θ)ᵀ c``.
+
+        ``c = ∂ℓ/∂a`` is read at ``output`` (the settled output or the
+        stationary mean), while ``jvp(g_θ(x), v)`` differentiates the
+        geometry's forward closure. Averaging ``(c · d) v`` over Rademacher
+        draws is unbiased for ``J_g(θ)ᵀ c`` and retains no graph over a
+        settle: the tangents need no backward pass and no activation tape.
+        """
+        names, functional = _functional_names(geometry)
+        params = list(geometry.params.values())
+        module = cast("nn.Module", geometry)
+        kwargs = forward_kwargs or {}
+        c = self._loss_gradient_at(output, y)
+
+        def output_fn(values: Sequence[Tensor]) -> Tensor:
+            env = dict(zip(functional, values, strict=True))
+            return functional_call(module, env, (x,), kwargs)
+
+        samples = max(1, int(self.config.estimator_samples))
+        grads = [torch.zeros_like(p) for p in params]
+        with torch.no_grad(), torch.backends.mkldnn.flags(enabled=False):
+            for _ in range(samples):
+                tangents = tuple(
+                    torch.randint_like(p, 0, 2, dtype=p.dtype) * 2 - 1 for p in params
+                )
+                directional = (
+                    jvp(output_fn, (tuple(params),), (tangents,))[1] * c
+                ).sum()
+                for i, tangent in enumerate(tangents):
+                    grads[i] += directional * tangent
+        return self._weight_grads(geometry, names, [g / samples for g in grads])
 
 
 class ForwardTangentCredit(_EstimatorCredit):
@@ -386,3 +448,163 @@ class ZerothOrderCredit(_EstimatorCredit):
                 for i, direction in enumerate(directions):
                     grads[i] += scale * direction
         return self._weight_grads(geometry, names, grads)
+
+
+class SettleAwareEstimatorCredit(_EstimatorCredit):
+    """Unbiased forward-mode estimate read at the settled free output.
+
+    A settling dynamics reaches the FREE state by iterating; the loss is
+    evaluated on that settled output ``a*_L``, not on the geometry's raw
+    forward output. The estimator reads the loss gradient at the settled
+    output, ``c = ∂ℓ/∂a(a*_L, y)``, and propagates Rademacher parameter
+    tangents through the geometry's forward closure: ``ĝ = (1/n) Σ (c ·
+    jvp(g, θ, v_i)) v_i``. It is unbiased for ``J_g(θ)ᵀ c`` and keeps
+    O(1) memory in the settle horizon: no settle graph, activation tape or
+    adjoint solve is retained.
+    """
+
+    IDENTITY_CARD = AlgorithmIdentityCard(
+        name="SettleAwareEstimatorCredit",
+        estimator_kind="settle_aware",
+        bias_reference="unbiased_pathwise",
+        reference_equations=(
+            "settle-aware forward-mode pathwise estimator; "
+            "c = ∂ℓ/∂a(a*_L, y), d = jvp_θ(g_θ(x), v), ĝ = (c · d) v"
+        ),
+        deviations_from_literature=(
+            "the settle map is not differentiated: the loss gradient is read "
+            "at the settled output a*_L and the geometry's forward closure "
+            "is the path; the fixed-point Jacobian correction is not included",
+            "the reference evaluates the tangent with torch.func.jvp on a "
+            "functional closure of the geometry at the settled output",
+        ),
+        objective_function=(
+            "the linearized-at-settled-output task loss (∂ℓ/∂a)(a*_L, y) · g_θ(x)"
+        ),
+        pseudo_gradient_def=(
+            "ĝ = (1/n) Σ_i (c · jvp(g, θ, v_i)) v_i, "
+            "c = ∂ℓ/∂a(a*_L, y), v_i ~ Rademacher(θ)"
+        ),
+        symmetry_requirements=("none",),
+        approximation_parameters=("num_tangents",),
+        validated_limits=(
+            "unbiased for J_g(θ)ᵀ c at the settled output; equals the "
+            "forward-mode pathwise estimate when the free settle output equals "
+            "the forward output",
+        ),
+    )
+
+    def __init__(self, config: CreditAssignmentConfig | None = None):
+        from computronium.ontology.credit import CreditAssignmentConfig
+
+        super().__init__(config or CreditAssignmentConfig.settle_aware_estimator())
+
+    def compute_pseudo_gradient(
+        self,
+        states: Mapping[Phase, SettableState],
+        loss: Tensor | None,
+        geometry: Geometry,
+    ) -> list[Tensor]:
+        state = self._free(states)
+        x, y = self._x_y(state)
+        forward_kwargs = self._forward_kwargs(geometry, state)
+        acts = state.activations
+        if isinstance(acts, list) and acts:
+            output = acts[-1]
+        elif isinstance(acts, Tensor):
+            output = acts
+        else:
+            output = self._forward_output(geometry, x, forward_kwargs)
+        return self._pathwise_at_output(geometry, x, output, y, forward_kwargs)
+
+
+class DiffusionEstimatorCredit(_EstimatorCredit):
+    """Implicit stationary-mean estimate for a nonzero-temperature settle.
+
+    The diffusion settle samples around the stationary mean of its drift,
+    ``∇E(h) = 0``. For the quadratic Hopfield energy the mean is independent
+    of the Langevin temperature, so the credit solves the nudged stationary
+    mean ``μ⁺`` directly (``DiffusionDynamics.solve_stationary_mean`` with
+    the credit's beta nudge) and evaluates the settle-aware forward-mode
+    pathwise estimate at ``μ⁺_L``. No noisy Langevin sample enters the
+    update, so the temperature ladder does not collapse.
+    """
+
+    IDENTITY_CARD = AlgorithmIdentityCard(
+        name="DiffusionEstimatorCredit",
+        estimator_kind="implicit_mean",
+        bias_reference="smoothed_objective",
+        reference_equations=(
+            "implicit stationary-mean estimator; H μ⁺ = b_β(y), "
+            "c = ∂ℓ/∂a(μ⁺_L, y), d = jvp_θ(g_θ(x), v), ĝ = (c · d) v"
+        ),
+        deviations_from_literature=(
+            "the Gibbs expectation over the nonzero-temperature stationary "
+            "distribution is replaced by its stationary mean (the drift's "
+            "fixed point), which is temperature-independent for the "
+            "quadratic Hopfield energy",
+            "the stationary mean is solved directly by the linear "
+            "stationarity system instead of sampling the Langevin chain",
+        ),
+        objective_function=(
+            "the task loss at the nudged stationary mean of the diffusion "
+            "drift: (∂ℓ/∂a)(μ⁺_L, y) · g_θ(x)"
+        ),
+        pseudo_gradient_def=(
+            "ĝ = (1/n) Σ_i (c · jvp(g, θ, v_i)) v_i, H μ⁺ = b_β(y), c = ∂ℓ/∂a(μ⁺_L, y)"
+        ),
+        symmetry_requirements=("symmetric Hopfield energy (diffusion drift)",),
+        approximation_parameters=("num_tangents", "beta"),
+        validated_limits=(
+            "identical pseudo-gradient at temperature 0.1 and 1.0; the "
+            "stationary mean solves ∇E = 0 without a step horizon",
+        ),
+    )
+
+    def __init__(self, config: CreditAssignmentConfig | None = None):
+        from computronium.ontology.credit import CreditAssignmentConfig
+
+        super().__init__(config or CreditAssignmentConfig.diffusion_estimator())
+
+    def _stationary_output(self, geometry: Geometry, x: Tensor, y: Tensor) -> Tensor:
+        """The nudged stationary mean's readout, from the drift's linear solve."""
+        from computronium.ontology.dynamics import (
+            DiffusionDynamics,
+            StateDynamicsConfig,
+        )
+        from computronium.ontology.substrate import (
+            DigitalSubstrate,
+            SubstrateConfig,
+        )
+        from computronium.ontology.system import SystemState
+
+        field = DiffusionDynamics(
+            StateDynamicsConfig.diffusion(
+                beta=float(self.config.beta),
+                temperature=0.0,
+            )
+        )
+        mean = field.solve_stationary_mean(
+            SystemState(x=x, y=y),
+            geometry,
+            DigitalSubstrate(SubstrateConfig.digital()),
+            target=y,
+        )
+        acts = mean.activations
+        if not isinstance(acts, list) or not acts:
+            raise RuntimeError(
+                "diffusion estimator: the stationary mean has no activation stack"
+            )
+        return acts[-1]
+
+    def compute_pseudo_gradient(
+        self,
+        states: Mapping[Phase, SettableState],
+        loss: Tensor | None,
+        geometry: Geometry,
+    ) -> list[Tensor]:
+        state = self._free(states)
+        x, y = self._x_y(state)
+        forward_kwargs = self._forward_kwargs(geometry, state)
+        output = self._stationary_output(geometry, x, y)
+        return self._pathwise_at_output(geometry, x, output, y, forward_kwargs)
