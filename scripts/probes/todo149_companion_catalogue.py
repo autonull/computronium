@@ -44,7 +44,9 @@ from computronium.measure.systems import (  # ruff: ignore[module-import-not-at-
     companion_systems,
     refusal_for,
 )
-from scripts.probes.todo148_digital_exercise import _digital_specs  # ruff: ignore[module-import-not-at-top-of-file]
+from computronium.primitives.population import (  # ruff: ignore[module-import-not-at-top-of-file]
+    digital_population,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -53,14 +55,11 @@ if TYPE_CHECKING:
 
 
 def _active_digital() -> list[tuple[str, str, str]]:
-    rows: list[tuple[str, str, str]] = []
-    for spec, status in _digital_specs():
-        if status != "active":
-            continue
-        axis = spec.axis.rsplit(".", 1)[-1]
-        name = spec.id.rsplit(".", 1)[-1]
-        rows.append((spec.id, axis, name))
-    return sorted(rows)
+    return sorted(
+        (row.spec.id, row.axis, row.name)
+        for row in digital_population()
+        if row.status == "active"
+    )
 
 
 def _measured_present(snapshots: Sequence[BatchSnapshot]) -> set[tuple[str, str]]:

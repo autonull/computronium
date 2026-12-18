@@ -266,6 +266,14 @@ KNOWN_LONG: tuple[tuple[str, int], ...] = (
         300,
     ),
     (
+        "tests/unit/measure/test_a_resumed_search_continues_its_study.py::test_a_resumed_bracket_promotes_its_winner",
+        300,
+    ),
+    (
+        "tests/unit/measure/test_a_resumed_search_continues_its_study.py::test_a_duplicate_draw_is_replaced_and_then_exhausts",
+        300,
+    ),
+    (
         "tests/unit/measure/test_a_second_supervisor_is_refused.py::test_a_fake_child_runs_and_a_sleeping_child_is_killed",
         120,
     ),
@@ -296,6 +304,10 @@ KNOWN_LONG: tuple[tuple[str, int], ...] = (
     (
         "tests/unit/measure/test_regression_rows_name_a_best_by_loss.py::test_regression_cell_metrics_omit_val_acc",
         300,
+    ),
+    (
+        "tests/unit/measure/test_companion_repair_systems.py::test_every_missing_digital_primitive_has_a_legal_companion_repair",
+        120,
     ),
     (
         "tests/unit/measure/test_the_coverage_check_counts_legal_pairs.py::test_the_gate_counts_legal_pairs_only",

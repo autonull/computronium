@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
 
+    from computronium.experiment.schema.coordinate import Coordinate
     from computronium.measure.batch import BatchSnapshot, Result
 
 __all__ = [
@@ -32,8 +33,11 @@ __all__ = [
     "coverage_entries",
     "coverage_gate",
     "dashboard_page",
+    "digital_gate",
+    "gate_report",
     "order_entries",
     "render_counts",
+    "render_gate_md",
     "render_report_html",
     "render_report_md",
 ]
@@ -175,25 +179,35 @@ def _index_rows(
     dict[str, list[float]],
     dict[str, list[float]],
     dict[tuple[str, str], str],
+    dict[tuple[str, str], set[str]],
 ]:
-    """Rows by (task, system), wall times for pricing, and latest versions."""
+    """Rows by (task, system), wall times for pricing, and code versions.
+
+    ``ok_versions`` is the set of code versions that produced a
+    primary-scored success for the pair; the latest version names whatever
+    the newest attempt was, which may be a failure.
+    """
     indexed: dict[tuple[str, str], list[Result]] = {}
     task_ok_times: dict[str, list[float]] = {}
     task_times: dict[str, list[float]] = {}
     latest: dict[tuple[str, str], tuple[str, str]] = {}
+    ok_versions: dict[tuple[str, str], set[str]] = {}
     for snap in snapshots:
         for row in snap.results:
             key = (row.task, row.system_hash)
             indexed.setdefault(key, []).append(row)
             task_times.setdefault(row.task, []).append(row.walltime_s)
-            if row.status == "ok" and row.walltime_s > 0:
-                task_ok_times.setdefault(row.task, []).append(row.walltime_s)
+            if row.status == "ok":
+                if row.score() is not None:
+                    ok_versions.setdefault(key, set()).add(snap.version)
+                if row.walltime_s > 0:
+                    task_ok_times.setdefault(row.task, []).append(row.walltime_s)
             created = str(getattr(row, "created", ""))
             previous = latest.get(key)
             if previous is None or created >= previous[0]:
                 latest[key] = (created, snap.version)
     versions = {key: version for key, (_, version) in latest.items()}
-    return indexed, task_ok_times, task_times, versions
+    return indexed, task_ok_times, task_times, versions, ok_versions
 
 
 def coverage_entries(
@@ -212,7 +226,7 @@ def coverage_entries(
         chosen = list(get_task_registry().task_ids())
     else:
         chosen = list(tasks)
-    indexed, task_ok_times, task_times, versions = _index_rows(snapshots)
+    indexed, task_ok_times, task_times, versions, ok_versions = _index_rows(snapshots)
     entries: list[dict[str, object]] = []
     for task in chosen:
         entries.extend(
@@ -222,6 +236,7 @@ def coverage_entries(
                 task_ok_times.get(task, []),
                 task_times.get(task, []),
                 versions,
+                ok_versions,
             )
         )
     return entries
@@ -237,6 +252,7 @@ def _task_entries(
     task_ok_times: Sequence[float],
     task_times: Sequence[float],
     versions: Mapping[tuple[str, str], str],
+    ok_versions: Mapping[tuple[str, str], set[str]],
 ) -> list[dict[str, object]]:
     """One task's every-option entries, classified and priced."""
     from computronium.measure.systems import every_option_systems, refusal_for
@@ -278,6 +294,7 @@ def _task_entries(
             "ok_seeds": len(seeds),
             "seeds": sorted(seeds),
             "latest_version": versions.get(key),
+            "ok_versions": sorted(ok_versions.get(key, ())),
             "price_s": _mean(own_times) or _mean(task_ok_times) or _mean(task_times),
             "error": error,
             "rows": len(rows),
@@ -338,6 +355,108 @@ def coverage_gate(entries: Sequence[Mapping[str, object]]) -> dict[str, object]:
         "legal_pairs": len(legal),
         "illegal_pairs": len(entries) - len(legal),
     }
+
+
+def _coordinate_of(row: Result) -> Coordinate | None:
+    """A stored row's coordinate, or ``None`` when the JSON is unreadable."""
+    from computronium.experiment.schema.coordinate import Coordinate
+
+    try:
+        return Coordinate.from_dict(dict(row.system))
+    except Exception:  # ruff: ignore[blind-except] - an unreadable system is not evidence
+        return None
+
+
+def digital_gate(
+    snapshots: Sequence[BatchSnapshot],
+    version: str,
+    *,
+    active: Sequence[tuple[str, str]] | None = None,
+) -> dict[str, object]:
+    """Whether every active digital primitive has current, legal evidence.
+
+    One seed qualifies. A row counts only when its code version is ``version``,
+    its status is ``ok`` with its primary metric, its cell is legal at HEAD and
+    it runs on the digital substrate. Rows from another version are inventory.
+    """
+    from computronium.experiment.schema.coordinate import DEFAULT_AXES
+    from computronium.measure.systems import refusal_for
+    from computronium.primitives.population import active_digital_values
+
+    wanted = set(active_digital_values()) if active is None else set(active)
+    qualified: set[tuple[str, str]] = set()
+    for snap in snapshots:
+        if snap.version != version:
+            continue
+        for row in snap.results:
+            if row.status != "ok" or row.score() is None:
+                continue
+            coordinate = _coordinate_of(row)
+            if coordinate is None or coordinate.substrate != "digital":
+                continue
+            if refusal_for(coordinate, row.task) is not None:
+                continue
+            values = {(axis, str(getattr(coordinate, axis))) for axis in DEFAULT_AXES}
+            qualified |= values & wanted
+    missing = sorted(f"{axis}.{name}" for axis, name in wanted - qualified)
+    return {
+        "passed": not missing,
+        "version": version,
+        "active": len(wanted),
+        "qualified": len(qualified & wanted),
+        "missing": missing,
+        "reasons": (
+            [
+                f"{len(missing)} active digital primitive(s) lack evidence at {version[:12]}"
+            ]
+            if missing
+            else []
+        ),
+    }
+
+
+def gate_report(
+    snapshots: Sequence[BatchSnapshot],
+    *,
+    tasks: Sequence[str],
+    version: str | None = None,
+) -> dict[str, object]:
+    """The fast gate path: the same gate blocks, no claims or exploration."""
+    entries = coverage_entries(snapshots, list(tasks))
+    return {
+        "coverage": {"gate": coverage_gate(entries)},
+        "digital": None if version is None else digital_gate(snapshots, version),
+    }
+
+
+def render_gate_md(report: Mapping[str, object]) -> str:
+    """The fast gate path as markdown: gate blocks only."""
+    coverage = cast("dict[str, object]", report.get("coverage") or {})
+    gate = cast("dict[str, object]", coverage.get("gate") or {})
+    lines = [
+        "# measure gate",
+        "",
+        f"## Coverage gate: {'PASS' if gate.get('passed') else 'FAIL'}",
+        "",
+        f"- legal pairs: {gate.get('legal_pairs', 0)}",
+        f"- illegal pairs: {gate.get('illegal_pairs', 0)}",
+    ]
+    for reason in cast("list[str]", gate.get("reasons") or []):
+        lines.append(f"- {reason}")
+    digital = report.get("digital")
+    if isinstance(digital, Mapping):
+        lines.extend([
+            "",
+            f"## Digital gate: {'PASS' if digital.get('passed') else 'FAIL'}",
+            "",
+            f"- version: {str(digital.get('version'))[:12]}",
+            f"- qualified: {digital.get('qualified', 0)} / {digital.get('active', 0)}",
+        ])
+        for reason in cast("list[str]", digital.get("reasons") or []):
+            lines.append(f"- {reason}")
+        for primitive in cast("list[str]", digital.get("missing") or []):
+            lines.append(f"- missing: {primitive}")
+    return "\n".join(lines) + "\n"
 
 
 def _failure_index(
@@ -601,6 +720,7 @@ def build_report(
     tasks: Sequence[str] | None = None,
     previous: Mapping[str, object] | None = None,
     compare: tuple[str, str] | None = None,
+    version: str | None = None,
 ) -> dict[str, object]:
     """The one report data structure: state first, then progress."""
     chosen = (
@@ -661,6 +781,7 @@ def build_report(
         "exploratory": claims_section["exploratory"],
         "failures": failures,
         "tests": _test_map(snapshots, current_code_version()),
+        "digital": None if version is None else digital_gate(snapshots, version),
         "batches": _batch_rows(snapshots, claims_section["claims"]),
         "disagreements": _disagreements(snapshots),
         "progress": {
@@ -690,6 +811,17 @@ def render_report_md(report: Mapping[str, object]) -> str:
     for reason in cast("list[str]", gate.get("reasons") or []):
         lines.append(f"- {reason}")
     lines.append("")
+    digital = report.get("digital")
+    if isinstance(digital, Mapping):
+        lines.extend([
+            f"## Digital gate: {'PASS' if digital.get('passed') else 'FAIL'}",
+            "",
+            f"- version: {str(digital.get('version'))[:12]}",
+            f"- qualified: {digital.get('qualified', 0)} / {digital.get('active', 0)}",
+        ])
+        for reason in cast("list[str]", digital.get("reasons") or []):
+            lines.append(f"- {reason}")
+        lines.append("")
     lines.append(
         render_counts(cast("dict[str, object]", report.get("counts") or {})).rstrip()
     )

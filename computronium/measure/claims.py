@@ -311,10 +311,12 @@ def exploratory_comparisons(
 
     first_ok = _first_ok(snapshots)
     entries: list[dict[str, object]] = []
+    measured: dict[tuple[float, ...], dict[str, object]] = {}
     for task in sorted({t for (t, _, _) in first_ok}):
         reference_hash = reference_system(task).cell_key()
         hashes = sorted({h for (t, h, _) in first_ok if t == task} - {reference_hash})
         ref_seeds = set(_seeds_for(first_ok, task, reference_hash))
+        metric = metric_of(first_ok, task)
         for system_hash in hashes:
             common = sorted(ref_seeds & set(_seeds_for(first_ok, task, system_hash)))
             if len(common) < 2:
@@ -322,12 +324,15 @@ def exploratory_comparisons(
             diffs = _diffs_for(first_ok, task, system_hash, reference_hash, common)
             if len(diffs) < 2:
                 continue
+            key = tuple(diffs)
+            if key not in measured:
+                measured[key] = paired_stats(diffs, alpha=alpha)
             entries.append({
                 "task": task,
                 "treatment": system_hash,
                 "reference": reference_hash,
-                "metric": metric_of(first_ok, task),
-                **paired_stats(diffs, alpha=alpha),
+                "metric": metric,
+                **measured[key],
             })
     if entries:
         from computronium.validation.statistics import benjamini_hochberg

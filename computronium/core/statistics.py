@@ -62,10 +62,13 @@ def bootstrap_percentile_ci(
     if arr.size == 0:
         raise ValueError("cannot bootstrap an empty sample")
     rng = np.random.default_rng(seed)
-    boot = np.empty(n_boot, dtype=float)
-    for i in range(n_boot):
-        resample = arr[rng.integers(0, arr.size, size=arr.size)]
-        boot[i] = stat(resample)
+    if stat is np.mean:
+        draws = rng.integers(0, arr.size, size=(n_boot, arr.size))
+        boot = arr[draws].mean(axis=1)
+    else:
+        boot = np.empty(n_boot, dtype=float)
+        for i in range(n_boot):
+            boot[i] = stat(arr[rng.integers(0, arr.size, size=arr.size)])
     lo = np.quantile(boot, alpha / 2)
     hi = np.quantile(boot, 1 - alpha / 2)
     return float(lo), float(hi)

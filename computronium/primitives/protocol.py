@@ -109,7 +109,9 @@ class PrimitiveProtocol(Protocol):
 
     SPEC: PrimitiveSpec
 
-    def make_task_case(self, task_id: str, box: dict, seed: int) -> Any:
+    def make_task_case(
+        self, task_id: str, box: dict, seed: int, device: str = "cpu"
+    ) -> Any:
         """Create a deterministic test case for the given task and box."""
         ...
 
@@ -145,12 +147,16 @@ class ReferenceAdapter:
         self.SPEC = spec
 
     def make_task_case(
-        self, task_id: str = "mnist", box: dict | None = None, seed: int = 0
+        self,
+        task_id: str = "mnist",
+        box: dict | None = None,
+        seed: int = 0,
+        device: str = "cpu",
     ) -> PrimitiveCase:
         """Build the deterministic case the spec's reference step consumes."""
         from computronium.primitives import cases
 
-        return cases.build_case(self.SPEC, task_id, box, seed)
+        return cases.build_case(self.SPEC, task_id, box, seed, device=device)
 
     def reference_step(self, case: Any) -> StepResult:
         """Run the spec's law on ``case``."""

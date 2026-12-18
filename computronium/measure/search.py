@@ -187,7 +187,12 @@ def sample_system(
 
 
 def halving_sizes(budget: int, eta: int, rungs: int) -> tuple[int, ...]:
-    """The largest successive-halving bracket whose cells fit the budget."""
+    """The largest successive-halving bracket that spends the whole budget.
+
+    Leftover rows join the first rung: that rung is the exploration rung, and
+    a budget with no row left for promotion is a one-rung bracket, never an
+    unspent result.
+    """
     if budget < 1:
         msg = f"a bracket needs a positive result budget, got {budget}"
         raise ValueError(msg)
@@ -210,7 +215,9 @@ def halving_sizes(budget: int, eta: int, rungs: int) -> tuple[int, ...]:
         if sum(candidate) > budget:
             break
         best = candidate
-    return best
+    if budget < sum(best):
+        return (budget,)
+    return (best[0] + budget - sum(best), *best[1:])
 
 
 def _trial_params(
@@ -376,6 +383,8 @@ class _SearchRun:
         self.max_new = max_new
         self.written_new = 0
         self.ok_new = 0
+        self.exhausted = False
+        self.known_ok = {row.key for row in batch.results() if row.status == "ok"}
         from computronium.experiment.kernel.search_space import compiled_void_rules
 
         self._void_rules = compiled_void_rules()
@@ -393,24 +402,28 @@ class _SearchRun:
         """Whether the caller-imposed new-results cap is reached."""
         return self.max_new is not None and self.written_new >= self.max_new
 
+    def _schedule(self, epochs: int) -> Schedule:
+        return _schedule(
+            self.task,
+            epochs,
+            fidelity=self.fidelity,
+            batch_limit=self.batch_limit,
+            batch_size=self.batch_size,
+            param_budget=self.param_budget,
+            device=self.device,
+        )
+
+    def key(self, coordinate: Coordinate, epochs: int) -> str:
+        """The measurement key a stored success at this rung would carry."""
+        return coordinate.measurement_key(self._schedule(epochs))
+
     def measure(
         self, trial: optuna.Trial, coordinate: Coordinate, epochs: int
     ) -> Result:
         """Run one arm; tell its trial; append its row under the trial number."""
         import optuna
 
-        job = Job(
-            coordinate=coordinate,
-            schedule=_schedule(
-                self.task,
-                epochs,
-                fidelity=self.fidelity,
-                batch_limit=self.batch_limit,
-                batch_size=self.batch_size,
-                param_budget=self.param_budget,
-                device=self.device,
-            ),
-        )
+        job = Job(coordinate=coordinate, schedule=self._schedule(epochs))
         if self.timeout_for is not None:
             job = replace(job, timeout_s=self.timeout_for(job))
         result = self.pool.run(job)
@@ -421,6 +434,7 @@ class _SearchRun:
             self.written_new += 1
             if row.status == "ok":
                 self.ok_new += 1
+                self.known_ok.add(row.key)
         trial.set_user_attr("epochs", epochs)
         score = result.score()
         if score is None:
@@ -429,14 +443,24 @@ class _SearchRun:
             self.study.tell(trial, score)
         return row
 
-    def draw(self, count: int) -> tuple[list[tuple[optuna.Trial, Coordinate]], bool]:
-        """Legal draws; refused draws cost no result and stop at the cap."""
+    def _spent(self, coordinate: Coordinate, epochs: int) -> bool:
+        """Whether this arm costs no row: refused, or already stored as a success."""
+        return (
+            self._refused(coordinate) or self.key(coordinate, epochs) in self.known_ok
+        )
+
+    def spend(self, count: int, epochs: int) -> list[Result]:
+        """Measure new legal draws at one rung until ``count`` rows are stored.
+
+        A refused draw costs no result, and a draw that duplicates a stored
+        success is replaced: the rung's declared size is its row count.
+        """
         import optuna
 
-        legal: list[tuple[optuna.Trial, Coordinate]] = []
+        rows: list[Result] = []
         attempts = 0
         cap = max(_DRAW_CAP_PER_WANT, count * _DRAW_CAP_PER_WANT)
-        while len(legal) < count and attempts < cap and not self.capped:
+        while len(rows) < count and attempts < cap and not self.capped:
             attempts += 1
             trial, coordinate = _ask_system(
                 self.study,
@@ -447,11 +471,12 @@ class _SearchRun:
                 self.levels,
                 device=self.device,
             )
-            if self._refused(coordinate):
+            if self._spent(coordinate, epochs):
                 self.study.tell(trial, state=optuna.trial.TrialState.FAIL)
                 continue
-            legal.append((trial, coordinate))
-        return legal, attempts >= cap and len(legal) < count
+            rows.append(self.measure(trial, coordinate, epochs))
+        self.exhausted = attempts >= cap and len(rows) < count
+        return rows
 
     def promote(
         self, arms: Sequence[Coordinate], epochs: int
@@ -473,7 +498,7 @@ class _SearchRun:
                 self.levels,
                 device=self.device,
             )
-            if self._refused(asked):
+            if self._spent(asked, epochs):
                 import optuna
 
                 self.study.tell(trial, state=optuna.trial.TrialState.FAIL)
@@ -584,13 +609,8 @@ def _fresh_bracket(
     if warm:
         run.study.enqueue_trial(warm)
     sizes = halving_sizes(spec.trials, spec.eta, 2)
-    drawn, exhausted = run.draw(sizes[0])
-    rung_rows: list[Result] = []
-    for trial, coordinate in drawn:
-        if run.capped:
-            break
-        rung_rows.append(run.measure(trial, coordinate, spec.epochs))
-    if exhausted and not rung_rows:
+    rung_rows = run.spend(sizes[0], spec.epochs)
+    if run.exhausted and not rung_rows:
         return "draws exhausted: the sampled space refuses everything"
     promoted = _ranked(rung_rows, direction)[: sizes[1]] if len(sizes) > 1 else []
     if promoted and not run.capped:
@@ -598,20 +618,42 @@ def _fresh_bracket(
             [Coordinate.from_dict(dict(row.system)) for row in promoted],  # type: ignore[arg-type]
             _promotion_epochs(spec),
         )
-    if exhausted and promoted:
+    if run.exhausted and promoted:
         return "draws exhausted after the first rung"
     return "budget spent"
 
 
-def _resumed_draws(run: _SearchRun, spec: SearchSpec, existing: int) -> str:
-    """Continue a resumed study at the first rung until its budget is spent."""
-    drawn, exhausted = run.draw(max(0, spec.trials - existing))
-    for trial, coordinate in drawn:
-        if run.capped:
-            break
-        run.measure(trial, coordinate, spec.epochs)
-    if exhausted and not drawn:
+def _resumed_bracket(
+    run: _SearchRun, spec: SearchSpec, existing: Sequence[Result], direction: str
+) -> str:
+    """Finish the bracket a prior run started: fill the first rung, then promote.
+
+    The stored rows are the bracket's state: short-rung rows count toward the
+    first rung, and long-rung rows are promotions already spent. A duplicate
+    draw is replaced inside ``spend``, so the resumed run cannot under-spend
+    because a sampled arm was already stored.
+    """
+    sizes = halving_sizes(spec.trials, spec.eta, 2)
+    long_rung = _promotion_epochs(spec)
+    short_rows = [row for row in existing if row.epochs_run == spec.epochs]
+    missing = max(0, sizes[0] - len(short_rows))
+    grown = run.spend(missing, spec.epochs) if missing else []
+    rung_rows = short_rows + grown
+    if run.exhausted and not grown:
         return "draws exhausted: the sampled space refuses everything"
+    already = {row.key for row in existing if row.epochs_run == long_rung}
+    arms: list[Coordinate] = []
+    if len(sizes) > 1:
+        for row in _ranked(rung_rows, direction):
+            coordinate = Coordinate.from_dict(dict(row.system))  # type: ignore[arg-type]
+            if run.key(coordinate, long_rung) not in already:
+                arms.append(coordinate)
+                if len(arms) == sizes[1]:
+                    break
+    if arms and not run.capped:
+        run.promote(arms, long_rung)
+    if run.exhausted and arms:
+        return "draws exhausted after the first rung"
     return "budget spent"
 
 
@@ -674,7 +716,7 @@ def _run_search_body(
     declared_search = _declared_search(spec, metric, direction)
     batch, path = _open_search_batch(results_dir, spec, declared_search)
     study = _study_for(path, spec, direction)
-    existing = len(batch.results())
+    stored = batch.results()
     run = _SearchRun(
         batch,
         study,
@@ -686,10 +728,10 @@ def _run_search_body(
         max_new_results,
     )
     try:
-        if existing == 0:
+        if not stored:
             stopped = _fresh_bracket(run, spec, results_dir, direction)
         else:
-            stopped = _resumed_draws(run, spec, existing)
+            stopped = _resumed_bracket(run, spec, stored, direction)
     finally:
         run.pool.close()
         batch.close()

@@ -20,15 +20,8 @@ from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
 
-from computronium.experiment.schema.axis import AXES_REGISTRIES, StructuralAxis
 from computronium.experiment.schema.coordinate import DEFAULT_AXES
-
-if TYPE_CHECKING:
-    from collections.abc import Iterator
-
-    from computronium.primitives.protocol import PrimitiveSpec
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,23 +32,6 @@ class CoverageExercise:
     legal_pairs: int
     missing_tasks: tuple[str, ...]
     missing_primitives: tuple[str, ...]
-
-
-def _digital_specs() -> Iterator[tuple[PrimitiveSpec, str]]:
-    from computronium.acceleration.spec import axis_segment
-    from computronium.primitives.registry import list_primitives
-
-    for spec in list_primitives():
-        segment = axis_segment(spec.axis)
-        name = spec.id.rsplit(".", 1)[-1]
-        if segment == "substrate" and name != "digital":
-            yield spec, "other_substrate"
-            continue
-        row = AXES_REGISTRIES[StructuralAxis(segment)].get(name)
-        if row is not None and not row.available:
-            yield spec, "declared_gap"
-            continue
-        yield spec, "active"
 
 
 def _task_exercise() -> tuple[Counter[str], list[str]]:
@@ -105,11 +81,13 @@ def _primitive_exercise() -> tuple[Counter[str], list[str]]:
         build_case,
         cell_config,
     )
+    from computronium.primitives.population import digital_population
     from computronium.primitives.protocol import ReferenceAdapter
 
     counts: Counter[str] = Counter()
     defects: list[str] = []
-    for spec, status in _digital_specs():
+    for row in digital_population():
+        spec, status = row.spec, row.status
         counts[status] += 1
         if status != "active":
             continue
@@ -152,14 +130,14 @@ def _coverage_exercise(results_dir: Path) -> CoverageExercise:
             continue
         for axis in DEFAULT_AXES:
             present.add((axis, str(system.get(axis))))
+    from computronium.primitives.population import digital_population
+
     missing: list[str] = []
-    for spec, status in _digital_specs():
-        if status != "active":
+    for row in digital_population():
+        if row.status != "active":
             continue
-        axis = spec.axis.rsplit(".", 1)[-1]
-        name = spec.id.rsplit(".", 1)[-1]
-        if (axis, name) not in present:
-            missing.append(spec.id)
+        if (row.axis, row.name) not in present:
+            missing.append(row.spec.id)
     return CoverageExercise(
         gate_passed=bool(coverage_gate(entries)["passed"]),
         legal_pairs=len(legal),

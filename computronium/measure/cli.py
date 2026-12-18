@@ -42,6 +42,7 @@ from urllib.parse import unquote, urlsplit
 
 from computronium.experiment.schema.coordinate import Coordinate, Schedule
 from computronium.measure.batch import (
+    BatchSnapshot,
     CodeVersionError,
     ExperimentBatch,
     Result,
@@ -57,6 +58,8 @@ from computronium.measure.loop import (
 from computronium.measure.report import (
     build_report,
     dashboard_page,
+    gate_report,
+    render_gate_md,
     render_report_html,
     render_report_md,
 )
@@ -1261,38 +1264,67 @@ def _run_node(args: argparse.Namespace) -> int:
     return _run_node_call(args)
 
 
+def _emit_report(text: str, out: str | None) -> None:
+    """Write the rendered report to a file, or to stdout."""
+    if out:
+        Path(out).parent.mkdir(parents=True, exist_ok=True)
+        Path(out).write_text(text, encoding="utf-8")
+        return
+    print(text, end="" if text.endswith("\n") else "\n")
+
+
+def _report_text(
+    args: argparse.Namespace, report: dict[str, object], *, gate_mode: bool
+) -> str:
+    """The report in the requested format."""
+    if args.format == "json":
+        return json.dumps(report, indent=2, sort_keys=True, default=str) + "\n"
+    if args.format == "html":
+        return render_report_html(report)
+    return render_gate_md(report) if gate_mode else render_report_md(report)
+
+
+def _run_gate_report(
+    args: argparse.Namespace, snapshots: list[BatchSnapshot], tasks: list[str]
+) -> int:
+    """The fast gate path: gate blocks only, exit code from the named gate."""
+    if args.gate == "digital" and not args.version:
+        print("report: --gate digital needs --version", file=sys.stderr)
+        return 2
+    report = gate_report(snapshots, tasks=tasks, version=args.version)
+    _emit_report(_report_text(args, report, gate_mode=True), args.out)
+    coverage = cast("dict[str, object]", report["coverage"])
+    gate = cast("dict[str, object]", coverage["gate"])
+    if args.gate == "coverage":
+        return 0 if gate.get("passed") else 1
+    digital = cast("dict[str, object]", report["digital"])
+    return 0 if digital.get("passed") else 1
+
+
 def _run_report(args: argparse.Namespace) -> int:
     if args.serve:
         return _serve_report(args)
     target = Path(args.batch) if args.batch else Path(args.results_dir)
     snapshots = scan_batches(target)
     tasks = _split_tasks(args.tasks)
-    gate_mode = args.gate == "coverage"
-    decision_mode = args.gate == "decision"
-    if gate_mode and tasks is None:
+    if tasks is None and args.gate in {"coverage", "digital"}:
         from computronium.experiment.registry.task_registry import get_task_registry
 
         tasks = list(get_task_registry().task_ids())
+    if args.gate in {"coverage", "digital"}:
+        return _run_gate_report(args, snapshots, tasks or [])
     compare_pair_hashes: tuple[str, str] | None = None
     if args.compare:
         pair = [_load_systems(Path(p))[0][0].cell_key() for p in args.compare]
         compare_pair_hashes = (pair[0], pair[1])
-    report = build_report(snapshots, tasks=tasks, compare=compare_pair_hashes)
-    if args.format == "json":
-        text = json.dumps(report, indent=2, sort_keys=True, default=str) + "\n"
-    elif args.format == "html":
-        text = render_report_html(report)
-    else:
-        text = render_report_md(report)
-    if args.out:
-        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
-        Path(args.out).write_text(text, encoding="utf-8")
-    else:
-        print(text, end="" if text.endswith("\n") else "\n")
-    if gate_mode:
-        gate = report["coverage"]["gate"]  # type: ignore[index]
-        return 0 if gate.get("passed") else 1  # type: ignore[attr-defined]
-    if decision_mode:
+    report = build_report(
+        snapshots,
+        tasks=tasks,
+        compare=compare_pair_hashes,
+        version=args.version,
+    )
+    _emit_report(_report_text(args, report, gate_mode=False), args.out)
+    if args.gate == "decision":
         claims = cast("list[dict[str, object]]", report["claims"])
         return 0 if any(bool(claim.get("decided")) for claim in claims) else 1
     return 0
@@ -1436,10 +1468,16 @@ def _add_report_parser(sub: argparse._SubParsersAction) -> None:
     )
     report.add_argument(
         "--gate",
-        choices=["coverage", "decision"],
+        choices=["coverage", "digital", "decision"],
         default=None,
-        help="coverage: does the census cover the grid; decision: is the "
-        "confirm batch's interval decided (exit 0 when it is, 1 while not)",
+        help="coverage: does the census cover the grid; digital: does every "
+        "active digital primitive have legal evidence at --version; decision: "
+        "is the confirm batch's interval decided (exit 0 when it is, 1 while not)",
+    )
+    report.add_argument(
+        "--version",
+        default=None,
+        help="frozen code version the digital gate asks about",
     )
     report.add_argument(
         "--compare",
