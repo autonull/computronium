@@ -191,6 +191,27 @@ def test_a_swept_width_is_honoured_while_the_ceiling_sizes_the_depth() -> None:
     assert cell.config.geometry.hidden_dims == (16,) * cell.config.geometry.num_layers
 
 
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "TODO158 D1: a conv cell with an explicit hidden_dim searches a width "
+        "the conv builder never reads, so the fit returns a cell above its "
+        "ceiling instead of raising (13,427,384 params at 50,000)"
+    ),
+)
+def test_a_conv_cell_with_an_explicit_width_respects_the_ceiling() -> None:
+    """An explicit width is a request, not an exemption from the ceiling."""
+    shape = task_shape("digits")
+    cell = compose_cell_system(
+        coordinate=_coordinate("conv", hidden_dim=64, num_layers=2),
+        geometry={},
+        input_shape=shape.input_shape,
+        output_dim=shape.output_dim,
+        param_budget=50_000,
+    )
+    assert cell.param_count <= 50_000
+
+
 def test_a_cell_that_cannot_honour_its_ceiling_does_not_pass() -> None:
     """A ceiling nobody can meet is reported, not absorbed."""
     record = cell_record(
