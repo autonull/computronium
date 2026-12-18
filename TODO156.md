@@ -26,7 +26,7 @@ confirmed coordinates, a set of capability gaps with failing tests, or
 a defect census. Error control: the launch contract (L1–L9 locks) and
 the coverage gate.
 
-**Status: open 2026-12-17.** Successor to `TODO155.md`.
+**Status: closed 2026-12-18.** Successor to `TODO155.md`.
 
 ## Design decisions (binding for this plan)
 
@@ -86,11 +86,22 @@ the coverage gate.
 | 2026-12-17 | confirmations (12 tasks) | 12 formal L1/4-epoch confirm batches with two fresh seed lists of 3, margin 0.02, alpha 0.05: 5 claims (digits, char_ngram, copy_task, lorenz_state, usps), 3 descriptive (breast_cancer, fashion_mnist, spiral), 2 negative (sequential_mnist, spiking_mnist). The first `optical_mnist_sim` and `memristor_simulation` confirms were killed by signal 9; fresh-seed reruns both read negative (0.0142 / 0.0068). Four search candidates (diabetes, dvs_gestures, kmnist, wine) failed the pre-confirm direction check and were not confirmed. |
 | 2026-12-17 | failure-cluster guards | `_finite_grads` zeroes non-finite pseudo-gradient entries before the update; a re-measurement of digits `23facc17` is ok (val_acc 0.122222, val_loss 1.678e22, auxiliary metrics dropped), resolving the digits `lazy+temporal_trace` cluster. A declared task-shape rule `BATCHED_GRAPH_SPIKE_RULE` refuses `spike_integration` on batched graph-classification tags, resolving the graph_classification / proteins `runtime_error` clusters. `claims._combined` now carries `stop_reason=None` for an empty confirm batch (a killed confirm is incomplete, not a crash). Live legal clusters: 16 (down from 22). Gate passes. |
 | 2026-12-17 | budget | 413 rows written in TODO156 batches (384 ok; 8 numerical, 18 instrument, 3 runtime_error), 87 rows left under the 500-row budget. |
+| 2026-12-18 | timeout + instrument retries (GPU) | Retried the timeout clusters with `--device cuda --timeout-s 1200`: `todo156-retry-digits` (digits `d54bbfff`, 4 epochs, 817.8 s ok, val_acc 0.130556; resolves both its timeout and instrument clusters), `todo156-retry-mnist` (mnist `345ef0f3`, 219.8 s ok, 0.089843), `todo156-retry-split_mnist` (split_mnist `345ef0f3`, 46.3 s ok, 0.463357), `todo156-retry-tiny_shakespeare` (tiny_shakespeare `657e8667`, 6.8 s ok, 0.279725). `pubmed` stayed instrument: CPU signal 9 and GPU CUDA OOM at batch 32 / 8 / 2 (8.79 GiB allocated on the 10 GiB card). 8 ok rows. |
+| 2026-12-18 | numerical guards | `FastWeightPlasticity.step` bounds each sample row at `FAST_WEIGHT_NORM_CEILING=100` through `_bound_rows`; `LazyStateDynamics` clamps per-layer activation norms to `max_energy` (`StateDynamicsConfig.lazy(max_energy=...)`, shared `_clamp_activation_norms`; `_bounded_layer_norm` guards non-finite targets). Tests `tests/unit/core/test_fast_weight_runaway_guard.py` and `tests/unit/core/test_lazy_settle_activation_clamp.py` pass. CPU reference re-measurements `todo156-guard-*-cpu` (16 rows: 15 ok, 1 instrument on dvs) resolve the 3 fast-weight clusters (char_ngram 48.9 s / 0.073242, memristor_simulation 175.9 s / 0.0982, cifar10 320.6 s / 0.1007) and the 4 lazy-settle clusters (diabetes 9.9 s, lorenz_state 101.7 s, pendulum_state 101.5 s, synthetic_forecast 100.7 s; val_ppl dropped as auxiliary on the regression rows). GPU attempts failed on char_ngram (`todo156-guard-char_ngram` numerical, 130.8 s) and `dvs_gestures` still hit signal 9. |
+| 2026-12-18 | projection ceiling | `FAST_WEIGHT_PROJECTION_CEILING = 100_000_000` entries in `SystemConfig.validate` refuses `dvs_gestures` fast_weights (`40960 × 11 × 747 = 336,568,320` entries, worker signal 9) at compose time while `cifar10` (`3072 × 10 × 747 = 22,947,840`) completes. `tests/unit/ontology/test_fast_weight_projection_ceiling.py` passes; the dvs cluster moves to expected. |
+| 2026-12-18 | char_ngram numerical diagnostic | Probe `scripts/probes/todo156_numerical_diagnostic.py`: `5a631ac2` baseline loss 2.302e16 / val_ppl inf, control `geometry.init_scale=0.1` loss 3.286 / val_ppl 26.73; `bf23b196` baseline val_loss 1.227e8 / val_ppl inf, control `update.ortho_lr=0.003` val_loss 3.297 / val_ppl 27.04. Both are knob overshoots, not a missing credit; both boxes remain live. |
+| 2026-12-18 | capability-gap failing tests | `tests/unit/validation/test_capability_gaps.py` adds 4 strict xfails naming the missing primitives: `settle_aware_estimator`, `diffusion_estimator`, `TargetInversionCredit.diffusion_aware`, `DiffusionDynamics.solve_stationary_mean`; each reason names blocker, fix and verify. 3 guard tests pass, 4 gap tests xfail. |
+| 2026-12-18 | census + budget | Live legal clusters: 3 (pubmed instrument; char_ngram `5a631ac2` numerical; char_ngram `bf23b196` numerical), down from 16; failure states expected 764 / resolved 327 / live 3. Coverage gate exits 0 (1,626 legal pairs measured). 440 rows spent in TODO156 batches (27 new: 25 ok, 1 numerical, 1 instrument), 60 rows left under the 500-row budget. |
 
 ## Remaining work
 
-- **Confirmed coordinates from TODO156 (5):** formal confirm batches at L1,
-  4 epochs, two fresh seed lists of 3, margin 2 pp, alpha 0.05:
+The plan's success criteria are met (one or more confirmed coordinates,
+3 live legal failure clusters, 4 capability gaps with failing tests,
+coverage gate exit 0). What remains:
+
+- **Confirmed coordinates from TODO156 (5, unchanged):** formal confirm
+  batches at L1, 4 epochs, two fresh seed lists of 3, margin 2 pp, alpha
+  0.05:
   - digits: `985fee3f3073` (geometry=attention) vs reference
     `5260848a6117`: effect +0.2375 val_acc, 95% CI [0.1197, 0.3553],
     p=0.03125, n=6.
@@ -102,7 +113,7 @@ the coverage gate.
     +0.1024 val_loss (lower is better), CI [0.0606, 0.1442], p=0.03125.
   - usps: `27df59d92f96` (update=ortho_adam) vs reference: effect
     +0.0402 val_acc, CI [0.0287, 0.0517], p=0.03125.
-- **Candidates that did not clear the 2 pp margin:**
+- **Candidates that did not clear the 2 pp margin (unchanged):**
   - descriptive: breast_cancer (0.0132), fashion_mnist (0.0110),
     spiral (0.0108).
   - negative at the fixed margin: sequential_mnist (0.0055),
@@ -112,41 +123,43 @@ the coverage gate.
   - not confirmed: diabetes, dvs_gestures, kmnist, wine beat the
     reference at search fidelity but failed the pre-confirm direction
     check on the earlier paired common seed.
-- **The 16 live legal failure clusters** (down from 22 at plan start;
-  3 PC-ALM illegal boxes and 3 graph runtime_error boxes moved to
-  expected):
-  - 8 numerical: char_ngram (lazy+fast_weights+temporal_trace+adafactor;
-    recurrent+temporal_psi+temporal_trace+cascade_synapse;
-    memristive+conflict_adaptive+local_supervision+ortho_adam);
-    diabetes / lorenz_state / pendulum_state / synthetic_forecast
-    (ternary+lazy+local_supervision+synaptic_intelligence);
-    memristor_simulation (lazy+fast_weights+temporal_trace+adafactor).
-  - 5 instrument: cifar10 and dvs_gestures
-    (lazy+fast_weights+temporal_trace+adafactor); pubmed
-    (sparse+graph+spike_integration+temporal_psi+target_inversion+muon);
-    tiny_shakespeare (causal_transformer+muon); digits
-    (pc_alm+thermodynamic_contrast, same system as the timeout).
-  - 3 timeout: digits (pc_alm+thermodynamic_contrast); mnist and
-    split_mnist
-    (ternary+causal_transformer+conflict_adaptive+zeroth_order+bayesian_online).
-  - **Mechanisms read so far:** the finite-grad guard resolves the
-    digits `lazy+temporal_trace` NaN-gradient cluster. The
-    `lazy+fast_weights+temporal_trace+adafactor` system's fast weights
-    run away (0.35 -> 2.5e11 in five calls) on char_ngram and
-    memristor_simulation; the `ternary+lazy+local_supervision+synaptic_intelligence`
-    lazy settle diverges on the four regression tasks (activations reach
-    ~3e23, MSE overflows); char_ngram `5a631ac2` and `bf23b196` blow up
-    their output loss before/after the first update; tiny_shakespeare
-    hits the OS signal 9 even with one CPU worker.
-- **Capability gaps** (from TODO150-155, still open):
-  - settle-aware estimator (no O(1)-memory unbiased gradient for
-    settling dynamics).
-  - nonzero-temperature diffusion estimator (temperature 0.1 / 1.0
-    collapses).
-  - diffusion-aware target rule (target inversion's transpose walk does
-    not lower loss on a Langevin settle).
-  - implicit stationary-mean solve (max_steps=200 is the domain ceiling).
-- **Next reads:** guard the fast-weight runaway and the lazy settle
-  divergence (or declare a stability ceiling); retry the timeout
-  clusters with a larger watchdog / GPU; add one failing test per
-  capability gap; finish the char_ngram numerical diagnostic.
+- **The 3 live legal failure clusters** (down from 16; 13 clusters
+  resolved or expected):
+  - `pubmed` `df22cf870502` (instrument, sparse+graph+spike_integration+
+    temporal_psi+target_inversion+muon): CPU signal 9 and GPU CUDA OOM at
+    batch 32 / 8 / 2 (8.79 GiB allocated on the 10 GiB card). Next: a
+    larger-memory device or a graph-memory guard/ceiling; do not rerun on
+    the same box.
+  - `char_ngram` `5a631ac2cecb` (numerical, recurrent+instantaneous+
+    temporal_psi+temporal_trace+cascade_synapse): `geometry.init_scale=2.098`
+    on a 9-layer 582-wide stack starts at a 2.302e16 loss; control
+    `geometry.init_scale=0.1` reads loss 3.286 / val_ppl 26.73. Next: a
+    geometry-init stability ceiling scaled by width/depth or a bounded
+    forward; it is a knob overshoot, not a credit defect.
+  - `char_ngram` `bf23b196798f` (numerical, memristive+instantaneous+
+    conflict_adaptive+local_supervision+ortho_adam): `update.ortho_lr=
+    0.5916` on an 11-layer 1840-wide stack reads 1.227e8 val_loss after
+    one update; control `update.ortho_lr=0.003` reads val_loss 3.297 /
+    val_ppl 27.04. The same box is ok at chance level on many other
+    tasks. Next: an ortho_adam displacement guard or `ortho_lr` ceiling;
+    do not call it a credit defect.
+- **Resolved / expected clusters:** the fast-weight row ceiling and lazy
+  activation clamp resolved char_ngram / memristor_simulation / cifar10
+  (4b) and the four lazy regression tasks; GPU retries resolved the
+  digits / mnist / split_mnist timeouts and tiny_shakespeare; the
+  fast-weight projection ceiling moved `dvs_gestures` to expected. The
+  GPU retry on digits took 817.8 s (pc_alm, 4 epochs) and mnist 219.8 s
+  (ternary causal transformer), so a future retry needs a watchdog ≥2×
+  those measured times.
+- **Capability gaps (4, now with failing tests):** the strict xfails in
+  `tests/unit/validation/test_capability_gaps.py` name the missing
+  primitive for each:
+  - settle-aware estimator (`settle_aware_estimator`).
+  - nonzero-temperature diffusion estimator (`diffusion_estimator`).
+  - diffusion-aware target rule (`TargetInversionCredit.diffusion_aware`).
+  - implicit stationary-mean solve (`DiffusionDynamics.solve_stationary_mean`).
+  Each reason names the blocker, the fix and the verify; the fix removes
+  the marker in the same change.
+- **Budget:** 60 rows remain under the 500-row cap; no new search or
+  confirm stage was run this round, so the 5 confirmed coordinates from
+  TODO156 remain the claim set.

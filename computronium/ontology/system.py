@@ -515,10 +515,17 @@ NO_FAST_WEIGHT_GEOMETRIES: Final[frozenset[str]] = frozenset({
     "tile",
     "tile_mesh",
 })
+#: The fast-weight projection is a dense orthonormal matrix of
+#: ``input_dim × output_dim × fast_weight_dim`` entries. Measured 2026-12-18:
+#: 22,947,840 entries (cifar10) completes; 336,568,320 entries
+#: (dvs_gestures) kills the worker by signal 9. The ceiling sits between them
+#: and refuses the oversized outer product at compose time.
+FAST_WEIGHT_PROJECTION_CEILING: Final[int] = 100_000_000
 
 __all__ = [
     "ATTENTION_INCOMPATIBLE_CREDITS",
     "ESTIMATOR_CREDITS",
+    "FAST_WEIGHT_PROJECTION_CEILING",
     "INSTANTANEOUS_DYNAMICS",
     "LOCAL_STACK_CREDITS",
     "LOCAL_STACK_GEOMETRIES",
@@ -602,6 +609,7 @@ class SystemConfig:
 
         # Geometry-Plasticity compatibility
         self._validate_fast_weight_plasticity_geometry()
+        self._validate_fast_weight_projection_ceiling()
 
         # Credit-Geometry compatibility
         self._validate_local_contrastive_geometry()
@@ -853,6 +861,27 @@ class SystemConfig:
                 "tiled activations, not per-sample"
             ),
         )
+
+    def _validate_fast_weight_projection_ceiling(self) -> None:
+        """Refuse a fast-weight projection larger than the measured ceiling."""
+        if self.plasticity.plasticity_type != "fast_weights":
+            return
+        dims = self.plasticity.plastic_state_dims or {}
+        fast_weight_dim = int(dims.get("fast_weights", 512))
+        entries = (
+            int(self.geometry.input_dim)
+            * int(self.geometry.output_dim)
+            * fast_weight_dim
+        )
+        if entries > FAST_WEIGHT_PROJECTION_CEILING:
+            raise StructuralVoidError(
+                f"fast_weights projects {entries} outer-product entries "
+                f"({self.geometry.input_dim} x {self.geometry.output_dim} x "
+                f"{fast_weight_dim}), above the measured memory ceiling "
+                f"{FAST_WEIGHT_PROJECTION_CEILING}: dvs_gestures at "
+                "336,568,320 entries was killed, cifar10 at 22,947,840 "
+                "completes; reduce fast_weight_dim or use a smaller input"
+            )
 
     def _validate_thermodynamic_contrast_dynamics(self) -> None:
         """Thermodynamic contrast credit requires energy-based or PC-family dynamics."""

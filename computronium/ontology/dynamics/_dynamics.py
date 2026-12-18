@@ -88,6 +88,31 @@ def _apply_gain_control(acts: list[Tensor], mode: GainControlMode) -> list[Tenso
     return out
 
 
+def _clamp_layer_norm(tensor: Tensor, max_norm: float) -> Tensor:
+    """Scale each sample's row to at most ``max_norm`` (no-op below it)."""
+    if max_norm <= 0:
+        return tensor
+    norms = tensor.norm(dim=-1, keepdim=True)
+    scale = (max_norm / (norms + 1e-8)).clamp(max=1.0)
+    return tensor * scale
+
+
+def _clamp_activation_norms(acts: list[Tensor], max_energy: float) -> list[Tensor]:
+    """Clamp per-layer activation norms to the energy budget."""
+    if max_energy <= 0:
+        return acts
+    max_layer_norm = (2.0 * max_energy / max(1, len(acts) - 1)) ** 0.5
+    return [_clamp_layer_norm(a, max_layer_norm) for a in acts]
+
+
+def _bounded_layer_norm(tensor: Tensor, max_norm: float) -> Tensor:
+    """Finite-input guard before the activation norm clamp."""
+    if max_norm <= 0:
+        return tensor
+    finite = torch.nan_to_num(tensor, nan=0.0, posinf=max_norm, neginf=-max_norm)
+    return _clamp_layer_norm(finite, max_norm)
+
+
 # ============================================================
 # State type detection helpers
 # ============================================================
@@ -290,8 +315,8 @@ class StateDynamicsConfig:
         gradient_checkpointing: Use gradient checkpointing to trade compute
             for memory during the primal-dual relaxation loop (PC-ALM only).
             Checkpoints every k steps where k = max_steps // 4.
-        max_energy: Maximum energy value before clamping (energy_minimization only).
-            Prevents numerical explosions in energy-based dynamics.
+        max_energy: Maximum energy value before clamping (energy_minimization
+            and lazy). Prevents numerical explosions in energy-based dynamics.
         dual_clip: Maximum L2 norm for dual variable updates (PC-ALM only).
             Clips the dual variable increment to prevent divergence.
             Default 1.0.
@@ -481,6 +506,7 @@ class StateDynamicsConfig:
         step_size: float = settle_step_default("lazy"),
         beta: float = 0.5,
         track_free_energy_per_iter: bool = False,
+        max_energy: float = 1e6,
     ) -> StateDynamicsConfig:
         """Sequential (Gauss–Seidel) EqProp settle — lazy per-layer activation.
 
@@ -498,6 +524,7 @@ class StateDynamicsConfig:
             beta=beta,
             momentum=0.0,
             track_free_energy_per_iter=track_free_energy_per_iter,
+            max_energy=max_energy,
         )
 
     @classmethod
@@ -1523,19 +1550,6 @@ class EnergyMinimizationDynamics(_SettleTelemetry):
     ) -> list[Tensor]:
         """Checkpointed settling path for memory efficiency."""
 
-        def _clamp_activations(acts: list[Tensor]) -> list[Tensor]:
-            """Clamp activation norms to respect max_energy budget."""
-            if self.config.max_energy <= 0:
-                return acts
-            num_layers = len(acts) - 1
-            max_layer_norm = (2.0 * self.config.max_energy / max(1, num_layers)) ** 0.5
-            clamped = []
-            for a in acts:
-                norms = a.norm(dim=-1, keepdim=True)
-                scale = (max_layer_norm / (norms + 1e-8)).clamp(max=1.0)
-                clamped.append(a * scale)
-            return clamped
-
         def _kernel_step(
             step: int,
         ) -> tuple[list[Tensor], list[Tensor] | None]:
@@ -1553,7 +1567,9 @@ class EnergyMinimizationDynamics(_SettleTelemetry):
             previous.value = acts[-1].detach()
             iterate.value = advance(step)
             # Clamp activation norms to prevent energy explosion (TODO39 P0.3)
-            acts_clamped = _clamp_activations(iterate.value[0])
+            acts_clamped = _clamp_activation_norms(
+                iterate.value[0], self.config.max_energy
+            )
             iterate.value = (acts_clamped, iterate.value[1])
             self._velocity = iterate.value[1]
 
@@ -1589,29 +1605,13 @@ class EnergyMinimizationDynamics(_SettleTelemetry):
         previous = SettleIterate(iterate.value[-1])
         guard = FiniteGuard()
 
-        def _clamp_activations(acts: list[Tensor]) -> list[Tensor]:
-            """Clamp activation norms to respect max_energy budget."""
-            if self.config.max_energy <= 0:
-                return acts
-            # Self-energy = 0.5 * sum ||h||^2 across all layers
-            # Bound per-layer norm: sqrt(2 * max_energy / num_layers)
-            num_layers = len(acts) - 1  # exclude input
-            max_layer_norm = (2.0 * self.config.max_energy / max(1, num_layers)) ** 0.5
-            clamped = []
-            for a in acts:
-                # Clamp per-sample norm
-                norms = a.norm(dim=-1, keepdim=True)
-                scale = (max_layer_norm / (norms + 1e-8)).clamp(max=1.0)
-                clamped.append(a * scale)
-            return clamped
-
         def _step(step: int) -> None:
             previous.value = iterate.value[-1]
             new_acts, new_velocity = kernel.step(
                 iterate.value, beta, target, self._velocity
             )
             # Clamp activation norms to prevent energy explosion (TODO39 P0.3)
-            new_acts = _clamp_activations(new_acts)
+            new_acts = _clamp_activation_norms(new_acts, self.config.max_energy)
             if new_velocity is not None:
                 self._velocity = new_velocity
             iterate.value = new_acts
@@ -3615,11 +3615,21 @@ class LazyStateDynamics(_SettleTelemetry):
     ) -> float:
         """Run one Gauss-Seidel sweep and return max delta."""
         max_delta = 0.0
+        if self.config.max_energy > 0:
+            acts[:] = _clamp_activation_norms(acts, self.config.max_energy)
+        max_layer_norm = (
+            (2.0 * self.config.max_energy / max(1, len(acts) - 1)) ** 0.5
+            if self.config.max_energy > 0
+            else 0.0
+        )
 
         # Update hidden layers
         for i in range(len(acts) - 2):
-            h_new = self._update_hidden_layer(
-                i, acts, weights, biases, activations, params, op, pool
+            h_new = _bounded_layer_norm(
+                self._update_hidden_layer(
+                    i, acts, weights, biases, activations, params, op, pool
+                ),
+                max_layer_norm,
             )
             max_delta = max(
                 max_delta, torch.dist(h_new, acts[i + 1], p=float("inf")).item()
@@ -3627,7 +3637,10 @@ class LazyStateDynamics(_SettleTelemetry):
             acts[i + 1] = h_new
 
         # Update output layer
-        out = self._update_output_layer(acts, weights, biases, beta, target, op, pool)
+        out = _bounded_layer_norm(
+            self._update_output_layer(acts, weights, biases, beta, target, op, pool),
+            max_layer_norm,
+        )
         max_delta = max(max_delta, torch.dist(out, acts[-1], p=float("inf")).item())
         acts[-1] = out
 

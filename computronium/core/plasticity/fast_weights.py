@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Final, cast
 
 import torch
 from torch import Tensor
@@ -15,6 +15,30 @@ from computronium.core.plasticity._config import knob
 if TYPE_CHECKING:
     from computronium.ontology.geometry import ActivationLayout
     from computronium.state import CompositeState, SystemContext
+
+#: Measured 2026-12-18: the Hebbian write on a deep lazy cell grew a row
+#: from 0.35 to 2.5e11 in five calls; clipping each sample's row norm
+#: bounds the modulation without touching an ordinary step (tests keep
+#: rows below this).
+FAST_WEIGHT_NORM_CEILING: Final[float] = 100.0
+
+
+def _bound_rows(fast_weights: Tensor) -> Tensor:
+    """Keep each sample's fast weights finite and under the row ceiling."""
+    finite = torch.nan_to_num(
+        fast_weights,
+        nan=0.0,
+        posinf=FAST_WEIGHT_NORM_CEILING,
+        neginf=-FAST_WEIGHT_NORM_CEILING,
+    )
+    norms = cast(
+        "Tensor",
+        finite.norm(  # pyright: ignore[reportUnknownMemberType]
+            dim=-1, keepdim=True
+        ),
+    )
+    scale = (FAST_WEIGHT_NORM_CEILING / (norms + 1e-8)).clamp(max=1.0)
+    return finite * scale
 
 
 def _fit_features(fw: Tensor, feat_dim: int) -> Tensor:
@@ -368,7 +392,7 @@ class FastWeightPlasticity:
                     * projected
                 )
 
-        return {"fast_weights": new_fast_weights}
+        return {"fast_weights": _bound_rows(new_fast_weights)}
 
     def modulate(
         self,
