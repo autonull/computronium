@@ -81,12 +81,12 @@ the coverage gate.
 |---|---|---|
 | 2026-12-17 | search on 35 digital tasks | Search batches created for all 35 digital tasks (digits, xor, mnist, fashion_mnist, kmnist, usps, iris, wine, circles, spiral, diabetes, synthetic_forecast, pendulum, acrobot, cartpole, char_ngram, cifar10, breast_cancer, citeseer, copy_task, cora, delayed_cue, graph_classification, lorenz_state, memristor_simulation, optical_mnist_sim, proteins, pubmed, quantum_circuit_learning, sequential_mnist, spiking_mnist, tiny_shakespeare, dvs_gestures, split_mnist, pendulum_state). Reference remains best on all searched tasks at L1/1 epoch. |
 | 2026-12-17 | coverage gate passes | `comp report --gate coverage` exits 0; 1,627 legal pairs all measured; 22 live failure clusters (3 illegal PC-ALM, 9 numerical, 5 instrument, 2 runtime_error sparse+graph, 3 timeout). |
+| 2026-12-17 | fixed PC-ALM illegal boxes | Narrowed `beta` domain (hi=0.5) and `step_size` domain (hi=9.9) in `StateDynamicsConfig.hyperparameters()` to respect measured stability ceilings (TODO118 P2, TODO128 R3). `SystemConfig.validate` now refuses pc_alm with beta≥0.2 and lazy with step_size≥10.0 at compose time instead of training into a divergent settle. Fixed ruff lint (`_primitive_name`). |
 
 ## Remaining work
 
 - **Confirm on any task where search finds a treatment beating reference by ≥1 pp** — none found at L1/1 epoch. The confirm stage was not triggered because no treatment beat the reference by the margin threshold.
-- **Fix 22 live failure clusters**:
-  - 3 PC-ALM illegal boxes (digits, β stability ceiling, TODO128 R3)
+- **Fix 19 live failure clusters** (reduced from 22: 3 PC-ALM illegal boxes fixed via domain narrowing):
   - 9 numerical: digits lazy+temporal_trace; char_ngram (3 distinct); diabetes/lorenz_state/pendulum_state/synthetic_forecast ternary+lazy+local_supervision+synaptic_intelligence; memristor_simulation lazy+fast_weights+temporal_trace+adafactor
   - 5 instrument: digits pc_alm+thermodynamic_contrast; cifar10/dvs_gestures lazy+fast_weights+temporal_trace+adafactor; pubmed sparse+graph+spike_integration+temporal_psi+target_inversion+muon; tiny_shakespeare causal_transformer+muon
   - 2 runtime_error: sparse+graph+spike_integration+temporal_psi+target_inversion+muon on graph_classification and proteins

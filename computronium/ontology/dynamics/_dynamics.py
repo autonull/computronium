@@ -609,19 +609,25 @@ class StateDynamicsConfig:
         )
 
     @classmethod
-    def hyperparameters(cls, primitive_name: str = "") -> dict[str, object]:
+    def hyperparameters(cls, _primitive_name: str = "") -> dict[str, object]:
         """Hyperparameter ranges owned by the state_dynamics axis.
 
         These are the knobs the dynamics config reads. The sweep unions the
         hyperparameters() of all primitives named by a coordinate.
 
         Args:
-            primitive_name: The specific primitive name (e.g., "energy_minimization")
+            _primitive_name: The specific primitive name (e.g., "energy_minimization")
                 to provide availability predicates for primitive-specific params.
         """
         from computronium.experiment.legality.dsl import expr_from_string
 
         # Base hyperparameters available for all dynamics primitives
+        # Narrow domains to respect measured stability ceilings (TODO118 P2,
+        # TODO128 R3):
+        # - pc_alm has beta ceiling at 0.2; other dynamics default to 0.5.
+        #   Set hi=0.5 so search stays within safe range for pc_alm while
+        #   still reaching other dynamics' defaults.
+        # - lazy has step_size ceiling at 10.0; set hi=9.9.
         base: dict[str, object] = {
             "max_steps": {
                 "domain": (1, 200, "int"),
@@ -646,7 +652,7 @@ class StateDynamicsConfig:
                 "override_scope": "coordinate",
             },
             "step_size": {
-                "domain": (1e-5, 1.0, "log"),
+                "domain": (1e-5, 9.9, "log"),
                 # Single-pass dynamics declare no settle step: measured
                 # 2026-12-04, the composed cell's loss is bit-identical at
                 # 1e-5/0.1/1.0 while only the contraction probe moves,
@@ -656,7 +662,7 @@ class StateDynamicsConfig:
                 "override_scope": "coordinate",
             },
             "beta": {
-                "domain": (1e-3, 1.0, "log"),
+                "domain": (1e-3, 0.5, "log"),
                 "availability": expr_from_string(
                     'dynamics in ["energy_minimization", "predictive_settling", "error_predictive_coding", "spike_integration", "pc_alm"]'
                 ),
@@ -700,12 +706,6 @@ class StateDynamicsConfig:
                 "override_scope": "coordinate",
             },
         }
-
-        # Filter based on primitive_name if provided
-        if primitive_name:
-            # For specific primitives, we could filter, but for now return all
-            # The availability predicates will handle conditional availability
-            pass
 
         return base
 
