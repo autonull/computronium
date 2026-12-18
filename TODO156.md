@@ -95,6 +95,7 @@ the coverage gate.
 | 2026-12-18 | remaining ceilings | `geometry_init_gains` scales the recurrent stack gain by depth and the recurrent spectral gain by width; `SystemConfig._validate_geometry_init_stability` refuses the 9-layer 582-wide `init_scale=2.098` box (stack gain 7.89e11 > 100; recurrent gain 5.06 > 2) while the `0.1` control composes. `GRAPH_SPIKE_RASTER_CEILING=100M` refuses pubmed `1509` wide × 11 layers × 116 steps (37.97B raster entries) while its base box 64 × 2 × 30 (77.5M) composes. `ORTHO_ADAM_DISPLACEMENT_CEILING=0.02` refuses `ortho_lr >= 0.02` (the 0.5916 box) while the 0.003 control composes; `ParameterUpdateConfig.hyperparameters()` narrows the `ortho_lr` domain to 0.01 (the calibrated range). `tests/unit/measure/test_todo156_remaining_ceilings.py` passes; coverage gate exits 0 (1,626 legal pairs). Live legal clusters 3 -> 0; failure states expected 767 / resolved 327 / live 0; 60 rows left under budget. |
 | 2026-12-18 | capability gaps closed (2 of 4) | `TargetInversionCredit.diffusion_aware = True` declares `diffusion_targets()`: the difference-target walk `t_l = a_l + (t_{l+1} − a_{l+1}) @ W_{l+1}ᵀ` uses the FREE/NUDGED mean baseline; the default transpose box is unchanged. `DiffusionDynamics.solve_stationary_mean()` solves `H h = b` directly for `∇E(h) = 0` with the input clamped and the β output nudge batch-scaled like `_langevin_energy`, with no step horizon (the `max_steps=200` ceiling does not cap it); prior-only layouts close in form. `tests/unit/core/test_todo156_capability_rules.py` passes (zero gradient residuals, baseline formula). `tests/unit/validation/test_capability_gaps.py` leaves 2 strict xfails; coverage gate exits 0. Remaining gaps: settle-aware estimator and nonzero-temperature diffusion estimator. |
 | 2026-12-18 | estimator capability gaps closed (4 of 4) | `SettleAwareEstimatorCredit` (`settle_aware_estimator`) reads the FREE state's settled output and estimates `J_g(θ)ᵀ c` with Rademacher forward tangents, `c = ∂ℓ/∂a(a*_L, y)`, with no settle graph (O(1) memory in the settle horizon). `DiffusionEstimatorCredit` (`diffusion_estimator`) solves the nudged stationary mean of the diffusion drift with `DiffusionDynamics.solve_stationary_mean` and evaluates the same estimate at `μ⁺_L`, so the temperature ladder does not enter the pseudo-gradient and the ladder does not collapse. Both are registered on the credit axis (77 primitives), with config classmethods, dispatch cases, identity cards and shared legality tables: `SETTLE_AWARE_CREDITS` requires `SETTLING_DYNAMICS` and `DIFFUSION_ESTIMATOR_CREDITS` requires the diffusion dynamics. `tests/unit/core/test_todo156_estimator_rules.py` passes (settled-output cosine > 0.85, temperature-independent estimates, stationary-mean tripwire, legality); `tests/unit/validation/test_capability_gaps.py` now holds 4 regression guards (no strict xfails). Coverage gate exits 0 (1,626 legal pairs; the new cells are refused on the instantaneous reference); identity cards regenerated. |
+| 2026-12-18 | pass 4 confirms (56 rows) | Pair batch `todo156-pass4-direction` (seed 2, L1, 1 epoch; 8 rows) flips the direction check for dvs_gestures, kmnist and wine, but not diabetes (mean −0.0755). Fresh confirms at L1, 4 epochs, seed lists 3–5 / 6–8, margin 0.02, alpha 0.05: dvs_gestures descriptive [at chance] (0.0067; reference mean 0.0733 below its 0.106 pass mark), kmnist negative (0.0095 < margin), wine descriptive (0.1065, p=0.0625). A digital search candidate missed by the first confirm pass, delayed_cue, confirms on seed lists 2–4 / 5–7: `f555acbe8312` (update=mean_norm) effect +0.0612 val_acc, 95% CI [0.0350, 0.0874], p=0.03125, n=6. `scripts/probes/todo156_pass4_confirm.py` reproduces the direction checks and claim rows. 496 rows spent (4 left under the 500-row cap); coverage gate exits 0; live legal clusters 0 (1,094 failure clusters, 767 expected / 327 resolved). |
 
 ## Remaining work
 
@@ -102,9 +103,8 @@ The plan's success criteria are met (one or more confirmed coordinates,
 no live legal failure clusters, no open capability gaps, coverage gate
 exit 0). What remains:
 
-- **Confirmed coordinates from TODO156 (5, unchanged):** formal confirm
-  batches at L1, 4 epochs, two fresh seed lists of 3, margin 2 pp, alpha
-  0.05:
+- **Confirmed coordinates from TODO156 (6):** formal confirm batches at
+  L1, 4 epochs, two fresh seed lists of 3, margin 2 pp, alpha 0.05:
   - digits: `985fee3f3073` (geometry=attention) vs reference
     `5260848a6117`: effect +0.2375 val_acc, 95% CI [0.1197, 0.3553],
     p=0.03125, n=6.
@@ -116,16 +116,22 @@ exit 0). What remains:
     +0.1024 val_loss (lower is better), CI [0.0606, 0.1442], p=0.03125.
   - usps: `27df59d92f96` (update=ortho_adam) vs reference: effect
     +0.0402 val_acc, CI [0.0287, 0.0517], p=0.03125.
-- **Candidates that did not clear the 2 pp margin (unchanged):**
+  - delayed_cue: `f555acbe8312` (update=mean_norm) vs reference
+    `42b3f26f33fa`: effect +0.0612 val_acc, CI [0.0350, 0.0874],
+    p=0.03125, n=6.
+- **Candidates that did not clear the 2 pp margin:**
   - descriptive: breast_cancer (0.0132), fashion_mnist (0.0110),
     spiral (0.0108).
   - negative at the fixed margin: sequential_mnist (0.0055),
     spiking_mnist (0.0053); the instrument-killed first confirms were
     rerun on fresh seeds and both read negative: optical_mnist_sim
     (0.0142), memristor_simulation (0.0068).
-  - not confirmed: diabetes, dvs_gestures, kmnist, wine beat the
-    reference at search fidelity but failed the pre-confirm direction
-    check on the earlier paired common seed.
+  - not confirmed: diabetes still fails the paired direction check
+    (seed 0 −0.0657, fresh seed 2 −0.0854, mean −0.0755). Pass 4
+    re-checked dvs_gestures, kmnist and wine after a fresh seed 2 pair
+    turned their direction checks positive: the confirms read descriptive
+    at chance (0.0067), negative at margin (0.0095) and descriptive
+    (0.1065, p=0.0625).
 - **Live legal failure clusters: none** (down from 3; 16 -> 0). The last
   three knob overshoots are now refused at compose time:
   `pubmed` `df22cf870502` by `GRAPH_SPIKE_RASTER_CEILING` (37.97B raster
@@ -168,6 +174,6 @@ exit 0). What remains:
   `tests/unit/validation/test_capability_gaps.py` holds the 4 registration
   and declaration guards with no strict xfails.
 - **Open capability gaps: none.**
-- **Budget:** 60 rows remain under the 500-row cap; no new search or
-  confirm stage was run this round, so the 5 confirmed coordinates from
-  TODO156 remain the claim set.
+- **Budget:** 496 rows spent, 4 remain under the 500-row cap. Pass 4 ran
+  the fresh direction pair (8 rows) and four confirms (48 rows); its new
+  claim is delayed_cue, so the TODO156 claim set has 6 coordinates.
