@@ -2756,6 +2756,8 @@ class TargetInversionCredit:
     phases: ClassVar[tuple[Phase, ...]] = (Phase.FREE, Phase.NUDGED)
     error_blind: ClassVar[bool] = False
     requires_autograd: ClassVar[bool] = True
+    #: Declares the diffusion-aware target rule (``diffusion_targets``).
+    diffusion_aware: ClassVar[bool] = True
 
     IDENTITY_CARD = AlgorithmIdentityCard(
         name="TargetInversionCredit",
@@ -2832,6 +2834,46 @@ class TargetInversionCredit:
             "feedback_lr",
             "feedback_update_every",
         })
+
+    def diffusion_targets(
+        self,
+        free_state: SettableState,
+        nudged_state: SettableState,
+        geometry: Geometry,
+    ) -> list[Tensor | None]:
+        """Difference-target walk for a Langevin (diffusion) settle.
+
+        The plain transpose walk ``t_l = t_{l+1} @ W_{l+1}ᵀ`` reads each
+        noisy settled activation as an exact baseline. The diffusion-aware
+        rule subtracts the layer's own baseline before propagating,
+        ``t_l = a_l + (t_{l+1} − a_{l+1}) @ W_{l+1}ᵀ``, with ``a`` the
+        mean of the FREE and NUDGED activations so neither phase's noise
+        accumulates down the stack. The output target stays
+        ``output_target(y, a_out)``.
+        """
+        nudged_acts = _acts_list(nudged_state.activations)
+        if not nudged_acts or nudged_state.y is None:
+            return []
+        free_acts = _acts_list(free_state.activations)
+        baseline = [
+            (free_acts[i] + nudged_acts[i]) / 2.0
+            if i < len(free_acts) and free_acts[i].shape == nudged_acts[i].shape
+            else nudged_acts[i]
+            for i in range(len(nudged_acts))
+        ]
+        weight_names = _learnable_weight_names(geometry.params)
+        n_trans = min(len(weight_names), len(nudged_acts) - 1)
+        targets: list[Tensor | None] = [None] * len(nudged_acts)
+        targets[-1] = output_target(nudged_state.y, nudged_acts[-1])
+        for layer in range(n_trans - 1, -1, -1):
+            nxt = targets[layer + 1]
+            if nxt is None:
+                break
+            weight = geometry.params[weight_names[layer]]
+            if nxt.shape[-1] != weight.shape[0]:
+                break
+            targets[layer] = baseline[layer] + (nxt - baseline[layer + 1]) @ weight
+        return targets
 
     def compute_pseudo_gradient(  # ruff: ignore[too-many-return-statements]
         self,

@@ -93,11 +93,12 @@ the coverage gate.
 | 2026-12-18 | capability-gap failing tests | `tests/unit/validation/test_capability_gaps.py` adds 4 strict xfails naming the missing primitives: `settle_aware_estimator`, `diffusion_estimator`, `TargetInversionCredit.diffusion_aware`, `DiffusionDynamics.solve_stationary_mean`; each reason names blocker, fix and verify. 3 guard tests pass, 4 gap tests xfail. |
 | 2026-12-18 | census + budget | Live legal clusters: 3 (pubmed instrument; char_ngram `5a631ac2` numerical; char_ngram `bf23b196` numerical), down from 16; failure states expected 764 / resolved 327 / live 3. Coverage gate exits 0 (1,626 legal pairs measured). 440 rows spent in TODO156 batches (27 new: 25 ok, 1 numerical, 1 instrument), 60 rows left under the 500-row budget. |
 | 2026-12-18 | remaining ceilings | `geometry_init_gains` scales the recurrent stack gain by depth and the recurrent spectral gain by width; `SystemConfig._validate_geometry_init_stability` refuses the 9-layer 582-wide `init_scale=2.098` box (stack gain 7.89e11 > 100; recurrent gain 5.06 > 2) while the `0.1` control composes. `GRAPH_SPIKE_RASTER_CEILING=100M` refuses pubmed `1509` wide × 11 layers × 116 steps (37.97B raster entries) while its base box 64 × 2 × 30 (77.5M) composes. `ORTHO_ADAM_DISPLACEMENT_CEILING=0.02` refuses `ortho_lr >= 0.02` (the 0.5916 box) while the 0.003 control composes; `ParameterUpdateConfig.hyperparameters()` narrows the `ortho_lr` domain to 0.01 (the calibrated range). `tests/unit/measure/test_todo156_remaining_ceilings.py` passes; coverage gate exits 0 (1,626 legal pairs). Live legal clusters 3 -> 0; failure states expected 767 / resolved 327 / live 0; 60 rows left under budget. |
+| 2026-12-18 | capability gaps closed (2 of 4) | `TargetInversionCredit.diffusion_aware = True` declares `diffusion_targets()`: the difference-target walk `t_l = a_l + (t_{l+1} − a_{l+1}) @ W_{l+1}ᵀ` uses the FREE/NUDGED mean baseline; the default transpose box is unchanged. `DiffusionDynamics.solve_stationary_mean()` solves `H h = b` directly for `∇E(h) = 0` with the input clamped and the β output nudge batch-scaled like `_langevin_energy`, with no step horizon (the `max_steps=200` ceiling does not cap it); prior-only layouts close in form. `tests/unit/core/test_todo156_capability_rules.py` passes (zero gradient residuals, baseline formula). `tests/unit/validation/test_capability_gaps.py` leaves 2 strict xfails; coverage gate exits 0. Remaining gaps: settle-aware estimator and nonzero-temperature diffusion estimator. |
 
 ## Remaining work
 
 The plan's success criteria are met (one or more confirmed coordinates,
-no live legal failure clusters, 4 capability gaps with failing tests,
+no live legal failure clusters, 2 open capability gaps with failing tests,
 coverage gate exit 0). What remains:
 
 - **Confirmed coordinates from TODO156 (5, unchanged):** formal confirm
@@ -143,13 +144,20 @@ coverage gate exit 0). What remains:
   817.8 s (pc_alm, 4 epochs) and mnist 219.8 s (ternary causal
   transformer), so a future retry needs a watchdog ≥2× those measured
   times.
-- **Capability gaps (4, now with failing tests):** the strict xfails in
-  `tests/unit/validation/test_capability_gaps.py` name the missing
+- **Closed capability gaps (2 of 4):**
+  - diffusion-aware target rule: `TargetInversionCredit.diffusion_aware`
+    declares `diffusion_targets()`, the difference-target walk on the
+    FREE/NUDGED mean baseline; the default transpose box is unchanged.
+  - implicit stationary-mean solve: `DiffusionDynamics.solve_stationary_mean()`
+    solves `H h = b` directly for `∇E(h) = 0` with the batch-scaled β
+    nudge and no step horizon.
+  `tests/unit/core/test_todo156_capability_rules.py` checks zero energy
+  gradients and the baseline-subtracted target formula.
+- **Open capability gaps (2, now with failing tests):** the strict xfails
+  in `tests/unit/validation/test_capability_gaps.py` name the missing
   primitive for each:
   - settle-aware estimator (`settle_aware_estimator`).
   - nonzero-temperature diffusion estimator (`diffusion_estimator`).
-  - diffusion-aware target rule (`TargetInversionCredit.diffusion_aware`).
-  - implicit stationary-mean solve (`DiffusionDynamics.solve_stationary_mean`).
   Each reason names the blocker, the fix and the verify; the fix removes
   the marker in the same change.
 - **Budget:** 60 rows remain under the 500-row cap; no new search or

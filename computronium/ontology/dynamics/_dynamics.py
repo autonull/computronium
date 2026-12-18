@@ -1175,6 +1175,85 @@ def _compute_bias_energy(
     return bias_energy
 
 
+def _add_stationary_row(
+    hessian: Tensor,
+    rhs: Tensor,
+    *,
+    offsets: list[int],
+    sizes: list[int],
+    layer: int,
+    x_flat: Tensor,
+    energy_acts: list[Tensor],
+    layered: LayeredParams,
+    target: Tensor | None,
+    beta: float,
+) -> None:
+    """Add one layer's block row to the stationary linear system."""
+    start = offsets[layer]
+    end = offsets[layer + 1]
+    eye = torch.eye(sizes[layer], dtype=hessian.dtype, device=hessian.device)
+    hessian[start:end, start:end] += eye
+    n_layers = len(energy_acts)
+    weight_idx = layer if layer < n_layers - 1 else len(layered.weights) - 1
+    weight = layered.weights[weight_idx]
+    prev = x_flat if layer == 0 else energy_acts[layer - 1]
+    if weight.shape == (sizes[layer], int(prev.shape[-1])):
+        if layer == 0:
+            rhs[:, start:end] = rhs[:, start:end] + prev @ weight.T
+        else:
+            prev_start = offsets[layer - 1]
+            prev_end = offsets[layer]
+            hessian[start:end, prev_start:prev_end] -= weight
+            hessian[prev_start:prev_end, start:end] -= weight.T
+    if layered.biases:
+        bias_idx = layer if layer < n_layers - 1 else len(layered.biases) - 1
+        bias = layered.biases[bias_idx]
+        if bias is not None and bias.shape[0] == sizes[layer]:
+            rhs[:, start:end] = rhs[:, start:end] + bias
+    if layer == n_layers - 1 and target is not None and beta > 0:
+        # The Hopfield term is the batch mean; the β nudge is the batch
+        # sum. Multiply the stationarity condition by the batch size so the
+        # nudge keeps the weight the energy gives it.
+        scaled = beta * x_flat.shape[0]
+        hessian[start:end, start:end] += 2.0 * scaled * eye
+        rhs[:, start:end] = rhs[:, start:end] + 2.0 * scaled * _one_hot(
+            target, energy_acts[layer]
+        )
+
+
+def _stationary_system(
+    energy_acts: list[Tensor],
+    x_flat: Tensor,
+    layered: LayeredParams,
+    target: Tensor | None,
+    beta: float,
+) -> tuple[Tensor, Tensor, list[int]]:
+    """Assemble ``H h = b`` from the quadratic Hopfield energy."""
+    sizes = [int(a.shape[-1]) for a in energy_acts]
+    offsets = [0]
+    for size in sizes:
+        offsets.append(offsets[-1] + size)
+    total = offsets[-1]
+    dtype = energy_acts[0].dtype
+    device = energy_acts[0].device
+    hessian = torch.zeros((total, total), dtype=dtype, device=device)
+    rhs = torch.zeros((x_flat.shape[0], total), dtype=dtype, device=device)
+    for layer in range(len(energy_acts)):
+        _add_stationary_row(
+            hessian,
+            rhs,
+            offsets=offsets,
+            sizes=sizes,
+            layer=layer,
+            x_flat=x_flat,
+            energy_acts=energy_acts,
+            layered=layered,
+            target=target,
+            beta=beta,
+        )
+    return hessian, rhs, offsets
+
+
 class _SettleTelemetry:
     """Records the horizon (steps actually used) and the early stop of the
     most recent settle.
@@ -3464,6 +3543,99 @@ class DiffusionDynamics(_SettleTelemetry):
             activations=acts,
         )
         return new_state
+
+    def solve_stationary_mean(
+        self,
+        state: SettableState,
+        geometry: Geometry,
+        substrate: Substrate,
+        target: Tensor | None = None,
+    ) -> SettableState:
+        """Solve the stationary mean of the diffusion drift implicitly.
+
+        The Langevin settle samples around the energy's minimum; its
+        stationary mean is ``∇E(h) = 0`` with the input clamped. The
+        Hopfield energy is quadratic in the activation stack, so the
+        stationarity condition is the linear system ``H h = b``: ``I`` on each
+        layer, ``−W_l`` / ``−W_lᵀ`` between neighbours and the β target
+        nudge on the output. No step horizon is chosen (TODO155's domain
+        ceiling does not cap this solve). A layout without a layer stack
+        falls back to its closed-form prior mean.
+        """
+        x = state.x
+        if x is None:
+            raise ValueError("State must contain input 'x'")
+        x_flat = x.flatten(1) if x.dim() > 2 else x
+        self._note_settle_start()
+        layered = extract_layered_params(geometry)
+        if (
+            layered is None
+            or not layered.weights
+            or is_tile_block_geometry(geometry)
+            or pool_context_of(geometry) is not None
+        ):
+            return self._prior_stationary_mean(state, x, x_flat, substrate, target)
+
+        acts = [
+            a.detach() for a in geometry.forward_with_intermediates(x_flat, substrate)
+        ]
+        energy_acts = acts[1:]
+        if len(energy_acts) > len(layered.weights):
+            return self._prior_stationary_mean(state, x, x_flat, substrate, target)
+        beta = float(self.config.beta) if target is not None else 0.0
+        hessian, rhs, offsets = _stationary_system(
+            energy_acts, x_flat, layered, target, beta
+        )
+        try:
+            solved = torch.linalg.solve(hessian, rhs.T).T
+        except RuntimeError:
+            solved = torch.linalg.lstsq(hessian, rhs.T).solution.T
+        mean_acts = [
+            x_flat,
+            *[
+                solved[:, offsets[j] : offsets[j + 1]].to(energy_acts[0].dtype)
+                for j in range(len(energy_acts))
+            ],
+        ]
+        self._converged = True
+        self._settle_steps_used = 1
+        self._settle_layers = 1
+        return _create_output_state(
+            state,
+            x=x,
+            output=mean_acts[-1],
+            free_state=mean_acts if target is None else None,
+            nudged_state=mean_acts if target is not None else None,
+            activations=mean_acts,
+        )
+
+    def _prior_stationary_mean(
+        self,
+        state: SettableState,
+        x: Tensor,
+        x_flat: Tensor,
+        substrate: Substrate,
+        target: Tensor | None,
+    ) -> SettableState:
+        """Closed-form stationary mean of the prior-only energy."""
+        h = substrate.initial_state(x)
+        h = h.flatten(1) if h.dim() > 2 else h
+        beta = float(self.config.beta) if target is not None else 0.0
+        if target is not None and beta > 0:
+            mean = (beta / (1.0 + beta)) * _one_hot(target, h)
+        else:
+            mean = torch.zeros_like(h)
+        self._converged = True
+        self._settle_steps_used = 1
+        self._settle_layers = 1
+        return _create_output_state(
+            state,
+            x=x,
+            output=mean,
+            free_state=[mean] if target is None else None,
+            nudged_state=[mean] if target is not None else None,
+            activations=[x_flat, mean],
+        )
 
     def _prior_energy(self, h: Tensor, target: Tensor | None) -> Tensor:
         """Fallback energy: weight shrinkage + β one-hot pull (prior-only)."""
