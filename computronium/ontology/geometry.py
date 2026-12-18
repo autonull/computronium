@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from typing import (
     TYPE_CHECKING,
+    Final,
     Literal,
     Protocol,
     TypeIs,
@@ -47,7 +48,10 @@ if TYPE_CHECKING:
     from computronium.ontology.dynamics._dynamics import ForwardOp
     from computronium.ontology.substrate import Substrate
 
-_DEFAULT_INIT_SCALE = 0.1
+#: The ×1.0 init gain; ``init_scale`` rescales weights from it.
+DEFAULT_INIT_SCALE: Final[float] = 0.1
+#: The recurrent matrix carries this sub-scale (EqProp small-recurrent).
+RECURRENT_INIT_FACTOR: Final[float] = 0.1
 #: The time-major contract's stack: input Linear + readout Linear.
 _SEQUENCE_LINEARS = 2
 
@@ -149,7 +153,7 @@ def _linear_stack(
     """MLP layers with weights rescaled from PyTorch's fan-in-adaptive init.
 
     ``init_scale`` multiplies the default init; the config default
-    ``_DEFAULT_INIT_SCALE`` is the ×1.0 identity, so legacy builds are
+    ``DEFAULT_INIT_SCALE`` is the ×1.0 identity, so legacy builds are
     bit-identical.
 
     ``init_scheme="mupc"`` replaces the fan-in init with μPC depth-scaled
@@ -189,8 +193,8 @@ def _linear_stack(
                     # Residual hidden blocks: 1/√(N·L)
                     layer.weight.data.mul_(1.0 / (width * num_hidden) ** 0.5)
             case _:
-                if init_scale != _DEFAULT_INIT_SCALE:
-                    layer.weight.data.mul_(init_scale / _DEFAULT_INIT_SCALE)
+                if init_scale != DEFAULT_INIT_SCALE:
+                    layer.weight.data.mul_(init_scale / DEFAULT_INIT_SCALE)
         layers.append(layer)
         if i < len(dims) - 2:
             layers.append(nn.ReLU())
@@ -280,7 +284,7 @@ class GeometryConfig:
     topology_type: str
     connectivity: dict[str, object] | None
     recurrent_weight: list[list[float]] | None
-    init_scale: float = _DEFAULT_INIT_SCALE
+    init_scale: float = DEFAULT_INIT_SCALE
     init_scheme: InitScheme = "default"
     residual: bool = False
     stream_norm: bool = False
@@ -852,6 +856,24 @@ class GeometryConfig:
                 "availability": expr_from_string('geometry == "graph"'),
             },
         }
+
+
+def geometry_init_gains(config: GeometryConfig) -> tuple[float, float]:
+    """Depth-scaled stack gain and recurrent spectral gain of ``init_scale``.
+
+    The default stack rescales every hidden layer's fan-in init by
+    ``init_scale / DEFAULT_INIT_SCALE``; a depth-scaled scheme supersedes
+    that scale. The recurrent matrix is ``N(0, 1) * init_scale * 0.1``,
+    whose spectral norm scales with ``sqrt(width)``.
+    """
+    depth = max(1, len(config.hidden_dims))
+    ratio = config.init_scale / DEFAULT_INIT_SCALE
+    stack_gain = ratio**depth if config.init_scheme == "default" else 1.0
+    width = max(config.hidden_dims) if config.hidden_dims else config.input_dim
+    recurrent_gain = (
+        math.sqrt(max(width, 1)) * config.init_scale * RECURRENT_INIT_FACTOR
+    )
+    return stack_gain, recurrent_gain
 
 
 # ============================================================
@@ -1904,7 +1926,9 @@ class RecurrentGeometry(nn.Module):
             # so the nudge can propagate backwards through the network
             # (zero init prevents gradient flow to hidden layers)
             self._recurrent_weight = nn.Parameter(
-                torch.randn(hidden_dim, hidden_dim) * config.init_scale * 0.1
+                torch.randn(hidden_dim, hidden_dim)
+                * config.init_scale
+                * RECURRENT_INIT_FACTOR
             )
         self._check_recurrent_width()
 
@@ -1949,7 +1973,9 @@ class RecurrentGeometry(nn.Module):
             else:
                 # Small random initialization for EqProp
                 self._recurrent_weight = nn.Parameter(
-                    torch.randn(hidden_dim, hidden_dim) * self.config.init_scale * 0.1
+                    torch.randn(hidden_dim, hidden_dim)
+                    * self.config.init_scale
+                    * RECURRENT_INIT_FACTOR
                 )
         self._set_param_names()
 
@@ -2710,16 +2736,16 @@ class ConvGeometry(nn.Module):
             c_out = config.conv_channels[i]
             fan_in = c_in * config.kernel_size**2
             weight = nn.Parameter(torch.randn(c_out, fan_in) * (1.0 / fan_in) ** 0.5)
-            if config.init_scale != _DEFAULT_INIT_SCALE:
-                weight.data.mul_(config.init_scale / _DEFAULT_INIT_SCALE)
+            if config.init_scale != DEFAULT_INIT_SCALE:
+                weight.data.mul_(config.init_scale / DEFAULT_INIT_SCALE)
             self._conv_weights[f"layer_{i}"] = weight
             self._conv_biases[f"layer_{i}"] = nn.Parameter(torch.zeros(c_out))
             c_in = c_out
         self._head = nn.Linear(
             c_in * config.pool_hw[0] * config.pool_hw[1], config.output_dim
         )
-        if config.init_scale != _DEFAULT_INIT_SCALE:
-            self._head.weight.data.mul_(config.init_scale / _DEFAULT_INIT_SCALE)
+        if config.init_scale != DEFAULT_INIT_SCALE:
+            self._head.weight.data.mul_(config.init_scale / DEFAULT_INIT_SCALE)
         self._set_param_names()
 
     def _set_param_names(self) -> None:
@@ -2909,8 +2935,8 @@ class GraphGeometry(nn.Module):
                 weight.data.mul_(1.0 / (width * num_hidden) ** 0.5)
             else:
                 weight.data.mul_((1.0 / c_in) ** 0.5)
-                if config.init_scale != _DEFAULT_INIT_SCALE:
-                    weight.data.mul_(config.init_scale / _DEFAULT_INIT_SCALE)
+                if config.init_scale != DEFAULT_INIT_SCALE:
+                    weight.data.mul_(config.init_scale / DEFAULT_INIT_SCALE)
             self._layer_weights[f"layer_{i}"] = weight
             self._layer_biases[f"layer_{i}"] = nn.Parameter(torch.zeros(c_out))
             c_in = c_out
@@ -2920,8 +2946,8 @@ class GraphGeometry(nn.Module):
         if config.init_scheme == "mupc":
             nn.init.normal_(self._head.weight)
             self._head.weight.data.mul_(1.0 / width)
-        elif config.init_scale != _DEFAULT_INIT_SCALE:
-            self._head.weight.data.mul_(config.init_scale / _DEFAULT_INIT_SCALE)
+        elif config.init_scale != DEFAULT_INIT_SCALE:
+            self._head.weight.data.mul_(config.init_scale / DEFAULT_INIT_SCALE)
 
         self._set_param_names()
         self._compute_degrees()
@@ -3279,7 +3305,7 @@ class _AttentionBlock(nn.Module):
 
     def __init__(self, h: int, init_scale: float):
         super().__init__()
-        scale = init_scale / _DEFAULT_INIT_SCALE
+        scale = init_scale / DEFAULT_INIT_SCALE
         uniform = 1.0 / h**0.5
         self.q_weight = nn.Parameter(torch.randn(h, h) * uniform)
         self.k_weight = nn.Parameter(torch.randn(h, h) * uniform)
@@ -3290,7 +3316,7 @@ class _AttentionBlock(nn.Module):
         self.ffn2_weight = nn.Parameter(
             torch.randn(h, ffn_hidden) * (1.0 / ffn_hidden) ** 0.5
         )
-        if init_scale != _DEFAULT_INIT_SCALE:
+        if init_scale != DEFAULT_INIT_SCALE:
             for param in self.parameters():
                 param.data.mul_(scale)
         self.ln1 = nn.LayerNorm(h)
@@ -3346,9 +3372,9 @@ class AttentionGeometry(nn.Module):
 
         # Input projection to hidden_dim
         self._input_projection = nn.Linear(config.input_dim, self._hidden_dim)
-        if config.init_scale != _DEFAULT_INIT_SCALE:
+        if config.init_scale != DEFAULT_INIT_SCALE:
             self._input_projection.weight.data.mul_(
-                config.init_scale / _DEFAULT_INIT_SCALE
+                config.init_scale / DEFAULT_INIT_SCALE
             )
 
         # Build attention blocks
@@ -3359,9 +3385,9 @@ class AttentionGeometry(nn.Module):
 
         # Output projection
         self._output_projection = nn.Linear(self._hidden_dim, config.output_dim)
-        if config.init_scale != _DEFAULT_INIT_SCALE:
+        if config.init_scale != DEFAULT_INIT_SCALE:
             self._output_projection.weight.data.mul_(
-                config.init_scale / _DEFAULT_INIT_SCALE
+                config.init_scale / DEFAULT_INIT_SCALE
             )
 
         self._set_param_names()
@@ -3685,9 +3711,9 @@ class SpatialLattice3DGeometry(nn.Module):
         self._input_projection = nn.Linear(
             config.input_dim, self._num_sites * first_hidden
         )
-        if config.init_scale != _DEFAULT_INIT_SCALE:
+        if config.init_scale != DEFAULT_INIT_SCALE:
             self._input_projection.weight.data.mul_(
-                config.init_scale / _DEFAULT_INIT_SCALE
+                config.init_scale / DEFAULT_INIT_SCALE
             )
 
         # Build site-specific weights for each layer
@@ -3703,8 +3729,8 @@ class SpatialLattice3DGeometry(nn.Module):
 
             for site in range(self._num_sites):
                 weight = nn.Parameter(torch.randn(c_out, c_in) * (1.0 / c_in) ** 0.5)
-                if config.init_scale != _DEFAULT_INIT_SCALE:
-                    weight.data.mul_(config.init_scale / _DEFAULT_INIT_SCALE)
+                if config.init_scale != DEFAULT_INIT_SCALE:
+                    weight.data.mul_(config.init_scale / DEFAULT_INIT_SCALE)
                 self._site_weights[f"layer_{layer_idx}_site_{site}"] = weight
                 bias = nn.Parameter(torch.zeros(c_out))
                 self._site_biases[f"layer_{layer_idx}_site_{site}"] = bias
@@ -3713,9 +3739,9 @@ class SpatialLattice3DGeometry(nn.Module):
         # Always needed when we have multiple sites and want single output vector
         final_features = self._num_sites * config.hidden_dims[-1]
         self._output_projection = nn.Linear(final_features, config.output_dim)
-        if config.init_scale != _DEFAULT_INIT_SCALE:
+        if config.init_scale != DEFAULT_INIT_SCALE:
             self._output_projection.weight.data.mul_(
-                config.init_scale / _DEFAULT_INIT_SCALE
+                config.init_scale / DEFAULT_INIT_SCALE
             )
 
         # Precompute neighbor lists for each site

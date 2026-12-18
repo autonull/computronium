@@ -719,7 +719,11 @@ class ParameterUpdateConfig:
                 ),
             },
             "ortho_lr": {
-                "domain": (1e-5, 1.0, "log"),
+                # Narrowed to the calibrated range (1e-3..1e-2); the
+                # system-level ceiling is ORTHO_ADAM_DISPLACEMENT_CEILING
+                # (TODO156: an 11-layer 1840-wide stack at 0.5916 reads
+                # 1.227e8 val_loss after one update).
+                "domain": (1e-5, 0.01, "log"),
                 "availability": expr_from_string('update == "ortho_adam"'),
             },
         }

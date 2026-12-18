@@ -31,7 +31,12 @@ from computronium.ontology.dynamics import (
     StateDynamics,
     StateDynamicsConfig,
 )
-from computronium.ontology.geometry import FeedforwardGeometry, Geometry, GeometryConfig
+from computronium.ontology.geometry import (
+    FeedforwardGeometry,
+    Geometry,
+    GeometryConfig,
+    geometry_init_gains,
+)
 from computronium.ontology.substrate import (
     SPARSITY_DOMAIN,
     AnalogSubstrate,
@@ -490,6 +495,23 @@ def stability_ceiling(dynamics: str, knob: str) -> float | None:
     return STABILITY_CEILINGS.get(dynamics, {}).get(knob)
 
 
+def _edge_index_node_count(edge_index: object) -> int | None:
+    """Node count of an ``edge_index`` in either list or tensor form."""
+    to_list = getattr(edge_index, "tolist", None)
+    if callable(to_list):
+        edge_index = to_list()  # pyright: ignore[reportUnknownVariableType]
+    if not isinstance(edge_index, list):
+        return None
+    indices: list[int] = []
+    for row in cast("list[object]", edge_index):
+        if not isinstance(row, list | tuple):
+            continue
+        indices.extend(int(value) for value in row if isinstance(value, int | float))
+    if not indices:
+        return None
+    return max(indices) + 1
+
+
 # The PC-ALM credit reads ``dual_vars``, which only ``pc_alm`` dynamics
 # writes; with any other dynamics it degenerates to a zero update.
 PC_ALM_DUAL_CREDITS: Final[frozenset[str]] = frozenset({"pc_alm"})
@@ -521,15 +543,40 @@ NO_FAST_WEIGHT_GEOMETRIES: Final[frozenset[str]] = frozenset({
 #: (dvs_gestures) kills the worker by signal 9. The ceiling sits between them
 #: and refuses the oversized outer product at compose time.
 FAST_WEIGHT_PROJECTION_CEILING: Final[int] = 100_000_000
+#: A recurrent stack multiplies its default init gain by
+#: ``init_scale / 0.1`` per hidden layer; its recurrent matrix
+#: ``N(0, 1) * init_scale * 0.1`` has spectral gain scaling with
+#: ``sqrt(width)``. Measured 2026-12-18: a 9-layer 582-wide recurrent
+#: stack at ``geometry.init_scale=2.098`` starts at a 2.302e16 loss; the
+#: default 0.1 reads 3.286 / val_ppl 26.73. The two ceilings sit between
+#: the default and the overshoot and refuse the box at compose time.
+GEOMETRY_INIT_GAIN_CEILING: Final[float] = 100.0
+RECURRENT_INIT_GAIN_CEILING: Final[float] = 2.0
+#: Spike integration stores one raster per (layer, step, node, neuron).
+#: Measured 2026-12-18: pubmed (19,717 nodes) at 1509 wide, 11 layers
+#: and 116 steps is 37.96B entries and dies by signal 9; its base box
+#: (64 wide, 2 layers, 30 steps) is 77.5M entries and composes. The
+#: ceiling sits between them and refuses the oversized graph settle.
+GRAPH_SPIKE_RASTER_CEILING: Final[int] = 100_000_000
+#: OrthoAdam's matrix step is a unit polar direction scaled by
+#: ``ortho_lr`` (per-element displacement). The declared calibration
+#: range is {1e-3, 3e-3, 1e-2}; measured 2026-12-18: an 11-layer
+#: 1840-wide stack at ``ortho_lr=0.5916`` reads 1.227e8 val_loss after
+#: one update, while 0.003 reads 3.297 / val_ppl 27.04. The ceiling sits
+#: above the calibrated range and below the overshoot.
+ORTHO_ADAM_DISPLACEMENT_CEILING: Final[float] = 0.02
 
 __all__ = [
     "ATTENTION_INCOMPATIBLE_CREDITS",
     "ESTIMATOR_CREDITS",
     "FAST_WEIGHT_PROJECTION_CEILING",
+    "GEOMETRY_INIT_GAIN_CEILING",
+    "GRAPH_SPIKE_RASTER_CEILING",
     "INSTANTANEOUS_DYNAMICS",
     "LOCAL_STACK_CREDITS",
     "LOCAL_STACK_GEOMETRIES",
     "NO_FAST_WEIGHT_GEOMETRIES",
+    "ORTHO_ADAM_DISPLACEMENT_CEILING",
     "PC_ALM_CREDITS",
     "PC_ALM_CREDIT_DYNAMICS",
     "PC_ALM_DUAL_CREDITS",
@@ -538,6 +585,7 @@ __all__ = [
     "PREDICTIVE_SETTLING_CREDITS",
     "QUANTUM_DYNAMICS",
     "RECURRENT_DYNAMICS",
+    "RECURRENT_INIT_GAIN_CEILING",
     "SPIKE_INTEGRATION_CREDITS",
     "STABILITY_CEILINGS",
     "THERMO_CREDITS",
@@ -602,9 +650,11 @@ class SystemConfig:
         self._validate_nonlayered_geometry_dynamics()
         self._validate_diffusion_dynamics_geometry()
         self._validate_spike_integration_credit()
+        self._validate_graph_spike_raster_ceiling()
         self._validate_predictive_settling_credit()
         self._validate_pc_alm_dynamics()
         self._validate_residual_connections()
+        self._validate_geometry_init_stability()
         self._validate_nca_cell_mode_credits()
 
         # Geometry-Plasticity compatibility
@@ -641,6 +691,7 @@ class SystemConfig:
         # Special case validations
         self._validate_gradient_credit_beta_clamp()
         self._validate_per_element_displacement_step_size()
+        self._validate_ortho_adam_displacement_ceiling()
         self._validate_energy_minimization_momentum_update()
 
         # The registry's corroborated structural voids, derived not retyped
@@ -773,6 +824,54 @@ class SystemConfig:
             actual_value=self.credit.credit_type,
             context="spike integration dynamics",
         )
+
+    def _validate_graph_spike_raster_ceiling(self) -> None:
+        """Refuse a graph spike raster larger than the measured memory ceiling."""
+        if (
+            self.geometry.topology_type != "graph"
+            or self.dynamics.dynamics_type != "spike_integration"
+        ):
+            return
+        connectivity = self.geometry.connectivity
+        if not isinstance(connectivity, dict):
+            return
+        nodes = _edge_index_node_count(connectivity.get("edge_index"))
+        if nodes is None:
+            return
+        widths = (*self.geometry.hidden_dims, int(self.geometry.output_dim))
+        entries = nodes * sum(widths) * int(self.dynamics.max_steps)
+        if entries > GRAPH_SPIKE_RASTER_CEILING:
+            raise StructuralVoidError(
+                f"graph spike_integration on {nodes} nodes stores {entries} "
+                f"raster entries ({nodes} x {sum(widths)} neurons x "
+                f"{self.dynamics.max_steps} steps), above the measured memory "
+                f"ceiling {GRAPH_SPIKE_RASTER_CEILING}: pubmed at 1509 wide, "
+                "11 layers and 116 steps (37.96B entries) was killed, its base "
+                "box (77.5M) composes; reduce max_steps, hidden_dim or num_layers"
+            )
+
+    def _validate_geometry_init_stability(self) -> None:
+        """Refuse a recurrent init outside its depth/width-scaled gain ceilings."""
+        if self.geometry.topology_type != "recurrent":
+            return
+        stack_gain, recurrent_gain = geometry_init_gains(self.geometry)
+        if stack_gain > GEOMETRY_INIT_GAIN_CEILING:
+            raise StructuralVoidError(
+                f"recurrent geometry with init_scale={self.geometry.init_scale:g} "
+                f"over {len(self.geometry.hidden_dims)} hidden layers has stack "
+                f"gain {stack_gain:.3g}, above the measured stability ceiling "
+                f"{GEOMETRY_INIT_GAIN_CEILING:g}: a 9-layer 582-wide stack at "
+                "2.098 started at a 2.302e16 loss, while 0.1 reads 3.286; "
+                "lower init_scale or the depth"
+            )
+        if recurrent_gain > RECURRENT_INIT_GAIN_CEILING:
+            raise StructuralVoidError(
+                f"recurrent geometry with init_scale={self.geometry.init_scale:g} "
+                f"has recurrent spectral gain {recurrent_gain:.3g}, above the "
+                f"measured stability ceiling {RECURRENT_INIT_GAIN_CEILING:g}: "
+                "the matrix is N(0,1) * init_scale * 0.1, so its norm scales "
+                "with sqrt(width); lower init_scale or the width"
+            )
 
     def _validate_predictive_settling_credit(self) -> None:
         """Predictive settling dynamics requires compatible credit."""
@@ -1185,6 +1284,21 @@ class SystemConfig:
                 f"and likely an overshoot mislabel.",
                 UserWarning,
                 stacklevel=2,
+            )
+
+    def _validate_ortho_adam_displacement_ceiling(self) -> None:
+        """Refuse an ortho_adam matrix displacement at or above its ceiling."""
+        if (
+            self.update.update_type == "ortho_adam"
+            and self.update.ortho_lr >= ORTHO_ADAM_DISPLACEMENT_CEILING
+        ):
+            raise StructuralVoidError(
+                f"ortho_adam with ortho_lr={self.update.ortho_lr:g} is at or "
+                f"above the measured displacement ceiling "
+                f"{ORTHO_ADAM_DISPLACEMENT_CEILING:g}: an 11-layer 1840-wide "
+                "stack at 0.5916 reads 1.227e8 val_loss after one update, "
+                "while 0.003 reads 3.297 / val_ppl 27.04; keep ortho_lr in "
+                "the calibrated range"
             )
 
     def _validate_energy_minimization_momentum_update(self) -> None:

@@ -92,11 +92,12 @@ the coverage gate.
 | 2026-12-18 | char_ngram numerical diagnostic | Probe `scripts/probes/todo156_numerical_diagnostic.py`: `5a631ac2` baseline loss 2.302e16 / val_ppl inf, control `geometry.init_scale=0.1` loss 3.286 / val_ppl 26.73; `bf23b196` baseline val_loss 1.227e8 / val_ppl inf, control `update.ortho_lr=0.003` val_loss 3.297 / val_ppl 27.04. Both are knob overshoots, not a missing credit; both boxes remain live. |
 | 2026-12-18 | capability-gap failing tests | `tests/unit/validation/test_capability_gaps.py` adds 4 strict xfails naming the missing primitives: `settle_aware_estimator`, `diffusion_estimator`, `TargetInversionCredit.diffusion_aware`, `DiffusionDynamics.solve_stationary_mean`; each reason names blocker, fix and verify. 3 guard tests pass, 4 gap tests xfail. |
 | 2026-12-18 | census + budget | Live legal clusters: 3 (pubmed instrument; char_ngram `5a631ac2` numerical; char_ngram `bf23b196` numerical), down from 16; failure states expected 764 / resolved 327 / live 3. Coverage gate exits 0 (1,626 legal pairs measured). 440 rows spent in TODO156 batches (27 new: 25 ok, 1 numerical, 1 instrument), 60 rows left under the 500-row budget. |
+| 2026-12-18 | remaining ceilings | `geometry_init_gains` scales the recurrent stack gain by depth and the recurrent spectral gain by width; `SystemConfig._validate_geometry_init_stability` refuses the 9-layer 582-wide `init_scale=2.098` box (stack gain 7.89e11 > 100; recurrent gain 5.06 > 2) while the `0.1` control composes. `GRAPH_SPIKE_RASTER_CEILING=100M` refuses pubmed `1509` wide × 11 layers × 116 steps (37.97B raster entries) while its base box 64 × 2 × 30 (77.5M) composes. `ORTHO_ADAM_DISPLACEMENT_CEILING=0.02` refuses `ortho_lr >= 0.02` (the 0.5916 box) while the 0.003 control composes; `ParameterUpdateConfig.hyperparameters()` narrows the `ortho_lr` domain to 0.01 (the calibrated range). `tests/unit/measure/test_todo156_remaining_ceilings.py` passes; coverage gate exits 0 (1,626 legal pairs). Live legal clusters 3 -> 0; failure states expected 767 / resolved 327 / live 0; 60 rows left under budget. |
 
 ## Remaining work
 
 The plan's success criteria are met (one or more confirmed coordinates,
-3 live legal failure clusters, 4 capability gaps with failing tests,
+no live legal failure clusters, 4 capability gaps with failing tests,
 coverage gate exit 0). What remains:
 
 - **Confirmed coordinates from TODO156 (5, unchanged):** formal confirm
@@ -123,34 +124,25 @@ coverage gate exit 0). What remains:
   - not confirmed: diabetes, dvs_gestures, kmnist, wine beat the
     reference at search fidelity but failed the pre-confirm direction
     check on the earlier paired common seed.
-- **The 3 live legal failure clusters** (down from 16; 13 clusters
-  resolved or expected):
-  - `pubmed` `df22cf870502` (instrument, sparse+graph+spike_integration+
-    temporal_psi+target_inversion+muon): CPU signal 9 and GPU CUDA OOM at
-    batch 32 / 8 / 2 (8.79 GiB allocated on the 10 GiB card). Next: a
-    larger-memory device or a graph-memory guard/ceiling; do not rerun on
-    the same box.
-  - `char_ngram` `5a631ac2cecb` (numerical, recurrent+instantaneous+
-    temporal_psi+temporal_trace+cascade_synapse): `geometry.init_scale=2.098`
-    on a 9-layer 582-wide stack starts at a 2.302e16 loss; control
-    `geometry.init_scale=0.1` reads loss 3.286 / val_ppl 26.73. Next: a
-    geometry-init stability ceiling scaled by width/depth or a bounded
-    forward; it is a knob overshoot, not a credit defect.
-  - `char_ngram` `bf23b196798f` (numerical, memristive+instantaneous+
-    conflict_adaptive+local_supervision+ortho_adam): `update.ortho_lr=
-    0.5916` on an 11-layer 1840-wide stack reads 1.227e8 val_loss after
-    one update; control `update.ortho_lr=0.003` reads val_loss 3.297 /
-    val_ppl 27.04. The same box is ok at chance level on many other
-    tasks. Next: an ortho_adam displacement guard or `ortho_lr` ceiling;
-    do not call it a credit defect.
+- **Live legal failure clusters: none** (down from 3; 16 -> 0). The last
+  three knob overshoots are now refused at compose time:
+  `pubmed` `df22cf870502` by `GRAPH_SPIKE_RASTER_CEILING` (37.97B raster
+  entries > 100M; its base box 77.5M composes); `char_ngram`
+  `5a631ac2cecb` by the recurrent init gain ceilings (stack gain 7.89e11
+  > 100, recurrent gain 5.06 > 2; the 0.1 control composes);
+  `char_ngram` `bf23b196798f` by `ORTHO_ADAM_DISPLACEMENT_CEILING`
+  (`ortho_lr >= 0.02`; the 0.003 control composes). They read expected
+  in the census, so no rerun is needed.
 - **Resolved / expected clusters:** the fast-weight row ceiling and lazy
   activation clamp resolved char_ngram / memristor_simulation / cifar10
   (4b) and the four lazy regression tasks; GPU retries resolved the
   digits / mnist / split_mnist timeouts and tiny_shakespeare; the
-  fast-weight projection ceiling moved `dvs_gestures` to expected. The
-  GPU retry on digits took 817.8 s (pc_alm, 4 epochs) and mnist 219.8 s
-  (ternary causal transformer), so a future retry needs a watchdog ≥2×
-  those measured times.
+  fast-weight projection ceiling moved `dvs_gestures` to expected, and
+  the three remaining ceilings moved pubmed `df22cf87` and char_ngram
+  `5a631ac2` / `bf23b196` to expected. The GPU retry on digits took
+  817.8 s (pc_alm, 4 epochs) and mnist 219.8 s (ternary causal
+  transformer), so a future retry needs a watchdog ≥2× those measured
+  times.
 - **Capability gaps (4, now with failing tests):** the strict xfails in
   `tests/unit/validation/test_capability_gaps.py` name the missing
   primitive for each:
