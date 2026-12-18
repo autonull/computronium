@@ -486,6 +486,26 @@ def _compute_pseudo_grads(
     return pseudo_grads, bias_grads
 
 
+def _finite_grads(
+    pseudo_grads: list[Tensor], bias_grads: dict[str, Tensor] | None
+) -> tuple[list[Tensor], dict[str, Tensor] | None]:
+    """Drop non-finite pseudo-gradient entries before the update.
+
+    A credit that overflows on a diverged forward or settle can emit NaN or
+    inf into an otherwise finite gradient list. Those entries poison the
+    parameters for every later step, so they become zero: a diverged layer
+    stays put instead of turning the whole cell non-finite.
+    """
+    grads = [torch.nan_to_num(g, nan=0.0, posinf=0.0, neginf=0.0) for g in pseudo_grads]
+    if bias_grads is None:
+        return grads, None
+    biases = {
+        name: torch.nan_to_num(g, nan=0.0, posinf=0.0, neginf=0.0)
+        for name, g in bias_grads.items()
+    }
+    return grads, biases
+
+
 def _apply_update(
     geometry: Geometry,
     update: ParameterUpdate,
@@ -493,6 +513,7 @@ def _apply_update(
     bias_grads: dict[str, Tensor] | None,
 ) -> None:
     """Apply parameter update with optional gradient clipping."""
+    pseudo_grads, bias_grads = _finite_grads(pseudo_grads, bias_grads)
     # Safety net: global-norm clip pseudo-gradients before update.
     # Only apply for update types that lack internal clipping (config flag).
     if not getattr(update.config, "handles_own_clipping", False):

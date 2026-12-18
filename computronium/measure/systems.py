@@ -115,11 +115,40 @@ def _star(task: str, reference: Coordinate, *, device: str) -> list[Coordinate]:
 def refusal_for(
     coordinate: Coordinate, task: str, *, device: str = "auto"
 ) -> str | None:
-    """The declared legality refusal for this system on this task, else ``None``."""
-    from computronium.experiment.kernel.evaluate import task_shape
+    """The declared legality refusal for this system on this task, else ``None``.
+
+    The shape rules come from ``task_refusal`` and the cross-axis declarations
+    from ``compose_configs`` (``SystemConfig.validate``), so the planner and
+    the report refuse the same box the composer refuses at run time. A graph
+    geometry reads the task's connectivity, so it composes against the task's
+    own instance, not the shape alone.
+    """
+    from computronium.experiment.kernel.compose import compose_configs
+    from computronium.experiment.kernel.evaluate import task_instance, task_shape
     from computronium.experiment.kernel.search_space import task_refusal
 
-    return task_refusal(coordinate, task_shape(task, device), task)
+    shape = task_shape(task, device)
+    refusal = task_refusal(coordinate, shape, task)
+    if refusal is not None:
+        return refusal
+    geometry = {
+        key.split(".", 1)[1]: value
+        for key, value in coordinate.params.items()
+        if key.startswith("geometry.")
+    }
+    instance = task_instance(task, device) if coordinate.geometry == "graph" else None
+    try:
+        compose_configs(
+            coordinate=coordinate,
+            geometry=geometry,
+            input_shape=shape.input_shape,
+            output_dim=shape.output_dim,
+            param_budget=0,
+            task=instance,
+        )
+    except (ValueError, TypeError, KeyError) as exc:
+        return f"compose {type(exc).__name__}: {exc}"
+    return None
 
 
 def reference_system(task: str, *, device: str = "auto") -> Coordinate:

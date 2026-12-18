@@ -6,7 +6,7 @@ refused draw spends no result. The composer asks the same question before
 composing, so the refusal arrives by its rule name instead of a builder
 raise inside training.
 
-``search_space.task_refusal`` is the one home of the four rules, and
+``search_space.task_refusal`` is the one home of the declared rules, and
 ``evaluate._compose_cell`` asks it before it composes. The refusal names its
 rule (``"{rule}: ..."``), and the name is one of the declared ``TASK_RULES``.
 
@@ -23,6 +23,7 @@ from computronium.experiment.kernel.evaluate import (
     task_shape,
 )
 from computronium.experiment.kernel.search_space import (
+    BATCHED_GRAPH_SPIKE_RULE,
     GEOMETRY_TASK_RULE,
     TASK_RULES,
     TOKEN_LANE_RULE,
@@ -279,3 +280,27 @@ def test_the_correct_pairings_stay_legal() -> None:
         )
         is None
     )
+
+
+def test_spike_integration_refuses_a_batched_graph_target() -> None:
+    coordinate = _coordinate(
+        "graph_classification",
+        "graph",
+        dynamics="spike_integration",
+        credit="target_inversion",
+    )
+    refusal = task_refusal(
+        coordinate, task_shape("graph_classification", "cpu"), "graph_classification"
+    )
+    assert refusal is not None
+    assert _named_rule(refusal) == BATCHED_GRAPH_SPIKE_RULE
+
+
+def test_spike_integration_keeps_a_node_graph_target() -> None:
+    coordinate = _coordinate(
+        "pubmed",
+        "graph",
+        dynamics="spike_integration",
+        credit="target_inversion",
+    )
+    assert task_refusal(coordinate, task_shape("pubmed", "cpu"), "pubmed") is None

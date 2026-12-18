@@ -338,6 +338,9 @@ def _task_domain(task_id: str | None) -> str | None:
 TARGET_LANE_RULE: Final = "class-index primitive on a continuous-target task"
 BATCH_LAYOUT_RULE: Final = "credit × task batch-layout disagreement"
 GEOMETRY_TASK_RULE: Final = "geometry × task shape disagreement"
+BATCHED_GRAPH_SPIKE_RULE: Final = (
+    "spike_integration dynamics cannot target a batched graph task"
+)
 TOKEN_LANE_RULE: Final = (  # ruff: ignore[hardcoded-password-string] - a rule name, not a credential
     "geometry × task token-lane disagreement"
 )
@@ -473,10 +476,37 @@ TASK_RULES: Final = (
     GEOMETRY_TASK_RULE,
     TARGET_LANE_RULE,
     BATCH_LAYOUT_RULE,
+    BATCHED_GRAPH_SPIKE_RULE,
 )
 
 
-def task_refusal(
+def _task_tags(task_id: str | None) -> frozenset[str]:
+    """The declared tags for one task identity, or empty."""
+    if task_id is None:
+        return frozenset()
+    from computronium.experiment.registry.task_registry import get_task_registry
+
+    task_spec = get_task_registry().get(task_id)
+    return frozenset(task_spec.tags) if task_spec is not None else frozenset()
+
+
+def _batched_graph_rule(coordinate: Coordinate, task_id: str | None) -> str | None:
+    """Refuse spike_integration on a batched graph-classification task.
+
+    The LIF settle nudges the output activation with a class one-hot; a
+    batched graph task labels each graph while the settle returns node rows,
+    so the nudge has no matching target shape. Node-classification graphs
+    keep one label per node and remain legal.
+    """
+    if (
+        coordinate.dynamics == "spike_integration"
+        and "graph_classification" in _task_tags(task_id)
+    ):
+        return BATCHED_GRAPH_SPIKE_RULE
+    return None
+
+
+def task_refusal(  # ruff: ignore[too-many-return-statements] - rule ladder
     coordinate: Coordinate, task_shape: TaskShape, task_id: str | None = None
 ) -> str | None:
     """The declared task-shape rule a box breaks, else ``None``.
@@ -502,6 +532,9 @@ def task_refusal(
     layout = _batch_layout_rule(coordinate, task_shape.batch_layout)
     if layout is not None:
         return layout
+    batched = _batched_graph_rule(coordinate, task_id)
+    if batched is not None:
+        return batched
     if task_id is None:
         return None
     return void_refusal(_compiled_void_rules_cached(), coordinate, task_id)

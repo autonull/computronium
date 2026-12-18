@@ -726,7 +726,11 @@ def _combined(ctx: _PairContext) -> dict[str, object]:
                 )
             )
     if not diffs:
-        return {**paired_stats([], alpha=ctx.alpha), "comparison": None}
+        return {
+            **paired_stats([], alpha=ctx.alpha),
+            "comparison": None,
+            "stop_reason": None,
+        }
     comparison = sequential_comparison(
         diffs, alpha=ctx.alpha, looks=ctx.looks, margin=ctx.margin
     )
