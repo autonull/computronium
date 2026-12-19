@@ -36,6 +36,8 @@ __all__ = [
     "digital_gate",
     "gate_report",
     "order_entries",
+    "plan_entries",
+    "plan_gate",
     "render_counts",
     "render_gate_md",
     "render_report_html",
@@ -149,7 +151,16 @@ def _classify(
     seeds themselves are returned, not only their count: a stage that
     needs one more seed asks for the one the entry lacks instead of
     re-running the one it holds.
+
+    An illegal cell is always ``refused``, whatever rows it carries: a
+    stored success or an unscored run cannot make a cell the declared
+    space rejects look measured or unattributed (TODO159 pass 0).
     """
+    if not legal:
+        refused = next((row for row in rows if row.status == "refused"), None)
+        cause = refused.cause if refused is not None else "illegal"
+        error = refused.error if refused is not None else None
+        return "refused", cause, frozenset(), error
     ok_rows = [row for row in rows if row.status == "ok" and row.score() is not None]
     if ok_rows:
         seeds = frozenset(row.seed for row in ok_rows)
@@ -158,15 +169,13 @@ def _classify(
         return "unattributed", None, frozenset(), None
     refused = [row for row in rows if row.status == "refused"]
     non_refused = [row for row in rows if row.status != "refused"]
-    if refused and (not legal or not non_refused):
+    if refused and not non_refused:
         return "refused", refused[0].cause, frozenset(), refused[0].error
     if non_refused:
         causes = Counter(
             row.cause or row.status for row in non_refused if row.status != "ok"
         )
         cause = causes.most_common(1)[0][0] if causes else None
-        if cause == "illegal" and not legal:
-            return "refused", cause, frozenset(), non_refused[0].error
         classification = "blocked" if cause == "instrument" else "unattributed"
         return classification, cause, frozenset(), non_refused[-1].error
     return "not_measured", None, frozenset(), None
@@ -357,6 +366,83 @@ def coverage_gate(entries: Sequence[Mapping[str, object]]) -> dict[str, object]:
     }
 
 
+def plan_entries(
+    snapshots: Sequence[BatchSnapshot], plan: Mapping[str, object]
+) -> list[dict[str, object]]:
+    """The declared cell plan classified from stored rows, cell by cell.
+
+    A plan cell is a coordinate the campaign asks to keep measured: the
+    scope is the plan file's own cells, not the every-option star, so
+    companion cells are first-class entries here. Legality still comes
+    from ``refusal_for``, the one index.
+    """
+    from computronium.experiment.schema.coordinate import Coordinate
+    from computronium.measure.systems import refusal_for
+
+    indexed, *_ = _index_rows(snapshots)
+    cells = plan.get("cells")
+    if not isinstance(cells, list):
+        msg = "a cell plan needs a cells list"
+        raise TypeError(msg)
+    entries: list[dict[str, object]] = []
+    for cell in cells:
+        if not isinstance(cell, Mapping):
+            continue
+        task = str(cell["task"])
+        system = Coordinate.from_dict(
+            dict(cast("Mapping[str, object]", cell["system"]))
+        )  # type: ignore[arg-type]
+        key = str(cell.get("cell_key") or system.cell_key())
+        rows = indexed.get((task, key), [])
+        refusal = refusal_for(system, task)
+        classification, cause, seeds, error = _classify(rows, legal=refusal is None)
+        entries.append({
+            "task": task,
+            "system": system.to_dict(),
+            "system_hash": key,
+            "legal": refusal is None,
+            "refusal": refusal,
+            "classification": classification,
+            "cause": cause,
+            "ok_seeds": len(seeds),
+            "seeds": sorted(seeds),
+            "error": error,
+            "rows": len(rows),
+        })
+    return entries
+
+
+def plan_gate(
+    entries: Sequence[Mapping[str, object]], *, min_seeds: int = 1
+) -> dict[str, object]:
+    """Whether every planned cell is legal and carries enough ok seeds.
+
+    The live store is scoped to the plan's cells, one ok seed by default,
+    instead of the whole every-option grid at two seeds.
+    """
+    missing = [
+        f"{entry['task']} {str(entry['system_hash'])[:12]}"
+        for entry in entries
+        if not entry.get("legal")
+        or int(cast("int", entry.get("ok_seeds", 0))) < min_seeds
+    ]
+    by_class = Counter(str(entry.get("classification")) for entry in entries)
+    reasons = (
+        [f"{len(missing)} plan cell(s) lack {min_seeds} legal ok seed(s)"]
+        if missing
+        else []
+    )
+    return {
+        "passed": not missing,
+        "cells": len(entries),
+        "qualified": len(entries) - len(missing),
+        "min_seeds": min_seeds,
+        "missing": missing,
+        "by_classification": dict(sorted(by_class.items())),
+        "reasons": reasons,
+    }
+
+
 def _coordinate_of(row: Result) -> Coordinate | None:
     """A stored row's coordinate, or ``None`` when the JSON is unreadable."""
     from computronium.experiment.schema.coordinate import Coordinate
@@ -420,29 +506,32 @@ def gate_report(
     *,
     tasks: Sequence[str],
     version: str | None = None,
+    plan: Mapping[str, object] | None = None,
+    coverage: bool = True,
 ) -> dict[str, object]:
     """The fast gate path: the same gate blocks, no claims or exploration."""
-    entries = coverage_entries(snapshots, list(tasks))
+    entries = coverage_entries(snapshots, list(tasks)) if coverage else []
     return {
-        "coverage": {"gate": coverage_gate(entries)},
+        "coverage": {"gate": coverage_gate(entries)} if coverage else None,
         "digital": None if version is None else digital_gate(snapshots, version),
+        "plan": None if plan is None else plan_gate(plan_entries(snapshots, plan)),
     }
 
 
 def render_gate_md(report: Mapping[str, object]) -> str:
     """The fast gate path as markdown: gate blocks only."""
-    coverage = cast("dict[str, object]", report.get("coverage") or {})
-    gate = cast("dict[str, object]", coverage.get("gate") or {})
-    lines = [
-        "# measure gate",
-        "",
-        f"## Coverage gate: {'PASS' if gate.get('passed') else 'FAIL'}",
-        "",
-        f"- legal pairs: {gate.get('legal_pairs', 0)}",
-        f"- illegal pairs: {gate.get('illegal_pairs', 0)}",
-    ]
-    for reason in cast("list[str]", gate.get("reasons") or []):
-        lines.append(f"- {reason}")
+    lines = ["# measure gate", ""]
+    coverage = report.get("coverage")
+    if isinstance(coverage, Mapping):
+        gate = cast("Mapping[str, object]", coverage.get("gate") or {})
+        lines.extend([
+            f"## Coverage gate: {'PASS' if gate.get('passed') else 'FAIL'}",
+            "",
+            f"- legal pairs: {gate.get('legal_pairs', 0)}",
+            f"- illegal pairs: {gate.get('illegal_pairs', 0)}",
+        ])
+        for reason in cast("list[str]", gate.get("reasons") or []):
+            lines.append(f"- {reason}")
     digital = report.get("digital")
     if isinstance(digital, Mapping):
         lines.extend([
@@ -456,6 +545,20 @@ def render_gate_md(report: Mapping[str, object]) -> str:
             lines.append(f"- {reason}")
         for primitive in cast("list[str]", digital.get("missing") or []):
             lines.append(f"- missing: {primitive}")
+    plan = report.get("plan")
+    if isinstance(plan, Mapping):
+        lines.extend([
+            "",
+            f"## Plan gate: {'PASS' if plan.get('passed') else 'FAIL'}",
+            "",
+            f"- cells: {plan.get('cells', 0)}",
+            f"- qualified: {plan.get('qualified', 0)}",
+            f"- ok seeds required: {plan.get('min_seeds', 0)}",
+        ])
+        for reason in cast("list[str]", plan.get("reasons") or []):
+            lines.append(f"- {reason}")
+        for cell in cast("list[str]", plan.get("missing") or []):
+            lines.append(f"- missing: {cell}")
     return "\n".join(lines) + "\n"
 
 

@@ -49,6 +49,7 @@ from computronium.measure.batch import (
     current_code_version,
     scan_batches,
 )
+from computronium.measure.capabilities import capabilities, render_capabilities
 from computronium.measure.claims import freeze_confirm, fresh_seed_lists
 from computronium.measure.loop import (
     SecondSupervisorError,
@@ -86,6 +87,7 @@ COMMAND_HELP: dict[str, str] = {
     "search": "full-space search into a search ExperimentBatch",
     "loop": "the continuous loop: explore, search and confirm stages",
     "report": "the report over ExperimentBatch files; writes no results",
+    "capabilities": "the capability inventory: axes, evidence, kernel rungs",
     "fix": "run a test plus probe systems into a new ExperimentBatch",
     "doctor": "spend nothing: environment, code version, writable store",
     "node": "declared jobs over HTTP, one at a time",
@@ -1291,14 +1293,48 @@ def _run_gate_report(
     if args.gate == "digital" and not args.version:
         print("report: --gate digital needs --version", file=sys.stderr)
         return 2
-    report = gate_report(snapshots, tasks=tasks, version=args.version)
+    plan = _load_plan(Path(args.plan)) if args.gate == "plan" else None
+    report = gate_report(
+        snapshots,
+        tasks=tasks,
+        version=args.version,
+        plan=plan,
+        coverage=args.gate == "coverage",
+    )
     _emit_report(_report_text(args, report, gate_mode=True), args.out)
-    coverage = cast("dict[str, object]", report["coverage"])
-    gate = cast("dict[str, object]", coverage["gate"])
+    if args.gate == "plan":
+        block = cast("dict[str, object]", report["plan"])
+        return 0 if block.get("passed") else 1
     if args.gate == "coverage":
+        coverage = cast("dict[str, object]", report["coverage"])
+        gate = cast("dict[str, object]", coverage["gate"])
         return 0 if gate.get("passed") else 1
     digital = cast("dict[str, object]", report["digital"])
     return 0 if digital.get("passed") else 1
+
+
+def _load_plan(path: Path) -> dict[str, object]:
+    """A declared cell plan from its JSON file."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        msg = f"cannot read cell plan {path}: {exc}"
+        raise ValueError(msg) from exc
+    if not isinstance(data, dict):
+        msg = f"{path} must hold a JSON object with a cells list"
+        raise TypeError(msg)
+    return data
+
+
+def _run_capabilities(args: argparse.Namespace) -> int:
+    data = capabilities(Path(args.results_dir), tasks=_split_tasks(args.tasks))
+    text = (
+        json.dumps(data, indent=2, sort_keys=True, default=str) + "\n"
+        if args.format == "json"
+        else render_capabilities(data)
+    )
+    _emit_report(text, args.out)
+    return 0
 
 
 def _run_report(args: argparse.Namespace) -> int:
@@ -1307,11 +1343,11 @@ def _run_report(args: argparse.Namespace) -> int:
     target = Path(args.batch) if args.batch else Path(args.results_dir)
     snapshots = scan_batches(target)
     tasks = _split_tasks(args.tasks)
-    if tasks is None and args.gate in {"coverage", "digital"}:
+    if tasks is None and args.gate in {"coverage", "digital", "plan"}:
         from computronium.experiment.registry.task_registry import get_task_registry
 
         tasks = list(get_task_registry().task_ids())
-    if args.gate in {"coverage", "digital"}:
+    if args.gate in {"coverage", "digital", "plan"}:
         return _run_gate_report(args, snapshots, tasks or [])
     compare_pair_hashes: tuple[str, str] | None = None
     if args.compare:
@@ -1468,11 +1504,17 @@ def _add_report_parser(sub: argparse._SubParsersAction) -> None:
     )
     report.add_argument(
         "--gate",
-        choices=["coverage", "digital", "decision"],
+        choices=["coverage", "digital", "plan", "decision"],
         default=None,
         help="coverage: does the census cover the grid; digital: does every "
-        "active digital primitive have legal evidence at --version; decision: "
+        "active digital primitive have legal evidence at --version; plan: does "
+        "every declared cell carry one legal ok seed; decision: "
         "is the confirm batch's interval decided (exit 0 when it is, 1 while not)",
+    )
+    report.add_argument(
+        "--plan",
+        default="results/plan/todo158_cell_plan.json",
+        help="cell plan JSON the plan gate asks about",
     )
     report.add_argument(
         "--version",
@@ -1534,6 +1576,16 @@ def _add_loop_parser(sub: argparse._SubParsersAction) -> None:
     loop.add_argument("--device", default="auto")
     loop.add_argument("--timeout-s", type=float, default=None)
     loop.add_argument("--results-dir", default="results/exp")
+
+
+def _add_capabilities_parser(sub: argparse._SubParsersAction) -> None:
+    parser = sub.add_parser("capabilities", help=COMMAND_HELP["capabilities"])
+    parser.add_argument("--results-dir", default="results/exp")
+    parser.add_argument(
+        "--tasks", default=None, help="comma list; default: every registered task"
+    )
+    parser.add_argument("--format", choices=["text", "json"], default="text")
+    parser.add_argument("--out", default=None)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -1598,6 +1650,7 @@ def _parser() -> argparse.ArgumentParser:
     fix.add_argument("--batch", default=None)
 
     _add_report_parser(sub)
+    _add_capabilities_parser(sub)
     doctor = sub.add_parser("doctor", help=COMMAND_HELP["doctor"])
     doctor.add_argument("--results-dir", default="results/exp")
 
@@ -1614,6 +1667,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "measure": _run_measure,
         "fix": _run_fix,
         "report": _run_report,
+        "capabilities": _run_capabilities,
         "doctor": _run_doctor,
         "loop": _run_loop,
         "search": _run_search,

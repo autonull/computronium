@@ -1,0 +1,284 @@
+# TODO159 — discovery: map, legal sampling, library parity, first campaigns
+
+## Why
+
+The README states v1.0.0: 75 primitives, 35 tasks, the 6-axis ontology,
+full-space search, eight proposal policies, the loop and the evidence
+store. The library and the engine exist. The purpose is to use them to
+discover algorithms and combinations, and to make the reference
+implementations useful on their own.
+
+The current tree shows where that is blocked:
+
+- **Search samples blind.** It draws coordinates and refuses illegal
+  ones after the fact (`search.py`, `_DRAW_CAP_PER_WANT`). The
+  compatibility-constrained region *is* the search space, so a sampler
+  that does not know it wastes trials.
+- **The capability map is a file, not a surface.** The 52/75 viability
+  map came from a one-off serial probe (`results/sec/serial3`). Credit
+  reads 11/19 viable, dynamics 3/8, geometry 7/12, plasticity 5/8,
+  substrate 9/10, update 17/18; 229 rungs gave 176 measured, 41 refused,
+  9 defect, 3 timeout. The atlas should be a command that drives the
+  next campaign.
+- **The library has no cross-cutting usability lock.** 75 primitives are
+  registered, but nothing proves each one can be imported, constructed
+  and trained standalone through the public API; 24 of 98 specs are
+  `kernel_verified`, and that status is invisible in the capability
+  inventory.
+- **Equal-effort HPO is a protocol, not a kernel invariant**
+  (`docs/hpo_protocol.md`). Fair comparison is a real gap, but it serves
+  the recovery study, not exploration; it comes after the sampler.
+- **The live evidence is stale.** 6,940 rows from 59 code versions; 84
+  rows (1.2%) at HEAD. A fresh DB of those 84 rows fails the whole-grid
+  coverage gate (1,559 legal unmeasured, 58 thin). The live set itself is
+  healthy: 18 batches, all `ok`, 66/66 digital, 57 plan cells.
+
+**Decision.** Build the legality-aware sampler first, expose the
+capability map and a standalone parity lock, then run a broad combination
+campaign and a small recovery pilot. Fresh live evidence and classification
+truth are a supporting pass. Deltas and regions are measurements, not
+claims.
+
+**Status: open 2026-12-19.** Successor to `TODO158.md`.
+
+## Design decisions (binding for this plan)
+
+- **One legality index.** The sampler, the capability map and the gates
+  read the same source (`refusal_for` over the harvested registries). No
+  second rule table.
+- **One inventory.** `comp capabilities` reads registries, stored rows,
+  prices and the acceleration registry. No hand-maintained list.
+- **One library lock.** Every registered primitive must import,
+  construct and train standalone through the public API. A primitive that
+  fails is a defect, not a documentation gap.
+- **Live and archive.** *Live* is `results/exp`, current version,
+  declared plan population. *Archive* is `results/archive/<date>/`, any
+  version, whole grid, on demand. Gates name their scope.
+- **Explore before certify.** The combination campaign runs before the
+  fairness work. Equal-effort HPO is enforced when the recovery pilot
+  needs it, not before.
+- **Staged and reused.** Screen at L0; stage only the best cells to L1.
+  Reuse stored arms at the same task, box, seeds and version.
+- **Measurements, not verdicts.** A campaign reports regions, coordinates,
+  Pareto fronts and deltas with intervals. It does not label an algorithm
+  better or worse and makes no claim under the claim protocol.
+- **Caps are ceilings.** Pass 3 and pass 4 spend only when the decision
+  is not already answered by stored evidence.
+
+## Planned passes
+
+| pass | stage | question | population | rows | stop rule |
+|---|---|---|---|---|---|
+| 0 | map + baseline | What exists, what is legal, what is live? | 6 axes; 75 primitives; 35 tasks | 0 | `capabilities` covers all axes; live gate passes; report ≤5 s |
+| 1 | legal sampler | Can search propose compatible coordinates? | all 6 axes | 0 | refused-draw rate falls; trials per legal arm rises; index agrees with `refusal_for` |
+| 2 | library parity | Is every primitive usable standalone? | 75 primitives | 0 | 75/75 pass a standalone train step; failures fixed or named |
+| 3 | combination campaign | Which new combinations are worth a second look? | 4 task families × 32 trials | ≤140 | 4 × 32 legal trials; top cells staged to L1; regions and Pareto reported |
+| 4 | recovery pilot | How much of a published gap is effort? | 2 algorithms × 2 tasks | ≤56 | equal budgets enforced; each arm reports published, tuned, delta, interval |
+| 5 | consolidate | Does the system support the next campaign? | docs, gates, report | 0 | gates exit 0; docs match code; next brief written |
+
+### Pass 0 — capability map and fresh baseline
+
+- Add `comp capabilities`: for every axis value, report legal tasks,
+  measured tasks, viable tasks (above chance at the measured box), median
+  price, kernel status and last version. Text and JSON from one function.
+- Derive it from `harvest_schema`, `refusal_for`, `coverage_entries`,
+  `scan_batches` and the acceleration registry. The 52/75 probe becomes a
+  regression check, not the source.
+- Move non-HEAD batches to `results/archive/2026-12-19/` with a manifest;
+  keep the 84 HEAD rows. Scope the live coverage gate to the 57 plan
+  cells, one `ok` seed.
+- Fix `_classify`: an illegal cell reads `refused`, never `not_measured`
+  or `unattributed`. Keep the archive census readable on demand.
+- Tests: capabilities totals match the registries; an illegal cell is
+  never a gap; the live gate passes; the live report is ≤5 s.
+
+### Pass 1 — legality-aware sampler
+
+- Build the legality index from the harvested schema and `refusal_for`:
+  for each axis step, the compatible values on the other axes.
+- Sample proposals conditional on legality, so a refused draw has a named
+  structural reason rather than being discovered illegal after the fact.
+  Keep the refusal reason on the row.
+- Measure the sampler on a fixed trial budget: refused-draw rate, trials
+  per legal arm, and legal-manifold coverage. Use the same budget before
+  and after; spend no result rows on the comparison (refused draws cost
+  none, and the metric is trials per legal result).
+- Tests: a sampled coordinate is legal or carries its reason; the index
+  agrees with `refusal_for` on a fixed grid; the sampler does not change
+  the legal set.
+
+### Pass 2 — library parity and reference surface
+
+- Add one lock: for every registered primitive, import the public symbol,
+  build its default config, compose a minimal system, and run one tiny
+  train step under `SystemTrainer`. No measure kernel in the path; this is
+  the library contract.
+- Generate `docs/reference/primitives.md` from the registry: axis, public
+  symbol, config factory, identity-card link, kernel status and legal-task
+  count. One table, generated, never hand-edited.
+- A primitive that cannot run standalone is a defect: fix it or name it in
+  the reference table with the reason. Do not hide it behind a skip.
+- Surface kernel status in `comp capabilities` so the performance ladder is
+  visible next to the primitive.
+- Tests: 75/75 pass the standalone step; the generated table matches the
+  registry; no primitive is silently skipped.
+
+### Pass 3 — combination campaign
+
+- Use `comp capabilities` to choose four task families where the map shows
+  legal-but-unmeasured or unviable cells, and where the family is cheap at
+  L0 (for example `digits`, `char_ngram`, `breast_cancer`, `cora`).
+- Run `comp search` with the pass-1 sampler: 32 legal trials per task, all
+  six axes and the accepted numeric settings, L0. Stage the best two cells
+  per task to L1 (4 × 2 = 8 rows). Cap 140 including contingency.
+- Report per task: the explored region, the Pareto front over accuracy and
+  price, the refusal reasons, and the cells worth a later block. No claim
+  labels; a cell is a coordinate, not a verdict.
+- Reuse any stored arm that matches task, box and version.
+
+### Pass 4 — equal-effort HPO and recovery pilot
+
+- Enforce equal effort: every comparison arm declares the same tuning
+  budget, the measure/search path records it, and a batch whose arms differ
+  beyond the declared factor is refused. Reuse `tuning_results`; no second
+  effort table.
+- Pilot: two algorithms that are alternatives to backprop and have
+  published configurations (choose from the map), on two task families.
+  For each arm: an 8-trial equal-effort HPO at L0, then the published and
+  the best tuned configuration at 3 shared seeds at L1.
+- Cap: 2 × 2 × (8 + 3 + 3) = 56 rows. Report published score, tuned score,
+  delta, 95% interval and budget. Frame it as recovery measurement: how
+  much of the gap is effort. No algorithm is declared better or worse.
+- Tests: unequal budgets are refused; the recorded budget reaches the
+  report; a reused arm is not re-run.
+
+### Pass 5 — consolidate
+
+- Publish the capability table, the sampler metric, the parity results,
+  the campaign regions and the recovery deltas; regenerate README sections
+  through `docs/readme/*`.
+- Run the live gates and the archive census once; record exit codes and
+  timings.
+- Write the next campaign brief from the evidence: which regions earn more
+  trials, which primitives failed parity, and which tasks join the next
+  block. Spend no rows.
+
+## Efficiency rules
+
+- **Sampler first.** Exploration does not wait for the fairness audit; the
+  recovery pilot is the only consumer of equal-effort HPO.
+- **Stage, don't sweep.** L0 screens 32 trials per task; only the top two
+  per task reach L1. Re-measuring the 57-cell plan or the whole census
+  would spend hundreds of rows for no new decision.
+- **Reuse before spend.** Stored arms at the same task, box, seeds and
+  version are reused; the campaign checks the store first.
+- **One index, one inventory, one lock.** Sampler, map and gates share the
+  legality source; the capability table and the primitive reference are
+  generated from registries.
+- **Library work spends no result rows.** The parity lock is a test, not a
+  campaign.
+- **Affected tier per commit; fast tier at pass close.** Repo-wide ruff
+  and pyright stay at plan close; both are already clean.
+- **Archive out of the live path.** The 2,450-pair census runs on request.
+
+## Failure taxonomy
+
+| class | signal | action | artifact |
+|---|---|---|---|
+| sampler miss | a refused draw the index should have excluded | fix the index; keep the reason | test + refused draw |
+| library defect | a primitive that cannot run standalone | fix it or name it in the reference table | test + docs row |
+| capability gap | a primitive with no legal task or no viable task | name it in the map; do not hide it | capability row |
+| unfair comparison | arms with unequal tuning budgets | refuse the batch; record the budget | test + refused row |
+| stale evidence | a live row from another version | archive it; live gate ignores it | manifest |
+| instrument kill | SIGKILL, blocked, or timeout on a legal cell | route by device; price the timeout | guard row |
+| framework defect | exception, shape/dtype error, non-finite value | failing test, fix, new batch | test + row |
+
+## Success criteria
+
+- **Capability map:** `comp capabilities` reports all 6 axes and 75
+  primitives from one source; totals match the registries; the 52/75 probe
+  agrees as a regression check.
+- **Sampler:** the refused-draw rate falls on a fixed trial budget and
+  trials per legal arm rises; every sampled coordinate is legal or carries
+  its reason; the index agrees with `refusal_for`.
+- **Library:** 75/75 primitives import, construct and train standalone;
+  the generated reference table matches the registry; failures are fixed
+  or named.
+- **Combination campaign:** four tasks × 32 legal trials at L0, top two
+  per task staged to L1; regions, Pareto fronts and refusal reasons
+  reported; no claim labels; ≤140 rows.
+- **Recovery pilot:** two algorithms × two tasks under enforced equal
+  budgets; published, tuned, delta, 95% interval and budget reported; no
+  verdict labels; ≤56 rows.
+- **Live evidence:** live DB holds only current-version rows; plan
+  coverage and digital gates exit 0; live report ≤5 s; archive census
+  readable on request.
+- **Docs:** capability table, parity results, campaign regions and
+  recovery deltas are in the report; README sections regenerate through
+  `docs/readme/*`; the next campaign brief exists.
+- **Hygiene:** `ruff format`, `ruff check` on changed files, strict
+  `pyright` on new/rewritten modules and the release tier pass.
+
+## Plan-close checklist
+
+- [ ] `comp capabilities` covers all 6 axes and matches the registries.
+- [ ] The legality-aware sampler reduces refused draws and is covered by
+      tests that agree with `refusal_for`.
+- [ ] 75/75 primitives pass the standalone parity lock; the reference
+      table is generated and matches the registry.
+- [ ] Four tasks × 32 legal trials ran; top cells staged; regions and
+      Pareto fronts reported within 140 rows.
+- [ ] Equal budgets are enforced; the two-algorithm pilot reports deltas
+      with intervals within 56 rows.
+- [ ] Live DB holds only current-version rows; live gates exit 0; the
+      archive census is readable on request.
+- [ ] The next campaign brief is written from the evidence.
+- [ ] `ruff format`, `ruff check`, strict `pyright` and the release tier
+      pass; docs regenerate through their generators.
+
+## Progress
+
+| date | marker | evidence |
+|---|---|---|
+| 2026-12-19 | plan start | README v1.0.0: 75 primitives, 35 tasks, search + 8 policies, loop, evidence store. 52/75 viable (credit 11/19, dynamics 3/8, geometry 7/12, plasticity 5/8, substrate 9/10, update 17/18); 229 rungs: 176 measured, 41 refused, 9 defect, 3 timeout. 24/98 specs `kernel_verified`. Equal-effort HPO is a protocol; policy-aware sampling and `capabilities` are designed not built. Live evidence: 84/6,940 rows at HEAD; fresh-DB coverage fails the whole-grid gate. No rows spent. |
+| 2026-12-19 | pass 0 done | `comp capabilities` reports 6 axes, 75 available primitives (2 unavailable named), kernel status and last version from registries + store. Live evidence split: 18 batches / 84 rows kept at requalification version `2d503d706ca3`; 276 batches / 6,856 rows moved to `results/archive/2026-12-19/` with `2026-12-19.json`. Plan gate PASS (57/57 cells, one ok seed); digital gate PASS (66/66 at `2d503d`). `_classify` now reads every illegal cell as `refused`. Capabilities over the live store: legal 73/75, measured 66/75, viable 53/75; the two named gaps are `substrate.complex` and `substrate.neuromorphic` (no legal every-option or stored cell). Cold plan gate 16 s, digital gate 11 s; warm plan entries 0.02 s (the cold path pays torch/compose import). No rows spent. |
+
+### Result ledger
+
+| pass | cap | spent | remaining |
+|---|---|---|---|
+| 0 | 0 | 0 | 0 |
+| 1 | 0 | 0 | 0 |
+| 2 | 0 | 0 | 0 |
+| 3 | 140 | 0 | 140 |
+| 4 | 56 | 0 | 56 |
+| 5 | 0 | 0 | 0 |
+| total | 196 | 0 | 196 |
+
+Passes 0–2 and 5 spend no result rows. The planned campaign uses 136 of
+its 140-row cap; the pilot uses all 56. The total cap is a ceiling, not a
+target.
+
+Pass 0 closed 2026-12-19 with no rows: the capability command, the archive
+split and the classified-refusal fix are in the tree, covered by
+`tests/unit/measure/test_the_capability_map_reads_the_registries.py`.
+
+## Remaining work
+
+- **Pass 1** next: build the legality index and sample conditional on it;
+  record named refusal reasons; compare refused-draw rate and trials per
+  legal arm on a fixed budget. No rows spent.
+- **Pass 2** then: the 75-primitive standalone parity lock and the generated
+  reference table. No rows spent.
+- **Pass 3** runs the combination campaign. **Pass 4** enforces equal
+  effort and runs the small recovery pilot.
+- **Pass 5** consolidates and writes the next campaign brief.
+- **Open question:** if the campaign's best regions are dominated by price
+  rather than accuracy, keep the Pareto front and report the trade-off;
+  do not collapse it to a single score.
+- **Open question:** if a primitive fails the standalone lock, fix it in
+  this plan only when the fix is local; otherwise name it and schedule it,
+  so the lock does not stall the campaign.
+- **Out of scope:** new primitives, new tasks, physical hardware, the full
+  recovery study and any mechanism claim. Those need a later plan with
+  its own budget.
