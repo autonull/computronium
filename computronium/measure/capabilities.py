@@ -15,6 +15,8 @@ import statistics
 from collections import defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from functools import cache
+from importlib import import_module
 from typing import TYPE_CHECKING
 
 from computronium.experiment.schema.coordinate import DEFAULT_AXES
@@ -28,7 +30,7 @@ if TYPE_CHECKING:
     from computronium.experiment.schema.coordinate import Coordinate
     from computronium.measure.batch import BatchSnapshot, Result
 
-__all__ = ["capabilities", "render_capabilities"]
+__all__ = ["capabilities", "render_capabilities", "render_reference"]
 
 
 def _axis_values() -> dict[str, list[str]]:
@@ -70,6 +72,15 @@ def _acceleration_status() -> dict[str, str]:
     from computronium.acceleration.registry import primitives
 
     return {spec.id: spec.status for spec in primitives()}
+
+
+@cache
+def _has_identity_card(ontology_class: str) -> bool:
+    """Whether the primitive's public class declares an identity card."""
+    module_name, _, class_name = ontology_class.rpartition(".")
+    if not module_name or not class_name:
+        return False
+    return hasattr(getattr(import_module(module_name), class_name), "IDENTITY_CARD")
 
 
 def _chance_floors(tasks: Sequence[str]) -> dict[str, tuple[str, str, float] | None]:
@@ -211,9 +222,15 @@ def _inventory_rows(
             spec = primitives.get(key)
             times = aggregate.times.get(key, [])
             last = aggregate.last.get(key)
+            public_symbol = str(getattr(spec, "ontology_class", "") or "")
             inventory.append({
                 "axis": axis,
                 "value": value,
+                "id": str(getattr(spec, "id", "")),
+                "public_symbol": public_symbol,
+                "config_factory": str(getattr(spec, "config_factory", "") or ""),
+                "capability_card": str(getattr(spec, "capability_card", "") or ""),
+                "identity_card": _has_identity_card(public_symbol),
                 "legal_tasks": sorted(
                     declared.get(key, set()) | aggregate.legal.get(key, set())
                 ),
@@ -306,5 +323,61 @@ def render_capabilities(data: Mapping[str, object]) -> str:
             f"| {row['axis']} | {row['value']} | {len(legal)} "
             f"| {len(measured)} | {len(viable)} | {price_text} "
             f"| {row['kernel_status']} | {'-' if last is None else str(last)[:12]} |"
+        )
+    return "\n".join(lines) + "\n"
+
+
+def render_reference(data: Mapping[str, object]) -> str:
+    """The generated primitive reference: one row per available primitive.
+
+    Registry columns are the primitive's axis, public symbol, config factory,
+    kernel status and generated page. The legal-task count is the capability
+    inventory's count for the same row, so the reference and the map cannot
+    disagree about which tasks the primitive can serve.
+    """
+    inventory = data.get("inventory")
+    if not isinstance(inventory, list):
+        return "# Primitive reference\n\nno inventory\n"
+    rows = sorted(
+        (row for row in inventory if isinstance(row, Mapping)),
+        key=lambda row: (str(row.get("axis")), str(row.get("value"))),
+    )
+    unavailable = data.get("unavailable")
+    unavailable = unavailable if isinstance(unavailable, list) else []
+    totals = data.get("totals")
+    totals = totals if isinstance(totals, Mapping) else {}
+    axes = data.get("axes")
+    axes = axes if isinstance(axes, Mapping) else {}
+    lines = [
+        "# Primitive reference",
+        "",
+        "Generated from `computronium.primitives.registry` by",
+        "`scripts/generate_reference.py`. Do not edit by hand.",
+        "",
+        f"- axes: {len(axes)}",
+        f"- available primitives: {data.get('primitives', 0)}",
+        f"- unavailable (named): {', '.join(str(name) for name in unavailable) or '-'}",
+        f"- kernel verified: {totals.get('kernel_verified', 0)}",
+        f"- legal primitives: {totals.get('legal', 0)}",
+        "",
+        "| axis | primitive | public symbol | config factory "
+        "| identity card / page | kernel | legal tasks |",
+        "|---|---|---|---|---|---|---:|",
+    ]
+    for row in rows:
+        primitive_id = str(row.get("id") or "")
+        segment = primitive_id.split(".")[1] if primitive_id.count(".") >= 1 else ""
+        page = f"../generated/primitives/{segment}/{primitive_id.replace('.', '_')}.md"
+        card = "[card](../IDENTITY_CARDS.md)" if row.get("identity_card") else "-"
+        kernel = str(row.get("kernel_status") or "absent")
+        rung = str(row.get("kernel_rung") or "")
+        if kernel == "implemented" and rung and rung != "reference_only":
+            kernel = f"implemented ({rung})"
+        legal = row.get("legal_tasks")
+        count = len(legal) if isinstance(legal, list) else 0
+        lines.append(
+            f"| {row.get('axis')} | {row.get('value')} "
+            f"| `{row.get('public_symbol')}` | `{row.get('config_factory')}` "
+            f"| {card} / [page]({page}) | {kernel} | {count} |"
         )
     return "\n".join(lines) + "\n"
