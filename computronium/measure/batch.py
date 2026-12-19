@@ -634,13 +634,17 @@ def scan_batch(path: Path) -> BatchSnapshot:
 
 
 def scan_batches(target: Path) -> list[BatchSnapshot]:
-    """Every ExperimentBatch file at ``target`` (a file or a directory), sorted."""
+    """Every ExperimentBatch file at ``target`` (a file or a directory tree).
+
+    A directory is read recursively, so one archive root is one census
+    across its dated subdirectories.
+    """
     base = Path(target)
     if base.is_file():
         return [scan_batch(base)]
     if not base.is_dir():
         return []
-    return [scan_batch(p) for p in sorted(base.glob("*.sqlite3"))]
+    return [scan_batch(p) for p in sorted(base.rglob("*.sqlite3"))]
 
 
 def stored_ok_keys(

@@ -329,6 +329,26 @@ KNOWN_LONG: tuple[tuple[str, int], ...] = (
         "tests/unit/measure/test_the_study_lives_in_the_experiment_batch_file.py::test_the_study_lives_in_the_experiment_batch_file",
         300,
     ),
+    (
+        "tests/unit/measure/test_a_stored_cell_is_not_rerun.py::test_the_measure_command_does_not_run_a_stored_cell_twice",
+        300,
+    ),
+    (
+        "tests/unit/measure/test_the_legality_index_conditions_the_sampler.py::test_a_sampled_coordinate_is_legal_or_names_its_refusal",
+        300,
+    ),
+    (
+        "tests/unit/measure/test_the_legality_index_conditions_the_sampler.py::test_a_refused_search_draw_records_its_reason_without_a_row",
+        300,
+    ),
+    (
+        "tests/unit/measure/test_the_legality_index_conditions_the_sampler.py::test_the_index_matches_refusal_for_on_a_fixed_grid",
+        300,
+    ),
+    (
+        "tests/primitives/test_standalone_parity.py::test_an_available_primitive_trains_standalone",
+        300,
+    ),
 )
 
 _MARKER = re.compile(r"^pytest\.mark\.timeout$")

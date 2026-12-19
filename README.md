@@ -213,7 +213,7 @@ Entry Points → Tasks & Data → Experiment Kernel → 6-Axis Ontology → Syst
 
 | Panel | Key Contents |
 |-------|--------------|
-| **🚪 Entry Points** | 7 subcommands, 144 Python API symbols, 1 demos + 21 gallery figures |
+| **🚪 Entry Points** | 8 subcommands, 144 Python API symbols, 1 demos + 21 gallery figures |
 | **🎯 Tasks & Data** | 11 domains, 35 tasks |
 | **🧪 Measure** | `measure`, `search` and `loop` over the six-axis space into ExperimentBatch files; 6 declared knobs, 63 objectives (54 measured); one result row per attempt, a time limit per worker, claims computed by scanning the files |
 | **🧬 6-Axis Ontology** | 10 substrates, 12 geometries, 8 dynamics, 6 plasticities, 21 credits, 18 updates = 75 primitives |
@@ -709,6 +709,7 @@ range its axis declares:
 | `search` | full-space search into a search ExperimentBatch |
 | `loop` | the continuous loop: explore, search and confirm stages |
 | `report` | the report over ExperimentBatch files; writes no results |
+| `capabilities` | the capability inventory: axes, evidence, kernel rungs |
 | `fix` | run a test plus probe systems into a new ExperimentBatch |
 | `doctor` | spend nothing: environment, code version, writable store |
 | `node` | declared jobs over HTTP, one at a time |
@@ -736,6 +737,7 @@ epochs run.
 | `search` | full-space search into a search ExperimentBatch |
 | `loop` | the continuous loop: explore, search and confirm stages |
 | `report` | the report over ExperimentBatch files; writes no results |
+| `capabilities` | the capability inventory: axes, evidence, kernel rungs |
 | `fix` | run a test plus probe systems into a new ExperimentBatch |
 | `doctor` | spend nothing: environment, code version, writable store |
 | `node` | declared jobs over HTTP, one at a time |

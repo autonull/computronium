@@ -16,7 +16,10 @@ uv run biopl-hpo search \
 ```
 
 The protocol is a specification for an external harness; `comp measure`
-does not enforce it.
+does not run that harness, but a confirm batch freezes and enforces the
+declared tuning budget: `--tuning-results` (one number, or one per system)
+and `--tuning-factor` (default 1.0, equal) are checked by `freeze_confirm`
+before anything runs.
 
 ## 2. Family mapping
 
