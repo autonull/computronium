@@ -94,6 +94,10 @@ def arm(reference: Coordinate, axis: str, value: str) -> Coordinate:
         step = declared_step_size(value)
         if step is not None:
             params["update.step_size"] = step
+    elif axis == "geometry":
+        from computronium.experiment.kernel.search_space import _readable_geometry_keys
+
+        params = _readable_geometry_keys(params, value)
     return replace(reference, **{axis: value}, params=params)  # type: ignore[arg-type]
 
 

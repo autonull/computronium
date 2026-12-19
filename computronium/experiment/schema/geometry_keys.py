@@ -18,22 +18,44 @@ from __future__ import annotations
 from typing import Final
 
 COMMON_GEOMETRY_KEYS: Final[frozenset[str]] = frozenset({
-    "hidden_dim",
     "num_layers",
     "init_scheme",
     "init_scale",
 })
 
 TOPOLOGY_KEYS: Final[dict[str, frozenset[str]]] = {
-    "feedforward": frozenset({"residual"}),
-    "recurrent": frozenset({"sequence"}),
-    "tile": frozenset({"neurons_per_tile", "tiles_per_layer", "input_compression"}),
-    "tile_mesh": frozenset({"neurons_per_tile", "tiles_per_layer"}),
-    "attention": frozenset({"num_heads", "head_dim"}),
-    "spatial_lattice": frozenset({"lattice_dims", "connectivity_radius"}),
-    "nca": frozenset({"grid_hw", "delta_scale", "mask_prob"}),
-    "ntm": frozenset({"mem_slots", "mem_width"}),
-    "routing": frozenset({"num_experts", "top_k", "routing_temperature"}),
+    "feedforward": frozenset({"hidden_dim", "residual"}),
+    "recurrent": frozenset({"hidden_dim", "sequence"}),
+    "tile": frozenset({
+        "hidden_dim",
+        "neurons_per_tile",
+        "tiles_per_layer",
+        "input_compression",
+    }),
+    "tile_mesh": frozenset({
+        "hidden_dim",
+        "neurons_per_tile",
+        "tiles_per_layer",
+    }),
+    "attention": frozenset({"hidden_dim", "num_heads", "head_dim"}),
+    "spatial_lattice": frozenset({
+        "hidden_dim",
+        "lattice_dims",
+        "connectivity_radius",
+    }),
+    "nca": frozenset({
+        "hidden_dim",
+        "grid_hw",
+        "delta_scale",
+        "mask_prob",
+    }),
+    "ntm": frozenset({"hidden_dim", "mem_slots", "mem_width"}),
+    "routing": frozenset({
+        "hidden_dim",
+        "num_experts",
+        "top_k",
+        "routing_temperature",
+    }),
     "conv": frozenset({
         "conv_channels",
         "kernel_size",
@@ -41,8 +63,9 @@ TOPOLOGY_KEYS: Final[dict[str, frozenset[str]]] = {
         "input_hw",
         "pool_hw",
     }),
-    "graph": frozenset({"edge_index", "pooling"}),
+    "graph": frozenset({"hidden_dim", "edge_index", "pooling"}),
     "causal_transformer": frozenset({
+        "hidden_dim",
         "num_heads",
         "seq_len",
         "patch_size",

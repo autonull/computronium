@@ -787,7 +787,13 @@ class GeometryConfig:
                 "kind": "structural",
                 "default": 1,
             },
-            "hidden_dim": {"domain": (8, 4096, "log_int"), "prior": "hidden_width"},
+            "hidden_dim": {
+                "domain": (8, 4096, "log_int"),
+                "prior": "hidden_width",
+                # Conv sizes its channel ladder; a hidden width there would be
+                # a sampled value the builder never reads.
+                "availability": expr_from_string('geometry != "conv"'),
+            },
             "num_layers": {"domain": (1, 12, "int"), "prior": "hidden_depth"},
             "init_scale": {
                 "domain": (1e-3, 10.0, "log"),

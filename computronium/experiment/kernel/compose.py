@@ -412,6 +412,17 @@ def _fit_geometry(
             output_dim=output_dim,
             param_budget=param_budget,
         )
+    if (
+        topology == "conv"
+        and param_budget > 0
+        and mapping.get("conv_channels") is not None
+    ):
+        return _fit_conv_channels(
+            mapping,
+            input_shape=input_shape,
+            output_dim=output_dim,
+            param_budget=param_budget,
+        )
 
     def build(budget: int) -> GeometryConfig:
         return build_geometry_config(
@@ -490,6 +501,52 @@ def _fit_tile_compression(
         )
 
     lo, hi, best = 1, input_dim, None
+    smallest = build(lo)
+    while lo <= hi:
+        mid = (lo + hi) // 2
+        candidate = build(mid)
+        if geometry_param_count(candidate) <= param_budget:
+            best = candidate
+            lo = mid + 1
+        else:
+            hi = mid - 1
+    return best or smallest
+
+
+def _fit_conv_channels(
+    mapping: Mapping[str, object],
+    *,
+    input_shape: tuple[int, ...],
+    output_dim: int,
+    param_budget: int,
+) -> GeometryConfig:
+    """The widest scaled conv channel ladder whose built cell fits.
+
+    Conv's width is its channel ladder, not ``hidden_dim``. An explicit ladder
+    is the request; when it overruns the ceiling the same ladder is scaled down
+    by one common percentage, so its shape and layer count survive the fit.
+    """
+    raw = mapping["conv_channels"]
+    requested = (
+        tuple(int(channel) for channel in raw)
+        if isinstance(raw, list | tuple)
+        else (int(str(raw)),)
+    )
+
+    def build(pct: int) -> GeometryConfig:
+        channels = tuple(max(1, channel * pct // 1000) for channel in requested)
+        return build_geometry_config(
+            {**dict(mapping), "conv_channels": channels},
+            topology="conv",
+            input_shape=input_shape,
+            output_dim=output_dim,
+            param_budget=param_budget,
+        )
+
+    requested_cell = build(1000)
+    if geometry_param_count(requested_cell) <= param_budget:
+        return requested_cell
+    lo, hi, best = 1, 999, None
     smallest = build(lo)
     while lo <= hi:
         mid = (lo + hi) // 2

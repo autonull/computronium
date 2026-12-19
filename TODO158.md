@@ -72,8 +72,10 @@ never a mechanism verdict.
 
 **Status: closed 2026-12-18** at frozen version
 `ec992f95eb57023a62bd591a1421a749cc4e7ef3ef91f1a9114ca5dd286874b5`
-(passes 2-5 spent 177 / 250 rows; the one open defect is TODO158 D1
-below). Successor to `TODO156.md`.
+(passes 2-5 spent 177 / 250 rows). The deferred defect TODO158 D1 was fixed
+on 2026-12-19; the fix changes the code version without changing the
+parameters of the conv cells measured in pass 2 (they used an explicit
+`conv_channels` ladder under the ceiling). Successor to `TODO156.md`.
 
 ## Design decisions (binding for this plan)
 
@@ -456,6 +458,7 @@ Progress.
 
 | date | marker | evidence |
 |---|---|---|
+| 2026-12-19 | TODO158 D1 fixed | Conv no longer accepts the phantom `hidden_dim` width: `geometry_keys` declares `hidden_dim` per topology and leaves it out of `conv`, and `GeometryConfig.hyperparameters()` marks it inactive for `conv`, so a coordinate carrying it raises `InactiveHyperparameterError` instead of composing above its ceiling. `compose._fit_conv_channels` scales an explicit `conv_channels` ladder down by one common percentage when it overruns, so conv's real width knob is a request, not an exemption; `measure.systems.arm` now drops knobs the target topology cannot read when moving `geometry`, so star cells carry no stale width. Replaced the strict xfail with `test_a_conv_cell_refuses_a_hidden_width_knob` and `test_a_conv_cell_with_an_explicit_channel_ladder_respects_the_ceiling` (`test_param_budget_lock.py` 22 passed; affected experiment unit set 96 passed; full default suite 4,195 passed / 215 skipped, with one parallel worker crash on `test_task_shape_lock[mnist]` that passed alone). `ruff format`/`ruff check` and strict `pyright` clean on the changed modules. No result rows spent; ledger remains 177 / 250. |
 | 2026-12-18 | pass 5 complete | 20/50 rows. 16 rows re-measure the four signal-9 cells (`citeseer` graph+lazy, `usps` conv, `digits` conv, `delayed_cue` rtrl) on CUDA at the frozen version, two seeds each, with each task's reference: all 16 rows `ok` (citeseer lazy 0.34/0.23s; usps conv 29.3/29.7s, 0.779/0.774; digits conv 1.52/1.50s, 0.636/0.631; delayed_cue rtrl 0.08/0.06s, 0.084/0.097), so the four live instrument clusters close and 0 live legal clusters remain. A local probe reproduces the kill on CPU at RSS ≈1.2 GB (the same `delayed_cue` rtrl cell at `hidden_dim` 8/16/32/48 peaks 922-1649 MB and succeeds; 64 is killed before its first step), so the loss is the host's external memory guard, not a mechanism verdict. 4 rows promote `cartpole` to L1, 4 epochs, fresh seeds 2-3: the best stored arm (`homeostatic`/`energy_minimization`) reads 14.9 / 15.0 against the reference 9.3 / 9.7 (direction +5.45, p cannot resolve at n=2), but both boxes sit below the 20.0 bar; a descriptive reading, not a claim. Dropped `val_ppl` on the tuned mean_norm cell is an auxiliary metric the primary score does not read. |
 | 2026-12-18 | pass 4 complete | 31/32 rows. `acrobot`: the stored equal-epoch pilot pairs (`318598343ac4` vs `4b3d26799f`, seeds 0/1, L1) read +28.9 / +0.9 `mean_reward` (reference mean −96.6, paired SD 19.8), so the frozen margin `max(0.05·|ref mean|, 0.5·SD)` is 9.9 and `n_max` is 32 pairs = 64 rows, above pass 4's 32-row cap; `mde` at 16 pairs is 13.87, so the pass records a power verdict and spends no confirm rows. `delayed_cue`: tune both arms over the declared three-point `update.step_size` ladder (1e-5, 1e-3, 1.0) at L1, 4 epochs, seed 0 (7 rows: the canonical reference is auto-inserted): best point is 1.0 for the reference (0.2539) and 1e-3 for the TODO156 treatment `f555acbe83` (`mean_norm`, 0.1842). Confirm both best points on fresh seeds 8-9 (6 rows: 0.3379 / 0.2650 vs 0.1576 / 0.1686; canonical 0.1641 / 0.1139). Freeze the rung-4 header at the best points with a 0.02 `val_acc` margin, alpha 0.05, and run six paired fresh seeds 10-15 (18 rows: two arms plus the auto-inserted canonical reference): tuned reference 0.2894 vs claim 0.1751 (canonical 0.1058), effect +0.1143 for the reference, 95% CI [0.0873, 0.1392], p=0.03125, `mde` 0.0283, walltime 0.245 s vs 0.206 s. Read in the claim's direction the effect is −0.1143, CI [−0.1392, −0.0873]: the TODO156 +0.0612 claim reverses once both arms are tuned, so it is an under-tuned comparison, not a mechanism result. No under-tuned arm is compared. |
 | 2026-12-18 | pass 3 complete | 49 rows (cap 48; 1 row reallocated from pass 2's unused 43). All 35 tasks have a frozen-version primary-scored `ok` reference at L0, 1 epoch (26 measured here, 9 reused from pass 2); `tiny_shakespeare` measured with `--batch-limit 4` (val loss 65.304). The 12 families were read at one representative each, chosen by declared cheap cost class first and then smallest measured frozen L0 reference walltime: `memristor_simulation`, `delayed_cue` (covers continual and sequence), `graph_classification` (reuses its reference; the best stored L1 arm ties it), `char_ngram`, `dvs_gestures`, `optical_mnist_sim`, `quantum_circuit_learning`, `cartpole`, `pendulum_state`, `iris`, `digits`. Ten treatment batches (2 rows each) plus one retry after a signal-9 kill (`optical_mnist_sim`). Readings (reference vs best arm, matched box, seed 0): cartpole 25.3 vs 9.3 (below the 20 bar); char_ngram 21.11 vs 10.09 val_ppl (minimize); delayed_cue 0.115 vs 0.184; digits 0.375 vs 0.872; dvs_gestures 0.120 vs 0.130; graph_classification 0.658 vs 0.6579; iris 0.567 vs 0.700; memristor_simulation 0.928 vs 0.965; optical_mnist_sim 0.916 vs 0.970; pendulum_state 0.0012 vs 0.0002 (minimize); quantum_circuit_learning 1.0 vs 1.0. The schedule declares `deterministic=false`: the same `dvs_gestures` reference cell and seed read 0.06 and 0.12 in two batches at the identical box, so a single-seed L0 difference is a screening read, not a claim. |
@@ -487,22 +490,19 @@ code, capability or a claim.
   (0 live legal clusters, 0 open capability gaps); pass 4 gives
   `acrobot` a frozen power verdict and `delayed_cue` a pre-registered
   matched-box verdict; the ledger stands at 177 / 250.
-- **TODO158 D1 — conv ceiling defect (open, deferred).** A conv cell
-  that carries an explicit `hidden_dim` (coordinate param or geometry
-  override) composes above its declared `param_budget`:
-  `compose_cell_system(coordinate=_coordinate("conv", hidden_dim=64,
-  num_layers=2), geometry={}, input_shape=(1, 8, 8), output_dim=10,
-  param_budget=50_000)` builds 13,427,384 parameters, and the geometry
-  override `geometry={"hidden_dim": 64}` builds 20,090,787. The cause is
-  `_fit_explicit_width`: the fit binary-searches a width the conv builder
-  never reads (`_derive_conv_params` sizes channels from the budget), so
-  the fallback is still over budget and no caller raises. It is recorded
-  as a strict xfail in
-  `tests/property/test_param_budget_lock.py::test_a_conv_cell_with_an_explicit_width_respects_the_ceiling`.
-  The fix changes the code version and re-measures the conv cells, so it
-  is named follow-up work, not part of this frozen evidence. The pass-2
-  conv cell was measured with explicit `conv_channels=[8, 16]` (1,898
-  parameters) inside the ceiling.
+- **TODO158 D1 — conv ceiling defect (fixed 2026-12-19).** Conv's width
+  is its channel ladder (`conv_channels`), not `hidden_dim`:
+  `geometry_keys` now declares `hidden_dim` per topology and excludes
+  `conv`, and `GeometryConfig.hyperparameters()` marks it unavailable for
+  `conv`, so a coordinate carrying `geometry.hidden_dim` raises
+  `InactiveHyperparameterError`. An explicit `conv_channels` ladder that
+  overruns the ceiling is scaled down by one common percentage in
+  `_fit_conv_channels`, preserving its shape and layer count. The old
+  strict xfail is replaced by the two ceiling lock tests in
+  `tests/property/test_param_budget_lock.py`. The fix changes the code
+  version; any fresh evidence set must be frozen at the new HEAD, though
+  pass 2's conv cells (explicit `conv_channels` under the ceiling)
+  compose with the same parameters.
 - **Instrument condition (named, no code change).** CPU cells whose RSS
   reaches about 1.2 GB on this host are killed by an external SIGKILL
   (reproduced locally at `hidden_dim` 64 for `delayed_cue` rtrl and
