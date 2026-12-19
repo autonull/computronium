@@ -39,6 +39,7 @@ def _measure(results_dir: Path, batch: str, capsys: CaptureFixture[str]) -> None
             batch,
             "--question",
             f"scan {batch}",
+            "--remeasure",
         ])
         == 0
     )

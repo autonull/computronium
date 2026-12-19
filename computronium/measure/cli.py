@@ -48,6 +48,7 @@ from computronium.measure.batch import (
     Result,
     current_code_version,
     scan_batches,
+    stored_ok_keys,
 )
 from computronium.measure.capabilities import capabilities, render_capabilities
 from computronium.measure.claims import freeze_confirm, fresh_seed_lists
@@ -268,6 +269,19 @@ def _parse_confirm_seeds(raw: str) -> list[list[int]]:
     return lists
 
 
+def _tuning_amounts(raw: str | int | None, count: int) -> list[int]:
+    """One tuning budget per compared system: ``8`` broadcasts, ``8,0`` pairs."""
+    amounts = [int(part) for part in str(raw or 0).split(",") if part.strip()]
+    if not amounts:
+        amounts = [0]
+    if len(amounts) == 1:
+        return amounts * count
+    if len(amounts) != count:
+        msg = f"--tuning-results {raw!r} names {len(amounts)} amounts, not {count}"
+        raise ValueError(msg)
+    return amounts
+
+
 def _seeds_and_header(
     args: argparse.Namespace,
     kind: str,
@@ -296,7 +310,9 @@ def _seeds_and_header(
             margin=getattr(args, "margin", None),
             alpha=float(getattr(args, "alpha", 0.05)),
             tuning_factor=float(getattr(args, "tuning_factor", 1.0)),
-            tuning_results=[int(getattr(args, "tuning_results", 0))] * len(systems),
+            tuning_results=_tuning_amounts(
+                getattr(args, "tuning_results", 0), len(systems)
+            ),
         )
         return [seed for one in lists for seed in one], header
     seeds = list(range(args.seeds))
@@ -322,41 +338,60 @@ def _confirm_ordering(
     return ordered, lists
 
 
-def _run_measure(args: argparse.Namespace) -> int:
+def _declared_systems(
+    args: argparse.Namespace, reference: Coordinate
+) -> list[Coordinate]:
+    """The systems this measure invocation names, before the reference rule."""
     from computronium.measure.systems import (
-        dedup,
         every_option_systems,
         one_axis_systems,
-        reference_system,
+        three_point_systems,
     )
 
-    _check_task(args.task)
-    reference = reference_system(args.task, device=args.device)
     if args.three_points:
-        from computronium.measure.systems import three_point_systems
-
-        systems = three_point_systems(
+        return three_point_systems(
             args.task, args.three_points, reference, device=args.device
         )
-    elif args.systems is not None:
-        loaded = _load_systems(args.systems)
+    if args.systems is not None:
         systems: list[Coordinate] = []
-        for coordinate, task in loaded:
+        for coordinate, task in _load_systems(args.systems):
             if task is not None and task != args.task:
                 msg = f"{args.systems} names task {task!r}, not {args.task!r}"
                 raise ValueError(msg)
             systems.append(coordinate)
-        if all(s.cell_key() != reference.cell_key() for s in systems):
+        if all(s.cell_key() != reference.cell_key() for s in systems) and not (
+            getattr(args, "no_reference", False)
+        ):
             systems.insert(0, reference)
-    elif args.one_axis:
-        systems = one_axis_systems(
+        return systems
+    if args.one_axis:
+        return one_axis_systems(
             args.task, reference, legal_only=True, device=args.device
         )
-    elif args.every_option:
-        systems = every_option_systems(args.task, reference, device=args.device)
-    else:
-        systems = [reference]
-    systems = dedup(systems)
+    if args.every_option:
+        return every_option_systems(args.task, reference, device=args.device)
+    return [reference]
+
+
+def _new_jobs(
+    results_dir: Path, jobs: list[Job], *, remeasure: bool = False
+) -> list[Job]:
+    """The jobs not already measured ``ok`` at this code version, reported."""
+    if remeasure or not results_dir.is_dir():
+        return jobs
+    stored = stored_ok_keys(scan_batches(results_dir), current_code_version())
+    fresh = [job for job in jobs if job.key not in stored]
+    if len(fresh) < len(jobs):
+        print(f"measure: {len(jobs) - len(fresh)} stored row(s) reused, not re-run")
+    return fresh
+
+
+def _run_measure(args: argparse.Namespace) -> int:
+    from computronium.measure.systems import dedup, reference_system
+
+    _check_task(args.task)
+    reference = reference_system(args.task, device=args.device)
+    systems = dedup(_declared_systems(args, reference))
     confirm_lists: list[list[int]] | None = None
     if args.kind == "confirm":
         systems, confirm_lists = _confirm_ordering(args, systems, reference)
@@ -364,9 +399,16 @@ def _run_measure(args: argparse.Namespace) -> int:
     seeds, header = _seeds_and_header(
         args, args.kind, paired, confirm_seed_lists=confirm_lists
     )
-    jobs = _jobs_for(args, paired, seeds)
-    header["max_results"] = len(jobs)
     results_dir = Path(args.results_dir)
+    jobs = _new_jobs(
+        results_dir,
+        _jobs_for(args, paired, seeds),
+        remeasure=bool(getattr(args, "remeasure", False)),
+    )
+    if not jobs:
+        print("measure: every declared row is already stored; nothing to run")
+        return 0
+    header["max_results"] = len(jobs)
     if args.batch:
         path = results_dir / f"{args.batch}.sqlite3"
         batch = _open_or_create(path, header)
@@ -1633,6 +1675,16 @@ def _parser() -> argparse.ArgumentParser:
     group.add_argument("--three-points", metavar="AXIS", default=None)
     measure.add_argument("--kind", choices=["explore", "confirm"], default="explore")
     measure.add_argument(
+        "--no-reference",
+        action="store_true",
+        help="measure exactly the listed systems; do not insert the task reference",
+    )
+    measure.add_argument(
+        "--remeasure",
+        action="store_true",
+        help="run even when an ok row for the same cell is already stored",
+    )
+    measure.add_argument(
         "--confirm-seeds",
         default=None,
         help="'1,2,3;10,11,12'; default: two fresh lists scanned from earlier batches",
@@ -1642,9 +1694,9 @@ def _parser() -> argparse.ArgumentParser:
     measure.add_argument("--tuning-factor", type=float, default=1.0)
     measure.add_argument(
         "--tuning-results",
-        type=int,
-        default=0,
-        help="results each compared system was tuned with (0 = never tuned)",
+        default="0",
+        help="results each compared system was tuned with: one number, or a"
+        " comma list per system (0 = never tuned)",
     )
     measure.add_argument(
         "--batch", default=None, help="ExperimentBatch id (resumes if present)"

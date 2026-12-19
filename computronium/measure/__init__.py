@@ -23,6 +23,7 @@ from computronium.measure.claims import (
     freeze_confirm,
     fresh_seed_lists,
     margin_for,
+    tuning_within_factor,
 )
 from computronium.measure.loop import (
     LoopOutcome,
@@ -86,4 +87,5 @@ __all__ = [
     "run_search",
     "scan_batches",
     "starts_up",
+    "tuning_within_factor",
 ]

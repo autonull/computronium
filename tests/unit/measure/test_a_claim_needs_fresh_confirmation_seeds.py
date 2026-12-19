@@ -95,12 +95,19 @@ def _scenario(
     header["kind"] = "confirm"
     header["question"] = "claim"
     header.pop("seeds")
-    header["confirm"] = freeze_confirm(
+    block = freeze_confirm(
         "xor",
         [treatment, reference],
         confirm_lists,
-        tuning_results=list(tuning),
+        tuning_results=[0] * len(systems),
     )
+    # A stored batch from before the pre-run rule, or a foreign writer: the
+    # audit still has to read the budgets it declares and refuse a claim.
+    for member, amount in zip(
+        cast("list[dict[str, object]]", block["systems"]), tuning, strict=True
+    ):
+        member["tuning_results"] = int(amount)
+    header["confirm"] = block
     rows: list[Result] = []
     for list_index, seeds in enumerate(confirm_lists):
         base = second_list_treatment if list_index == 1 else 0.90

@@ -781,6 +781,13 @@ def _best_tradeoffs(snapshots: Sequence[BatchSnapshot]) -> list[dict[str, object
     return tradeoffs
 
 
+def _tuning_label(value: object) -> str:
+    """The declared tuning budgets, as ``8/8``; empty when none were declared."""
+    if not isinstance(value, list) or not value:
+        return ""
+    return "tuning " + "/".join(str(v) for v in value)
+
+
 def _batch_rows(
     snapshots: Sequence[BatchSnapshot], claims: object
 ) -> list[dict[str, object]]:
@@ -804,6 +811,17 @@ def _batch_rows(
             stopped = "completed"
         else:
             stopped = "no results"
+        confirm = snap.header.get("confirm")
+        members = confirm.get("systems") if isinstance(confirm, Mapping) else None
+        tuning = (
+            [
+                int(cast("int", member.get("tuning_results") or 0))
+                for member in members
+                if isinstance(member, Mapping)
+            ]
+            if isinstance(members, list)
+            else []
+        )
         rows.append({
             "id": snap.id,
             "question": snap.header.get("question"),
@@ -813,6 +831,7 @@ def _batch_rows(
             "results": len(snap.results),
             "max_results": max_results,
             "stopped": stopped,
+            "tuning": tuning,
         })
     return rows
 
@@ -984,7 +1003,12 @@ def render_report_md(report: Mapping[str, object]) -> str:
             [
                 (
                     str(b.get("id")),
-                    f"{b.get('kind')} — {b.get('stopped')} — {b.get('results')} row(s)",
+                    f"{b.get('kind')} — {b.get('stopped')} — {b.get('results')} row(s)"
+                    + (
+                        f" — {_tuning_label(b.get('tuning'))}"
+                        if _tuning_label(b.get("tuning"))
+                        else ""
+                    ),
                 )
                 for b in batches
             ],
@@ -1146,13 +1170,14 @@ def render_report_html(report: Mapping[str, object]) -> str:
             ],
         )
         + _html_table(
-            ["ExperimentBatch", "kind", "stopped", "results"],
+            ["ExperimentBatch", "kind", "stopped", "results", "tuning"],
             [
                 (
                     _esc(b.get("id")),
                     _esc(b.get("kind")),
                     _esc(b.get("stopped")),
                     _esc(b.get("results")),
+                    _esc(_tuning_label(b.get("tuning"))),
                 )
                 for b in batches
             ],

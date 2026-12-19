@@ -34,6 +34,7 @@ __all__ = [
     "paired_stats",
     "pool_effects",
     "sequential_step",
+    "tuning_within_factor",
 ]
 
 #: The house floor of seeds per confirmation list (a rule, not statistics).
@@ -52,6 +53,18 @@ def margin_for(task: str) -> float:
     return max(0.01, 1.0 / resolution) if resolution else 0.01
 
 
+def tuning_within_factor(amounts: Sequence[int], factor: float) -> bool:
+    """Whether every declared tuning budget is within ``factor`` of the rest.
+
+    ``factor`` is at least 1: the largest budget may exceed the smallest by
+    that ratio, and no further. Budgets of zero must all be zero.
+    """
+    if factor < 1.0:
+        return False
+    low, high = min(amounts), max(amounts)
+    return high == low if low == 0 else high <= factor * low
+
+
 def freeze_confirm(
     task: str,
     systems: Sequence[Coordinate],
@@ -66,6 +79,9 @@ def freeze_confirm(
 
     ``systems`` are in comparison order: treatments first, the reference
     last. The lists must be at least two and disjoint, before anything runs.
+    The declared tuning budgets must match within ``tuning_factor``; a batch
+    whose arms spent different effort is refused here, not argued about after
+    it runs.
     """
     from computronium.measure.systems import ruler_for
 
@@ -76,6 +92,12 @@ def freeze_confirm(
         raise ValueError(msg)
     metric, direction, _bar = ruler_for(task)
     amounts = list(tuning_results or [0] * len(systems))
+    if not tuning_within_factor(amounts, tuning_factor):
+        msg = (
+            f"unequal tuning budgets {amounts} exceed factor {tuning_factor}; "
+            "every comparison arm declares the same effort"
+        )
+        raise ValueError(msg)
     block: dict[str, object] = {
         "metric": metric,
         "direction": direction,
@@ -581,9 +603,7 @@ def _tuning_check(
 ) -> dict[str, object]:
     t_tuning = int(cast("int", treatment_meta.get("tuning_results") or 0))
     r_tuning = int(cast("int", reference_meta.get("tuning_results") or 0))
-    ok = t_tuning == r_tuning or (
-        max(t_tuning, r_tuning) <= factor * min(t_tuning, r_tuning)
-    )
+    ok = tuning_within_factor([t_tuning, r_tuning], factor)
     detail = (
         f"tuning results {t_tuning} vs {r_tuning} within factor {factor}"
         if ok

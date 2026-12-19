@@ -32,6 +32,7 @@ __all__ = [
     "is_code_path",
     "scan_batch",
     "scan_batches",
+    "stored_ok_keys",
 ]
 
 SCHEMA: Final = """
@@ -640,6 +641,23 @@ def scan_batches(target: Path) -> list[BatchSnapshot]:
     if not base.is_dir():
         return []
     return [scan_batch(p) for p in sorted(base.glob("*.sqlite3"))]
+
+
+def stored_ok_keys(
+    snapshots: Sequence[BatchSnapshot], version: str | None = None
+) -> set[str]:
+    """The measurement keys already measured ``ok``, at ``version`` if given.
+
+    Measure reads this before enqueueing: a stored success at the same code
+    version is the same experiment, so it is reused instead of re-run.
+    """
+    return {
+        row.key
+        for snap in snapshots
+        if version is None or snap.version == version
+        for row in snap.results
+        if row.status == "ok"
+    }
 
 
 def tables_in(path: Path) -> set[str]:
