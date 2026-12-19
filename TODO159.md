@@ -221,8 +221,8 @@ claims.
 
 ## Plan-close checklist
 
-- [ ] `comp capabilities` covers all 6 axes and matches the registries.
-- [ ] The legality-aware sampler reduces refused draws and is covered by
+- [x] `comp capabilities` covers all 6 axes and matches the registries.
+- [x] The legality-aware sampler reduces refused draws and is covered by
       tests that agree with `refusal_for`.
 - [ ] 75/75 primitives pass the standalone parity lock; the reference
       table is generated and matches the registry.
@@ -230,7 +230,7 @@ claims.
       Pareto fronts reported within 140 rows.
 - [ ] Equal budgets are enforced; the two-algorithm pilot reports deltas
       with intervals within 56 rows.
-- [ ] Live DB holds only current-version rows; live gates exit 0; the
+- [x] Live DB holds only current-version rows; live gates exit 0; the
       archive census is readable on request.
 - [ ] The next campaign brief is written from the evidence.
 - [ ] `ruff format`, `ruff check`, strict `pyright` and the release tier
@@ -242,6 +242,7 @@ claims.
 |---|---|---|
 | 2026-12-19 | plan start | README v1.0.0: 75 primitives, 35 tasks, search + 8 policies, loop, evidence store. 52/75 viable (credit 11/19, dynamics 3/8, geometry 7/12, plasticity 5/8, substrate 9/10, update 17/18); 229 rungs: 176 measured, 41 refused, 9 defect, 3 timeout. 24/98 specs `kernel_verified`. Equal-effort HPO is a protocol; policy-aware sampling and `capabilities` are designed not built. Live evidence: 84/6,940 rows at HEAD; fresh-DB coverage fails the whole-grid gate. No rows spent. |
 | 2026-12-19 | pass 0 done | `comp capabilities` reports 6 axes, 75 available primitives (2 unavailable named), kernel status and last version from registries + store. Live evidence split: 18 batches / 84 rows kept at requalification version `2d503d706ca3`; 276 batches / 6,856 rows moved to `results/archive/2026-12-19/` with `2026-12-19.json`. Plan gate PASS (57/57 cells, one ok seed); digital gate PASS (66/66 at `2d503d`). `_classify` now reads every illegal cell as `refused`. Capabilities over the live store: legal 73/75, measured 66/75, viable 53/75; the two named gaps are `substrate.complex` and `substrate.neuromorphic` (no legal every-option or stored cell). Cold plan gate 16 s, digital gate 11 s; warm plan entries 0.02 s (the cold path pays torch/compose import). No rows spent. |
+| 2026-12-19 | pass 1 done | `LegalityIndex` (`computronium/measure/legality.py`) caches the exact one-axis `refusal_for` answer and evaluates each declared void rule as soon as the axes it reads are assigned, so `pc_alm` dynamics stays selectable until its `pc_alm` credit is chosen. Randomised backtracking in `SAMPLE_ORDER` returns a full axis draw or the named reason. Search enqueues that draw, keeps Optuna's fixed categorical distributions, and records `draws`, `refused_draws` and `refusal_reasons` on `SearchOutcome`; the CLI prints the two counts. Fixed-budget probe (`scripts/probes/todo159_sampler_rate.py`, 100 draws/task, default params): blind legal 6/100 xor, 7/100 digits, 6/100 char_ngram, 2/100 cora, 6/100 breast_cancer; conditional legal 100/100 on all five. Locked by `tests/unit/measure/test_the_legality_index_conditions_the_sampler.py`; the `tests/unit/measure` suite passes (157 tests). No rows spent. |
 
 ### Result ledger
 
@@ -263,12 +264,13 @@ Pass 0 closed 2026-12-19 with no rows: the capability command, the archive
 split and the classified-refusal fix are in the tree, covered by
 `tests/unit/measure/test_the_capability_map_reads_the_registries.py`.
 
+Pass 1 closed 2026-12-19 with no rows: the conditional sampler is in the
+tree, covered by `tests/unit/measure/test_the_legality_index_conditions_the_sampler.py`;
+the fixed-budget rate is in `scripts/probes/todo159_sampler_rate.py`.
+
 ## Remaining work
 
-- **Pass 1** next: build the legality index and sample conditional on it;
-  record named refusal reasons; compare refused-draw rate and trials per
-  legal arm on a fixed budget. No rows spent.
-- **Pass 2** then: the 75-primitive standalone parity lock and the generated
+- **Pass 2** next: the 75-primitive standalone parity lock and the generated
   reference table. No rows spent.
 - **Pass 3** runs the combination campaign. **Pass 4** enforces equal
   effort and runs the small recovery pilot.

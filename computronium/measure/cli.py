@@ -1389,7 +1389,10 @@ def _run_search(args: argparse.Namespace) -> int:
         batch_id=args.batch,
     )
     outcome = run_search(results_dir, spec, timeout_for=_timeout_for(args, results_dir))
-    print(f"{outcome.path}: {outcome.written} new row(s), spent {outcome.spent}")
+    print(
+        f"{outcome.path}: {outcome.written} new row(s), spent {outcome.spent}; "
+        f"draws {outcome.draws}, refused {outcome.refused_draws}"
+    )
     if outcome.best is not None:
         print(
             f"search: best {outcome.best['metric']}={outcome.best['value']} "

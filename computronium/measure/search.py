@@ -12,14 +12,17 @@ rung; the budget counts results.
 from __future__ import annotations
 
 import math
+import random
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 from computronium.experiment.schema.coordinate import Coordinate, Schedule
 from computronium.measure.batch import ExperimentBatch, Result, scan_batches
+from computronium.measure.legality import LegalityIndex
 from computronium.measure.runner import Job, Pool
 from computronium.measure.systems import (
     AXES,
@@ -31,8 +34,6 @@ from computronium.measure.systems import (
 )
 
 if TYPE_CHECKING:
-    import random
-
     import optuna
 
     from computronium.experiment.schema.harvest import HyperparameterSpec
@@ -52,6 +53,8 @@ __all__ = [
 _STRUCTURAL = frozenset({"geometry.input_dim", "geometry.output_dim"})
 #: Draws attempted per wanted legal draw before the space is called refused.
 _DRAW_CAP_PER_WANT = 50
+#: Sampler retries after compose refuses a drawn coordinate.
+_SAMPLE_RETRIES = 8
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +68,9 @@ class SearchOutcome:
     spent: int
     stopped: str
     best: dict[str, object] | None
+    draws: int = 0
+    refused_draws: int = 0
+    refusal_reasons: Mapping[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,20 +176,41 @@ def sample_system(
     rng: random.Random,
     levels: Mapping[str, Sequence[str]] | None = None,
     device: str = "auto",
+    index: LegalityIndex | None = None,
 ) -> Coordinate:
-    """One random system: named axes vary, accepted numerics sampled in range."""
+    """One legal system: conditional axes, accepted numerics in range.
+
+    Raises:
+        ValueError: Every draw was refused by the declared legality index;
+            the message carries the last named reason.
+    """
     available = levels_for_task(task) if levels is None else levels
-    axes = {axis: getattr(reference, axis) for axis in AXES}
-    for axis in choices:
-        options = list(available.get(axis) or ())
-        if options:
-            axes[axis] = rng.choice(options)
-    base = coordinate_for(axes, task, device=device)
-    params = dict(base.params)
-    for key, spec in accepted_numeric(base).items():
-        if _numeric_wanted(key, numeric):
-            params[key] = _sample_value(spec, rng)
-    return Coordinate(**axes, params=params)  # type: ignore[arg-type]
+    legality = (
+        LegalityIndex(task, reference, available, device=device)
+        if index is None
+        else index
+    )
+    last: str | None = None
+    for _ in range(_SAMPLE_RETRIES):
+        drawn, reason = legality.draw(choices, rng)
+        if drawn is None:
+            last = reason
+            continue
+        axes: dict[str, str] = {
+            axis: drawn.get(axis, str(getattr(reference, axis))) for axis in AXES
+        }
+        base = coordinate_for(axes, task, device=device)
+        params = dict(base.params)
+        for key, spec in accepted_numeric(base).items():
+            if _numeric_wanted(key, numeric):
+                params[key] = _sample_value(spec, rng)
+        coordinate = Coordinate(**axes, params=params)  # type: ignore[arg-type]
+        refusal = refusal_for(coordinate, task, device=device)
+        if refusal is None:
+            return coordinate
+        last = refusal
+    msg = f"no legal {task} coordinate: {last or 'no declared value'}"
+    raise ValueError(msg)
 
 
 def halving_sizes(budget: int, eta: int, rungs: int) -> tuple[int, ...]:
@@ -260,8 +287,19 @@ def _ask_system(
     levels: Mapping[str, Sequence[str]],
     *,
     device: str,
+    drawn: Mapping[str, str] | None = None,
 ) -> tuple[optuna.Trial, Coordinate]:
-    """Ask the study for one system, suggesting only what it accepts."""
+    """Ask the study for one system; a conditional draw is enqueued first.
+
+    The legality index proposes the named axes, so the study never samples
+    a value the declared rules already refuse. The full levels are still
+    suggested, because Optuna requires one fixed distribution per parameter
+    across trials; the enqueued values are the conditional draw. Numeric
+    settings remain the study's own suggestion. A queued trial (warm start or
+    promotion) passes ``drawn=None`` and supplies the full parameter set.
+    """
+    if drawn is not None:
+        study.enqueue_trial(dict(drawn))
     trial = study.ask()
     axes = {axis: str(getattr(reference, axis)) for axis in AXES}
     for axis in choices:
@@ -383,19 +421,27 @@ class _SearchRun:
         self.max_new = max_new
         self.written_new = 0
         self.ok_new = 0
+        self.draws = 0
+        self.refused_new = 0
+        self.refusal_reasons: Counter[str] = Counter()
         self.exhausted = False
+        self.warm_pending = False
+        self.pending_warm = False
+        self.rng = random.Random(spec.seed)  # ruff: ignore[suspicious-non-cryptographic-random-usage] - search proposals, not crypto
+        self.index = LegalityIndex(spec.task, reference, levels, device=spec.device)
         self.known_ok = {row.key for row in batch.results() if row.status == "ok"}
         from computronium.experiment.kernel.search_space import compiled_void_rules
 
         self._void_rules = compiled_void_rules()
 
-    def _refused(self, coordinate: Coordinate) -> bool:
-        """Whether legality refuses this draw before it spends a result."""
+    def _refusal_reason(self, coordinate: Coordinate) -> str | None:
+        """The named legality reason this draw may not spend a result."""
         from computronium.experiment.kernel.search_space import void_refusal
 
-        if refusal_for(coordinate, self.task, device=self.device) is not None:
-            return True
-        return void_refusal(self._void_rules, coordinate, self.task) is not None
+        refusal = refusal_for(coordinate, self.task, device=self.device)
+        if refusal is not None:
+            return refusal
+        return void_refusal(self._void_rules, coordinate, self.task)
 
     @property
     def capped(self) -> bool:
@@ -444,10 +490,13 @@ class _SearchRun:
         return row
 
     def _spent(self, coordinate: Coordinate, epochs: int) -> bool:
-        """Whether this arm costs no row: refused, or already stored as a success."""
-        return (
-            self._refused(coordinate) or self.key(coordinate, epochs) in self.known_ok
-        )
+        """Whether this arm costs no row; count its named refusal reason."""
+        reason = self._refusal_reason(coordinate)
+        if reason is not None:
+            self.refused_new += 1
+            self.refusal_reasons[reason] += 1
+            return True
+        return self.key(coordinate, epochs) in self.known_ok
 
     def spend(self, count: int, epochs: int) -> list[Result]:
         """Measure new legal draws at one rung until ``count`` rows are stored.
@@ -462,6 +511,16 @@ class _SearchRun:
         cap = max(_DRAW_CAP_PER_WANT, count * _DRAW_CAP_PER_WANT)
         while len(rows) < count and attempts < cap and not self.capped:
             attempts += 1
+            self.draws += 1
+            if self.pending_warm:
+                self.pending_warm = False
+                drawn = None
+            else:
+                drawn, reason = self.index.draw(self.choices, self.rng)
+                if drawn is None:
+                    self.refused_new += 1
+                    self.refusal_reasons[reason or "no declared value"] += 1
+                    continue
             trial, coordinate = _ask_system(
                 self.study,
                 self.task,
@@ -470,6 +529,7 @@ class _SearchRun:
                 self.numeric,
                 self.levels,
                 device=self.device,
+                drawn=drawn,
             )
             if self._spent(coordinate, epochs):
                 self.study.tell(trial, state=optuna.trial.TrialState.FAIL)
@@ -486,6 +546,7 @@ class _SearchRun:
         for coordinate in arms:
             if self.capped:
                 break
+            self.draws += 1
             self.study.enqueue_trial(
                 _trial_params(coordinate, self.reference, self.choices, self.numeric)
             )
@@ -608,6 +669,7 @@ def _fresh_bracket(
     )
     if warm:
         run.study.enqueue_trial(warm)
+        run.pending_warm = True
     sizes = halving_sizes(spec.trials, spec.eta, 2)
     rung_rows = run.spend(sizes[0], spec.epochs)
     if run.exhausted and not rung_rows:
@@ -747,4 +809,7 @@ def _run_search_body(
         spent=len(rows),
         stopped=stopped,
         best=best,
+        draws=run.draws,
+        refused_draws=run.refused_new,
+        refusal_reasons=dict(run.refusal_reasons),
     )
