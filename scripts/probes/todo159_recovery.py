@@ -1,4 +1,4 @@
-"""TODO159 pass 4: equal-effort HPO and the recovery pilot.
+"""Equal-effort HPO and the recovery pilot (TODO159 pass 4, TODO160 pass 1).
 
 Two algorithms that are alternatives to backprop, each with a canonical
 configuration in this repository, on two task families:
@@ -29,6 +29,10 @@ Stages (no result rows are spent by this script itself):
 
 Measured 2026-12-19 at code ``3329ac96…``: 32 HPO rows + 24 L1 rows = 56,
 the pass-4 cap. Budgets 8/8 per algorithm pair; no verdict labels.
+
+``--tasks``, ``--algorithms`` and ``--habit`` select the arm set and its
+question prefix; TODO160 pass 1 reuses the same scheme for FA on
+``breast_cancer`` and ``cora``.
 """
 
 from __future__ import annotations
@@ -88,6 +92,7 @@ class Arm:
 
     task: str
     algorithm: str
+    habit: str = HABIT
 
     @property
     def credit(self) -> str:
@@ -142,7 +147,7 @@ def _draw(key: str, trial: int, lo: object, hi: object) -> float | int:
 
 def _question(arm: Arm, stage: str) -> str:
     label = "equal-effort HPO" if stage == "hpo" else "L1"
-    return f"{HABIT}: {label} {arm.algorithm} {arm.task}"
+    return f"{arm.habit}: {label} {arm.algorithm} {arm.task}"
 
 
 def _write_systems(path: Path, task: str, systems: Sequence[Coordinate]) -> None:
@@ -181,24 +186,32 @@ def _best(rows: Sequence[Result], direction: str) -> Result:
     )
 
 
-def stage_hpo(out: Path) -> int:
+def stage_hpo(
+    out: Path, tasks: Sequence[str], algorithms: Sequence[str], habit: str
+) -> int:
     out.mkdir(parents=True, exist_ok=True)
-    for task in TASKS:
-        for algorithm in ALGORITHMS:
-            arm = Arm(task, algorithm)
+    for task in tasks:
+        for algorithm in algorithms:
+            arm = Arm(task, algorithm, habit)
             path = out / f"hpo-{arm.name}.json"
             _write_systems(path, task, arm.hpo())
             print(f"staged {path}")
     return 0
 
 
-def stage_l1(results_dir: Path, out: Path) -> int:
+def stage_l1(
+    results_dir: Path,
+    out: Path,
+    tasks: Sequence[str],
+    algorithms: Sequence[str],
+    habit: str,
+) -> int:
     snapshots = scan_batches(results_dir)
     out.mkdir(parents=True, exist_ok=True)
-    for task in TASKS:
+    for task in tasks:
         _, direction, _ = ruler_for(task)
-        for algorithm in ALGORITHMS:
-            arm = Arm(task, algorithm)
+        for algorithm in algorithms:
+            arm = Arm(task, algorithm, habit)
             rows = list(_arm_snapshots(snapshots, arm, "hpo"))
             best = _best(rows, direction)
             tuned = Coordinate.from_dict(dict(best.system))
@@ -217,15 +230,17 @@ def _seeded(rows: Sequence[Result], system_hash: str) -> dict[int, float]:
     return scores
 
 
-def report(results_dir: Path) -> int:
+def report(
+    results_dir: Path, tasks: Sequence[str], algorithms: Sequence[str], habit: str
+) -> int:
     snapshots = scan_batches(results_dir)
     print("| task | algorithm | budget | published | tuned | delta | 95% CI |")
     print("|---|---|---:|---:|---:|---:|---|")
-    budgets: dict[str, list[int]] = {"fa": [], "ff": []}
-    for task in TASKS:
+    budgets: dict[str, list[int]] = {name: [] for name in algorithms}
+    for task in tasks:
         _, direction, _ = ruler_for(task)
-        for algorithm in ALGORITHMS:
-            arm = Arm(task, algorithm)
+        for algorithm in algorithms:
+            arm = Arm(task, algorithm, habit)
             hpo = _arm_snapshots(snapshots, arm, "hpo")
             l1 = _arm_snapshots(snapshots, arm, "l1")
             tuned_system = _best(hpo, direction).system
@@ -271,20 +286,36 @@ def report(results_dir: Path) -> int:
     return 0
 
 
+def _selection(raw: str, allowed: Sequence[str], name: str) -> tuple[str, ...]:
+    values = tuple(part.strip() for part in raw.split(",") if part.strip())
+    unknown = sorted(set(values) - set(allowed))
+    if not values or unknown:
+        msg = f"--{name} must name a subset of {', '.join(allowed)}; got {raw!r}"
+        raise ValueError(msg)
+    return values
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--results-dir", type=Path, default=Path("results/exp"))
     parser.add_argument("--out", type=Path, default=OUT)
+    parser.add_argument("--tasks", default=",".join(TASKS))
+    parser.add_argument("--algorithms", default=",".join(ALGORITHMS))
+    parser.add_argument("--habit", default=HABIT)
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--stage-hpo", action="store_true")
     group.add_argument("--stage-l1", action="store_true")
     group.add_argument("--report", action="store_true")
     args = parser.parse_args()
+    from computronium.experiment.registry.task_registry import get_task_registry
+
+    tasks = _selection(args.tasks, get_task_registry().task_ids(), "tasks")
+    algorithms = _selection(args.algorithms, tuple(ALGORITHMS), "algorithms")
     if args.stage_hpo:
-        return stage_hpo(args.out)
+        return stage_hpo(args.out, tasks, algorithms, args.habit)
     if args.stage_l1:
-        return stage_l1(args.results_dir, args.out)
-    return report(args.results_dir)
+        return stage_l1(args.results_dir, args.out, tasks, algorithms, args.habit)
+    return report(args.results_dir, tasks, algorithms, args.habit)
 
 
 if __name__ == "__main__":
