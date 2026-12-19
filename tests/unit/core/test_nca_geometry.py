@@ -6,6 +6,7 @@ import torch.nn.functional as F  # ruff: ignore[lowercase-imported-as-non-lowerc
 from torch import Tensor
 
 from computronium import (
+    DigitalSubstrate,
     GeometryConfig,
     NcaGeometry,
     ParameterUpdateConfig,
@@ -82,6 +83,13 @@ class TestNcaStep:
             expected = geometry.step(expected)
         torch.manual_seed(7)
         assert torch.allclose(geometry.rollout(states, 3), expected)
+
+    def test_forward_returns_task_logits_for_a_flat_classification_cell(self) -> None:
+        geometry = geometry_from_config(
+            GeometryConfig.nca(channels=3, grid_hw=(1, 1), output_dim=27)
+        )
+        logits = geometry.forward(torch.randn(4, 3), DigitalSubstrate())
+        assert logits.shape == (4, 27)
 
     def test_update_params_round_trip(self) -> None:
         torch.manual_seed(0)
