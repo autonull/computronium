@@ -1393,6 +1393,10 @@ def _run_search(args: argparse.Namespace) -> int:
         f"{outcome.path}: {outcome.written} new row(s), spent {outcome.spent}; "
         f"draws {outcome.draws}, refused {outcome.refused_draws}"
     )
+    for reason, count in sorted(
+        outcome.refusal_reasons.items(), key=lambda item: -item[1]
+    )[:3]:
+        print(f"search: refused {count}× {reason}")
     if outcome.best is not None:
         print(
             f"search: best {outcome.best['metric']}={outcome.best['value']} "
