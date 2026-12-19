@@ -91,6 +91,13 @@ class TestNcaStep:
         logits = geometry.forward(torch.randn(4, 3), DigitalSubstrate())
         assert logits.shape == (4, 27)
 
+    def test_forward_keeps_the_grid_for_a_spatial_state_call(self) -> None:
+        geometry = geometry_from_config(
+            GeometryConfig.nca(channels=8, grid_hw=(8, 8), output_dim=10)
+        )
+        grid = geometry.forward(torch.randn(4, 8, 8, 8), DigitalSubstrate())
+        assert grid.shape == (4, 8, 8, 8)
+
     def test_update_params_round_trip(self) -> None:
         torch.manual_seed(0)
         geometry = _geometry()

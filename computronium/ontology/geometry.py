@@ -4240,9 +4240,11 @@ class NcaGeometry(nn.Module):
         return state_grid.flatten(1)
 
     def forward(self, x: Tensor, substrate: Substrate | None = None) -> Tensor:
-        x_grid, _ = self._reshape_to_grid(x)
+        x_grid, was_flat = self._reshape_to_grid(x)
         state_grid = self.step(x_grid, substrate=substrate)
-        return self._apply_readout(state_grid, substrate)
+        if was_flat:
+            return self._apply_readout(state_grid, substrate)
+        return state_grid
 
     def route(self, activations: Tensor, substrate: Substrate | None = None) -> Tensor:
         act_grid, was_flat = self._reshape_to_grid(activations)
