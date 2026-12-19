@@ -148,6 +148,8 @@ def _write_per_task(plan: Mapping[str, object], out: Path) -> list[str]:
         grouped[str(cell["task"])].append(cell["system"])
     tasks_dir = out.parent / "tasks"
     tasks_dir.mkdir(parents=True, exist_ok=True)
+    for stale in tasks_dir.glob("*.json"):
+        stale.unlink()
     written: list[str] = []
     for task, systems in sorted(grouped.items()):
         path = tasks_dir / f"{task}.json"

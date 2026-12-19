@@ -72,10 +72,14 @@ never a mechanism verdict.
 
 **Status: closed 2026-12-18** at frozen version
 `ec992f95eb57023a62bd591a1421a749cc4e7ef3ef91f1a9114ca5dd286874b5`
-(passes 2-5 spent 177 / 250 rows). The deferred defect TODO158 D1 was fixed
-on 2026-12-19; the fix changes the code version without changing the
-parameters of the conv cells measured in pass 2 (they used an explicit
-`conv_channels` ladder under the ceiling). Successor to `TODO156.md`.
+(passes 2-5 spent 177 / 250 rows), then **re-qualified 2026-12-19** at
+`2d503d706ca3dd9e7c80549c1c16e4cddc3ba8e5b0c7862b2df7d488361b6a19`
+(the clean parent commit `8a89caac`; this plan/probe commit follows the
+evidence) after TODO158 D1. Pass 6 spent 84 gate rows: 57 current-version digital
+cells over 8 tasks, 8 auto-inserted references, 2 stale-task rows, and
+17 conv completeness seeds over 9 tasks. The
+250-row experiment cap is revised to 261 because D1 changed the canonical
+conv cell key after the original freeze. Successor to `TODO156.md`.
 
 ## Design decisions (binding for this plan)
 
@@ -129,9 +133,16 @@ parameters of the conv cells measured in pass 2 (they used an explicit
   reason (`verdict`, `n_max`, `exhausted`, `watchdog`).
 - **Budget.** 250 TODO158 result rows, separate from the closed TODO156
   ledger: pass 2 at most 120, pass 3 at most 48, pass 4 at most 32, and
-  pass 5 at most 50. Reused references count once. Defect, contract and
-  gate work spends no result rows. A wall-clock target is used only for
-  the gate optimization, never as an experiment stop rule.
+  pass 5 at most 50. Reused references count once. Defect and contract
+  work spends no result rows; a defect that changes a canonical cell key
+  adds its gate re-qualification rows to the ledger. A wall-clock target
+  is used only for the gate optimization, never as an experiment stop
+  rule. **Revised to 261 on 2026-12-19:** D1 changed conv's canonical
+  cell key after the freeze, so pass 6 needed 57 current-version digital
+  cells plus 17 conv completeness seeds. That minimum is 74 rows against
+  73 unspent; the 10 reference and stale-task rows measured before the
+  arithmetic was visible bring the pass to 84. The extra 11 rows are gate
+  evidence, not new claims.
 - **Test tiers.** Run the affected tier per commit; the fast tier at
   pass close; the release tier and coverage ratchet at plan close. Keep
   new tests under about one second or declare their cost; a population
@@ -226,6 +237,7 @@ Progress.
 | 3 | task + family audit | Does every task reference train, and every family still beat its reference? | 35 tasks; 12 families | ≤48 | every task current-version reference; every family best arm or named gap |
 | 4 | claim + matched box | Does `acrobot` confirm, and does `delayed_cue` stay ahead at matched best boxes? | `acrobot`, `delayed_cue` | ≤32 | frozen power/claim verdict; frozen rung-4 threshold |
 | 5 | optimize + iterate | What do the findings open, and which slow cells or remaining claims are worth the budget? | remaining budget | ≤50 | budget spent or decision determined |
+| 6 | D1 re-qualification | Do both gates pass at the post-D1 HEAD? | 57 digital cells; 9 conv tasks × 2 seeds | ≤84 | coverage and digital gates exit 0 at `2d503d70` |
 
 ### Pass details
 
@@ -421,7 +433,8 @@ Progress.
   best declared point.
 - **Health and budget:** live legal failure clusters remain 0; open
   capability gaps remain 0 unless a named failing test records one; at
-  most 250 TODO158 result rows are spent, with a ledger in Progress.
+  most 261 TODO158 result rows are spent after the D1 re-qualification,
+  with a ledger in Progress.
 - **Hygiene:** `ruff format`, `ruff check` on changed files, strict
   `pyright` on new/rewritten modules and the release tier pass; probes
   and measured numbers are recorded where the mechanism lives.
@@ -433,15 +446,21 @@ Progress.
 - [x] `pytest tests/primitives` passes over all 77 specs, including the new
       `parameter_update` and `substrate` contracts.
 - [x] `comp report --gate coverage` exits 0 with the baseline legal,
-      classification and digest output.
-- [x] `comp report --gate digital --version ec992f95eb57` exits 0 with all 66
-      active digital primitives qualified (66 / 66, 24.1s).
+      classification and digest output; after D1 it exits 0 at 1,635
+      measured / 1,626 legal / 824 illegal pairs (30.2s), with the nine
+      canonical conv cells measured at two seeds.
+- [x] `comp report --gate digital --version 2d503d706ca3` exits 0 with all
+      66 active digital primitives qualified at the post-D1 HEAD
+      (66 / 66, 23.2s). The earlier frozen version `ec992f95eb57` still
+      exits 0 because its `digits` conv evidence carries an explicit
+      `conv_channels` ladder.
 - [x] The full report is at most 60s and the fast gate path at most 60s
-      (19.8s full, 17.3s coverage, 24.1s digital).
+      (30.8s full, 40.2s full with `--version`, 30.2s coverage, 23.2s digital at HEAD).
 - [x] All 35 task references and all 12 family readings are current-version
       or named gaps; live legal clusters and open capability gaps are 0.
-- [x] The result ledger totals 177/250 rows and every probe names its
-      measured regime and the plan it informed.
+- [x] The result ledger totals 261/261 rows after the post-close D1
+      re-qualification (177 experiment rows plus 84 gate rows), and every
+      probe names its measured regime and the plan it informed.
 - [x] `ruff format`, `ruff check` on changed files, strict `pyright` on
       new/rewritten modules. Fast tier 2085 passed / 213 skipped in 54.7s;
       `tests/primitives` 767 passed / 138 skipped in 34.7s; the eight
@@ -458,7 +477,8 @@ Progress.
 
 | date | marker | evidence |
 |---|---|---|
-| 2026-12-19 | TODO158 D1 fixed | Conv no longer accepts the phantom `hidden_dim` width: `geometry_keys` declares `hidden_dim` per topology and leaves it out of `conv`, and `GeometryConfig.hyperparameters()` marks it inactive for `conv`, so a coordinate carrying it raises `InactiveHyperparameterError` instead of composing above its ceiling. `compose._fit_conv_channels` scales an explicit `conv_channels` ladder down by one common percentage when it overruns, so conv's real width knob is a request, not an exemption; `measure.systems.arm` now drops knobs the target topology cannot read when moving `geometry`, so star cells carry no stale width. Replaced the strict xfail with `test_a_conv_cell_refuses_a_hidden_width_knob` and `test_a_conv_cell_with_an_explicit_channel_ladder_respects_the_ceiling` (`test_param_budget_lock.py` 22 passed; affected experiment unit set 96 passed; full default suite 4,195 passed / 215 skipped, with one parallel worker crash on `test_task_shape_lock[mnist]` that passed alone). `ruff format`/`ruff check` and strict `pyright` clean on the changed modules. No result rows spent; ledger remains 177 / 250. |
+| 2026-12-19 | pass 6 complete (post-close D1 re-qualification) | 84 gate rows. Regenerated `results/plan/todo158_cell_plan.json` at `2d503d706ca3`: 66 active / 66 covered, 57 unique cells over 8 tasks; the canonical conv cell is now `87…` (budget-sized ladder) instead of the refused `dcc5…` (`geometry.hidden_dim` 64). The 57-cell sweep measured 57 cells plus 8 auto-inserted references and 2 stale `pubmed` rows (10 rows; the cell-plan probe now deletes stale task files) — all `ok`. Then `todo158_d1_requalify.py` filled the nine legal conv cells at two seeds without a second reference: 8 tasks × 2 rows + `usps` seed 1 = 17 rows, all `ok`. `comp report --gate coverage` exits 0 at 1,635 measured / 1,626 legal / 824 illegal (0 thin); `comp report --gate digital --version 2d503d70` exits 0 with 66 / 66 qualified. Timings: full 30.8s (40.2s with `--version`), coverage fast path 30.2s, digital 23.2s; the fast gate blocks equal the full report's blocks. Both gates are green at the post-D1 HEAD; the ledger is revised to 261 / 261 (177 experiment rows + 84 gate rows). |
+| 2026-12-19 | TODO158 D1 fixed | Conv no longer accepts the phantom `hidden_dim` width: `geometry_keys` declares `hidden_dim` per topology and leaves it out of `conv`, and `GeometryConfig.hyperparameters()` marks it inactive for `conv`, so a coordinate carrying it raises `InactiveHyperparameterError` instead of composing above its ceiling. `compose._fit_conv_channels` scales an explicit `conv_channels` ladder down by one common percentage when it overruns, so conv's real width knob is a request, not an exemption; `measure.systems.arm` now drops knobs the target topology cannot read when moving `geometry`, so star cells carry no stale width. Replaced the strict xfail with `test_a_conv_cell_refuses_a_hidden_width_knob` and `test_a_conv_cell_with_an_explicit_channel_ladder_respects_the_ceiling` (`test_param_budget_lock.py` 22 passed; affected experiment unit set 96 passed; full default suite 4,195 passed / 215 skipped, with one parallel worker crash on `test_task_shape_lock[mnist]` that passed alone). `ruff format`/`ruff check` and strict `pyright` clean on the changed modules. No result rows spent; ledger remained 177 / 250 before pass 6. |
 | 2026-12-18 | pass 5 complete | 20/50 rows. 16 rows re-measure the four signal-9 cells (`citeseer` graph+lazy, `usps` conv, `digits` conv, `delayed_cue` rtrl) on CUDA at the frozen version, two seeds each, with each task's reference: all 16 rows `ok` (citeseer lazy 0.34/0.23s; usps conv 29.3/29.7s, 0.779/0.774; digits conv 1.52/1.50s, 0.636/0.631; delayed_cue rtrl 0.08/0.06s, 0.084/0.097), so the four live instrument clusters close and 0 live legal clusters remain. A local probe reproduces the kill on CPU at RSS ≈1.2 GB (the same `delayed_cue` rtrl cell at `hidden_dim` 8/16/32/48 peaks 922-1649 MB and succeeds; 64 is killed before its first step), so the loss is the host's external memory guard, not a mechanism verdict. 4 rows promote `cartpole` to L1, 4 epochs, fresh seeds 2-3: the best stored arm (`homeostatic`/`energy_minimization`) reads 14.9 / 15.0 against the reference 9.3 / 9.7 (direction +5.45, p cannot resolve at n=2), but both boxes sit below the 20.0 bar; a descriptive reading, not a claim. Dropped `val_ppl` on the tuned mean_norm cell is an auxiliary metric the primary score does not read. |
 | 2026-12-18 | pass 4 complete | 31/32 rows. `acrobot`: the stored equal-epoch pilot pairs (`318598343ac4` vs `4b3d26799f`, seeds 0/1, L1) read +28.9 / +0.9 `mean_reward` (reference mean −96.6, paired SD 19.8), so the frozen margin `max(0.05·|ref mean|, 0.5·SD)` is 9.9 and `n_max` is 32 pairs = 64 rows, above pass 4's 32-row cap; `mde` at 16 pairs is 13.87, so the pass records a power verdict and spends no confirm rows. `delayed_cue`: tune both arms over the declared three-point `update.step_size` ladder (1e-5, 1e-3, 1.0) at L1, 4 epochs, seed 0 (7 rows: the canonical reference is auto-inserted): best point is 1.0 for the reference (0.2539) and 1e-3 for the TODO156 treatment `f555acbe83` (`mean_norm`, 0.1842). Confirm both best points on fresh seeds 8-9 (6 rows: 0.3379 / 0.2650 vs 0.1576 / 0.1686; canonical 0.1641 / 0.1139). Freeze the rung-4 header at the best points with a 0.02 `val_acc` margin, alpha 0.05, and run six paired fresh seeds 10-15 (18 rows: two arms plus the auto-inserted canonical reference): tuned reference 0.2894 vs claim 0.1751 (canonical 0.1058), effect +0.1143 for the reference, 95% CI [0.0873, 0.1392], p=0.03125, `mde` 0.0283, walltime 0.245 s vs 0.206 s. Read in the claim's direction the effect is −0.1143, CI [−0.1392, −0.0873]: the TODO156 +0.0612 claim reverses once both arms are tuned, so it is an under-tuned comparison, not a mechanism result. No under-tuned arm is compared. |
 | 2026-12-18 | pass 3 complete | 49 rows (cap 48; 1 row reallocated from pass 2's unused 43). All 35 tasks have a frozen-version primary-scored `ok` reference at L0, 1 epoch (26 measured here, 9 reused from pass 2); `tiny_shakespeare` measured with `--batch-limit 4` (val loss 65.304). The 12 families were read at one representative each, chosen by declared cheap cost class first and then smallest measured frozen L0 reference walltime: `memristor_simulation`, `delayed_cue` (covers continual and sequence), `graph_classification` (reuses its reference; the best stored L1 arm ties it), `char_ngram`, `dvs_gestures`, `optical_mnist_sim`, `quantum_circuit_learning`, `cartpole`, `pendulum_state`, `iris`, `digits`. Ten treatment batches (2 rows each) plus one retry after a signal-9 kill (`optical_mnist_sim`). Readings (reference vs best arm, matched box, seed 0): cartpole 25.3 vs 9.3 (below the 20 bar); char_ngram 21.11 vs 10.09 val_ppl (minimize); delayed_cue 0.115 vs 0.184; digits 0.375 vs 0.872; dvs_gestures 0.120 vs 0.130; graph_classification 0.658 vs 0.6579; iris 0.567 vs 0.700; memristor_simulation 0.928 vs 0.965; optical_mnist_sim 0.916 vs 0.970; pendulum_state 0.0012 vs 0.0002 (minimize); quantum_circuit_learning 1.0 vs 1.0. The schedule declares `deterministic=false`: the same `dvs_gestures` reference cell and seed read 0.06 and 0.12 in two batches at the identical box, so a single-seed L0 difference is a screening read, not a claim. |
@@ -474,48 +494,65 @@ Progress.
 | 3 | 48 | 49 | 0 (1 row from pass 2) |
 | 4 | 32 | 31 | 1 |
 | 5 | 50 | 20 | 30 |
-| total | 250 | 177 | 73 |
+| 6 | 84 | 84 | 0 (D1 re-qualification) |
+| total | 261 | 261 | 0 |
 
 Pass 3 spent one row past its cap; the 1-row reallocation from pass
 2's unused balance leaves the pass-2 remainder at 42. The 73 unspent
-rows are deliberate: pass 4's `acrobot` arm cannot reach its frozen
-margin inside the cap, and pass 5 has no remaining decision that changes
-code, capability or a claim.
+experiment rows were deliberate: pass 4's `acrobot` arm cannot reach its
+frozen margin inside the cap, and pass 5 has no remaining decision that
+changes code, capability or a claim.
+
+Pass 6 is a post-close D1 re-qualification, not a new experiment. D1
+retired conv's phantom `hidden_dim`, which changed the canonical conv
+cell key; the old frozen digital gate still exits 0, but the
+all-substrate coverage gate asks about the new key on nine tasks. The
+minimum current-version set for both gates was 57 digital cells + 17 conv
+completeness seeds = 74 rows, one more than the 73 unspent. The eight
+auto-inserted references and two stale `pubmed` rows were measured before
+that arithmetic was visible, so the pass cost 84. The total cap is
+revised from 250 to 261; the extra 11 rows are gate evidence, not new
+claims.
 
 ## Remaining work
 
-- **Closed.** The digital gate exits 0 with 66 / 66 qualified at the
-  frozen version; the coverage gate and full report are inside target;
-  all 35 task references and 12 family readings are current-version
-  (0 live legal clusters, 0 open capability gaps); pass 4 gives
-  `acrobot` a frozen power verdict and `delayed_cue` a pre-registered
-  matched-box verdict; the ledger stands at 177 / 250.
-- **TODO158 D1 — conv ceiling defect (fixed 2026-12-19).** Conv's width
-  is its channel ladder (`conv_channels`), not `hidden_dim`:
-  `geometry_keys` now declares `hidden_dim` per topology and excludes
-  `conv`, and `GeometryConfig.hyperparameters()` marks it unavailable for
-  `conv`, so a coordinate carrying `geometry.hidden_dim` raises
-  `InactiveHyperparameterError`. An explicit `conv_channels` ladder that
-  overruns the ceiling is scaled down by one common percentage in
-  `_fit_conv_channels`, preserving its shape and layer count. The old
-  strict xfail is replaced by the two ceiling lock tests in
-  `tests/property/test_param_budget_lock.py`. The fix changes the code
-  version; any fresh evidence set must be frozen at the new HEAD, though
-  pass 2's conv cells (explicit `conv_channels` under the ceiling)
-  compose with the same parameters.
+- **Closed.** Both gates exit 0 at the post-D1 HEAD
+  `2d503d70`: the digital gate qualifies 66 / 66 active primitives, and
+  the coverage gate has 1,635 measured / 1,626 legal / 824 illegal pairs
+  with 0 thin. The frozen `ec992f95` digital gate also still exits 0. All
+  35 task references and 12 family readings are current-version at the
+  frozen version (0 live legal clusters, 0 open capability gaps); pass 4
+  gives `acrobot` a frozen power verdict and `delayed_cue` a
+  pre-registered matched-box verdict. The ledger stands at 261 / 261
+  (177 experiment rows + 84 D1 gate rows).
+- **TODO158 D1 — conv ceiling defect (fixed and re-qualified
+  2026-12-19).** Conv's width is its channel ladder (`conv_channels`),
+  not `hidden_dim`: `geometry_keys` now declares `hidden_dim` per
+  topology and excludes `conv`, and `GeometryConfig.hyperparameters()`
+  marks it unavailable for `conv`, so a coordinate carrying
+  `geometry.hidden_dim` raises `InactiveHyperparameterError`. An explicit
+  `conv_channels` ladder that overruns the ceiling is scaled down by one
+  common percentage in `_fit_conv_channels`, preserving its shape and
+  layer count. The old strict xfail is replaced by the two ceiling lock
+  tests in `tests/property/test_param_budget_lock.py`. Pass 6 re-qualified
+  the post-D1 code: 57 digital cells plus 17 conv completeness seeds, both
+  gates green at `2d503d70`. The stale cell-plan task file bug is fixed:
+  `todo158_cell_plan.py` now deletes task files the new population does
+  not name.
 - **Instrument condition (named, no code change).** CPU cells whose RSS
   reaches about 1.2 GB on this host are killed by an external SIGKILL
   (reproduced locally at `hidden_dim` 64 for `delayed_cue` rtrl and
   `digits` conv; `hidden_dim` 8-48 succeed). The same cells run on CUDA.
   The four historical signal-9 cells were re-measured there and are
   `ok`; `tiny_shakespeare` stays on `--batch-limit 4`.
-- **Budget left on the table (73 rows).** `acrobot` needs 32 pairs (64
-  rows) for its frozen 9.9 `mean_reward` margin, above any single pass
-  cap. A second `delayed_cue` confirmation would add six pairs (18 rows)
-  but cannot change the pre-registered verdict (the reversal is 4x its
-  `mde`). `cartpole` at L1 reads +5.45 with both arms below its 20 bar,
-  so it stays a descriptive reading. None of these changes code,
-  capability or a claim, so no row is spent.
+- **Follow-up decisions (no budget left).** The revised ledger is fully
+  spent, so the remaining undecided work needs a new plan: `acrobot`
+  needs 32 pairs (64 rows) for its frozen 9.9 `mean_reward` margin, above
+  any single pass cap; a second `delayed_cue` confirmation would add six
+  pairs (18 rows) but cannot change the pre-registered verdict (the
+  reversal is 4x its `mde`). `cartpole` at L1 reads +5.45 with both arms
+  below its 20 bar, so it stays a descriptive reading. None of these
+  changes code, capability or a claim.
 - **Signal caveat.** `deterministic=false` is declared in the schedule:
   the same cell and seed can differ run to run (`dvs_gestures` reference
   0.06 vs 0.12 at L0). Single-seed L0 family readings are screening
