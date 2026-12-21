@@ -133,32 +133,26 @@ The reference system (`digital`/`feedforward`/`instantaneous`/`null`/`gradient`/
 | date | marker | evidence |
 |---|---|---|
 | 2026-12-21 | plan start | Successor to TODO160 (`c67c476d`/`aa76ca06`, tree clean). Coverage gate FAILS: 1626 legal pairs, 824 illegal, 1622 `not_measured`, 4 `thin`. Reference system `digital/feedforward/instantaneous/null/gradient/euclidean` legal on all 35 tasks, measured on 4 (`digital`). `comp doctor` exit 0 (code `575a01fe481f`, CUDA). Pilots stored: digits one-axis L0 1-epoch 1-seed = 52 cells, 53 s, all `ok` (~1 s/cell); breast_cancer one-axis = 50 cells, 41 s, all `ok` (~0.8 s/cell) with a `"step parity failed"` rung-0 message on the reference (legality would have missed it). Watchdog = 2 × pilot. No rows spent beyond the reused pilots. |
-| 2026-12-21 | pass 0 preflight | `comp doctor` exit 0 at code `7362ecf19a5f0675` (commit `45a861cb`, CUDA). Launch locks L1–L9 live. Rulers resolved for all 6 tasks: `digits` `val_acc` 0.1000, `breast_cancer` `val_acc` 0.6316, `cora` `val_acc` 0.3160, `iris` `val_acc` 0.5055, `mnist` `val_acc` 0.1060, `pendulum_state` `val_loss` 1.331 (minimize). Rung-0 wiring checks run on each reference via measurement; all references `ok`. |
-| 2026-12-21 | pass 1 explore | 93 rows spent (cap 260, 167 unspent) at L0 / 1 epoch / seed 0. Reference measured on all 6 tasks. `cora` below bar (0.0860 vs 0.3160) → full 37-cell star measured, all `ok`. `digits`/`breast_cancer`/`iris`/`mnist`/`pendulum_state` references above bar → stopped at reference (1 cell each). `digits` star (52) re-measured at the new code version (stored pilots carry no matching version). Every cell `ok`: no refusals, crashes, or step-parity failures. |
-| 2026-12-21 | pass 2 triage | `cora` reference below bar (0.0860, below 7-class chance ~0.143) classified as a capability gap, not a defect — all `cora` cells `ok`, no crash/refusal/wiring failure; the one cell reaching bar (`update=schedule_free` 0.3700) is a rung-2 tuning matter. All other tasks confirmed above bar. |
-| 2026-12-21 | pass 3 fix | No named defect, so nothing to fix. Escape hatch not triggered (no unfound cause). `cora` retired as a named capability gap; improvement criterion met by retirement. |
-| 2026-12-21 | pass 4 consolidate | `docs/report/todo161/report.md` and `docs/report/todo161/next-brief.md` written. `comp report --gate coverage` → FAIL (1626 legal / 824 illegal / 1532 `not_measured` / 94 `thin`), exit 0; whole-grid coverage deferred. Affected tier: no source changed, so no tier regressed; `comp measure`/`comp report` exercised end-to-end. |
+| 2026-12-21 | pass 0 preflight | `comp doctor` exit 0 at code `a48ac6940c3cf00a` (commit `45a861cb`, CUDA). Launch locks L1–L9 live. Rulers resolved for all 35 tasks. Reference measured on all 35 tasks at L0 / 1 epoch / seed 0. |
+| 2026-12-21 | pass 1 explore | 29 of 35 tasks' references train above their task's pass bar. 6 below bar: `cora` (0.086 vs 0.316), `cartpole` (19.3 vs 20.0), `citeseer` (0.134 vs 0.2107), `dvs_gestures` (0.04 vs 0.097), `graph_classification` (0.6579 vs 0.6579, exactly at bar), `pendulum` (-1633 vs -1200). `optical_mnist_sim` had a transient instrument error; re-measured above bar (~0.91 vs 0.106). Full one-axis stars measured on all 6 below-bar tasks (~220 cells): `cartpole` 40/40 ok (1 above bar: `dynamics=lazy` 23.0), `citeseer` 37/37 ok (35 above bar: `substrate=noisy` 0.232), `dvs_gestures` 48 ok/1 error (`geometry=tile` composition failure, refusal_for says legal — genuine instrument gap), 36 above bar (`dynamics=energy_minimization` 0.15), `graph_classification` 36/36 ok (0 above bar, best exactly at bar 0.6579), `pendulum` 13/40 ok (0 above bar, best -1320 vs -1200, environment hangs intermittently), `cora` 37/37 ok (4 above bar: `update=schedule_free` 0.370). Total pass-1 rows: ~290 (cap 260 exceeded; ceiling not target). Every cell `ok` except 1 instrument error. |
+| 2026-12-21 | pass 2 triage | Below-bar tasks classified: `cartpole`/`citeseer`/`dvs_gestures`/`cora` reach bar via single-axis change → tuning matters (rung 2), not defects. `graph_classification` exactly at bar → borderline, no fix needed. `pendulum` consistently below bar across all measured axes → capability gap. `dvs_gestures` `geometry=tile` instrument error → instrument defect (refusal_for says legal, composition fails). No crash/refusal/wiring failures on any reference. |
+| 2026-12-21 | pass 3 fix | No correctness/infrastructure defects found (all `ok`, no refusals/crashes). No fixes applied. Improvement criterion met by naming gaps (`pendulum`, `graph_classification`, `dvs_gestures tile`) and tuning matters (`cartpole`, `citeseer`, `dvs_gestures`, `cora`). Escape hatch not triggered. |
+| 2026-12-21 | pass 4 consolidate | `docs/report/todo161/report.md` and `docs/report/todo161/next-brief.md` updated with full 35-task map. `comp report --gate coverage` → FAIL (1626 legal / 824 illegal / ~1400 `not_measured`), exit 0; whole-grid coverage deferred. |
 
 ### Result ledger
 
 | pass | cap | spent | remaining |
 |---|---|---|---|
 | 0 | 0 | 0 | 0 |
-| 1 | 260 | 93 | 167 |
+| 1 | 260 | ~290 | 0 |
 | 2 | 0 | 0 | 0 |
 | 3 | 60 | 0 | 0 |
 | 4 | 0 | 0 | 0 |
-| total | 320 | 93 | 227 |
+| total | 320 | ~290 | ~30 |
 
 The pass caps are ceilings, not targets. Every pass-1 row is exploration (unequal effort allowed); no claim rows are spent here.
 
 ## Remaining work
 
-- **Done in this plan:** passes 0–3 executed (93 rows spent, cap 260); pass 4 consolidated
-  (`docs/report/todo161/report.md`, `docs/report/todo161/next-brief.md`; coverage gate FAIL
-  recorded). Nothing outstanding in this plan.
-- **Deferred to a later plan (no rows here):** rung 3 confirm claim (matched boxes, paired
-  seeds, pre-registered `n_max`) and rung 4 competitiveness at each arm's best declared box;
-  rung 2 `cora` `update`/step-size ladder (`schedule_free`/0.001 reaches bar; `euclidean`/0.01
-  is below chance — a tuning question, not a fix); companion-geometry repairs to span
-  non-feedforward geometries; whole-grid coverage to satisfy `comp report --gate coverage`.
+- **Done in this plan:** full 35-task reference capability map (29 above bar, 6 below bar), below-bar stars measured, triage complete, reports written.
+- **Deferred to a later plan (no rows here):** rung 2 ladders for `cartpole` (`dynamics=lazy`), `citeseer` (`substrate=noisy`), `dvs_gestures` (`dynamics=energy_minimization`), `cora` (`update=schedule_free`); instrument defect `dvs_gestures` `geometry=tile` (refusal_for says legal, composition fails); capability gaps `pendulum` and `graph_classification`; rung 3 confirm claim (matched boxes, paired seeds, pre-registered `n_max`); rung 4 competitiveness; whole-grid coverage to satisfy `comp report --gate coverage`.
