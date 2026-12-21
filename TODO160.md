@@ -139,6 +139,7 @@ whole-grid census and any mechanism claim stay out of scope.
 | 2026-12-19 | pass 1 done | FA at matched effort at code `3a37259634ab` (CUDA): 16 L0 HPO rows (8/8 legal on each task) + 12 L1 rows (seeds 0–2), 28 rows. `breast_cancer` published 0.5000, tuned 0.9211, delta +0.4211 [0.2105, 0.5526]; tuned cell reads 0.9211 on every seed. `cora` published 0.0993, tuned 0.2000, +0.1007 [0.0040, 0.2300]; the tuned L1 mean sits below its single-seed L0 best 0.3160. The pass-3 32-trial L0 screens were read, not repeated. `scripts/probes/todo159_recovery.py` now takes `--tasks`, `--algorithms` and `--habit`; the TODO159 defaults still regenerate pass 4. |
 | 2026-12-19 | pass 2 done | The three TODO159 cheap Pareto cells re-read at L1 (3 epochs, seeds 0–2, `--no-reference`), 9 rows, all `ok`: `digits` 0.6324 [0.5806, 0.7028] at 0.22 s median (L0 0.6861@0.25); `breast_cancer` 0.9474 [0.9386, 0.9561] at 0.08 s (L0 0.9561@0.20 at 3 epochs); `cora` 0.1007 [0.0580, 0.1220] at 0.04 s median (L0 1-epoch 0.0580@0.02). The cora seed-0 wall time 0.67 s is a first-run warm-up; seeds 1–2 read 0.04 s. The cora batch logs the FA kernel fallback notice; rows are `ok`. `scripts/probes/todo160_cheap.py` stages and reports. 37/140 rows. |
 | 2026-12-19 | pass 3 done | Published `docs/report/todo160/report.md` (FA per-seed table, cheap-cell L0/L1 contrast, reuse and spend, instrument notes) and `docs/report/todo160/next-brief.md` (FA vs reference needs a framework decision; cheap points need a fresh seed list; FF needs a design change; no rows assigned). No rows spent. Gates: affected tier 0 priced files (0.95 s); docs tier green (`build_site`, `build_readme`, `cheatsheet` checks plus 8 lock tests); fast tier 2,085 passed / 213 skipped in 53.21 s, exit 0. |
+| 2026-12-21 | plan close | All four passes complete; 37/140 rows spent (0 preflight, 28 FA, 9 cheap region, 0 consolidate). `docs/report/todo160/report.md` and `docs/report/todo160/next-brief.md` published; affected tier and docs tier green; committed as `c67c476d`. Working tree clean. No remaining work in this plan; the open follow-ups below are deferred to a new plan and spend no rows here. |
 
 ### Result ledger
 
@@ -156,10 +157,10 @@ allowance is unspent.
 
 ## Remaining work
 
-- **Closed 2026-12-19.** The block answered its two questions in
-  `docs/report/todo160/report.md`.
-- **Open, needs a new plan:** FA against the task reference at equal
-  effort (framework decision first), a fresh-seed confirmation of the
-  cheap points, and an FF design change. None of these spends a row here.
+- **None in this plan.** All plan-close checklist items are [x]; the block
+  is closed (2026-12-19) and committed as `c67c476d`.
+- **Deferred to a new plan (no rows here):** FA against the task reference
+  at equal effort (framework decision first), a fresh-seed confirmation of
+  the cheap points, and an FF design change.
 - **Out of scope:** new primitives, the whole-grid census, physical
   hardware and any mechanism claim.
