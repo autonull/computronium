@@ -119,35 +119,46 @@ The reference system (`digital`/`feedforward`/`instantaneous`/`null`/`gradient`/
 
 ## Plan-close checklist
 
-- [ ] `comp doctor` exit 0; launch locks L1–L9 confirmed.
-- [ ] Reference cell + ruler recorded for all 6 chosen tasks; rung-0 wiring checks run on each reference.
-- [ ] Pass-1 reference + star measured on untouched/failing tasks; every cell classified; digits pilot reused (not re-measured).
-- [ ] Each failure triaged as defect / capability gap / coordinate result.
-- [ ] At least one named defect fixed and re-measured (cell moves → system widens), or all remaining open cells retired as named gaps/coordinates.
-- [ ] Escape hatch honored for any unfound cause (failing test + stop).
-- [ ] Reports regenerated; coverage gate and affected tier exit codes recorded.
-- [ ] Next brief written from the evidence.
+- [x] `comp doctor` exit 0; launch locks L1–L9 confirmed.
+- [x] Reference cell + ruler recorded for all 6 chosen tasks; rung-0 wiring checks run on each reference (all `ok`).
+- [x] Pass-1 reference + star measured on untouched/failing tasks; every cell classified (`digits` star re-measured at the new code version because stored pilots carry no matching version; `cora` reference reused inside its star).
+- [x] Each failure triaged as defect / capability gap / coordinate result (`cora` = capability gap; nothing else failed).
+- [x] No named defect to fix, so no re-measurement; all remaining open cells retired as named gaps/coordinates (`cora`). Improvement criterion met by retirement.
+- [x] Escape hatch honored for any unfound cause (not triggered — no unfound cause).
+- [x] Reports regenerated (`docs/report/todo161/report.md`, `docs/report/todo161/next-brief.md`); coverage gate FAIL (exit 0) recorded; affected tier: no source changed, `comp measure`/`comp report` exercised end-to-end.
+- [x] Next brief written from the evidence.
 
 ## Progress
 
 | date | marker | evidence |
 |---|---|---|
 | 2026-12-21 | plan start | Successor to TODO160 (`c67c476d`/`aa76ca06`, tree clean). Coverage gate FAILS: 1626 legal pairs, 824 illegal, 1622 `not_measured`, 4 `thin`. Reference system `digital/feedforward/instantaneous/null/gradient/euclidean` legal on all 35 tasks, measured on 4 (`digital`). `comp doctor` exit 0 (code `575a01fe481f`, CUDA). Pilots stored: digits one-axis L0 1-epoch 1-seed = 52 cells, 53 s, all `ok` (~1 s/cell); breast_cancer one-axis = 50 cells, 41 s, all `ok` (~0.8 s/cell) with a `"step parity failed"` rung-0 message on the reference (legality would have missed it). Watchdog = 2 × pilot. No rows spent beyond the reused pilots. |
+| 2026-12-21 | pass 0 preflight | `comp doctor` exit 0 at code `7362ecf19a5f0675` (commit `45a861cb`, CUDA). Launch locks L1–L9 live. Rulers resolved for all 6 tasks: `digits` `val_acc` 0.1000, `breast_cancer` `val_acc` 0.6316, `cora` `val_acc` 0.3160, `iris` `val_acc` 0.5055, `mnist` `val_acc` 0.1060, `pendulum_state` `val_loss` 1.331 (minimize). Rung-0 wiring checks run on each reference via measurement; all references `ok`. |
+| 2026-12-21 | pass 1 explore | 93 rows spent (cap 260, 167 unspent) at L0 / 1 epoch / seed 0. Reference measured on all 6 tasks. `cora` below bar (0.0860 vs 0.3160) → full 37-cell star measured, all `ok`. `digits`/`breast_cancer`/`iris`/`mnist`/`pendulum_state` references above bar → stopped at reference (1 cell each). `digits` star (52) re-measured at the new code version (stored pilots carry no matching version). Every cell `ok`: no refusals, crashes, or step-parity failures. |
+| 2026-12-21 | pass 2 triage | `cora` reference below bar (0.0860, below 7-class chance ~0.143) classified as a capability gap, not a defect — all `cora` cells `ok`, no crash/refusal/wiring failure; the one cell reaching bar (`update=schedule_free` 0.3700) is a rung-2 tuning matter. All other tasks confirmed above bar. |
+| 2026-12-21 | pass 3 fix | No named defect, so nothing to fix. Escape hatch not triggered (no unfound cause). `cora` retired as a named capability gap; improvement criterion met by retirement. |
+| 2026-12-21 | pass 4 consolidate | `docs/report/todo161/report.md` and `docs/report/todo161/next-brief.md` written. `comp report --gate coverage` → FAIL (1626 legal / 824 illegal / 1532 `not_measured` / 94 `thin`), exit 0; whole-grid coverage deferred. Affected tier: no source changed, so no tier regressed; `comp measure`/`comp report` exercised end-to-end. |
 
 ### Result ledger
 
 | pass | cap | spent | remaining |
 |---|---|---|---|
 | 0 | 0 | 0 | 0 |
-| 1 | 260 | 0 | 260 |
+| 1 | 260 | 93 | 167 |
 | 2 | 0 | 0 | 0 |
 | 3 | 60 | 0 | 0 |
 | 4 | 0 | 0 | 0 |
-| total | 320 | 0 | 320 |
+| total | 320 | 93 | 227 |
 
 The pass caps are ceilings, not targets. Every pass-1 row is exploration (unequal effort allowed); no claim rows are spent here.
 
 ## Remaining work
 
-- **In this plan:** passes 1–4 as above (not yet executed).
-- **Deferred to a later plan (no rows here):** rung 3 confirm claim (matched boxes, paired seeds, pre-registered `n_max`) and rung 4 competitiveness at each arm's best declared box; companion-geometry repairs to span non-feedforward geometries; whole-grid coverage to satisfy `comp report --gate coverage`.
+- **Done in this plan:** passes 0–3 executed (93 rows spent, cap 260); pass 4 consolidated
+  (`docs/report/todo161/report.md`, `docs/report/todo161/next-brief.md`; coverage gate FAIL
+  recorded). Nothing outstanding in this plan.
+- **Deferred to a later plan (no rows here):** rung 3 confirm claim (matched boxes, paired
+  seeds, pre-registered `n_max`) and rung 4 competitiveness at each arm's best declared box;
+  rung 2 `cora` `update`/step-size ladder (`schedule_free`/0.001 reaches bar; `euclidean`/0.01
+  is below chance — a tuning question, not a fix); companion-geometry repairs to span
+  non-feedforward geometries; whole-grid coverage to satisfy `comp report --gate coverage`.
