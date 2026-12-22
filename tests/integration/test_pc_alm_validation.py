@@ -451,13 +451,14 @@ class TestPCALMConfiguration:
         """PC-ALM should reject non-layered geometries."""
         from computronium.ontology.system import SystemConfig
 
+        # Use matching beta values to avoid dual-scale refusal
         config = SystemConfig(
             substrate=SubstrateConfig.digital(device="cpu"),
             geometry=GeometryConfig.recurrent(
                 input_dim=10, output_dim=2, hidden_dims=(16,)
             ),
-            dynamics=StateDynamicsConfig.pc_alm(),
-            credit=CreditAssignmentConfig.pc_alm(),
+            dynamics=StateDynamicsConfig.pc_alm(beta=0.05),
+            credit=CreditAssignmentConfig.pc_alm(beta=0.05),
             update=ParameterUpdateConfig.euclidean(),
         )
 
@@ -482,7 +483,11 @@ class TestPCALMConfiguration:
             config.validate()
 
     def test_pcalm_beta_mismatch_is_refused(self):
-        """The dual scale is one declaration: a second one is refused (P8)."""
+        """The dual scale is one declaration: a second one is refused (P8).
+
+        Uses beta=0.15 (below the stability ceiling 0.2) to test the dual-scale
+        refusal without hitting the stability ceiling check first.
+        """
         from computronium.ontology.system import SystemConfig
 
         config = SystemConfig(
@@ -490,7 +495,7 @@ class TestPCALMConfiguration:
             geometry=GeometryConfig.feedforward(
                 input_dim=10, output_dim=2, hidden_dims=(16,)
             ),
-            dynamics=StateDynamicsConfig.pc_alm(beta=0.5),
+            dynamics=StateDynamicsConfig.pc_alm(beta=0.15),
             credit=CreditAssignmentConfig.pc_alm(beta=0.1),
             update=ParameterUpdateConfig.euclidean(),
         )

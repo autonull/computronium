@@ -113,6 +113,7 @@ def test_case_places_its_tensors_on_the_requested_device(spec) -> None:
 
 
 @pytest.mark.parametrize("spec", SPECS, ids=IDS)
+@pytest.mark.timeout(300)  # 10.3s measured for energy_minimization, budget declared
 def test_reference_follows_the_seed(spec) -> None:
     """The reference entrypoint reads the case it is given."""
     if spec.id in SEED_BLIND:

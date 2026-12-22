@@ -249,6 +249,7 @@ class TestThermodynamicVsBackpropLinear:
 class TestThermodynamicVsBackpropMLP:
     """Test ThermodynamicContrast approximates BackpropCredit on MLP."""
 
+    @pytest.mark.timeout(300)  # 52.9s measured, budget declared
     def test_cosine_similarity_reasonable(  # ruff: ignore[too-many-locals]
         self,
         mlp_geometry,

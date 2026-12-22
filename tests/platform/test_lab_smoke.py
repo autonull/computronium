@@ -1,4 +1,8 @@
-"""Platform smoke test — Lab quickstart and recipes demo run on CPU."""
+"""Platform smoke test — Lab quickstart and recipes demo run on CPU.
+
+These tests require the `computronium-lab` package which is not part of the
+core workspace. They are skipped if the package is not available.
+"""
 
 from __future__ import annotations
 
@@ -8,7 +12,13 @@ import sys
 from contextlib import redirect_stdout
 from pathlib import Path
 
+import pytest
+
 PKG = Path(__file__).resolve().parents[2] / "packages" / "computronium-lab"
+
+# Skip all tests in this module if computronium-lab is not available
+if not PKG.exists():
+    pytest.skip("computronium-lab package not available", allow_module_level=True)
 
 
 def _run_example(name: str, argv: list[str]) -> str:
