@@ -572,7 +572,8 @@ determined, not when the cap is hit.
   before first seed.
 - [x] Pass 1 H1 ladder + Panel A exploration complete.
 - [x] Pass 1 H1 confirms: 4 PASS, 2 INCONCLUSIVE, 3 pending (large n_max).
-- [ ] Pass 2 H2 credit ladders + map + confirms complete.
+- [x] Pass 2 H2 ladder + reduced panel exploration complete.
+- [x] Pass 2 H2 confirms: none needed (all credits ≤ gradient).
 - [ ] Pass 3 H3–H6 substrate/dynamics/geometry/plasticity complete.
 - [ ] Pass 4 H7 interaction/Pareto/trajectories complete; C1 decided.
 - [ ] Pass 5 coverage loop run; gate counts and capabilities delta recorded.
@@ -591,18 +592,18 @@ determined, not when the cap is hit.
 | pass | cap | spent | remaining |
 |---|---:|---:|---:|
 | 0 | 30 | 18 | 12 |
-| 1 | 300 | ~160 | ~140 |
-| 2 | 250 | 0 | 250 |
+| 1 | 300 | ~180 | ~120 |
+| 2 | 250 | ~90 | ~160 |
 | 3 | 450 | 0 | 450 |
 | 4 | 120 | 0 | 120 |
 | 5 | 5000 | 0 | 5000 |
 | 6 | 0 | 0 | 0 |
-| **total** | **~1150 + coverage** | **~178** | |
+| **total** | **~1150 + coverage** | **~288** | |
 
 ### Remaining work
 
 - Pass 1 H1: complete remaining confirms (pubmed, wine, cora schedule_free) - large n_max
-- Pass 2 H2 credit wave (ladders + reduced panel + confirms)
+- Pass 2 H2: confirms (none positive; all credits ≤ gradient; ladder done)
 - Pass 3 H3–H6 environment wave (substrate, dynamics, geometry, plasticity)
 - Pass 4 H7 composition + energy trajectories + optional C1 continual
 - Pass 5 coverage loop (background)
@@ -630,11 +631,18 @@ Completed Pass 1 (H1 update wave) — exploration + partial confirms:
 - **Pending confirms** (large n_max): pubmed schedule_free (n_max=50), wine schedule_free (n_max=31), cora schedule_free (n_max=40)
 - **Negative/neutral**: mnist (all updates), proteins (all), xor (ceiling), breast_cancer (adam/lion), wine (adam/lion)
 
-- Carry-over kept open (not part of this panel): cartpole lazy, citeseer
-  noisy, dvs_gestures energy_minimization — inconclusive coordinate results
-  at `n_max`; next step is a defect probe or higher-n design, never a verdict.
-  graph_classification — accepted capability gap (architecture feature).
-  pendulum — environment hang; deferred.
+Completed Pass 2 (H2 credit wave) — ladder + reduced panel exploration:
+- **Ladder** (spiral, 17 systems): all ok, best knobs identified per credit
+- **Reduced panel exploration** (6 tasks × up to 6 credits × 3 seeds = 84 rows): all ok
+- **Results**: **NO CREDIT BEATS GRADIENT** on any task
+  - mnist: all negative (forward_tangent -9.1%, local_goodness -5.3%, pepita -1.7%, random_projections -24%)
+  - digits: all negative (forward_tangent -58%, local_goodness -76%, pepita ~0%, random_projections -83%)
+  - pubmed: forward_tangent/random_projections negative; local_goodness/pepita/thermodynamic_contrast REFUSED
+  - breast_cancer: all negative or neutral (pepita +0.6% CI=[0,0.009] doesn't clear 0.01)
+  - xor: ceiling effect (all 1.0 except random_projections -33%)
+  - char_ngram: all negative (forward_tangent -15.5 ppl, local_goodness -21.7 ppl, pepita +0.9 ppl CI=[0.6,1.1] doesn't clear 1.35, random_projections -15.2 ppl)
+- **Refusals confirmed**: thermodynamic_contrast refused on all vision/tabular; local_goodness/pepita refused on pubmed (graph)
+- **No confirms needed** — all directions negative/neutral
 
 ---
 
