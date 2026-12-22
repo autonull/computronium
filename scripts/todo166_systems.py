@@ -13,11 +13,9 @@ from pathlib import Path
 from computronium.experiment.schema.coordinate import Coordinate
 from computronium.measure.systems import (
     arm,
-    levels_for_task,
     reference_system,
     refusal_for,
 )
-
 
 PANEL_A_TASKS = [
     "mnist",
@@ -112,14 +110,16 @@ def _system_to_dict(system: Coordinate) -> dict:
 def _write_systems(path: Path, systems: list[Coordinate], task: str | None = None):
     """Write systems to JSON file."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    data = {"systems": [_system_to_dict(s) for s in systems]}
+    data: dict[str, object] = {"systems": [_system_to_dict(s) for s in systems]}
     if task:
         data["task"] = task
-    path.write_text(json.dumps(data, indent=2))
+    path.write_text(json.dumps(data, indent=2), encoding="utf-8")
     print(f"  Wrote {len(systems)} systems to {path}")
 
 
-def _check_legality(systems: list[Coordinate], task: str, label: str) -> list[Coordinate]:
+def _check_legality(
+    systems: list[Coordinate], task: str, label: str
+) -> list[Coordinate]:
     """Filter and report legal/illegal systems."""
     legal = []
     for s in systems:
@@ -150,7 +150,11 @@ def generate_h1_ladder(out_dir: Path):
         for step in UPDATE_STEP_LADDER:
             ladder_sys = arm(ref, "update", update)
             ladder_sys = Coordinate(
-                **{ax: getattr(ladder_sys, ax) for ax in Coordinate.__dataclass_fields__ if ax != "params"},
+                **{
+                    ax: getattr(ladder_sys, ax)
+                    for ax in Coordinate.__dataclass_fields__
+                    if ax != "params"
+                },
                 params={**ladder_sys.params, "update.step_size": step},
             )
             systems.append(ladder_sys)
@@ -161,10 +165,10 @@ def generate_h1_ladder(out_dir: Path):
 
 def generate_h1_panel_a(out_dir: Path):
     """H1b: Panel A exploration (8 tasks + cora anchor)."""
-    for task in PANEL_A_TASKS + [ANCHOR_TASK]:
+    for task in [*PANEL_A_TASKS, ANCHOR_TASK]:
         ref = reference_system(task)
         systems = [ref]
-        for update in [H1_REFERENCE] + H1_UPDATES:
+        for update in [H1_REFERENCE, *H1_UPDATES]:
             sys = arm(ref, "update", update)
             systems.append(sys)
 
@@ -200,7 +204,11 @@ def generate_h2_ladder(out_dir: Path):
         if knob_name:
             for val in points:
                 ladder_sys = Coordinate(
-                    **{ax: getattr(default_sys, ax) for ax in Coordinate.__dataclass_fields__ if ax != "params"},
+                    **{
+                        ax: getattr(default_sys, ax)
+                        for ax in Coordinate.__dataclass_fields__
+                        if ax != "params"
+                    },
                     params={**default_sys.params, knob_name: val},
                 )
                 systems.append(ladder_sys)
@@ -218,7 +226,7 @@ def generate_h2_reduced_panel(out_dir: Path):
         systems = [ref]
 
         # Check which credits are legal on this task
-        for credit in [H2_REFERENCE] + H2_CREDITS:
+        for credit in [H2_REFERENCE, *H2_CREDITS]:
             sys = arm(ref, "credit", credit)
             systems.append(sys)
 
@@ -243,7 +251,11 @@ def generate_h3_ladder(out_dir: Path):
         systems.append(default_sys)
         for noise in SUBSTRATE_NOISE_LADDER:
             ladder_sys = Coordinate(
-                **{ax: getattr(default_sys, ax) for ax in Coordinate.__dataclass_fields__ if ax != "params"},
+                **{
+                    ax: getattr(default_sys, ax)
+                    for ax in Coordinate.__dataclass_fields__
+                    if ax != "params"
+                },
                 params={**default_sys.params, "substrate.noise_level": noise},
             )
             systems.append(ladder_sys)
@@ -260,7 +272,7 @@ def generate_h3_main_panel(out_dir: Path):
         ref = reference_system(task)
         systems = [ref]
 
-        for substrate in [H3_REFERENCE] + H3_SUBSTRATES:
+        for substrate in [H3_REFERENCE, *H3_SUBSTRATES]:
             sys = arm(ref, "substrate", substrate)
             systems.append(sys)
 
@@ -276,7 +288,7 @@ def generate_h3_extension(out_dir: Path):
         ref = reference_system(task)
         systems = [ref]
 
-        for substrate in [H3_REFERENCE] + H3_EXT_SUBSTRATES:
+        for substrate in [H3_REFERENCE, *H3_EXT_SUBSTRATES]:
             sys = arm(ref, "substrate", substrate)
             systems.append(sys)
 
@@ -301,7 +313,11 @@ def generate_h4_ladder(out_dir: Path):
         default_sys = arm(ref, "dynamics", dynamics)
         params = {**default_sys.params, **EM_PARAMS}
         default_sys = Coordinate(
-            **{ax: getattr(default_sys, ax) for ax in Coordinate.__dataclass_fields__ if ax != "params"},
+            **{
+                ax: getattr(default_sys, ax)
+                for ax in Coordinate.__dataclass_fields__
+                if ax != "params"
+            },
             params=params,
         )
         systems.append(default_sys)
@@ -309,7 +325,11 @@ def generate_h4_ladder(out_dir: Path):
         # Ladder on convergence_threshold
         for ct in DYNAMICS_CT_LADDER:
             ladder_sys = Coordinate(
-                **{ax: getattr(default_sys, ax) for ax in Coordinate.__dataclass_fields__ if ax != "params"},
+                **{
+                    ax: getattr(default_sys, ax)
+                    for ax in Coordinate.__dataclass_fields__
+                    if ax != "params"
+                },
                 params={**params, "dynamics.convergence_threshold": ct},
             )
             systems.append(ladder_sys)
@@ -327,13 +347,17 @@ def generate_h4_panel(out_dir: Path):
         systems = [ref]
 
         # Reference + best energy_minimization + lazy
-        for dynamics in [H4_REFERENCE] + H4_DYNAMICS:
+        for dynamics in [H4_REFERENCE, *H4_DYNAMICS]:
             sys = arm(ref, "dynamics", dynamics)
             if dynamics in H4_DYNAMICS:
                 # Apply explicit energy-min params
                 params = {**sys.params, **EM_PARAMS}
                 sys = Coordinate(
-                    **{ax: getattr(sys, ax) for ax in Coordinate.__dataclass_fields__ if ax != "params"},
+                    **{
+                        ax: getattr(sys, ax)
+                        for ax in Coordinate.__dataclass_fields__
+                        if ax != "params"
+                    },
                     params=params,
                 )
             systems.append(sys)
@@ -366,7 +390,7 @@ def generate_h6_panel(out_dir: Path):
         ref = reference_system(task)
         systems = [ref]
 
-        for plasticity in [H6_REFERENCE] + H6_PLASTICITIES:
+        for plasticity in [H6_REFERENCE, *H6_PLASTICITIES]:
             sys = arm(ref, "plasticity", plasticity)
             systems.append(sys)
 
@@ -376,7 +400,7 @@ def generate_h6_panel(out_dir: Path):
 
 def generate_h7_factorial(out_dir: Path):
     """H7: Factorial composition (best update × best credit × best substrate).
-    
+
     For now, use declared defaults since we don't know the best yet.
     This will be updated after Pass 1-3 results.
     """
@@ -441,42 +465,98 @@ def generate_cell_plan(out_dir: Path):
     cells = []
 
     # H1 ladder + Panel A + cora
-    cells.append({"task": "spiral", "systems_file": "h1_ladder.json", "kind": "explore"})
-    for task in PANEL_A_TASKS + [ANCHOR_TASK]:
-        cells.append({"task": task, "systems_file": f"h1_{task}.json", "kind": "explore"})
+    cells.append({
+        "task": "spiral",
+        "systems_file": "h1_ladder.json",
+        "kind": "explore",
+    })
+    for task in [*PANEL_A_TASKS, ANCHOR_TASK]:
+        cells.append({
+            "task": task,
+            "systems_file": f"h1_{task}.json",
+            "kind": "explore",
+        })
 
     # H2 ladder + reduced panel
-    cells.append({"task": "spiral", "systems_file": "h2_ladder.json", "kind": "explore"})
+    cells.append({
+        "task": "spiral",
+        "systems_file": "h2_ladder.json",
+        "kind": "explore",
+    })
     for task in ["mnist", "digits", "pubmed", "breast_cancer", "xor", "char_ngram"]:
-        cells.append({"task": task, "systems_file": f"h2_{task}.json", "kind": "explore"})
+        cells.append({
+            "task": task,
+            "systems_file": f"h2_{task}.json",
+            "kind": "explore",
+        })
 
     # H3 ladder + main + extension
-    cells.append({"task": "spiral", "systems_file": "h3_ladder.json", "kind": "explore"})
+    cells.append({
+        "task": "spiral",
+        "systems_file": "h3_ladder.json",
+        "kind": "explore",
+    })
     for task in ["mnist", "digits", "pubmed", "breast_cancer", "xor", "char_ngram"]:
-        cells.append({"task": task, "systems_file": f"h3_{task}.json", "kind": "explore"})
+        cells.append({
+            "task": task,
+            "systems_file": f"h3_{task}.json",
+            "kind": "explore",
+        })
     for task in ["mnist", "breast_cancer", "spiral"]:
-        cells.append({"task": task, "systems_file": f"h3ext_{task}.json", "kind": "explore"})
+        cells.append({
+            "task": task,
+            "systems_file": f"h3ext_{task}.json",
+            "kind": "explore",
+        })
 
     # H4 ladder + panel
-    cells.append({"task": "spiral", "systems_file": "h4_ladder.json", "kind": "explore"})
+    cells.append({
+        "task": "spiral",
+        "systems_file": "h4_ladder.json",
+        "kind": "explore",
+    })
     for task in ["mnist", "digits", "pubmed", "breast_cancer", "xor", "char_ngram"]:
-        cells.append({"task": task, "systems_file": f"h4_{task}.json", "kind": "explore"})
+        cells.append({
+            "task": task,
+            "systems_file": f"h4_{task}.json",
+            "kind": "explore",
+        })
 
     # H5 panel
     for task in ["mnist", "char_ngram", "copy_task", "breast_cancer"]:
-        cells.append({"task": task, "systems_file": f"h5_{task}.json", "kind": "explore"})
+        cells.append({
+            "task": task,
+            "systems_file": f"h5_{task}.json",
+            "kind": "explore",
+        })
 
     # H6 panel
     for task in ["mnist", "breast_cancer", "char_ngram"]:
-        cells.append({"task": task, "systems_file": f"h6_{task}.json", "kind": "explore"})
+        cells.append({
+            "task": task,
+            "systems_file": f"h6_{task}.json",
+            "kind": "explore",
+        })
 
     # H7 factorial + trajectories
     for task in ["mnist", "pubmed"]:
-        cells.append({"task": task, "systems_file": f"h7_{task}.json", "kind": "explore"})
-        cells.append({"task": task, "systems_file": f"h7traj_{task}.json", "kind": "explore"})
+        cells.append({
+            "task": task,
+            "systems_file": f"h7_{task}.json",
+            "kind": "explore",
+        })
+        cells.append({
+            "task": task,
+            "systems_file": f"h7traj_{task}.json",
+            "kind": "explore",
+        })
 
     # C1 continual
-    cells.append({"task": "split_mnist", "systems_file": "c1_split_mnist.json", "kind": "explore"})
+    cells.append({
+        "task": "split_mnist",
+        "systems_file": "c1_split_mnist.json",
+        "kind": "explore",
+    })
 
     path = out_dir / "cell_plan.json"
     path.write_text(json.dumps({"cells": cells}, indent=2))
