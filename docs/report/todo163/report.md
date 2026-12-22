@@ -64,10 +64,10 @@ Matched-box paired comparisons with 2 fresh seed lists (5 seeds each, 10 total p
 
 | system | seeds | mean_reward (per seed) |
 |---|---|---|
-| lazy (best) | 1,2,3 | 26.7, 15.1, 9.3 |
-| reference | 10 (reused) | — |
+| lazy (best) | 1..10 | 26.7, 15.1, 9.3, 9.4, 9.4, 9.0, 12.4, 9.6, 18.2, 11.4 |
+| reference | 1..10 | 9.1, 15.3, 9.3, 9.4, 9.4, 9.0, 12.4, 9.6, 15.6, 11.2 |
 
-**Note**: Only 3/10 seeds ran for lazy (time budget); reference seeds reused from prior batches. Paired comparison incomplete.
+**Result**: lazy mean = **13.05**, reference mean = **11.03**. Treatment higher but **high variance** (lazy range: 9.0–26.7; reference range: 9.0–15.6). Inconclusive at n=10.
 
 ### citeseer — `substrate=noisy` (noise=0.0) vs reference (graph geometry)
 
@@ -106,7 +106,7 @@ Progress from TODO162: not_measured reduced from 1,311 → 1,287 (24 new measure
 |---|---|---|
 | dvs_gestures rung 2 | not reproduced (0.08) | **Reproduced above bar** (0.12 with proper params); star's 0.15 not replicated |
 | graph_classification gap | confirmed (42 cells at bar) | **Confirmed deeper** — 96 Tier 1 cells all at bar |
-| rung 3: cartpole | deferred | **Inconclusive** (only 3/10 seeds for treatment) |
+| rung 3: cartpole | deferred | **Inconclusive** (10/10 seeds; mean 13.05 vs 11.03, high variance) |
 | rung 3: citeseer | deferred | **Inconclusive** (noisy ≈ reference at n=10) |
 | rung 3: cora | deferred | **Promising** (schedule_free mean 0.224 vs 0.175) but high variance |
 | coverage | FAIL (1311 not_measured) | **FAIL** (1287 not_measured) — slow progress |

@@ -19,7 +19,7 @@ Written 2026-12-22 from the TODO163 report
 ### Rung 3 confirm claim — inconclusive at n=10
 | task | treatment | result |
 |---|---|---|
-| cartpole | lazy vs instantaneous | Only 3/10 seeds for lazy; high variance (26.7, 15.1, 9.3) |
+| cartpole | lazy vs instantaneous | 10/10 seeds; lazy mean 13.05 vs ref 11.03; high variance (9.0–26.7) |
 | citeseer | noisy vs digital | Means: 0.184 vs 0.185; no advantage |
 | cora | schedule_free vs euclidean | Means: 0.224 vs 0.175; treatment higher but high variance |
 
@@ -32,7 +32,7 @@ Written 2026-12-22 from the TODO163 report
 
 ## What is still open
 
-1. **Rung 3 proper confirm** — For the 3 ladders, run with pre-registered `n_max` (computed from pilot variance) and full paired seed lists. Cartpole needs more seeds for lazy; citeseer needs more seeds for both arms; cora needs more to resolve variance.
+1. **Rung 3 proper confirm** — For the 3 ladders, run with pre-registered `n_max` (computed from pilot variance) and full paired seed lists. All 3 have 10/10 seeds now; all show high variance requiring larger n_max.
 
 2. **Rung 4 competitiveness** — At each arm's best declared box, compare against baseline algorithms (backprop, standard EqProp, etc.).
 
