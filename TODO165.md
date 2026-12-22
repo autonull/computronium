@@ -123,7 +123,7 @@ Launch `comp loop --gate coverage --results 5000 --results-dir results/exp --wor
 
 - [x] `comp doctor` exit 0; rung-2 target boxes legal.
 - [x] Rung 2 ladders complete for 4 targets; each has ≥1 point above bar.
-- [x] Rung 3 re-confirm: cora **positive** (34 seeds, d=0.816); dvs_gestures **negative** (d=0.000); citeseer **negative** (d=0.113); cartpole **negative** (d=0.104).
+- [x] Rung 3 re-confirm: cora **positive** (34 seeds, d=0.816); dvs_gestures, citeseer, cartpole **inconclusive coordinate results** at `n_max` (design could not resolve its margin; effects d=0.000/0.113/0.104 are open, not negatives — corrected per SEC, see TODO166).
 - [x] Rung 4 competitiveness: cora schedule_free **competitive** vs reference (d=0.484).
 - [x] Coverage gate run; FAIL (1623 legal, 1287 not_measured, 330 thin) — no progress.
 - [x] Reports regenerated (`docs/report/todo165/report.md`, `next-brief.md`); next brief written.
@@ -145,7 +145,7 @@ Launch `comp loop --gate coverage --results 5000 --results-dir results/exp --wor
 
 ### Remaining work
 
-- **Done in this plan:** SEC loop completed for all 4 rung-2 targets. Rung 2: all 4 above bar. Rung 3: only cora positive (d=0.816); others negative (d≈0.1). Rung 4: cora schedule_free competitive (d=0.484). graph_classification gap confirmed (only graph geometry works). dvs_gestures 0.15 not replicated. Coverage FAIL (no progress).
-- **Resolved as false positives:** cartpole lazy, citeseer noisy, dvs_gestures energy_minimization — rung 2 "above bar" was not reproducible at rung 3.
+- **Done in this plan:** SEC loop measured for all 4 rung-2 targets. Rung 2: all 4 above bar. Rung 3: cora positive (d=0.816); cartpole, citeseer, dvs_gestures reached `n_max` without a decision. Rung 4: cora schedule_free competitive (d=0.484). graph_classification gap confirmed (only graph geometry works). dvs_gestures 0.15 not replicated. Coverage FAIL (no progress).
+- **Kept open — inconclusive at `n_max` (not negatives, not falsified):** cartpole lazy (d=0.104, n=59, required n≈539), citeseer noisy (d=0.113, n=79, required n≈451), dvs_gestures energy_minimization (d=0.000, n_max≈6). Per SEC a rung-3 result at `n_max` without a decision is an inconclusive coordinate result; the next step is a defect probe, a better knob, or a higher-n design — a mechanism is never closed by a low cell. **Corrected in TODO166 (Pass 0) to fix the "negative/false positive" misapplication.**
 - **cora complete:** schedule_free confirmed rung 3 positive and rung 4 competitive.
-- **Deferred:** whole-grid coverage background loop; other tasks from TODO161 already above bar.
+- **Deferred:** whole-grid coverage background loop; TODO166 runs the next science program on the 29 reference-above-bar tasks.
