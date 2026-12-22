@@ -8,11 +8,11 @@ Written 2026-12-22 from the TODO164 report
 ### Rung 3 confirm — 1 positive, 1 negative, 1 inconclusive
 | task | treatment | n_max | seeds run | result |
 |---|---|---:|---:|---|
-| cartpole | lazy vs instantaneous | 59 | 2/59 | **Inconclusive** (time budget; lazy slow) |
+| cartpole | lazy vs instantaneous | 59 | 59/59 | **Negative** (d=0.104; combined n=69, d=0.121; needs n≈539) |
 | citeseer | noisy (noise=0.5) vs digital | 79 | 79/79 | **Negative** (d=0.113; combined n=89, d=0.132; needs n≈450) |
 | cora | schedule_free vs euclidean | 34 | 34/34 | **Positive** (d=0.917; combined n=44, d=0.816; p<0.001) |
 
-**Verdict**: Only cora's schedule_free update rule clears rung 3 decisively. Citeseer's noisy substrate shows no advantage. Cartpole's lazy dynamics needs more seeds but is too slow.
+**Verdict**: Only cora's schedule_free update rule clears rung 3 decisively. Citeseer's noisy substrate and cartpole's lazy dynamics show no meaningful advantage (d≈0.1). Both would need ~500+ seeds for 80% power. Not worth pursuing.
 
 ### graph_classification — architectural gap confirmed
 - Tier 1 (graph geometry): 96 cells all at exactly 0.6579 bar.
@@ -30,7 +30,7 @@ Written 2026-12-22 from the TODO164 report
 
 ## What is still open
 
-1. **Rung 3 cartpole** — Needs ~59 seeds for lazy dynamics but it's too slow (10s/cell). Options: optimize lazy dynamics, reduce max_steps, or accept inconclusive.
+1. **Rung 3 cartpole** — **Negative result** (59/59 seeds, d=0.104). Lazy dynamics no advantage over instantaneous; would need ~539 seeds for 80% power. Not worth pursuing.
 
 2. **Rung 3 citeseer** — **Negative result**. Noisy substrate (noise=0.5) shows no advantage over digital. Effect size d=0.113; would need ~450 seeds for 80% power. Not worth pursuing.
 

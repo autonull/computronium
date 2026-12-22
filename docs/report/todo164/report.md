@@ -31,12 +31,20 @@ Pre-registered `n_max` for 80% power (α=0.05, two-sided paired t-test) from pil
 
 ### cartpole — `dynamics=lazy` vs instantaneous (n_max=59)
 
-Only **2/59 seeds completed** for lazy (time budget); instantaneous seeds not run. **Inconclusive** — insufficient data.
+**59/59 seeds completed** (118 total rows).
 
-| system | seeds completed | mean_reward |
+| metric | lazy | instantaneous |
 |---|---:|---:|
-| lazy | 2 (11, 12) | 9.3, 9.4 |
-| instantaneous | 0 | — |
+| mean_reward | 16.38 | 15.15 |
+| std | 14.41 | 11.71 |
+| paired diff mean | 1.23 | — |
+| paired diff std | 11.89 | — |
+| Cohen d | 0.104 | — |
+| t-stat | 0.797 | — |
+
+**Combined (pilot 10 + rung 3 59 = 69)**: Cohen d=0.121, t=1.003, n_max for 80% power = **539**.
+
+**Result**: Lazy dynamics **no meaningful advantage** over instantaneous. Effect size tiny (d=0.104); would need ~539 seeds for 80% power. **Rung 3 negative**.
 
 ### citeseer — `substrate=noisy (noise=0.5)` vs digital (n_max=79)
 
@@ -118,7 +126,7 @@ No progress from TODO163 (was 1,287 not_measured).
 
 | item | TODO163 status | TODO164 resolution |
 |---|---|---|
-| Rung 3: cartpole | inconclusive (10 seeds) | **Inconclusive** (2/59 seeds; time budget) |
+| Rung 3: cartpole | inconclusive (10 seeds) | **Negative** (59/59 seeds; d=0.104, no advantage) |
 | Rung 3: citeseer | inconclusive (10 seeds) | **Negative** (79 seeds; d=0.113, no advantage) |
 | Rung 3: cora | inconclusive (10 seeds) | **Positive** (34 seeds; d=0.917, p<0.001) |
 | graph_classification Tier 1 | 96 cells at bar | **Tier 2: all non-graph geometries refused** |

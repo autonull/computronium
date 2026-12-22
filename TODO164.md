@@ -122,7 +122,7 @@ Launch `comp loop --gate coverage --results 2000 --results-dir results/exp --wor
 
 - [x] `comp doctor` exit 0; target cells legal.
 - [x] Rung 3 `n_max` pre-registered for 3 tasks (cartpole=59, citeseer=79, cora=34).
-- [x] Rung 3 confirm runs: cora **positive** (34/34 seeds, d=0.917); citeseer **negative** (79/79 seeds, d=0.113); cartpole **inconclusive** (2/59 seeds, time budget).
+- [x] Rung 3 confirm runs: cora **positive** (34/34 seeds, d=0.917); citeseer **negative** (79/79 seeds, d=0.113); cartpole **negative** (59/59 seeds, d=0.104).
 - [x] graph_classification Tier 2 explored (145 cells): tile/attention geometries all refused; only graph geometry works (0.6579) — **capability gap confirmed**.
 - [x] dvs_gestures star re-measured at current version (47 cells): best lazy=0.09, energy_minimization=0.06 — **0.15 not replicated**.
 - [x] Coverage gate run; FAIL (1623 legal, 1287 not_measured, 332 thin) — **no progress**.
@@ -146,8 +146,7 @@ Launch `comp loop --gate coverage --results 2000 --results-dir results/exp --wor
 
 ### Remaining work
 
-- **Done in this plan:** Rung 3 pre-registered and run (cora positive, citeseer negative, cartpole inconclusive); graph_classification Tier 2 confirms architectural gap (only graph geometry works); dvs_gestures star re-measure shows 0.15 not replicated (best 0.09); coverage gate recorded.
-- **Inconclusive:** cartpole rung 3 needs 59 seeds but lazy dynamics too slow (~10s/cell).
-- **Negative:** citeseer noisy substrate no advantage (d=0.113; needs ~450 seeds for 80% power).
+- **Done in this plan:** Rung 3 pre-registered and run (cora positive, citeseer negative, cartpole negative); graph_classification Tier 2 confirms architectural gap (only graph geometry works); dvs_gestures star re-measure shows 0.15 not replicated (best 0.09); coverage gate recorded.
+- **Negative:** cartpole lazy dynamics no advantage (d=0.104; needs ~539 seeds for 80% power); citeseer noisy substrate no advantage (d=0.113; needs ~450 seeds for 80% power).
 - **Positive:** cora schedule_free decisively beats euclidean (d=0.816, p<0.001) — ready for rung 4.
-- **Deferred to a later plan:** Rung 4 competitiveness for cora; whole-grid coverage background loop; graph_classification gap accepted; dvs_gestures discrepancy noted; cartpole rung 3 optimization or acceptance.
+- **Deferred to a later plan:** Rung 4 competitiveness for cora; whole-grid coverage background loop; graph_classification gap accepted; dvs_gestures discrepancy noted.
