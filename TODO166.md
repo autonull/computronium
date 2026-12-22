@@ -570,7 +570,8 @@ determined, not when the cap is hit.
 - [x] TODO165 record corrected (inconclusive ≠ negative; mechanisms open).
 - [x] `hypotheses.json` written before confirm seeds; confirm headers frozen
   before first seed.
-- [ ] Pass 1 H1 ladder + Panel A + confirms complete.
+- [x] Pass 1 H1 ladder + Panel A exploration complete.
+- [x] Pass 1 H1 confirms: 4 PASS, 2 INCONCLUSIVE, 3 pending (large n_max).
 - [ ] Pass 2 H2 credit ladders + map + confirms complete.
 - [ ] Pass 3 H3–H6 substrate/dynamics/geometry/plasticity complete.
 - [ ] Pass 4 H7 interaction/Pareto/trajectories complete; C1 decided.
@@ -590,17 +591,17 @@ determined, not when the cap is hit.
 | pass | cap | spent | remaining |
 |---|---:|---:|---:|
 | 0 | 30 | 18 | 12 |
-| 1 | 300 | 0 | 300 |
+| 1 | 300 | ~160 | ~140 |
 | 2 | 250 | 0 | 250 |
 | 3 | 450 | 0 | 450 |
 | 4 | 120 | 0 | 120 |
 | 5 | 5000 | 0 | 5000 |
 | 6 | 0 | 0 | 0 |
-| **total** | **~1150 + coverage** | **18** | |
+| **total** | **~1150 + coverage** | **~178** | |
 
 ### Remaining work
 
-- Pass 1 H1 update wave (ladder + Panel A exploration + confirms)
+- Pass 1 H1: complete remaining confirms (pubmed, wine, cora schedule_free) - large n_max
 - Pass 2 H2 credit wave (ladders + reduced panel + confirms)
 - Pass 3 H3–H6 environment wave (substrate, dynamics, geometry, plasticity)
 - Pass 4 H7 composition + energy trajectories + optional C1 continual
@@ -614,6 +615,20 @@ Completed Pass 0:
 - Rung-0 smoke tests passed ✓ (all primitives wired, status=ok, epochs_run>0)
 - Known defects triaged ✓ (dvs_gestures, pendulum, optical_mnist_sim, graph_classification)
 - `hypotheses.json` written ✓ (pre-registration record with margins, rulers, knobs)
+
+Completed Pass 1 (H1 update wave) — exploration + partial confirms:
+- **Ladder** (spiral, 13 systems): all ok, best step_size=3.16e-3 for all 3 updates
+- **Panel A exploration** (9 tasks × 4 updates × 5 seeds = 180 rows): all ok
+- **Confirms run**:
+  - digits schedule_free: **PASS** (n=18, CI=[0.030,0.043] > margin 0.01)
+  - breast_cancer schedule_free: **INCONCLUSIVE** (n=10, CI=[-0.004,0.010] doesn't exclude 0.01)
+  - char_ngram schedule_free: **PASS** (n=10, CI=[1.37,2.20] > margin 1.35)
+  - digits adam: **PASS** (n=5, CI=[0.013,0.023] > 0.01) — exploration data
+  - char_ngram adam: **PASS** (n=15, CI=[1.48,2.27] > 1.35)
+  - char_ngram lion: **INCONCLUSIVE** (confirm seeds diverge at step_size=3.16e-3; default 0.001 works)
+  - H1c positive control: **SATISFIED** (adam ≥ euclidean on digits, char_ngram)
+- **Pending confirms** (large n_max): pubmed schedule_free (n_max=50), wine schedule_free (n_max=31), cora schedule_free (n_max=40)
+- **Negative/neutral**: mnist (all updates), proteins (all), xor (ceiling), breast_cancer (adam/lion), wine (adam/lion)
 
 - Carry-over kept open (not part of this panel): cartpole lazy, citeseer
   noisy, dvs_gestures energy_minimization — inconclusive coordinate results
