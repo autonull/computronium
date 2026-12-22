@@ -703,6 +703,7 @@ class SystemConfig:
         # Geometry-Substrate compatibility
         self._validate_spatial_neuromorphic_geometry_substrate()
         self._validate_tile_mesh_sparse_substrate()
+        self._validate_tile_geometry_input_dim()
 
         # Special case validations
         self._validate_gradient_credit_beta_clamp()
@@ -1271,6 +1272,52 @@ class SystemConfig:
                 "with tile mesh geometry may benefit from structured sparsity (N:M or block) "
                 "for efficient matmul.",
                 self.substrate.sparsity,
+            )
+
+    def _validate_tile_geometry_input_dim(self) -> None:
+        """Refuse tile/tile_mesh geometry when input_dim creates excessive tiles.
+
+        For 'tile' (layered): creates ceil(input_dim / neurons_per_tile) input tiles.
+        For 'tile_mesh' (fixed mesh): uses tiles_per_layer input tiles, but the
+        input projection is (input_dim, tiles_per_layer * neurons_per_tile), which
+        becomes impractical for very large input_dim.
+
+        With default neurons_per_tile=8, an input_dim of 40960 (dvs_gestures) creates
+        5120 tiles for 'tile', which is infeasible. A reasonable limit is 200 input tiles.
+        """
+        if self.geometry.topology_type not in {"tile", "tile_mesh"}:
+            return
+
+        input_dim = self.geometry.input_dim
+        neurons_per_tile = self.geometry.neurons_per_tile or 8
+
+        if self.geometry.topology_type == "tile":
+            input_compression = self.geometry.input_compression or 0
+            effective_dim = input_compression if input_compression > 0 else input_dim
+            num_input_tiles = (effective_dim + neurons_per_tile - 1) // neurons_per_tile
+        else:  # tile_mesh
+            tiles_per_layer = self.geometry.tiles_per_layer or 4
+            num_input_tiles = tiles_per_layer
+            # Check input projection size for tile_mesh
+            input_proj_size = input_dim * tiles_per_layer * neurons_per_tile
+            # Practical limit: ~1M parameters for input projection
+            if input_proj_size > 1_000_000:
+                raise StructuralVoidError(
+                    f"geometry='tile_mesh' with input_dim={input_dim}, "
+                    f"tiles_per_layer={tiles_per_layer}, neurons_per_tile={neurons_per_tile} "
+                    f"creates an input projection of {input_proj_size:,} parameters, "
+                    f"exceeding the practical ceiling of 1,000,000. "
+                    f"Reduce input_dim or use 'tile' with input_compression."
+                )
+
+        # Measured ceiling: 200 input tiles (≈1600 neurons at 8/tile) is the practical limit
+        MAX_INPUT_TILES = 200
+        if num_input_tiles > MAX_INPUT_TILES:
+            raise StructuralVoidError(
+                f"geometry={self.geometry.topology_type!r} with input_dim={input_dim} "
+                f"and neurons_per_tile={neurons_per_tile} creates {num_input_tiles} input tiles, "
+                f"exceeding the practical ceiling of {MAX_INPUT_TILES}. "
+                f"Use input_compression or increase neurons_per_tile."
             )
 
     # --- Special Case Validations ---
