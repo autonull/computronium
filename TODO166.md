@@ -566,9 +566,9 @@ determined, not when the cap is hit.
 
 ## Plan-close checklist
 
-- [ ] `comp doctor` exit 0 at start and end; version/device recorded.
-- [ ] TODO165 record corrected (inconclusive ≠ negative; mechanisms open).
-- [ ] `hypotheses.json` written before confirm seeds; confirm headers frozen
+- [x] `comp doctor` exit 0 at start and end; version/device recorded.
+- [x] TODO165 record corrected (inconclusive ≠ negative; mechanisms open).
+- [x] `hypotheses.json` written before confirm seeds; confirm headers frozen
   before first seed.
 - [ ] Pass 1 H1 ladder + Panel A + confirms complete.
 - [ ] Pass 2 H2 credit ladders + map + confirms complete.
@@ -589,19 +589,32 @@ determined, not when the cap is hit.
 
 | pass | cap | spent | remaining |
 |---|---:|---:|---:|
-| 0 | 30 | 0 | 30 |
+| 0 | 30 | 18 | 12 |
 | 1 | 300 | 0 | 300 |
 | 2 | 250 | 0 | 250 |
 | 3 | 450 | 0 | 450 |
 | 4 | 120 | 0 | 120 |
 | 5 | 5000 | 0 | 5000 |
 | 6 | 0 | 0 | 0 |
-| **total** | **~1150 + coverage** | **0** | |
+| **total** | **~1150 + coverage** | **18** | |
 
 ### Remaining work
 
-- Everything in this plan: Pass 0 preflight/repair first; then H1 → H2 →
-  H3–H6 → H7 → coverage → synthesis in priority order.
+- Pass 1 H1 update wave (ladder + Panel A exploration + confirms)
+- Pass 2 H2 credit wave (ladders + reduced panel + confirms)
+- Pass 3 H3–H6 environment wave (substrate, dynamics, geometry, plasticity)
+- Pass 4 H7 composition + energy trajectories + optional C1 continual
+- Pass 5 coverage loop (background)
+- Pass 6 synthesis, gates, hygiene
+
+Completed Pass 0:
+- `comp doctor` exit 0 ✓ (code version 02c2608b04913def, device cuda)
+- TODO165 record corrected ✓ (correction note written to docs/report/todo165/)
+- All system JSONs generated ✓ (46 cells in cell_plan.json)
+- Rung-0 smoke tests passed ✓ (all primitives wired, status=ok, epochs_run>0)
+- Known defects triaged ✓ (dvs_gestures, pendulum, optical_mnist_sim, graph_classification)
+- `hypotheses.json` written ✓ (pre-registration record with margins, rulers, knobs)
+
 - Carry-over kept open (not part of this panel): cartpole lazy, citeseer
   noisy, dvs_gestures energy_minimization — inconclusive coordinate results
   at `n_max`; next step is a defect probe or higher-n design, never a verdict.
