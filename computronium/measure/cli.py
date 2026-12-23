@@ -1666,6 +1666,12 @@ def _parser() -> argparse.ArgumentParser:
         p.add_argument("--results-dir", default="results/exp")
         p.add_argument("--question", default=None)
         p.add_argument("--proposed-by", default="measure")
+        p.add_argument(
+            "--continual-tasks",
+            type=int,
+            default=0,
+            help="Number of continual tasks for segmented training (Schedule.continual_tasks)",
+        )
 
     measure = sub.add_parser("measure", help=COMMAND_HELP["measure"])
     _common(measure, task_required=True)
@@ -1701,12 +1707,6 @@ def _parser() -> argparse.ArgumentParser:
     )
     measure.add_argument(
         "--batch", default=None, help="ExperimentBatch id (resumes if present)"
-    )
-    measure.add_argument(
-        "--continual-tasks",
-        type=int,
-        default=0,
-        help="Number of continual tasks for segmented training (Schedule.continual_tasks)",
     )
 
     fix = sub.add_parser("fix", help=COMMAND_HELP["fix"])
