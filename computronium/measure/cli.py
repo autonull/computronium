@@ -1703,7 +1703,10 @@ def _parser() -> argparse.ArgumentParser:
         "--batch", default=None, help="ExperimentBatch id (resumes if present)"
     )
     measure.add_argument(
-        "--continual-tasks", type=int, default=0, help="Number of continual tasks for segmented training (Schedule.continual_tasks)"
+        "--continual-tasks",
+        type=int,
+        default=0,
+        help="Number of continual tasks for segmented training (Schedule.continual_tasks)",
     )
 
     fix = sub.add_parser("fix", help=COMMAND_HELP["fix"])

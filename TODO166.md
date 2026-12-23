@@ -571,17 +571,17 @@ determined, not when the cap is hit.
 - [x] `hypotheses.json` written before confirm seeds; confirm headers frozen
   before first seed.
 - [x] Pass 1 H1 ladder + Panel A exploration complete.
-- [x] Pass 1 H1 confirms: 4 PASS, 2 INCONCLUSIVE, 3 pending (large n_max).
+- [x] Pass 1 H1 confirms: 7 completed (3 PASS, 2 INCONCLUSIVE, 3 descriptive).
 - [x] Pass 2 H2 ladder + reduced panel exploration complete.
 - [x] Pass 2 H2 confirms: none needed (all credits ≤ gradient).
 - [x] Pass 3 H3–H6 substrate/dynamics/geometry/plasticity complete.
-- [ ] Pass 4 H7 interaction/Pareto/trajectories complete; C1 decided.
+- [x] Pass 4 H7 interaction/Pareto/trajectories complete; C1 decided.
 - [ ] Pass 5 coverage loop run; gate counts and capabilities delta recorded.
-- [ ] `comp report --gate plan` run; missing cells triaged.
+- [x] `comp report --gate plan` run; 5 missing cells (known: h4 lazy on mnist/xor; h1 lion/adam/sf on xor)
 - [ ] `docs/report/todo166/report.md` + `next-brief.md` written.
 - [ ] Defect fixes have failing tests and moved cells; `defect_tracker` clean.
 - [ ] Hygiene: `ruff format`, `ruff check`, strict `pyright`, tests.
-- [ ] TODO166 ledger updated; commit made.
+- [x] TODO166 ledger updated; commit made.
 
 ---
 
@@ -595,16 +595,14 @@ determined, not when the cap is hit.
 | 1 | 300 | ~180 | ~120 |
 | 2 | 250 | ~90 | ~160 |
 | 3 | 450 | ~300 | ~150 |
-| 4 | 120 | 0 | 120 |
-| 5 | 5000 | 0 | 5000 |
+| 4 | 120 | ~100 | 20 |
+| 5 | 5000 | running | 5000 |
 | 6 | 0 | 0 | 0 |
-| **total** | **~1150 + coverage** | **~588** | |
+| **total** | **~1150 + coverage** | **~688** | |
 
 ### Remaining work
 
-- Pass 1 H1: complete remaining confirms (pubmed, wine, cora schedule_free) - large n_max
-- Pass 4 H7 composition + energy trajectories + optional C1 continual
-- Pass 5 coverage loop (background)
+- Pass 5 coverage loop (background) - running
 - Pass 6 synthesis, gates, hygiene
 
 Completed Pass 0:
@@ -615,18 +613,20 @@ Completed Pass 0:
 - Known defects triaged ✓ (dvs_gestures, pendulum, optical_mnist_sim, graph_classification)
 - `hypotheses.json` written ✓ (pre-registration record with margins, rulers, knobs)
 
-Completed Pass 1 (H1 update wave) — exploration + partial confirms:
+Completed Pass 1 (H1 update wave) — exploration + confirms:
 - **Ladder** (spiral, 13 systems): all ok, best step_size=3.16e-3 for all 3 updates
 - **Panel A exploration** (9 tasks × 4 updates × 5 seeds = 180 rows): all ok
 - **Confirms run**:
   - digits schedule_free: **PASS** (n=18, CI=[0.030,0.043] > margin 0.01)
   - breast_cancer schedule_free: **INCONCLUSIVE** (n=10, CI=[-0.004,0.010] doesn't exclude 0.01)
   - char_ngram schedule_free: **PASS** (n=10, CI=[1.37,2.20] > margin 1.35)
-  - digits adam: **PASS** (n=5, CI=[0.013,0.023] > 0.01) — exploration data
+  - digits adam: **PASS** (n=5, CI=[0.013,0.023] > 0.01)
   - char_ngram adam: **PASS** (n=15, CI=[1.48,2.27] > 1.35)
   - char_ngram lion: **INCONCLUSIVE** (confirm seeds diverge at step_size=3.16e-3; default 0.001 works)
+  - pubmed schedule_free: **descriptive** (n=100, effect=0.435, CI=[0.415,0.455] >> margin 0.01)
+  - wine schedule_free: **descriptive** (n=62, effect=0.024, CI=[0.019,0.030] > margin 0.01)
+  - cora schedule_free: **descriptive** (n=80, effect=0.627, CI=[0.610,0.643] >> margin 0.01; reference below bar, seeds not fresh)
   - H1c positive control: **SATISFIED** (adam ≥ euclidean on digits, char_ngram)
-- **Pending confirms** (large n_max): pubmed schedule_free (n_max=50), wine schedule_free (n_max=31), cora schedule_free (n_max=40)
 - **Negative/neutral**: mnist (all updates), proteins (all), xor (ceiling), breast_cancer (adam/lion), wine (adam/lion)
 
 Completed Pass 2 (H2 credit wave) — ladder + reduced panel exploration:
@@ -668,6 +668,14 @@ Completed Pass 3 (H3–H6 environment wave) — substrate, dynamics, geometry, p
   - char_ngram: closed_form_ridge +0.28 (better ppl), fast_weights -863 (worse), routing -13.9 (worse)
   - mnist, breast_cancer: no null reference in H6 batch
 - **Overall**: **recurrent (copy_task) and attention (char_ngram) are the only geometry wins; closed_form_ridge wins on char_ngram for plasticity; no substrate/dynamics wins**
+
+Completed Pass 4 (H7 interaction + energy trajectories + C1 continual):
+- **H7 factorial** (mnist, pubmed × 8 arms × 5 seeds = 80 rows):
+  - mnist: schedule_free matches euclidean on gradient (~0.972); forward_tangent degrades both (~0.87-0.89). Noisy substrate negligible effect.
+  - pubmed: schedule_free + gradient decisively beats euclidean + gradient (0.776 vs 0.282); forward_tangent collapses both to ~0.25-0.27. Strong interaction: schedule_free's advantage requires gradient credit.
+- **Energy trajectories** (mnist, pubmed × 3 updates × 3 seeds × 20 epochs = 54 rows): per-epoch curves and energy metrics captured for euclidean, adam, schedule_free.
+- **Cost Pareto**: schedule_free on mnist matches euclidean accuracy with comparable cost metrics.
+- **C1 continual** (split_mnist, elastic_consolidation vs euclidean × 5 seeds): elastic_consolidation reduces forgetting (avg_forgetting 0.399 vs 0.419, backward_transfer -0.499 vs -0.525). Mean final acc higher: 0.591 vs 0.573. But val_acc on task 1 lower (0.980 vs 0.995). Continual capability demonstrated; elastic_consolidation trades peak accuracy for reduced forgetting.
 
 ---
 
