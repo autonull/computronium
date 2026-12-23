@@ -464,99 +464,59 @@ def generate_cell_plan(out_dir: Path):
     """Generate cell_plan.json declaring all campaign cells for the plan gate."""
     cells = []
 
+    def _load_systems(fname: str) -> list[Coordinate]:
+        path = out_dir / fname
+        if not path.exists():
+            return []
+        data = json.loads(path.read_text())
+        return [Coordinate.from_dict(s) for s in data.get("systems", [])]
+
+    def _add_cells(task: str, fname: str, kind: str = "explore"):
+        systems = _load_systems(fname)
+        for s in systems:
+            cells.append({
+                "task": task,
+                "system": _system_to_dict(s),
+                "kind": kind,
+            })
+
     # H1 ladder + Panel A + cora
-    cells.append({
-        "task": "spiral",
-        "systems_file": "h1_ladder.json",
-        "kind": "explore",
-    })
+    _add_cells("spiral", "h1_ladder.json")
     for task in [*PANEL_A_TASKS, ANCHOR_TASK]:
-        cells.append({
-            "task": task,
-            "systems_file": f"h1_{task}.json",
-            "kind": "explore",
-        })
+        _add_cells(task, f"h1_{task}.json")
 
     # H2 ladder + reduced panel
-    cells.append({
-        "task": "spiral",
-        "systems_file": "h2_ladder.json",
-        "kind": "explore",
-    })
+    _add_cells("spiral", "h2_ladder.json")
     for task in ["mnist", "digits", "pubmed", "breast_cancer", "xor", "char_ngram"]:
-        cells.append({
-            "task": task,
-            "systems_file": f"h2_{task}.json",
-            "kind": "explore",
-        })
+        _add_cells(task, f"h2_{task}.json")
 
     # H3 ladder + main + extension
-    cells.append({
-        "task": "spiral",
-        "systems_file": "h3_ladder.json",
-        "kind": "explore",
-    })
+    _add_cells("spiral", "h3_ladder.json")
     for task in ["mnist", "digits", "pubmed", "breast_cancer", "xor", "char_ngram"]:
-        cells.append({
-            "task": task,
-            "systems_file": f"h3_{task}.json",
-            "kind": "explore",
-        })
+        _add_cells(task, f"h3_{task}.json")
     for task in ["mnist", "breast_cancer", "spiral"]:
-        cells.append({
-            "task": task,
-            "systems_file": f"h3ext_{task}.json",
-            "kind": "explore",
-        })
+        _add_cells(task, f"h3ext_{task}.json")
 
     # H4 ladder + panel
-    cells.append({
-        "task": "spiral",
-        "systems_file": "h4_ladder.json",
-        "kind": "explore",
-    })
+    _add_cells("spiral", "h4_ladder.json")
     for task in ["mnist", "digits", "pubmed", "breast_cancer", "xor", "char_ngram"]:
-        cells.append({
-            "task": task,
-            "systems_file": f"h4_{task}.json",
-            "kind": "explore",
-        })
+        _add_cells(task, f"h4_{task}.json")
 
     # H5 panel
     for task in ["mnist", "char_ngram", "copy_task", "breast_cancer"]:
-        cells.append({
-            "task": task,
-            "systems_file": f"h5_{task}.json",
-            "kind": "explore",
-        })
+        _add_cells(task, f"h5_{task}.json")
 
     # H6 panel
     for task in ["mnist", "breast_cancer", "char_ngram"]:
-        cells.append({
-            "task": task,
-            "systems_file": f"h6_{task}.json",
-            "kind": "explore",
-        })
+        _add_cells(task, f"h6_{task}.json")
 
     # H7 factorial + trajectories
     for task in ["mnist", "pubmed"]:
-        cells.append({
-            "task": task,
-            "systems_file": f"h7_{task}.json",
-            "kind": "explore",
-        })
-        cells.append({
-            "task": task,
-            "systems_file": f"h7traj_{task}.json",
-            "kind": "explore",
-        })
+        _add_cells(task, f"h7_{task}.json")
+        _add_cells(task, f"h7traj_{task}.json")
 
     # C1 continual
-    cells.append({
-        "task": "split_mnist",
-        "systems_file": "c1_split_mnist.json",
-        "kind": "explore",
-    })
+    _add_cells("split_mnist", "c1_split_mnist.json")
 
     path = out_dir / "cell_plan.json"
     path.write_text(json.dumps({"cells": cells}, indent=2))

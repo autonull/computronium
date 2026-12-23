@@ -157,6 +157,7 @@ def _schedule(args: argparse.Namespace, task: str, seed: int) -> Schedule:
         param_budget=args.param_budget,
         device=args.device,
         backend=getattr(args, "backend", "auto"),
+        continual_tasks=args.continual_tasks,
     )
 
 
@@ -1700,6 +1701,9 @@ def _parser() -> argparse.ArgumentParser:
     )
     measure.add_argument(
         "--batch", default=None, help="ExperimentBatch id (resumes if present)"
+    )
+    measure.add_argument(
+        "--continual-tasks", type=int, default=0, help="Number of continual tasks for segmented training (Schedule.continual_tasks)"
     )
 
     fix = sub.add_parser("fix", help=COMMAND_HELP["fix"])
