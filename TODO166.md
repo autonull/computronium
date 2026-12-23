@@ -574,7 +574,7 @@ determined, not when the cap is hit.
 - [x] Pass 1 H1 confirms: 4 PASS, 2 INCONCLUSIVE, 3 pending (large n_max).
 - [x] Pass 2 H2 ladder + reduced panel exploration complete.
 - [x] Pass 2 H2 confirms: none needed (all credits ≤ gradient).
-- [ ] Pass 3 H3–H6 substrate/dynamics/geometry/plasticity complete.
+- [x] Pass 3 H3–H6 substrate/dynamics/geometry/plasticity complete.
 - [ ] Pass 4 H7 interaction/Pareto/trajectories complete; C1 decided.
 - [ ] Pass 5 coverage loop run; gate counts and capabilities delta recorded.
 - [ ] `comp report --gate plan` run; missing cells triaged.
@@ -594,17 +594,15 @@ determined, not when the cap is hit.
 | 0 | 30 | 18 | 12 |
 | 1 | 300 | ~180 | ~120 |
 | 2 | 250 | ~90 | ~160 |
-| 3 | 450 | 0 | 450 |
+| 3 | 450 | ~300 | ~150 |
 | 4 | 120 | 0 | 120 |
 | 5 | 5000 | 0 | 5000 |
 | 6 | 0 | 0 | 0 |
-| **total** | **~1150 + coverage** | **~288** | |
+| **total** | **~1150 + coverage** | **~588** | |
 
 ### Remaining work
 
 - Pass 1 H1: complete remaining confirms (pubmed, wine, cora schedule_free) - large n_max
-- Pass 2 H2: confirms (none positive; all credits ≤ gradient; ladder done)
-- Pass 3 H3–H6 environment wave (substrate, dynamics, geometry, plasticity)
 - Pass 4 H7 composition + energy trajectories + optional C1 continual
 - Pass 5 coverage loop (background)
 - Pass 6 synthesis, gates, hygiene
@@ -643,6 +641,33 @@ Completed Pass 2 (H2 credit wave) — ladder + reduced panel exploration:
   - char_ngram: all negative (forward_tangent -15.5 ppl, local_goodness -21.7 ppl, pepita +0.9 ppl CI=[0.6,1.1] doesn't clear 1.35, random_projections -15.2 ppl)
 - **Refusals confirmed**: thermodynamic_contrast refused on all vision/tabular; local_goodness/pepita refused on pubmed (graph)
 - **No confirms needed** — all directions negative/neutral
+
+Completed Pass 3 (H3–H6 environment wave) — substrate, dynamics, geometry, plasticity:
+- **H3 Substrate (main: noisy, ternary, sparse vs digital; 4 tasks with ref)**:
+  - digits: noisy 0.000, ternary -0.033, sparse -0.040
+  - pubmed: noisy/ternary/sparse all -0.073
+  - xor: all 0.000 (ceiling)
+  - char_ngram: noisy -0.010, ternary -7.45 (divergent), sparse -2.28
+  - breast_cancer: noisy 0.000, ternary/sparse ~0.000 (main batch)
+  - **No substrate beats digital** on any task
+- **H3 Extension (breast_cancer: analog, memristive, optical, quantum vs digital)**:
+  - analog +0.003, memristive -0.006, optical -0.003, quantum -0.003 — all negligible
+- **H4 Dynamics (energy_minimization, lazy vs instantaneous)**:
+  - digits: EM -0.085, lazy -0.083
+  - breast_cancer: EM -0.009, lazy -0.009
+  - xor: EM 0.000, lazy 0.000 (ceiling)
+  - char_ngram: EM/lazy catastrophically divergent (huge ppl)
+  - mnist: EM -0.011
+  - **No dynamics beats instantaneous** on any task
+- **H5 Geometry (alternative vs feedforward)**:
+  - copy_task: recurrent +0.15 to +0.25, attention +0.02 to +0.04, ntm -0.07 to +0.04
+  - char_ngram: attention -2.3 to -2.7 (better ppl), recurrent +0.1 to +1.9, ntm +0.6 to +1.1
+  - **recurrent beats feedforward on copy_task; attention beats on char_ngram**
+  - mnist, breast_cancer: no feedforward reference in H5 batch
+- **H6 Plasticity (alternative vs null)**:
+  - char_ngram: closed_form_ridge +0.28 (better ppl), fast_weights -863 (worse), routing -13.9 (worse)
+  - mnist, breast_cancer: no null reference in H6 batch
+- **Overall**: **recurrent (copy_task) and attention (char_ngram) are the only geometry wins; closed_form_ridge wins on char_ngram for plasticity; no substrate/dynamics wins**
 
 ---
 
