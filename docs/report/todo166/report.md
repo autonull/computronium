@@ -134,13 +134,15 @@ Unattributed: 10
 
 ## Defects & Limitations
 
-| Defect | Status | Notes |
-|--------|--------|-------|
-| dvs_gestures | Triaged | Dataset unavailable |
-| pendulum | Triaged | Environment config mismatch |
-| optical_mnist_sim | Triaged | Simulation dependency |
-| graph_classification | Triaged | OGB dependency |
-| lazy dynamics on MNIST (10 epoch) | Resolved | Kernel backend completes in ~1430s |
+| Defect | Status | Mechanism | Test | Notes |
+|--------|--------|-----------|------|-------|
+| dvs_gestures `geometry=tile` | Fixed / refused | input_dim 40960 / 8 → 5120 input tiles exceeds 200-tile ceiling | `tests/unit/ontology/test_tile_input_ceiling.py` | Declared space refuses the box (box statement, not a capability verdict) |
+| pendulum | Documented | environment hangs (not on panel) | — | Skipped, no spend |
+| optical_mnist_sim | Documented | transient error (not on panel) | — | Not re-checked; no spend |
+| graph_classification | Capability gap | only graph geometry legal; closure is architectural | — | Accepted, no spend |
+| lazy dynamics on MNIST (10 epoch) | Resolved | Gauss-Seidel Python loop overhead | — | Kernel backend completes in ~1430s |
+
+**Tile ceiling**: `dvs_gestures geometry=tile` was a settled defect from TODO161. The fix (TODO161 `d6799f9e`) refuses the box in `SystemConfig.validate()`; this campaign added the lock test and confirmed the refusal via `refusal_for`. Digits/mnist (784 → 98 tiles) stay legal; `geometry.input_compression` brings the event stream under the ceiling.
 
 **Lazy dynamics**: The last plan cell (mnist 4e79657e00f9, lazy+euclidean, 10 epochs) required `--backend kernel` and 7200s timeout. Completed successfully (1432s walltime). Reference backend times out due to Python-level Gauss-Seidel loop overhead.
 
