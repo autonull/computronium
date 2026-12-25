@@ -506,6 +506,8 @@ class StateDynamicsConfig:
         step_size: float = settle_step_default("lazy"),
         beta: float = 0.5,
         track_free_energy_per_iter: bool = False,
+        compiled: bool = True,
+        compiled_chunk_size: int = 5,
         max_energy: float = 1e6,
     ) -> StateDynamicsConfig:
         """Sequential (Gauss–Seidel) EqProp settle — lazy per-layer activation.
@@ -514,6 +516,11 @@ class StateDynamicsConfig:
         systematically fewer sweeps: layers update one at a time per sweep,
         each reading its freshest neighbors. Layer-structured geometry
         required (fail-loud otherwise); no momentum.
+
+        ``compiled`` runs the sweep chunk under ``torch.compile`` on a digital
+        feedforward stack (gated by the lazy compiled-settle lock); other
+        substrates, pool contexts, graph geometries and per-step telemetry
+        fall back to the eager loop.
         """
         return cls(
             dynamics_type="lazy",
@@ -524,6 +531,8 @@ class StateDynamicsConfig:
             beta=beta,
             momentum=0.0,
             track_free_energy_per_iter=track_free_energy_per_iter,
+            compiled=compiled,
+            compiled_chunk_size=compiled_chunk_size,
             max_energy=max_energy,
         )
 
@@ -3745,26 +3754,29 @@ class LazyStateDynamics(_SettleTelemetry):
         beta = self.config.beta if target is not None else 0.0
 
         self._note_settle_start()
-        delta_box = SettleIterate(0.0)
+        if self._compiled_eligible(geometry, substrate, on_step, pool, kwargs, x):
+            acts = self._settle_compiled(acts, params, beta, target)
+        else:
+            delta_box = SettleIterate(0.0)
 
-        def _sweep(sweep: int) -> None:
-            delta_box.value = self._run_sweep(
-                acts, weights, biases, activations, params, op, beta, target, pool
+            def _sweep(sweep: int) -> None:
+                delta_box.value = self._run_sweep(
+                    acts, weights, biases, activations, params, op, beta, target, pool
+                )
+
+            def _observe(sweep: int) -> bool:
+                if on_step is not None:
+                    on_step(sweep, delta_box.value)
+                if sweep >= self.config.convergence_start:
+                    self._activation_cache[sweep] = [a.clone() for a in acts]
+                    if delta_box.value < self.config.convergence_threshold:
+                        self._mark_converged(sweep)
+                        return True
+                return False
+
+            self._settle_steps_used = run_settle_loop(
+                _sweep, max_steps=self.config.max_steps, after_step=_observe
             )
-
-        def _observe(sweep: int) -> bool:
-            if on_step is not None:
-                on_step(sweep, delta_box.value)
-            if sweep >= self.config.convergence_start:
-                self._activation_cache[sweep] = [a.clone() for a in acts]
-                if delta_box.value < self.config.convergence_threshold:
-                    self._mark_converged(sweep)
-                    return True
-            return False
-
-        self._settle_steps_used = run_settle_loop(
-            _sweep, max_steps=self.config.max_steps, after_step=_observe
-        )
         return _create_output_state(
             state,
             output=acts[-1],
@@ -3772,6 +3784,75 @@ class LazyStateDynamics(_SettleTelemetry):
             nudged_state=acts if target is not None else None,
             activations=acts,
         )
+
+    def _compiled_eligible(
+        self,
+        geometry: Geometry,
+        substrate: Substrate,
+        on_step: Callable[[int, float], None] | None,
+        pool: PoolContext | None,
+        kwargs: dict[str, object],
+        x: Tensor,
+    ) -> bool:
+        """Whether the chunked compiled Gauss-Seidel path reproduces the eager path.
+
+        The compiled chunk inlines the digital feedforward operator, ignores
+        pooling, and pays a compile cost that only GPU runs amortise (measured
+        on CPU: torch.compile is ~2.4x slower than the eager loop at demo
+        scale). Everything else falls back to the eager loop.
+        """
+        return (
+            self.config.compiled
+            and x.device.type == "cuda"
+            and on_step is None
+            and not kwargs
+            and pool is None
+            and type(substrate).__name__ == "DigitalSubstrate"
+            and not getattr(geometry, "accepts_graph_kwargs", False)
+            and not self.config.track_free_energy_per_iter
+        )
+
+    def _settle_compiled(
+        self,
+        acts: list[Tensor],
+        params: LayeredParams,
+        beta: float,
+        target: Tensor | None,
+    ) -> list[Tensor]:
+        """Chunked compiled settle with a per-chunk convergence check."""
+        from computronium.ontology._settle_kernel import _compiled_lazy_settle_chunk
+
+        max_steps = self.config.max_steps
+        chunk = max(1, min(self.config.compiled_chunk_size, max_steps))
+        steps = 0
+        while steps < max_steps:
+            run = min(chunk, max_steps - steps)
+            acts, previous = _compiled_lazy_settle_chunk(
+                acts,
+                params.weights,
+                params.biases,
+                params.activations,
+                self.config.step_size,
+                beta,
+                target,
+                run,
+                params.residual,
+                self.config.max_energy,
+            )
+            steps += run
+            sweep = steps - 1
+            if sweep < self.config.convergence_start:
+                continue
+            self._activation_cache[sweep] = [a.clone() for a in acts]
+            deltas = torch.stack([
+                torch.dist(acts[k], previous[k], p=float("inf"))
+                for k in range(1, len(acts))
+            ])
+            if deltas.max().item() < self.config.convergence_threshold:
+                self._mark_converged(sweep)
+                break
+        self._settle_steps_used = steps
+        return acts
 
     def _run_sweep(
         self,
@@ -3786,7 +3867,7 @@ class LazyStateDynamics(_SettleTelemetry):
         pool: PoolContext | None = None,
     ) -> float:
         """Run one Gauss-Seidel sweep and return max delta."""
-        max_delta = 0.0
+        max_delta: Tensor | None = None
         if self.config.max_energy > 0:
             acts[:] = _clamp_activation_norms(acts, self.config.max_energy)
         max_layer_norm = (
@@ -3803,9 +3884,8 @@ class LazyStateDynamics(_SettleTelemetry):
                 ),
                 max_layer_norm,
             )
-            max_delta = max(
-                max_delta, torch.dist(h_new, acts[i + 1], p=float("inf")).item()
-            )
+            delta = torch.dist(h_new, acts[i + 1], p=float("inf"))
+            max_delta = delta if max_delta is None else torch.maximum(max_delta, delta)
             acts[i + 1] = h_new
 
         # Update output layer
@@ -3813,10 +3893,11 @@ class LazyStateDynamics(_SettleTelemetry):
             self._update_output_layer(acts, weights, biases, beta, target, op, pool),
             max_layer_norm,
         )
-        max_delta = max(max_delta, torch.dist(out, acts[-1], p=float("inf")).item())
+        delta = torch.dist(out, acts[-1], p=float("inf"))
+        max_delta = delta if max_delta is None else torch.maximum(max_delta, delta)
         acts[-1] = out
 
-        return max_delta
+        return float(max_delta.item()) if max_delta is not None else 0.0
 
     def _update_hidden_layer(
         self,

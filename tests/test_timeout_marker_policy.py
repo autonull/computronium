@@ -103,6 +103,10 @@ KNOWN_LONG: tuple[tuple[str, int], ...] = (
         "tests/integration/test_domains.py::test_default_vision_transforms_serve_the_cached_tensors",
         300,
     ),
+    (
+        "tests/integration/test_lazy_compiled_settle.py::test_compiled_lazy_matches_eager_on_cuda",
+        300,
+    ),
     ("tests/integration/test_quickstart.py::test_backprop_vs_eqprop_mnist", 600),
     (
         "tests/integration/test_routing_evaluate_cell.py::test_a_routing_cell_trains_through_evaluate_cell",

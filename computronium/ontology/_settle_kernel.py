@@ -749,3 +749,75 @@ def _layered_settle_loop_quantum(
 
 
 _compiled_layered_settle_quantum = compile_settle(_layered_settle_loop_quantum)
+
+
+def _lazy_clamp_layer(tensor: Tensor, max_norm: float) -> Tensor:
+    """Per-sample norm clamp (same arithmetic as ``_clamp_layer_norm``)."""
+    norms = tensor.norm(dim=-1, keepdim=True)
+    scale = (max_norm / (norms + 1e-8)).clamp(max=1.0)
+    return tensor * scale
+
+
+def _lazy_settle_chunk(  # ruff: ignore[too-many-arguments, too-many-positional-arguments] - mirrors the sweep's fields
+    acts: list[Tensor],
+    weights: tuple[Tensor, ...],
+    biases: tuple[Tensor | None, ...],
+    activations: tuple[torch.nn.Module, ...],
+    step_size: float,
+    beta: float,
+    target: Tensor | None,
+    n_steps: int,
+    residual: bool,
+    max_energy: float,
+) -> tuple[list[Tensor], list[Tensor]]:
+    """Chunked compiled Gauss-Seidel settle (digital feedforward).
+
+    Mirrors ``LazyStateDynamics._run_sweep`` step for step — sweep-start
+    energy clamp, per-layer in-place Gauss-Seidel hidden update, bounded
+    norm guard, residual skip and per-step output nudge — for a fixed chunk
+    of ``n_steps`` sweeps. Returns the final activations and the activations
+    at the start of the chunk's last sweep, so the driver's convergence delta
+    is that sweep's delta (not a chunk-boundary delta).
+    """
+    max_layer_norm = (
+        (2.0 * max_energy / max(1, len(acts) - 1)) ** 0.5 if max_energy > 0 else 0.0
+    )
+    prev = list(acts)
+    for _ in range(n_steps):
+        if max_energy > 0:
+            acts = [_lazy_clamp_layer(a, max_layer_norm) for a in acts]
+        prev = list(acts)
+        cur = list(acts)
+        for i in range(len(cur) - 2):
+            pre = cur[i] @ weights[i].T
+            b = biases[i]
+            if b is not None:
+                pre = pre + b
+            total = pre + cur[i + 2] @ weights[i + 1]
+            if residual and i > 0 and cur[i].shape == cur[i + 1].shape:
+                total = total + cur[i]
+            target_h = activations[i](total) if i < len(activations) else total
+            h_new = cur[i + 1] + step_size * (target_h - cur[i + 1])
+            if max_layer_norm > 0:
+                finite = torch.nan_to_num(
+                    h_new, nan=0.0, posinf=max_layer_norm, neginf=-max_layer_norm
+                )
+                h_new = _lazy_clamp_layer(finite, max_layer_norm)
+            cur[i + 1] = h_new
+        out = cur[-2] @ weights[-1].T
+        b = biases[-1]
+        if b is not None:
+            out = out + b
+        if beta > 0 and target is not None:
+            out = out + beta * (_one_hot(target, out) - out)
+        if max_layer_norm > 0:
+            finite = torch.nan_to_num(
+                out, nan=0.0, posinf=max_layer_norm, neginf=-max_layer_norm
+            )
+            out = _lazy_clamp_layer(finite, max_layer_norm)
+        cur[-1] = out
+        acts = cur
+    return acts, prev
+
+
+_compiled_lazy_settle_chunk = compile_settle(_lazy_settle_chunk)
