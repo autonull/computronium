@@ -216,6 +216,50 @@ def _run_training(
     return trainer, history
 
 
+def _consolidate_continual_boundary(cell: object) -> None:
+    """Close the current sub-task on a 6-axis update rule that supports it."""
+    system = getattr(cell, "system", None)
+    update = getattr(system, "update", None)
+    params = getattr(getattr(system, "geometry", None), "params", None)
+    consolidate = getattr(update, "consolidate", None)
+    if callable(consolidate) and params is not None:
+        consolidate(params)
+    start_task = getattr(update, "start_task", None)
+    if callable(start_task):
+        start_task()
+
+
+def _create_continual_trainer(
+    trainer_class: type[SystemTrainer],
+    cell: Any,
+    task: Any,
+    config: SystemTrainerConfig,
+    resume_checkpoint_path: str | None,
+    checkpoint_callback: Callable | None,
+    setup_lock: Any,
+    setter: Callable[[int], object],
+) -> SystemTrainer:
+    setter(0)
+    if setup_lock is None:
+        return _create_trainer(
+            trainer_class,
+            cell,
+            task,
+            config,
+            resume_checkpoint_path,
+            checkpoint_callback,
+        )
+    with setup_lock:
+        return _create_trainer(
+            trainer_class,
+            cell,
+            task,
+            config,
+            resume_checkpoint_path,
+            checkpoint_callback,
+        )
+
+
 def _run_continual_training(
     trainer_class: type[SystemTrainer],
     cell: Any,
@@ -248,27 +292,16 @@ def _run_continual_training(
         )
     count = schedule.continual_tasks
     limit = schedule.batch_limit or None
-    if setup_lock is None:
-        setter(0)
-        trainer = _create_trainer(
-            trainer_class,
-            cell,
-            task,
-            config,
-            resume_checkpoint_path,
-            checkpoint_callback,
-        )
-    else:
-        with setup_lock:
-            setter(0)
-            trainer = _create_trainer(
-                trainer_class,
-                cell,
-                task,
-                config,
-                resume_checkpoint_path,
-                checkpoint_callback,
-            )
+    trainer = _create_continual_trainer(
+        trainer_class,
+        cell,
+        task,
+        config,
+        resume_checkpoint_path,
+        checkpoint_callback,
+        setup_lock,
+        setter,
+    )
 
     val_providers: dict[int, Any] = {}
 
@@ -298,6 +331,8 @@ def _run_continual_training(
                 setter(earlier)
                 trainer.val_data = _val_provider(earlier)
                 matrix[earlier][sub] = float(trainer.validate()["val_acc"])
+            if sub + 1 < count:
+                _consolidate_continual_boundary(cell)
     except EvaluationError:
         raise
     except Exception as exc:

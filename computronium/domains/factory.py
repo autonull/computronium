@@ -808,6 +808,13 @@ def create_task(  # ruff: ignore[too-many-return-statements, complex-structure, 
             return SplitMNIST(
                 name=task_name, device=str(device), quick_mode=quick_mode, **kwargs
             )
+        case "permuted_mnist":
+            from computronium.domains.vision import PermutedMNIST
+
+            kwargs.setdefault("task_id", 0)
+            return PermutedMNIST(
+                name=task_name, device=str(device), quick_mode=quick_mode, **kwargs
+            )
         case "copy_task":
             return CopyTask(
                 name=task_name, device=str(device), quick_mode=quick_mode, **kwargs

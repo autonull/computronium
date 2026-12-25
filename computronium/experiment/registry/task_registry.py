@@ -451,6 +451,38 @@ TASK_ENRICHMENTS: dict[str, TaskSpecEnriched] = {
         tags=("vision", "mnist", "continual", "classification"),
         description="Split-MNIST (5 binary tasks, batch-1 continual setting)",
     ),
+    "permuted_mnist": TaskSpecEnriched(
+        name="permuted_mnist",
+        domain=DomainType.VISION,
+        task_families=("vision", "continual"),
+        input_shape=(1, 28, 28),
+        output_dim=10,
+        cost_class=CostClass.MEDIUM,
+        primary_objective="validation_accuracy",
+        objectives=(
+            TaskObjective(
+                "validation_accuracy",
+                "maximize",
+                "minmax",
+                1.0,
+                True,
+                "val_acc",
+                "task",
+            ),
+            TaskObjective(
+                "validation_loss", "minimize", "log", 0.5, True, "val_loss", "task"
+            ),
+            TaskObjective(
+                "walltime_total", "minimize", "minmax", 0.3, True, "walltime_s", "cost"
+            ),
+        ),
+        geometry_hint="feedforward",
+        typical_batch_size=64,
+        typical_lr=1e-3,
+        resolution=1_000,
+        tags=("vision", "mnist", "continual", "classification"),
+        description="Permuted-MNIST (fixed pixel permutations, continual setting)",
+    ),
     "fashion_mnist": TaskSpecEnriched(
         name="fashion_mnist",
         domain=DomainType.VISION,

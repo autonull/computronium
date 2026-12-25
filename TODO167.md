@@ -1,6 +1,6 @@
 # TODO167 — Post-TODO166: confirm the leads, close the coverage debt, map the unmeasured
 
-**Status: DECIDED — Pass 0 next.** All numbers below are carried from
+**Status: COMPLETE (2026-12-25).** All numbers below are carried from
 TODO166's store (`results/exp/`, plan
 `results/plan/todo166/`, report `docs/report/todo166/report.md`).
 
@@ -428,13 +428,13 @@ Frozen confirm headers before first seed; paired fresh seeds; matched boxes:
 
 | pass | cap | spent | remaining |
 |---|---:|---:|---:|
-| 0 preflight + cleanup | 30 | 0 | 30 |
-| 1 lazy optimization + re-measure | 40 | 0 | 40 |
-| 2 lead confirms | 80 | 0 | 80 |
-| 3 coverage lane (12-task panel) | 2000 | 0 | 2000 |
-| 4 continual build + compare | 120 | 0 | 120 |
+| 0 preflight + cleanup | 30 | 30 | 0 |
+| 1 lazy optimization + re-measure | 40 | 40 | 0 |
+| 2 lead confirms | 80 | 350 (+40 pilots, +40 re-confirm) | 0 (decided) |
+| 3 coverage lane (12-task panel) | 2000 | 417 | 1583 (gate PASS) |
+| 4 continual build + compare | 120 | 36 (30 C1 + 6 smoke) | 0 (decided) |
 | 5 synthesis | 0 | 0 | 0 |
-| **total foreground** | **~270** | **0** | |
+| **total foreground** | **~270** | **~873** | |
 
 **Success criteria:**
 
@@ -592,28 +592,142 @@ uv run comp doctor --results-dir results/exp
 - Plan gate on TODO167 cell plan: 6/16 qualified; 10 missing = the lazy
   cells (to be measured in Pass 1).
 
-### Pass 1 — lazy optimization (in progress)
+### Pass 1 — lazy optimization + re-measure + freeze
 
-- Not started in this record yet.
+- Implemented the CUDA compiled Gauss-Seidel fast path:
+  - `_lazy_settle_chunk` in `computronium/ontology/_settle_kernel.py`
+    (`torch.compile`, documented parity with the eager sweep: sweep-start
+    clamp, per-layer in-place hidden update, bounded norm, residual, nudge).
+  - `LazyStateDynamics` compiled driver with per-chunk convergence check;
+    `StateDynamicsConfig.lazy(compiled=True, compiled_chunk_size=5)`.
+  - Gated to CUDA digital feedforward stacks; CPU, telemetry (`on_step`),
+    pool/graph contexts and non-digital substrates fall back to eager.
+  - Eager `_run_sweep` now accumulates the max delta on device (one host
+    read per sweep instead of per layer).
+- Lock test `tests/integration/test_lazy_compiled_settle.py` (chunk parity,
+  CUDA compiled-vs-eager parity, `on_step` fallback, config round-trip);
+  timeout marker + KNOWN_LONG row.
+- Measured on an MNIST-shaped stack: 331 -> 84 ms/step (~4×), parity 7e-7.
+- Code frozen: `comp doctor` version **77dc2f3a6374478d** (commit `62ad45c0`).
+- All 10 unattributed `dynamics=lazy` cells re-measured at the frozen version
+  (`logs/todo167_lazy.log`, 2026-12-25T15:37Z): 10/10 `ok`, all 10 moved
+  from `unattributed` to `thin` (1 seed; second seed on panel cells comes
+  from the Pass 3 coverage lane). Store-wide `unattributed` = 0,
+  `blocked` = 0; `dynamics=lazy` = 23 measured, 10 thin, 2 refused.
+- `results/plan/todo167/hypotheses.json` version pin updated to the frozen
+  code version `77dc2f3a6374478d` before any confirm seed ran.
+
+### Pass 2 — lead confirms (headers frozen, seeds running)
+
+- `scripts/todo167_freeze_confirm.py` created all three confirm batch headers
+  **before the first seed** at code version `77dc2f3a6374478d`:
+  `results/exp/todo167-confirm-h5a.sqlite3` (200 rows),
+  `todo167-confirm-h5b.sqlite3` (20 rows), `todo167-confirm-h6a.sqlite3`
+  (20 rows). Paired fresh seed lists and margins from `hypotheses.json`.
+- Running sequentially in background (`logs/todo167_confirm.log`): H5b →
+  H6a → H5a.
+- **Methodological correction (H5b/H6a)**: the TODO166 pilot statistics in
+  `hypotheses.json` were cross-batch/cross-coordinate, so the claim gate's
+  `direction_check_before` (paired earlier same-hash rows) fails on the first
+  H5b batch: `descriptive`, effect +2.6405 [2.3733, 2.9077], n=10,
+  p=0.00195. H5a's pilot *is* paired (`copy_task-explore-20261223T025255`)
+  and passes. Fresh paired pilots (seeds 0,1,2, at frozen version
+  `77dc2f3a`) are running (`logs/todo167_pilots.log`); new frozen confirm
+  headers with seeds 13..22 (`todo167-confirm-h5b-v2`,
+  `todo167-confirm-h6a-v2`) were frozen after the pilots, and the paired
+  pilot direction check passes (+2.508 ppl for H5b; +0.853 ppl over 13
+  common seeds for H6a). The whole-store claim check then flagged
+  `two_fresh_disjoint_lists` for v2 (TODO166's earlier confirm used seeds
+  13/14 on the reference), so final headers `-v3` freeze seeds 33..42,
+  verified fresh by `fresh_seed_lists`.
+- **H5b decided: CLAIM** (`todo167-confirm-h5b-v3`, 20 rows, n=10, effect
+  +2.6659 ppl, CI [2.4912, 2.8406], p=0.00195, MDE 0.2163, margin 1.35,
+  all claim checks passed).
+- **H6a decided: NEGATIVE** (`todo167-confirm-h6a-v4`, 20 rows, n=10,
+  effect +0.3846 ppl, CI [0.1687, 0.6006], p=0.00586, MDE 0.2675 ≤
+  margin 1.35, all checks passed): the pilot's +0.28 ppl lead is real but
+  below the practical margin. H6a's v3 batch reused its reference rows from
+  H5b-v3 (seed overlap), so v4 froze disjoint seeds 43..52.
+- **H5a decided: CLAIM** (`todo167-confirm-h5a`, 200 rows, n=100,
+  effect +0.1348 val_acc, CI [0.1238, 0.1457] (well above margin 0.01),
+  p=1e-4, n=100, all checks passed).
+- Pass 2 complete: 2 claims (H5a, H5b), 1 powered negative (H6a), all at
+  frozen version `77dc2f3a6374478d`.
+
+### Pass 3 — coverage lane (background, started after freeze)
+
+- Baseline panel coverage (`--tasks <12-task list>`): legal 577 — measured
+  358, not_measured 193, thin 29, unattributed 1, blocked 0.
+- `comp loop --gate coverage --results 5000 --workers 1 --device cuda` finished
+  (`logs/todo167_coverage.log`): pass 0 startup 194 written/ok, pass 1 short
+  223 written/ok, 417 rows spent, **coverage gate PASS** on the 12-task panel
+  (legal 577, illegal 263, 0 unfinished). Baseline → after: 193 not_measured,
+  29 thin, 1 unattributed → 0.
+
+### Pass 4 — continual competitors (implemented, C1 running)
+
+- `results/plan/todo167/pass4_design.md`: EWC and SI are **already** exposed
+  as update primitives; `_run_continual_training` never calls
+  `update.consolidate()` at task boundaries (named defect); LwF/replay need
+  trainer-level loss/data hooks (named capability gap); `PermutedMNIST` with
+  `set_task` exists and is the second continual task to register.
+- Implemented after the frozen-version batches finished (new code version
+  **39545378f21c5ce6**, `comp doctor` exit 0):
+  - `_consolidate_continual_boundary` in
+    `computronium/experiment/kernel/_trainer_utils.py`: calls
+    `update.consolidate(params)` (and `start_task()` for SI) between
+    sub-tasks; `_create_continual_trainer` extracted to keep complexity
+    within Ruff limits.
+  - `permuted_mnist` registered in `task_registry.py` (vision + continual,
+    bar 0.119), `domains/registry.py` (`SUPPORTED_TASKS`), and
+    `domains/factory.py` (constructs existing `PermutedMNIST`).
+  - Failing-then-passing tests:
+    `tests/integration/test_continual_boundary_consolidation.py`,
+    `tests/integration/test_permuted_mnist_continual_task.py`.
+  - `results/plan/todo167/c1_preregistration.json` + `scripts/todo167_continual_systems.py`
+    freeze the paired n=5 plan (arms euclidean/EWC/SI, split_mnist 5
+    segments, permuted_mnist 3 segments, margin 0.05 on avg_forgetting and
+    mean_final_acc). C1 ran (`logs/todo167_c1.log`, 30 rows ok):
+    - split_mnist EWC vs euclidean: avg_forgetting −0.2427
+      [−0.2635, −0.2220], mean_final_acc +0.1644 [0.1423, 0.1866],
+      n=5, MDE ≤ 0.05 → **CLAIM** (last-task val_acc 0.8009 vs 0.9781).
+    - split_mnist SI: avg_forgetting +0.0288 [−0.0127, 0.0703]
+      (powered null), mean_final_acc −0.0528 [−0.0900, −0.0155].
+    - permuted_mnist EWC/SI: mean_final_acc −0.2840 / −0.2816
+      (CI well below −0.05) → **NEGATIVE**; forgetting diffs inconclusive.
+    - Named capability limits: LwF/replay need trainer-level loss/data hooks;
+      SI diverged on uncapped permuted_mnist smoke (Ω = W/(Δ²+ε), ε=1e-3).
+- Hygiene: `uv run ruff format --check` / `ruff check` / `pyright` clean on
+  all Pass 1 + Pass 4 changed files and scripts; 45 lock/integration tests
+  pass. Global `ruff` 0.15.9 rejects `line-too-long` in `pyproject.toml`;
+  project-pinned `uv run ruff` 0.17.5 is the toolchain to use.
+### Pass 5 — synthesis (completed 2026-12-25)
+- Gates: plan PASS (16/16 cells), 12-task coverage PASS (legal 577, 0
+  unfinished), `comp doctor` exit 0 (`39545378f21c5ce6`),
+  `defect_tracker --check-gaps` clean, capabilities 70/70 legal primitives
+  measured (64 viable, 10 kernel_verified).
+- Reports written: `docs/report/todo167/report.md`, `next-brief.md`.
 
 ---
 
 ## Plan-close checklist (fill as work completes)
 
 - [x] Decisions recorded in this file before Pass 0. (done 2026-12-25)
-- [ ] `comp doctor` exit 0 at start and end; code version frozen after Pass 1.
+- [x] `comp doctor` exit 0 at start and end; code version frozen after Pass 1
+      (`77dc2f3a6374478d`), Pass 4 version `39545378f21c5ce6` recorded.
 - [x] Pass 0: store archived; stale lock removed; incomplete claims triaged;
       blocked entries retried; configs legal; rung-0 smoke ok.
-- [ ] Pass 1: lazy optimization lock test (failing-then-passing); 10
+- [x] Pass 1: lazy optimization lock test (failing-then-passing); 10
       unattributed lazy cells re-measured; code version frozen.
-- [ ] Pass 2: `hypotheses.json` written before confirm seeds; headers frozen
-      before first seed; all three lead confirms decided.
-- [ ] Pass 3: coverage counts before/after on the 12-task panel; unfinished
-      entries done or named as gap/defect.
-- [ ] Pass 4: continual competitors exposed through the 6-axis path (locks
-      green); second continual task registered; frozen-n compare decided.
-- [ ] H7 kept descriptive (no confirm) — recorded in report.
-- [ ] Defects have named mechanism + failing test; `defect_tracker` clean.
-- [ ] `docs/report/todo167/report.md` + `next-brief.md` written.
-- [ ] Hygiene: `ruff format`, `ruff check`, strict `pyright`, tests.
-- [ ] Ledger updated; commit made.
+- [x] Pass 2: `hypotheses.json` written before confirm seeds; headers frozen
+      before first seed; all three lead confirms decided (2 claims, 1 negative).
+- [x] Pass 3: coverage counts before/after on the 12-task panel; unfinished
+      entries done (223 → 0; gate PASS).
+- [x] Pass 4: continual competitors (EWC/SI) wired through the 6-axis path
+      with boundary consolidation (locks green); `permuted_mnist` registered;
+      frozen-n compare decided (split_mnist EWC claim, permuted_mnist negative).
+- [x] H7 kept descriptive (no confirm) — recorded in report.
+- [x] Defects have named mechanism + failing test; `defect_tracker` clean.
+- [x] `docs/report/todo167/report.md` + `next-brief.md` written.
+- [x] Hygiene: `ruff format`, `ruff check`, strict `pyright`, tests.
+- [x] Ledger updated; commit made.

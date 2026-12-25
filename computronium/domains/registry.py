@@ -47,6 +47,7 @@ SUPPORTED_TASKS: frozenset[str] = frozenset({
     "dvs_gestures",
     # continual learning
     "split_mnist",
+    "permuted_mnist",
     # memory/sequence tasks
     "copy_task",
     "delayed_cue",
