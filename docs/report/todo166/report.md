@@ -33,7 +33,7 @@ This campaign executed a systematic exploration of the 6-axis computronium ontol
 ### Pass 1 — H1 Update Ladder + Panel A ✓
 - Ladder (spiral): 6 update types × 5 step sizes × 1 seed
 - Panel A (9 tasks): euclidean/schedule_free/adam/lion × 5 seeds × 10 epochs
-- Confirms: 7 completed (3 PASS, 2 INCONCLUSIVE, 3 descriptive)
+- Confirms: 9 entries (4 claim/PASS, 2 inconclusive, 3 descriptive)
 - **Key**: schedule_free matches euclidean on MNIST (~0.972); lion/adam competitive
 
 ### Pass 2 — H2 Credit Map ✓

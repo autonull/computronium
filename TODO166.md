@@ -571,7 +571,7 @@ determined, not when the cap is hit.
 - [x] `hypotheses.json` written before confirm seeds; confirm headers frozen
   before first seed.
 - [x] Pass 1 H1 ladder + Panel A exploration complete.
-- [x] Pass 1 H1 confirms: 7 completed (3 PASS, 2 INCONCLUSIVE, 3 descriptive).
+- [x] Pass 1 H1 confirms: 9 entries (4 claim/PASS, 2 inconclusive, 3 descriptive).
 - [x] Pass 2 H2 ladder + reduced panel exploration complete.
 - [x] Pass 2 H2 confirms: none needed (all credits ≤ gradient).
 - [x] Pass 3 H3–H6 substrate/dynamics/geometry/plasticity complete.
