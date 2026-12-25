@@ -569,11 +569,40 @@ uv run comp doctor --results-dir results/exp
 
 ---
 
+## Progress (fill as passes complete)
+
+### Pass 0 — preflight + cleanup (completed 2026-12-25)
+
+- `comp doctor`: exit 0, code `9cefc3b90f240fc9`, device cuda, Python 3.14.7 /
+  torch 2.15.0+cu132.
+- Archive: `results/archive/todo166/results-exp-20261225.tar.gz` (6.8 MB).
+- Stale `results/exp/supervisor.lock` (pid 158071, dead) removed.
+- Incomplete confirm claims triaged (8 earlier-campaign headers, not
+  TODO166); kept for history, cited nowhere.
+- Blocked retries both **ok** at current version (L1, epochs 2, seed 0):
+  - `memristor_simulation forward_tangent` → `memristor_simulation-explore-20261225T135859.sqlite3`
+  - `sequential_mnist local_contrastive` → `sequential_mnist-explore-20261225T140057.sqlite3`
+- `scripts/todo167_systems.py --out results/plan/todo167`:
+  3 lead-confirm files + 10 lazy files + `cell_plan.json` (16 cells).
+- `results/plan/todo167/hypotheses.json` written (H5a/H5b/H6a pilots,
+  n_max 50/5/5 per list, fresh seeds start at 3).
+- Panel coverage baseline (12 tasks): legal 577 — measured 358, not_measured
+  193, thin 29, unattributed 1, blocked 0 (the 2 retries moved out of
+  blocked).
+- Plan gate on TODO167 cell plan: 6/16 qualified; 10 missing = the lazy
+  cells (to be measured in Pass 1).
+
+### Pass 1 — lazy optimization (in progress)
+
+- Not started in this record yet.
+
+---
+
 ## Plan-close checklist (fill as work completes)
 
-- [ ] Decisions recorded in this file before Pass 0. (done 2026-12-25)
+- [x] Decisions recorded in this file before Pass 0. (done 2026-12-25)
 - [ ] `comp doctor` exit 0 at start and end; code version frozen after Pass 1.
-- [ ] Pass 0: store archived; stale lock removed; incomplete claims triaged;
+- [x] Pass 0: store archived; stale lock removed; incomplete claims triaged;
       blocked entries retried; configs legal; rung-0 smoke ok.
 - [ ] Pass 1: lazy optimization lock test (failing-then-passing); 10
       unattributed lazy cells re-measured; code version frozen.
