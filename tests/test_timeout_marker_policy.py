@@ -353,6 +353,8 @@ KNOWN_LONG: tuple[tuple[str, int], ...] = (
         "tests/primitives/test_standalone_parity.py::test_an_available_primitive_trains_standalone",
         300,
     ),
+    ("tests/integration/test_todo168_preflight.py", 300),
+    ("tests/integration/test_todo168_sec01.py", 300),
 )
 
 _MARKER = re.compile(r"^pytest\.mark\.timeout$")

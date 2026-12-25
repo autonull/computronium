@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, ClassVar, Protocol
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -30,6 +30,8 @@ class ParameterSource(Protocol):
 
 class LwFLoss(nn.Module):
     """LwF loss: distillation from previous model + current task CE."""
+
+    CAPABILITY_FLAGS: ClassVar[frozenset[str]] = frozenset({"lwf_distillation"})
 
     def __init__(self, temperature: float = 2.0, lambda_lwf: float = 1.0):
         super().__init__()
@@ -108,10 +110,20 @@ class SynapticIntelligence:
     Works with pseudo-gradients from local credit assignment.
     """
 
-    def __init__(self, model: ParameterSource, xi: float = 0.1, epsilon: float = 1e-3):
+    def __init__(
+        self,
+        model: ParameterSource,
+        xi: float = 0.1,
+        epsilon: float = 1e-3,
+        *,
+        rho: float = 1.0,
+        omega_cap: float | None = None,
+    ):
         self.model = model
         self.xi = xi
         self.epsilon = epsilon
+        self.rho = rho
+        self.omega_cap = omega_cap
         self.omega: dict[int, Tensor] = {}  # Parameter importance
         self.prev_params: dict[int, Tensor] = {}  # Parameters at task boundary
         self.W: dict[int, Tensor] = {}  # Accumulated parameter-specific contribution
@@ -151,8 +163,22 @@ class SynapticIntelligence:
                 # Accumulate contribution: path integral of pseudo-gradients * delta
                 if pid in self._pseudo_grads_accum:
                     self.W[pid] += -self._pseudo_grads_accum[pid] * delta
-                # Update omega (importance)
-                self.omega[pid] = self.W[pid] / (delta**2 + self.epsilon)
+                # Adaptive damping prevents a division by ~0 when a parameter
+                # barely moves; the finite clamp keeps Omega representable.
+                damping = self.epsilon + self.rho * float(delta.pow(2).mean().item())
+                bound = (
+                    self.omega_cap
+                    if self.omega_cap is not None
+                    else 1.0 / max(self.xi, 1e-6)
+                )
+                cap = min(
+                    bound,
+                    (torch.finfo(self.W[pid].dtype).max ** 0.5)
+                    / max(1.0, abs(self.xi)),
+                )
+                self.omega[pid] = (
+                    (self.W[pid] / (delta**2 + damping)).clamp(0.0, cap).nan_to_num(0.0)
+                )
                 # Reset for next task
                 self.W[pid].zero_()
                 self._pseudo_grads_accum[pid].zero_()

@@ -203,6 +203,7 @@ def _arm_si(config: CLConfig, device: str) -> tuple[ContinualJointSystem, _ArmEx
 def _arm_replay(
     config: CLConfig, device: str
 ) -> tuple[ContinualJointSystem, _ArmExtra]:
+    """Build the replay arm using the declared ``replay_buffer`` capability."""
     model, buffer = create_replay_arm(
         config.input_dim,
         config.hidden_dim,
@@ -216,6 +217,7 @@ def _arm_replay(
 
 
 def _arm_lwf(config: CLConfig, device: str) -> tuple[ContinualJointSystem, _ArmExtra]:
+    """Build the LwF arm using the declared ``lwf_distillation`` capability."""
     model, lwf_loss = create_lwf_arm(
         config.input_dim,
         config.hidden_dim,

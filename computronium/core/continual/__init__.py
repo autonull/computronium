@@ -27,6 +27,7 @@ from computronium.core.continual.arms import (
     create_si_arm,
 )
 from computronium.core.continual.buffers import ReplayBuffer
+from computronium.core.continual.capabilities import CONTINUAL_CAPABILITIES
 from computronium.core.continual.constants import (
     CL_CLASSES_PER_TASK,
     CL_NUM_TASKS,
@@ -68,6 +69,8 @@ __all__ = [  # ruff: ignore[unsorted-dunder-all]
     "create_replay_arm",
     "create_lwf_arm",
     "create_si_arm",
+    # Declared capability flags
+    "CONTINUAL_CAPABILITIES",
     # Buffers
     "ReplayBuffer",
     # Losses

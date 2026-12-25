@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import ClassVar
+
 import torch
 from torch import Tensor
 
@@ -12,6 +14,8 @@ class ReplayBuffer:
     Stores (input, target, task_id) tuples. When full, evicts uniformly
     to maintain balanced representation across seen tasks.
     """
+
+    CAPABILITY_FLAGS: ClassVar[frozenset[str]] = frozenset({"replay_buffer"})
 
     def __init__(
         self, capacity: int, input_shape: tuple[int, ...], device: torch.device
