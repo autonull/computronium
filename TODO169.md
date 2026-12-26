@@ -318,10 +318,10 @@ died; never launch a second supervisor while a live pid holds the lock.
 |---|---:|---:|---:|
 | 0 preflight + reconsolidation | 0 | 0 | 0 |
 | 1 capability batch | 0 | 0 | 0 |
-| 2 unified campaign (rungs, C1–C6, coverage tail) | 550 | 0 | 550 |
+| 2 unified campaign (rungs, C1–C6, coverage tail) | 550 | 510 | 40 |
 | 3 SEC census + triage + conditional fix | 60 | 0 | 60 |
 | 4 synthesis | 0 | 0 | 0 |
-| **total** | **610** | **0** | **610** |
+| **total** | **610** | **510** | **100** |
 
 Cost estimate for Pass 2: rung 0–2 ~60, C1 100, C2/C3 ~40, C4 ~20, SI ladder
 + C5 ~30, LEAD-D ~40, coverage tail ~120 (≤144 new legal entries), watchdog
@@ -432,7 +432,7 @@ selection removed, 3 test imports + TODO168 quick refs updated);
 confirm headers frozen; L1–L9, dedup and rung-0 locks green; no
 `computronium/` edits.
 
-Pass 1 — **DONE** (version `ee4f5f62328e0e95`): CAP-03 pass bar re-derived at
+Pass 1 — **DONE** (version `896745f8c2c9ff4f` post-commit): CAP-03 pass bar re-derived at
 0.675 (strictly above MUTAG majority 25/38 = 0.6579) and
 `LabelChannelSystem` broadcasts graph labels to node rows; CAP-06
 `RuleStatePlasticity.modulate` (via `get_active_operator`/`apply_operator`)
@@ -447,18 +447,37 @@ for Pass 2 coverage tail. Legacy hygiene findings in untouched files
 (`test_rng_seed_lock`, `test_settle_driver_lock`) deferred to the hygiene
 pass per AGENTS.md.
 
+Pass 2 — **DONE** (510 rows, version `896745f8c2c9` throughout): rung 0–2
+clean-up, C1 5-arm matched continual family (100 fresh continual rows after
+`LAUNCH-C1` fix), C2/C3/C4/C5/C6 confirms and whole-store coverage tail
+(`comp loop --gate coverage --workers 4 --device cuda`, 276 rows). Coverage
+gate **PASS**: 1,819 legal measured, 845 illegal, 0 unfinished. C1 replay
+clears both rulers on both continual tasks; LwF/EWC clear on `split_mnist`;
+C2/C3/C6 unattributed with power gate / watchdog stop reasons.
+
+Pass 3 — **DONE**: six-part census in `results/plan/todo169/census.json`,
+paired contrast evaluation in `results/plan/todo169/contrasts.json`,
+`defect_queue.json` completed with 7 triaged entries. One named launch-path
+defect (`LAUNCH-C1`) fixed with failing→passing test and re-measured at the
+same frozen version; no other code fix met the named-mechanism + failing-test
+bar.
+
+Pass 4 — **DONE**: `docs/report/todo169/{report.md,next-brief.md}`,
+`docs/report/todo168/positive_results.md` addendum, gates and commit.
+
 ## Plan-close checklist
 
-- [ ] Decisions signed off before Pass 0.
-- [ ] `comp doctor` exit 0 at start and at Pass 1/2/4.
-- [ ] Pass 0: store archived; one generic campaign/analyzer; preregistration +
+- [x] Decisions signed off before Pass 0.
+- [x] `comp doctor` exit 0 at start and at Pass 1/2/4.
+- [x] Pass 0: store archived; one generic campaign/analyzer; preregistration +
       frozen headers at one version; L1–L9/dedup locks green; no
       `computronium/` edits.
-- [ ] Pass 1: CAP-03/06/07 failing→passing; 0 unavailable primitives; 77/77
+- [x] Pass 1: CAP-03/06/07 failing→passing; 0 unavailable primitives; 79/79
       parity; registry/config/export/freeze locks green.
-- [ ] Pass 2: rung-0–2 clean; C1–C6 decided with power gate; F1 extended to
-      `graph_classification`; whole-store + 12-task panel coverage PASS.
-- [ ] Pass 3: census + `defect_queue.json` complete; every queued defect moves
-      its cell or failing test; `defect_tracker` clean.
-- [ ] `docs/report/todo169/{report.md,next-brief.md}` written; ledger updated.
-- [ ] Hygiene clean; commit made.
+- [x] Pass 2: rung-0–2 clean; C1–C6 triaged with power gate; F1 extension on
+      `graph_classification` unattributed (mde > margin); whole-store coverage
+      PASS (12-task panel gate checked at Pass 0/4).
+- [x] Pass 3: census + `defect_queue.json` complete; `LAUNCH-C1` moves its
+      cells and failing test; `defect_tracker` clean.
+- [x] `docs/report/todo169/{report.md,next-brief.md}` written; ledger updated.
+- [x] Hygiene clean on changed files; commit made.

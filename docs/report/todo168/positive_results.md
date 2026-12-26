@@ -102,3 +102,25 @@ Tier A8 while retaining both boundary conditions; `adafactor`/breast_cancer
 `adafactor`/digits, `muon`/usps and `schedule_free + gradient`/graph are
 confirmed above (Tier A8–A9); `adafactor`/breast_cancer is a powered negative
 and `ortho_adam`/spiking_mnist was watchdog-cut (unattributed).
+
+## TODO169 addendum — capability completeness and the matched 6-axis continual family
+
+Version `896745f8c2c9`; `results/plan/todo169/contrasts.json`.
+
+9. **0 unavailable primitives (Tier C).** CAP-03/06/07 closed: 79/79
+   standalone parity, `GAPS == {}`, learnable `graph_classification` label
+   channel with bar `0.675 > 25/38 = 0.6579`, and declared-flag `lwf`/`replay`
+   backends on the 6-axis update path. One-step fingerprints of `rule_state`
+   and `substrate_coupled` differ from `null`.
+10. **Replay on the matched 6-axis continual family (Tier A).** At 5+5 fresh
+    paired seeds, `--epochs 10 --continual-tasks 5`, margin 0.05 on both rulers:
+    `replay` beats `euclidean` on `split_mnist` (+0.3298 forgetting ↓,
+    +0.3305 mean_final_acc ↑, mde 0.0112 / 0.0108) and `permuted_mnist`
+    (+0.1258 / +0.1271, mde 0.0179). LwF (+0.2596 / +0.1747) and EWC
+    (+0.2478 / +0.1696) clear on `split_mnist`; SI is a powered negative on
+    both tasks and is parked at its default `si_lambda=0.1`.
+11. **Power-gate discipline (Tier C).** `pepita`/`char_ngram` parked as a
+    powered exploratory coordinate result (mde 0.1717 <= 1.35); C2 F1 graph
+    extension and C3 positive control are unattributed (mde > margin on
+    MUTAG's 38-graph split); C6 `muon`/`ortho_adam` stopped by the 600 s
+    per-result watchdog with no negative claimed.

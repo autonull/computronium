@@ -122,6 +122,7 @@ def _stage(
     hypothesis: str = "",
     note: str = "",
     epochs: int = 10,
+    continual_tasks: int = 0,
 ) -> dict[str, object]:
     path = out / "systems" / f"{stage_id}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -144,6 +145,7 @@ def _stage(
         "hypothesis_id": hypothesis or stage_id,
         "note": note,
         "epochs": epochs,
+        "continual_tasks": continual_tasks,
         "fidelity": "L1",
         "device": "cuda",
         "batch": f"todo169-{stage_id}",
@@ -360,7 +362,13 @@ def _contrasts(
     }
 
 
-def build(out: Path, results_dir: Path, *, phase: str = "pass0") -> dict[str, object]:
+def build(
+    out: Path,
+    results_dir: Path,
+    *,
+    phase: str = "pass0",
+    fresh_confirm: Sequence[str] = (),
+) -> dict[str, object]:
     snapshots = scan_batches(results_dir)
     from scripts.analyze import load
 
@@ -382,6 +390,8 @@ def build(out: Path, results_dir: Path, *, phase: str = "pass0") -> dict[str, ob
     def _seeds(
         stage_id: str, task: str, hashes: Sequence[str], per_list: int
     ) -> list[list[int]]:
+        if any(stage_id.startswith(prefix) for prefix in fresh_confirm):
+            return allocator.allocate(task, hashes, per_list=per_list)
         if stage_id in prior_stages:
             frozen = prior_stages[stage_id]["confirm_seeds"]  # type: ignore[index]
             if frozen:
@@ -481,7 +491,8 @@ def build(out: Path, results_dir: Path, *, phase: str = "pass0") -> dict[str, ob
             confirm_seeds=seeds,
             margin=C1_MARGIN,
             hypothesis="C1-matched-6axis-continual-family",
-            note="5-arm matched box, 5+5 fresh paired seeds",
+            note="5-arm matched box, 5+5 fresh paired seeds, 5 continual sub-tasks",
+            continual_tasks=5,
         )
 
     # C6: LEAD-D with preregistered power-gate n_max (frozen at Pass 0).
@@ -648,7 +659,8 @@ def build(out: Path, results_dir: Path, *, phase: str = "pass0") -> dict[str, ob
                 ),
                 margin=C1_MARGIN,
                 hypothesis="C5-TUNE-SI",
-                note="best si_lambda vs default, 5+5 fresh paired seeds",
+                note="best si_lambda vs default, 5+5 fresh paired seeds, 5 continual sub-tasks",
+                continual_tasks=5,
             )
 
     confirms = [s["id"] for s in stages if s["kind"] == "confirm"]
@@ -703,8 +715,15 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=Path("results/plan/todo169"))
     parser.add_argument("--results-dir", type=Path, default=Path("results/exp"))
     parser.add_argument("--phase", choices=("pass0", "pass1"), default="pass0")
+    parser.add_argument("--fresh-confirm", default="", help="comma stage-id prefixes")
     args = parser.parse_args()
-    build(args.out, args.results_dir, phase=args.phase)
+    prefixes = tuple(p for p in args.fresh_confirm.split(",") if p)
+    build(
+        args.out,
+        args.results_dir,
+        phase=args.phase,
+        fresh_confirm=prefixes,
+    )
 
 
 if __name__ == "__main__":

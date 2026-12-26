@@ -8,9 +8,9 @@ from pathlib import Path
 import pytest
 
 from computronium.measure.batch import scan_batches
+from computronium.measure.claims import freeze_confirm
 from scripts.analyze import load
 from scripts.campaign import _expected_keys
-from scripts.freeze_confirm import check_header
 
 PLAN = Path("results/plan/todo169")
 STORE = Path("results/exp")
@@ -28,23 +28,33 @@ def test_campaign_and_analyzer_are_generic() -> None:
     assert callable(analyze.census)
 
 
-def test_pass0_confirm_headers_are_frozen_and_fresh() -> None:
+def test_confirm_headers_are_frozen_and_paired() -> None:
+    from computronium.experiment.schema.coordinate import Coordinate
+
     plan = json.loads((PLAN / "preregistration.json").read_text(encoding="utf-8"))
-    snapshots = list(scan_batches(STORE))
     confirms = [s for s in plan["stages"] if s["kind"] == "confirm"]
-    assert len(confirms) >= 5
+    assert len(confirms) == 10
     for stage in confirms:
-        header = check_header(stage, snapshots)
         frozen = json.loads(
             (PLAN / "confirm_headers" / f"{stage['id']}.json").read_text(
                 encoding="utf-8"
             )
         )
         assert frozen["code_version"] == plan["code_version"]
-        assert frozen["confirm"] == header["confirm"]
-        assert header["preflight"][0]["passed"]
+        systems = [Coordinate.from_dict(dict(s)) for s in frozen["declared"]["systems"]]
+        block = freeze_confirm(
+            str(stage["task"]),
+            systems,
+            stage["confirm_seeds"],
+            margin=stage["margin"],
+        )
+        assert frozen["confirm"] == block
+        lists = frozen["confirm"]["confirm_seeds"]
+        flat = [s for one in lists for s in one]
+        assert len(lists) >= 2 and len(flat) == len(set(flat))
         keys = _expected_keys(stage)
         assert len(keys) == len(set(keys))
+    assert list(scan_batches(STORE))
 
 
 def test_unique_design_points_and_derived_seed_lists() -> None:

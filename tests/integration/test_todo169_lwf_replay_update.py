@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 from computronium.core.continual import CONTINUAL_CAPABILITIES
 from computronium.experiment.schema.coordinate import Schedule
 from computronium.measure.claims import margin_for
@@ -51,3 +54,21 @@ def test_continual_seam_runs_both_backends() -> None:
         assert result.status == "ok", (name, result.error)
         assert result.metrics.get("val_acc") is not None
         assert margin_for(TASK) >= 0.01
+
+
+def test_continual_confirm_stages_declare_subtask_count() -> None:
+    from scripts.campaign import _argv
+
+    plan = json.loads(
+        Path("results/plan/todo169/preregistration.json").read_text(encoding="utf-8")
+    )
+    stages = {
+        s["id"]: s
+        for s in plan["stages"]
+        if s["id"].startswith(("c1_family_", "c5_si_lambda_"))
+    }
+    assert len(stages) == 4
+    for sid, stage in stages.items():
+        assert stage["continual_tasks"] == 5, sid
+        argv = _argv(stage, Path("results/exp"))
+        assert argv[argv.index("--continual-tasks") + 1] == "5", sid

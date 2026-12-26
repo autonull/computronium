@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -54,12 +55,16 @@ def _argv(stage: Mapping[str, object], results_dir: Path) -> list[str]:
         str(stage["device"]),
         "--no-reference",
         "--batch",
-        str(stage["batch"]),
+        str(stage["batch"])
+        + (f"-cl{stage['continual_tasks']}" if stage.get("continual_tasks") else "")
+        + os.environ.get("CAMPAIGN_BATCH_SUFFIX", ""),
         "--question",
         str(stage.get("hypothesis_id", stage["id"])),
         "--proposed-by",
         "campaign",
     ]
+    if stage.get("continual_tasks"):
+        cmd += ["--continual-tasks", str(stage["continual_tasks"])]
     if stage["kind"] == "confirm":
         lists = ";".join(
             ",".join(str(s) for s in one) for one in stage["confirm_seeds"] or []
@@ -97,10 +102,12 @@ def _stage_budget(stage: Mapping[str, object], results_dir: Path) -> float:
     ]
     pilot = sorted(times)[len(times) // 2] if times else 60.0
     planned = max(1, len(_expected_keys(stage)))
-    return min(3600.0, max(300.0, 2.0 * pilot * planned))
+    return min(10800.0, max(300.0, 3.0 * pilot * planned))
 
 
-def run(plan_dir: Path, results_dir: Path, *, cap: int = 1550) -> int:
+def run(plan_dir: Path, results_dir: Path, *, cap: int = 550, jobs: int = 4) -> int:
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
     plan = json.loads((plan_dir / "preregistration.json").read_text(encoding="utf-8"))
     version = str(plan["code_version"])
     state_path = plan_dir / "campaign_state.json"
@@ -112,44 +119,68 @@ def run(plan_dir: Path, results_dir: Path, *, cap: int = 1550) -> int:
         if current_code_version() != version:
             msg = f"code version drifted from frozen {version[:12]}; refuse to launch"
             raise SystemExit(msg)
+        prior = (
+            json.loads(state_path.read_text(encoding="utf-8"))
+            if state_path.is_file()
+            else {}
+        )
+        completed = (
+            list(prior["completed"])
+            if prior.get("version") == version
+            and isinstance(prior.get("completed"), list)
+            else []
+        )
         state: dict[str, object] = {
-            "started": datetime.now(UTC).isoformat(),
+            "started": str(prior.get("started") or datetime.now(UTC).isoformat()),
             "version": version,
             "status": "running",
-            "completed": [],
+            "completed": completed,
             "spent": 0,
+            "jobs": jobs,
         }
         _save(state, state_path)
         ok_keys = stored_ok_keys(scan_batches(results_dir), version)
         start_rows = _count_rows(results_dir)
-        stages = list(plan["stages"])
+        pending = [
+            stage
+            for stage in plan["stages"]
+            if str(stage["id"]) not in completed
+            and any(key not in ok_keys for key in _expected_keys(stage))
+        ]
+        for stage in plan["stages"]:
+            sid = str(stage["id"])
+            if sid not in completed and all(
+                key in ok_keys for key in _expected_keys(stage)
+            ):
+                print(f"campaign: {sid} already stored; skip", flush=True)
+                completed.append(sid)
+
+        def _launch(stage: Mapping[str, object]) -> tuple[str, int]:
+            if current_code_version() != version:
+                _abort_version_drift(version)
+            sid = str(stage["id"])
+            argv = _argv(stage, results_dir)
+            deadline = _stage_budget(stage, results_dir)
+            print(
+                f"campaign: {sid} ({stage['task']}, deadline {deadline:.0f}s)",
+                flush=True,
+            )
+            return sid, supervisor.run_child(argv, deadline_s=deadline)
+
         try:
-            for stage in stages:
-                sid = str(stage["id"])
-                if sid in state["completed"]:
-                    continue
-                if current_code_version() != version:
-                    _abort_version_drift(version)
-                argv = _argv(stage, results_dir)
-                if not any(job_key not in ok_keys for job_key in _expected_keys(stage)):
-                    print(f"campaign: {sid} already stored; skip", flush=True)
-                    state["completed"].append(sid)  # type: ignore[union-attr]
+            with ThreadPoolExecutor(max_workers=jobs) as pool:
+                futures = [pool.submit(_launch, stage) for stage in pending]
+                for future in as_completed(futures):
+                    sid, code = future.result()
+                    print(f"campaign: {sid} exit {code}", flush=True)
+                    completed.append(sid)
+                    state["spent"] = _count_rows(results_dir) - start_rows
                     _save(state, state_path)
-                    continue
-                deadline = _stage_budget(stage, results_dir)
-                print(
-                    f"campaign: {sid} ({stage['task']}, deadline {deadline:.0f}s)",
-                    flush=True,
-                )
-                code = supervisor.run_child(argv, deadline_s=deadline)
-                print(f"campaign: {sid} exit {code}", flush=True)
-                state["completed"].append(sid)  # type: ignore[union-attr]
-                ok_keys = stored_ok_keys(scan_batches(results_dir), version)
-                state["spent"] = _count_rows(results_dir) - start_rows
-                _save(state, state_path)
-                if state["spent"] > cap:
-                    print(f"campaign: row cap {cap} reached; stop", flush=True)
-                    break
+                    if state["spent"] > cap:
+                        print(f"campaign: row cap {cap} reached; stop", flush=True)
+                        break
+                for pending_future in futures:
+                    pending_future.cancel()
             if state["spent"] <= cap:
                 print("campaign: whole-store coverage stage", flush=True)
                 coverage = run_loop(
@@ -204,6 +235,7 @@ def _expected_keys(stage: Mapping[str, object]) -> list[str]:
                 batch_size=32,
                 param_budget=50_000,
                 device=str(stage["device"]),
+                continual_tasks=int(stage.get("continual_tasks") or 0),
             )
         )
         for s in stage["systems"]
@@ -216,9 +248,10 @@ def main() -> None:
     parser.add_argument("--plan", type=Path, default=Path("results/plan/todo169"))
     parser.add_argument("--results-dir", type=Path, default=Path("results/exp"))
     parser.add_argument("--cap", type=int, default=550)
+    parser.add_argument("--jobs", type=int, default=4)
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    run(args.plan, args.results_dir, cap=args.cap)
+    run(args.plan, args.results_dir, cap=args.cap, jobs=args.jobs)
 
 
 if __name__ == "__main__":
