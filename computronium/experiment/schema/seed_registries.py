@@ -307,6 +307,16 @@ _UPDATE_PRIMS: list[tuple[str, str, tuple[str, ...]]] = [
         ("si_lambda",),
     ),
     (
+        "lwf",
+        "Learning without Forgetting: previous-model distillation",
+        ("lwf_temperature", "lwf_lambda"),
+    ),
+    (
+        "replay",
+        "Experience replay: saved samples from earlier sub-tasks",
+        ("replay_capacity", "replay_batch_size"),
+    ),
+    (
         "cascade_synapse",
         "Benna-Fusi cascade: a metaplastic multi-level state",
         ("cascade_levels", "cascade_up", "cascade_down"),

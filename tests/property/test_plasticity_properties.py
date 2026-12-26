@@ -623,25 +623,28 @@ def test_substrate_coupled_plasticity_initial_psi_empty(batch_size, seed):
     seed=st.integers(min_value=0, max_value=2**32 - 1),
 )
 @settings(max_examples=30, deadline=None)
-def test_substrate_coupled_plasticity_step_noop(_batch_size, seed):
-    """SubstrateCoupledPlasticity.step is identity (no-op at plasticity level)."""
+def test_substrate_coupled_plasticity_step_reads_sigma(_batch_size, seed):
+    """SubstrateCoupledPlasticity.step reads substrate sigma without mutating it."""
     torch.manual_seed(seed)
     plasticity = SubstrateCoupledPlasticity()
 
     context, geometry, _ = _create_test_context(
         _TestContextConfig("substrate_coupled", batch_size=_batch_size)
     )
-    z = _make_composite_state(
-        geometry, {}, {"conductance": torch.randn(_batch_size, 20)}, _batch_size
-    )
+    sigma = {"conductance": torch.randn(_batch_size, 20)}
+    z = _make_composite_state(geometry, {}, sigma, _batch_size)
     z.activity["x"] = torch.randn(_batch_size, 10)
+    before = sigma["conductance"].clone()
 
     psi = plasticity.step({}, z, context)
-    assert psi == {}
+    assert set(psi) == {"sigma"}
+    assert torch.isfinite(psi["sigma"]).all()
+    assert torch.equal(sigma["conductance"], before)
 
     psi_in = {"dummy": torch.randn(_batch_size, 10)}
     psi_new = plasticity.step(psi_in, z, context)
-    assert psi_new is psi_in
+    assert "sigma" in psi_new and "dummy" in psi_new
+    assert psi_new is not psi_in
 
 
 @given(

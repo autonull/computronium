@@ -20,6 +20,7 @@ from computronium.core.joint.transition import PlasticityConfig
 from computronium.core.plasticity._config import knob
 
 if TYPE_CHECKING:
+    from computronium.ontology.geometry import ActivationLayout
     from computronium.state import CompositeState, SystemContext
 
 
@@ -331,13 +332,48 @@ class RuleStatePlasticity:
         Returns:
             Transformed output [batch, operator_dim]
         """
-        # Weighted combination of operator embeddings
-        # output = sum_k weight_k * (x @ operator_embedding_k.T)
-        # This is a simplified linear operator application
-        operator_out = torch.einsum(
-            "bk,kd->bd", operator_weights, self._operator_embeddings
+        embeddings = self._operator_embeddings.to(x.device, x.dtype)
+        return torch.einsum("bk,bi,kd->bd", operator_weights, x, embeddings)
+
+    def modulate(
+        self,
+        activations: list[Tensor] | Tensor | None,
+        psi: dict[str, Tensor],
+        layout: ActivationLayout | None = None,
+    ) -> list[Tensor] | Tensor | None:
+        """Apply the ψ-selected operator to the post-activation stream.
+
+        The operator weights come from ``get_active_operator`` and the frozen θ
+        embeddings through ``apply_operator``; a fixed pad/truncate projection
+        adapts them to the activation width so θ stays frozen and the standard
+        training step differs from ``null``.
+        """
+        del layout
+        logits = psi.get("operator_logits")
+        if logits is None or activations is None:
+            return activations
+        if isinstance(activations, list):
+            if not activations:
+                return activations
+            return [*activations[:-1], self._apply(activations[-1], logits)]
+        return self._apply(activations, logits)
+
+    def _apply(self, activation: Tensor, logits: Tensor) -> Tensor:
+        shape = activation.shape
+        width = shape[-1]
+        flat = activation.reshape(-1, width)
+        weights = self.get_active_operator(
+            logits.to(flat.device, flat.dtype), is_training=False
         )
-        return x @ operator_out.T if x.shape[-1] == self.operator_dim else operator_out
+        if weights.shape[0] != flat.shape[0]:
+            weights = weights.mean(dim=0, keepdim=True).expand(flat.shape[0], -1)
+        x = flat.new_zeros((flat.size(0), self.operator_dim))
+        shared = min(width, self.operator_dim)
+        x[:, :shared] = flat[:, :shared]
+        out = self.apply_operator(x, weights)
+        projected = out.new_zeros((out.size(0), width))
+        projected[:, :shared] = out[:, :shared]
+        return activation + 0.1 * projected.reshape(shape)
 
     def freeze_theta(self) -> None:
         """Freeze operator embeddings (θ) for Z3 evaluation phase.

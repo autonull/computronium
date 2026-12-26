@@ -216,6 +216,33 @@ def _run_training(
     return trainer, history
 
 
+def _continual_data_provider(provider: Any, cell: Any, sub_task: int) -> Any:
+    """Wrap a sub-task's train provider with declared LwF/replay hooks."""
+    system = getattr(cell, "system", None)
+    update = getattr(system, "update", None)
+    flags = getattr(update, "CAPABILITY_FLAGS", frozenset())
+    has_lwf = "lwf_distillation" in flags and callable(
+        getattr(update, "record_batch", None)
+    )
+    has_replay = "replay_buffer" in flags and callable(getattr(update, "add", None))
+    if not has_lwf and not has_replay:
+        yield from provider
+        return
+    geometry = getattr(system, "geometry", None)
+    substrate = getattr(system, "substrate", None)
+    for x, y in provider:
+        if has_lwf:
+            update.record_batch(x, geometry, substrate, geometry.params)
+        if has_replay:
+            update.add(x, y)
+        yield x, y
+        if has_replay and sub_task > 0:
+            sample = update.sample()
+            if sample is not None:
+                replay_x, replay_y, _task = sample
+                yield replay_x, replay_y
+
+
 def _consolidate_continual_boundary(cell: object) -> None:
     """Close the current sub-task on a 6-axis update rule that supports it."""
     system = getattr(cell, "system", None)
@@ -317,12 +344,16 @@ def _run_continual_training(
     try:
         for sub in range(count):
             setter(sub)
-            trainer.train_data = _create_data_provider(
-                task,
-                "train",
-                config.batch_size,
-                limit,
-                seed=config.seed + sub,
+            trainer.train_data = _continual_data_provider(
+                _create_data_provider(
+                    task,
+                    "train",
+                    config.batch_size,
+                    limit,
+                    seed=config.seed + sub,
+                ),
+                cell,
+                sub,
             )
             trainer.val_data = _val_provider(sub)
             config.max_epochs = (sub + 1) * schedule.epochs

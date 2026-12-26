@@ -581,8 +581,8 @@ def build(out: Path, results_dir: Path, *, phase: str = "pass0") -> dict[str, ob
         )
         pos_margin = round(graph_bar - graph_majority + 0.01, 6)
         positive = replace(
-            arm(gref, "update", "schedule_free"),
-            params={**gref.params, "update.step_size": 0.001},
+            arm(gref, "update", "adafactor"),
+            params={**gref.params, "update.step_size": 0.05},
         )
         _add(
             stages,

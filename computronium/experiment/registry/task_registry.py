@@ -1197,11 +1197,14 @@ TASK_ENRICHMENTS: dict[str, TaskSpecEnriched] = {
         tags=("graph", "node_classification", "citation"),
         description="PubMed citation network node classification",
     ),
+    # MUTAG's 38-graph stratified split has majority 25/38 = 0.6578947368;
+    # a bar at that rate passes a constant-majority predictor (SEC-03/CAP-03),
+    # so the gate sits strictly above it at 0.675.
     "graph_classification": _graph_classification_spec(
         "graph_classification",
         "Graph classification benchmark (MUTAG, 188 graphs)",
         ("graph", "graph_classification"),
-        0.6579,
+        0.675,
         7,
     ),
     # R1: a second, larger TU set. MUTAG holds out 38 graphs (0.026/graph,

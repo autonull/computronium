@@ -423,8 +423,29 @@ uv run comp doctor --results-dir results/exp
 
 ## Progress (fill as passes complete)
 
-Pass 0 — **pending** (code version `4f390340e4a75bdb`, commit `b3d85bb6`,
-CUDA, torch 2.15.0+cu132).
+Pass 0 — **DONE** (version `ca8aa27629223117`, commit `ee9973f6`): doctor
+exit 0; store archived to
+`results/archive/todo168/results-exp-20261225.tar.gz`;
+`scripts/campaign.py` + `scripts/analyze.py` consolidated (F1-specific
+selection removed, 3 test imports + TODO168 quick refs updated);
+`scripts/todo169_plan.py` generated preregistration/defect queue; 5 Pass 0
+confirm headers frozen; L1–L9, dedup and rung-0 locks green; no
+`computronium/` edits.
+
+Pass 1 — **DONE** (version `ee4f5f62328e0e95`): CAP-03 pass bar re-derived at
+0.675 (strictly above MUTAG majority 25/38 = 0.6579) and
+`LabelChannelSystem` broadcasts graph labels to node rows; CAP-06
+`RuleStatePlasticity.modulate` (via `get_active_operator`/`apply_operator`)
+and `SubstrateCoupledPlasticity` σ readout implemented, both `GAPS` rows
+removed, C73/C74 invariant tests added, one-step fingerprints differ from
+`null`; CAP-07 `ParameterUpdateConfig.lwf()`/`.replay()`, declared-flag
+`@update_backend` classes and `_consolidate_continual_boundary` /
+`_run_continual_training` wiring added. 79/79 standalone parity, 0
+unavailable, capability freeze/reference/identity cards/README regenerated,
+10 confirm headers frozen at `ee4f5f62328e`; 144 newly legal entries remain
+for Pass 2 coverage tail. Legacy hygiene findings in untouched files
+(`test_rng_seed_lock`, `test_settle_driver_lock`) deferred to the hygiene
+pass per AGENTS.md.
 
 ## Plan-close checklist
 

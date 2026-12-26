@@ -258,9 +258,6 @@ def test_an_available_primitive_trains_standalone(spec: PrimitiveSpec) -> None:
     assert loss is not None and math.isfinite(float(loss)), spec.id
 
 
-def test_the_unavailable_primitives_are_named_not_skipped() -> None:
-    assert len(AVAILABLE_SPECS) == 75
-    assert UNAVAILABLE_IDS == (
-        "primitive.plasticity.rule_state",
-        "primitive.plasticity.substrate_coupled",
-    )
+def test_every_primitive_is_available() -> None:
+    assert len(AVAILABLE_SPECS) == 79
+    assert UNAVAILABLE_IDS == ()

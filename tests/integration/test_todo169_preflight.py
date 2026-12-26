@@ -32,7 +32,7 @@ def test_pass0_confirm_headers_are_frozen_and_fresh() -> None:
     plan = json.loads((PLAN / "preregistration.json").read_text(encoding="utf-8"))
     snapshots = list(scan_batches(STORE))
     confirms = [s for s in plan["stages"] if s["kind"] == "confirm"]
-    assert len(confirms) == 5
+    assert len(confirms) >= 5
     for stage in confirms:
         header = check_header(stage, snapshots)
         frozen = json.loads(

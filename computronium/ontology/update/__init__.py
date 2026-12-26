@@ -7,7 +7,7 @@ from collections.abc import (
     Mapping,  # ruff: ignore[typing-only-standard-library-import] (used at runtime for isinstance)
 )
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal, Protocol, cast, runtime_checkable
+from typing import TYPE_CHECKING, ClassVar, Literal, Protocol, cast, runtime_checkable
 
 import torch
 from torch import Tensor
@@ -103,6 +103,10 @@ class ParameterUpdateConfig:
     factor_decay: float = 0.999
     quant_block: int = 256
     schedule_beta: float = 0.9
+    lwf_temperature: float = 2.0
+    lwf_lambda: float = 1.0
+    replay_capacity: int = 512
+    replay_batch_size: int = 32
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "role_names", tuple(self.role_names))
@@ -510,6 +514,56 @@ class ParameterUpdateConfig:
             role_names=tuple(role_names),
             sub_rules=RoleSplitSpec(on_role=on_role, other=other),
             handles_own_clipping=False,
+        )
+
+    @classmethod
+    def lwf(
+        cls,
+        *,
+        step_size: float = 0.01,
+        momentum: float = 0.9,
+        lwf_temperature: float = 2.0,
+        lwf_lambda: float = 1.0,
+        grad_clip: float = 1.0,
+    ) -> ParameterUpdateConfig:
+        """Learning without Forgetting: distillation from the previous model."""
+        return cls(
+            update_type="lwf",
+            step_size=step_size,
+            momentum=momentum,
+            ortho_steps=0,
+            spectral_norm=1.0,
+            fisher_damping=1e-3,
+            ewc_lambda=1000.0,
+            grad_clip=grad_clip,
+            lwf_temperature=lwf_temperature,
+            lwf_lambda=lwf_lambda,
+            handles_own_clipping=True,
+        )
+
+    @classmethod
+    def replay(
+        cls,
+        *,
+        step_size: float = 0.01,
+        momentum: float = 0.9,
+        replay_capacity: int = 512,
+        replay_batch_size: int = 32,
+        grad_clip: float = 1.0,
+    ) -> ParameterUpdateConfig:
+        """Experience replay: mix saved samples from earlier sub-tasks."""
+        return cls(
+            update_type="replay",
+            step_size=step_size,
+            momentum=momentum,
+            ortho_steps=0,
+            spectral_norm=1.0,
+            fisher_damping=1e-3,
+            ewc_lambda=1000.0,
+            grad_clip=grad_clip,
+            replay_capacity=replay_capacity,
+            replay_batch_size=replay_batch_size,
+            handles_own_clipping=True,
         )
 
     @classmethod
@@ -1922,6 +1976,203 @@ class SynapticIntelligenceUpdate(BufferManager, ClippingMixin, StateSnapshotMixi
             for name, value in state.get("anchor", {}).items()
             if name in self._store
         }
+
+
+@update_backend("lwf")
+class LwFUpdate(BufferManager, ClippingMixin):
+    """Learning without Forgetting on the 6-axis path.
+
+    Delegates the distillation term to ``core.continual.losses.LwFLoss``:
+    at a sub-task boundary ``consolidate`` snapshots θ, ``start_task`` advances
+    the sub-task id, and the continual seam calls ``record_batch`` before each
+    step so ``step`` adds ∂(distillation)/∂θ to the task pseudo-gradient.
+    """
+
+    CAPABILITY_FLAGS: ClassVar[frozenset[str]] = frozenset({"lwf_distillation"})
+
+    IDENTITY_CARD = AlgorithmIdentityCard(
+        name="LwFUpdate",
+        reference_equations="Li & Hoiem (2017), Learning without Forgetting; KL distillation on old classes",
+        deviations_from_literature=(
+            "distillation gradient lifted into the 6-axis update rule",
+            "previous-model logits are computed from a snapshot of theta at the sub-task boundary",
+        ),
+        objective_function="CE on current classes + lambda_lwf * T^2 * KL(old || current)",
+        pseudo_gradient_def="dW = -lr * (g_task + d(distillation)/dW)",
+        symmetry_requirements=("none",),
+        approximation_parameters=("lwf_temperature", "lwf_lambda", "step_size"),
+        validated_limits=(
+            "declared lwf_distillation capability flag; no distillation at sub-task 0",
+        ),
+    )
+
+    def __init__(self, config: ParameterUpdateConfig | None = None):
+        from computronium.core.continual.losses import LwFLoss
+
+        self.config = config or ParameterUpdateConfig.lwf()
+        self._base = EuclideanUpdate(self.config)
+        self._lwf = LwFLoss(
+            temperature=self.config.lwf_temperature,
+            lambda_lwf=self.config.lwf_lambda,
+        )
+        self._prev_params: dict[str, Tensor] | None = None
+        self._extra: dict[str, Tensor] = {}
+        self._task_id = 0
+
+    def consolidate(self, params: dict[str, Tensor] | None = None) -> None:
+        """Snapshot θ at the sub-task boundary for the previous model."""
+        if params is not None:
+            self._prev_params = {
+                name: value.detach().clone() for name, value in params.items()
+            }
+            self._lwf.prev_model = _ParameterView(self._prev_params)
+
+    def start_task(self) -> None:
+        """Advance the sub-task index and clear the pending distillation term."""
+        self._task_id += 1
+        self._extra.clear()
+
+    def record_batch(
+        self,
+        x: Tensor,
+        geometry: Geometry,
+        substrate: object,
+        params: dict[str, Tensor],
+    ) -> None:
+        """Compute previous-model logits and stage the distillation gradient."""
+        if self._prev_params is None or self._task_id == 0:
+            return
+        forward = getattr(geometry, "forward")
+        device = next(iter(params.values())).device
+        x = x.to(device)
+        logits = forward(x, substrate)
+        snapshot = {name: value.detach().clone() for name, value in params.items()}
+        try:
+            with torch.no_grad():
+                geometry.update_params(self._prev_params)
+                prev_logits = forward(x, substrate)
+        finally:
+            geometry.update_params(snapshot)
+        distill = self._lwf.distill_only(logits, self._task_id, prev_logits)
+        if distill is None:
+            return
+        names = _learnable_weight_names(params)
+        grads = torch.autograd.grad(
+            distill,
+            [params[name] for name in names],
+            allow_unused=True,
+            create_graph=False,
+        )
+        self._extra = {
+            name: grad.detach()
+            for name, grad in zip(names, grads, strict=True)
+            if grad is not None
+        }
+
+    def step(
+        self,
+        params: dict[str, Tensor],
+        pseudo_grads: list[Tensor],
+        geometry: Geometry,
+        bias_grads: dict[str, Tensor] | None = None,
+    ) -> dict[str, Tensor]:
+        names = _learnable_weight_names(params)
+        combined = [
+            grad
+            + (
+                self._extra[name].to(grad.device, grad.dtype)
+                if name in self._extra
+                else 0
+            )
+            for name, grad in zip(names, pseudo_grads, strict=True)
+        ]
+        self._extra.clear()
+        return self._base.step(params, combined, geometry, bias_grads)
+
+    def state_tensors(self) -> dict[str, Tensor]:
+        return self._base.state_tensors()
+
+    def get_state(self) -> dict[str, dict[str, Tensor]]:
+        return self._base.get_state() | {
+            "prev": {
+                k: v.detach().clone() for k, v in (self._prev_params or {}).items()
+            }
+        }
+
+
+@update_backend("replay")
+class ReplayUpdate(BufferManager, ClippingMixin):
+    """Experience replay on the 6-axis path.
+
+    Delegates storage and sampling to ``core.continual.buffers.ReplayBuffer``;
+    the continual seam adds each current batch and interleaves sampled replay
+    batches during later sub-tasks.
+    """
+
+    CAPABILITY_FLAGS: ClassVar[frozenset[str]] = frozenset({"replay_buffer"})
+
+    IDENTITY_CARD = AlgorithmIdentityCard(
+        name="ReplayUpdate",
+        reference_equations="Experience replay: uniform sampling from saved (x, y, task_id) examples",
+        deviations_from_literature=(
+            "replay storage lifted into the 6-axis update rule and interleaved by the continual seam",
+            "eviction balances the most represented seen sub-task",
+        ),
+        objective_function="task loss over current and replayed batches",
+        pseudo_gradient_def="dW = -lr * g on current and replay batches",
+        symmetry_requirements=("none",),
+        approximation_parameters=("replay_capacity", "replay_batch_size", "step_size"),
+        validated_limits=(
+            "declared replay_buffer capability flag; no replay before the first sub-task",
+        ),
+    )
+
+    def __init__(self, config: ParameterUpdateConfig | None = None):
+        from computronium.core.continual.buffers import ReplayBuffer
+
+        self.config = config or ParameterUpdateConfig.replay()
+        self._base = EuclideanUpdate(self.config)
+        self._buffer: ReplayBuffer | None = None
+        self._task_id = 0
+        self._buffer_cls = ReplayBuffer
+
+    def start_task(self) -> None:
+        """Advance the sub-task index at a boundary."""
+        self._task_id += 1
+
+    def add(self, x: Tensor, y: Tensor) -> None:
+        """Store a current-task batch in the replay buffer."""
+        if self._buffer is None:
+            self._buffer = self._buffer_cls(
+                int(self.config.replay_capacity),
+                tuple(x.shape[1:]),
+                x.device,
+            )
+        self._buffer.add(x, y, self._task_id)
+
+    def sample(
+        self, batch_size: int | None = None
+    ) -> tuple[Tensor, Tensor, Tensor] | None:
+        """Sample a replay batch, or ``None`` when the buffer is empty."""
+        if self._buffer is None or len(self._buffer) == 0:
+            return None
+        size = batch_size or int(self.config.replay_batch_size)
+        return self._buffer.sample(min(size, len(self._buffer)))
+
+    def step(
+        self,
+        params: dict[str, Tensor],
+        pseudo_grads: list[Tensor],
+        geometry: Geometry,
+        bias_grads: dict[str, Tensor] | None = None,
+    ) -> dict[str, Tensor]:
+        return self._base.step(params, pseudo_grads, geometry, bias_grads)
+
+    def state_tensors(self) -> dict[str, Tensor]:
+        return self._base.state_tensors()
+
+    def get_state(self) -> dict[str, dict[str, Tensor]]:
+        return self._base.get_state()
 
 
 class _ParameterView:

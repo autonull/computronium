@@ -36,34 +36,8 @@ class GapEntry:
 
 #: Keyed by primitive id (``primitive.<axis>.<name>``) — the same id the spec
 #: registry, the census and the map carry. A gap has a reason and the trigger
-#: that reopens it; an empty table is the healthy state.
-GAPS: Final[Mapping[str, GapEntry]] = MappingProxyType({
-    "primitive.plasticity.rule_state": GapEntry(
-        reason=(
-            "RuleStatePlasticity has no modulate(): the standard train step "
-            "evolves psi but never applies the selected operator, so the "
-            "post-step geometry is bit-identical to null (TODO92 §3.9, "
-            "one-step parameter fingerprint)."
-        ),
-        trigger=(
-            "a trainer applies apply_operator in the standard step, or a "
-            "measured reason to retire the primitive from the inventory"
-        ),
-    ),
-    "primitive.plasticity.substrate_coupled": GapEntry(
-        reason=(
-            "SubstrateCoupledPlasticity is a no-op at the plasticity protocol "
-            "level (psi = sigma; the substrate owns state evolution), so the "
-            "standard step is bit-identical to null (TODO92 §3.9, one-step "
-            "parameter fingerprint)."
-        ),
-        trigger=(
-            "a substrate carries a separate state through the joint "
-            "transition and the standard step reads it, or a measured reason "
-            "to retire the primitive from the inventory"
-        ),
-    ),
-})
+#: that reopens it; an empty table is the healthy state (TODO169 CAP-03/06/07).
+GAPS: Final[Mapping[str, GapEntry]] = MappingProxyType({})
 
 
 def gap_for(primitive_id: str) -> GapEntry | None:

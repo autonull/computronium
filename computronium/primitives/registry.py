@@ -57,7 +57,7 @@ _ONTOLOGY_CLASSES = {
     "primitive.geometry.spatial_lattice": "computronium.ontology.geometry.SpatialLattice3DGeometry",
     "primitive.geometry.routing": "computronium.ontology.geometry.RoutingGeometry",
     "primitive.geometry.causal_transformer": "computronium.ontology.geometry.TransformerGeometry",
-    # Update (18)
+    # Update (20)
     "primitive.parameter_update.adafactor": "computronium.ontology.update.FactoredSecondMomentUpdate",
     "primitive.parameter_update.adam": "computronium.ontology.update.AdamUpdate",
     "primitive.parameter_update.bayesian_online": "computronium.ontology.update.BayesianOnlineUpdate",
@@ -76,6 +76,8 @@ _ONTOLOGY_CLASSES = {
     "primitive.parameter_update.schedule_free": "computronium.ontology.update.ScheduleFreeUpdate",
     "primitive.parameter_update.spectral_constrained": "computronium.ontology.update.SpectralConstrainedUpdate",
     "primitive.parameter_update.synaptic_intelligence": "computronium.ontology.update.SynapticIntelligenceUpdate",
+    "primitive.parameter_update.lwf": "computronium.ontology.update.LwFUpdate",
+    "primitive.parameter_update.replay": "computronium.ontology.update.ReplayUpdate",
     # Plasticity (8)
     "primitive.plasticity.null": "computronium.state.NullPlasticity",
     "primitive.plasticity.fast_weights": "computronium.core.plasticity.fast_weights.FastWeightPlasticity",
@@ -145,7 +147,7 @@ _CONFIG_FACTORIES = {
     "primitive.geometry.spatial_lattice": "computronium.ontology.geometry.GeometryConfig.spatial_lattice",
     "primitive.geometry.routing": "computronium.ontology.geometry.GeometryConfig.routing",
     "primitive.geometry.causal_transformer": "computronium.ontology.geometry.GeometryConfig.causal_transformer",
-    # Update (18)
+    # Update (20)
     "primitive.parameter_update.adafactor": "computronium.ontology.update.ParameterUpdateConfig.adafactor",
     "primitive.parameter_update.adam": "computronium.ontology.update.ParameterUpdateConfig.adam",
     "primitive.parameter_update.bayesian_online": "computronium.ontology.update.ParameterUpdateConfig.bayesian_online",
@@ -164,6 +166,8 @@ _CONFIG_FACTORIES = {
     "primitive.parameter_update.schedule_free": "computronium.ontology.update.ParameterUpdateConfig.schedule_free",
     "primitive.parameter_update.spectral_constrained": "computronium.ontology.update.ParameterUpdateConfig.spectral_constrained",
     "primitive.parameter_update.synaptic_intelligence": "computronium.ontology.update.ParameterUpdateConfig.synaptic_intelligence",
+    "primitive.parameter_update.lwf": "computronium.ontology.update.ParameterUpdateConfig.lwf",
+    "primitive.parameter_update.replay": "computronium.ontology.update.ParameterUpdateConfig.replay",
     # Plasticity (8)
     "primitive.plasticity.null": "computronium.state.PlasticityConfig.null",
     "primitive.plasticity.fast_weights": "computronium.state.PlasticityConfig.fast_weights",
@@ -280,7 +284,7 @@ _TASK_FAMILIES = {
     "primitive.geometry.spatial_lattice": ("vision", "rl"),
     "primitive.geometry.routing": ("vision", "sequence", "tabular"),
     "primitive.geometry.causal_transformer": ("sequence", "rl", "lm"),
-    # Update (18)
+    # Update (20)
     "primitive.parameter_update.adafactor": (
         "vision",
         "sequence",
@@ -356,6 +360,8 @@ _TASK_FAMILIES = {
         "continual",
     ),
     "primitive.parameter_update.synaptic_intelligence": ("continual",),
+    "primitive.parameter_update.lwf": ("continual",),
+    "primitive.parameter_update.replay": ("continual",),
     # Plasticity (8)
     "primitive.plasticity.null": (
         "continual",
@@ -599,7 +605,7 @@ _INVARIANTS = {
         "deterministic under fixed seed",
         "activations remain finite",
     ),
-    # Update (18)
+    # Update (20)
     "primitive.parameter_update.adafactor": (
         "factored second moment estimation",
         "deterministic under fixed seed",
@@ -686,6 +692,16 @@ _INVARIANTS = {
     ),
     "primitive.parameter_update.synaptic_intelligence": (
         "synaptic importance weighting",
+        "deterministic under fixed seed",
+        "state remains finite",
+    ),
+    "primitive.parameter_update.lwf": (
+        "previous-model distillation loss",
+        "deterministic under fixed seed",
+        "state remains finite",
+    ),
+    "primitive.parameter_update.replay": (
+        "replay buffer sampling",
         "deterministic under fixed seed",
         "state remains finite",
     ),
@@ -833,7 +849,7 @@ _SUMMARIES = {
     "primitive.geometry.spatial_lattice": "3D spatial lattice geometry.",
     "primitive.geometry.routing": "Routing geometry with dynamic connectivity.",
     "primitive.geometry.causal_transformer": "Causal transformer geometry.",
-    # Update (18)
+    # Update (20)
     "primitive.parameter_update.adafactor": "Adafactor optimizer with factored second moments.",
     "primitive.parameter_update.adam": "Adaptive moment estimation optimizer.",
     "primitive.parameter_update.bayesian_online": "Bayesian online parameter update.",
@@ -852,6 +868,8 @@ _SUMMARIES = {
     "primitive.parameter_update.schedule_free": "Schedule-free adaptive learning rate.",
     "primitive.parameter_update.spectral_constrained": "Spectral norm constrained update.",
     "primitive.parameter_update.synaptic_intelligence": "Synaptic intelligence update.",
+    "primitive.parameter_update.lwf": "Learning without Forgetting distillation update.",
+    "primitive.parameter_update.replay": "Experience replay update.",
     # Plasticity (8)
     "primitive.plasticity.null": "Null plasticity — no parameter updates (ablation baseline).",
     "primitive.plasticity.fast_weights": "Fast weights plasticity with outer-product Hebbian updates.",
@@ -921,7 +939,7 @@ _CAPABILITY_CARDS = {
     "primitive.geometry.spatial_lattice": "3D spatial lattice; volumetric processing",
     "primitive.geometry.routing": "Dynamic routing; mixture of experts style",
     "primitive.geometry.causal_transformer": "Causal transformer; autoregressive generation",
-    # Update (18)
+    # Update (20)
     "primitive.parameter_update.adafactor": "Memory-efficient factored second moments; transformer training",
     "primitive.parameter_update.adam": "Adaptive per-parameter learning rates; de facto default for deep learning",
     "primitive.parameter_update.bayesian_online": "Bayesian posterior updates; uncertainty quantification",
@@ -940,6 +958,8 @@ _CAPABILITY_CARDS = {
     "primitive.parameter_update.schedule_free": "Schedule-free learning rates; no LR schedule needed",
     "primitive.parameter_update.spectral_constrained": "Spectral norm constraint; stability guarantee",
     "primitive.parameter_update.synaptic_intelligence": "Synaptic importance; online importance weighting",
+    "primitive.parameter_update.lwf": "Previous-model distillation; protects old classes",
+    "primitive.parameter_update.replay": "Saved samples; interleaved across sub-tasks",
     # Plasticity (8)
     "primitive.plasticity.null": "Ablation baseline; zero updates; measures credit contribution in isolation",
     "primitive.plasticity.fast_weights": "Hebbian outer-product updates; short-term memory; compatible with sequence tasks",
@@ -1057,6 +1077,8 @@ _KERNEL_STATUS_REASONS: dict[str, str] = {
     "primitive.parameter_update.schedule_free": "Schedule-free optimizer; reference uses PyTorch native, no custom kernel",
     "primitive.parameter_update.spectral_constrained": "Spectral constrained; SVD is backend-native (LAPACK), not custom kernel",
     "primitive.parameter_update.synaptic_intelligence": "SI; importance accumulation is control flow, not math kernel",
+    "primitive.parameter_update.lwf": "LwF; distillation is a KL term, not a custom kernel",
+    "primitive.parameter_update.replay": "Replay; buffer storage is control flow, not math kernel",
 }
 
 
@@ -1160,7 +1182,7 @@ _PRIMITIVE_IDS = [
     "primitive.geometry.spatial_lattice",
     "primitive.geometry.tile",
     "primitive.geometry.tile_mesh",
-    # Update (18)
+    # Update (20)
     "primitive.parameter_update.adafactor",
     "primitive.parameter_update.adam",
     "primitive.parameter_update.bayesian_online",
@@ -1179,6 +1201,8 @@ _PRIMITIVE_IDS = [
     "primitive.parameter_update.schedule_free",
     "primitive.parameter_update.spectral_constrained",
     "primitive.parameter_update.synaptic_intelligence",
+    "primitive.parameter_update.lwf",
+    "primitive.parameter_update.replay",
     # Plasticity (8)
     "primitive.plasticity.closed_form_ridge",
     "primitive.plasticity.conflict_adaptive",
@@ -1241,8 +1265,8 @@ def count_primitives() -> dict[str, int]:
 
 
 # The registry is the single source: a missing or extra row is a wiring defect.
-if len(REGISTRY) != 77:
-    msg = f"Expected 77 primitives, got {len(REGISTRY)}"
+if len(REGISTRY) != 79:
+    msg = f"Expected 79 primitives, got {len(REGISTRY)}"
     raise RuntimeError(msg)
 
 # Export

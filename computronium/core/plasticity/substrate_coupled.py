@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import torch
+from torch import Tensor
+
 from computronium.core.identity_card import AlgorithmIdentityCard
 from computronium.core.joint.transition import PlasticityConfig
 
 if TYPE_CHECKING:
-    from torch import Tensor
-
-if TYPE_CHECKING:
+    from computronium.ontology.geometry import ActivationLayout
     from computronium.state import CompositeState, SystemContext
 
 
@@ -22,22 +23,23 @@ class SubstrateCoupledPlasticity:
     substrate's physical evolution laws (memristive drift, analog noise,
     quantum decoherence, etc.).
 
-    This is a no-op at the plasticity protocol level — the substrate
-    itself handles state evolution through its forward/update operators.
+    The standard step reads the substrate-owned σ carried in ``z.substrate``
+    and exposes a read-only plastic readout to ``modulate``; σ itself mutates
+    only through the substrate's own operators (J4).
 
-    ψ ≡ σ  (plastic state is substrate state)
+    ψ ≡ σ  (plastic state is a readout of substrate state)
     """
 
     IDENTITY_CARD = AlgorithmIdentityCard(
         name="SubstrateCoupledPlasticity",
         reference_equations="physical plasticity = substrate state evolution (memristive drift, analog noise, decoherence); internal formulation",
         deviations_from_literature=(
-            "no separate plasticity law: ψ ≡ σ, a no-op at the plasticity "
-            "protocol level — the substrate's forward/update operators "
-            "carry all dynamics",
+            "no separate plasticity law: the standard step reads substrate "
+            "state σ and modulates activity through a read-only σ readout, "
+            "while σ evolves only via the substrate's own operators",
         ),
         objective_function=None,
-        pseudo_gradient_def="none (substrate weight_update_operator evolves σ within the joint transition)",
+        pseudo_gradient_def="read-only σ readout from z.substrate; substrate weight_update_operator evolves σ within the joint transition",
         symmetry_requirements=("inherits the substrate's physical constraints",),
         approximation_parameters=(),
         validated_limits=(
@@ -80,20 +82,51 @@ class SubstrateCoupledPlasticity:
         z: CompositeState,
         context: SystemContext,
     ) -> dict[str, Tensor]:
-        """No-op at plasticity level.
-
-        Substrate state evolution is handled by the substrate's
-        weight_update operator within the joint transition.
+        """Read substrate-owned σ into a read-only plastic readout.
 
         Args:
-            psi: Current plastic state (empty).
+            psi: Current plastic state.
             z: Full joint state (substrate state in z.substrate).
             context: Immutable system context.
 
         Returns:
-            Unchanged plastic state (empty).
+            Plastic state carrying the σ readout, or unchanged ψ if σ is absent.
         """
-        return psi
+        del context
+        sigma = z.substrate
+        if not sigma:
+            return psi
+        tensors = [v for v in sigma.values() if isinstance(v, Tensor)]
+        if not tensors:
+            return psi
+        device = tensors[0].device
+        stat = torch.stack([
+            torch.tanh(v.detach().float().mean()).clamp(-1.0, 1.0).to(device)
+            if torch.isfinite(v).all()
+            else torch.zeros((), device=device)
+            for v in tensors
+        ])
+        return {**psi, "sigma": stat.mean().reshape(1)}
+
+    def modulate(
+        self,
+        activations: list[Tensor] | Tensor | None,
+        psi: dict[str, Tensor],
+        layout: ActivationLayout | None = None,
+    ) -> list[Tensor] | Tensor | None:
+        """Scale activations by the substrate σ readout."""
+        del layout
+        sigma = psi.get("sigma")
+        if sigma is None or activations is None:
+            return activations
+        scale = 1.0 + 0.1 * torch.tanh(sigma.detach().float().mean())
+
+        def _apply(a: Tensor) -> Tensor:
+            return a * scale.to(a.device, a.dtype)
+
+        if isinstance(activations, list):
+            return [_apply(a) for a in activations]
+        return _apply(activations)
 
 
 def create_substrate_coupled_plasticity(

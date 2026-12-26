@@ -540,10 +540,12 @@ def test_update_primitives_have_ontology_classes() -> None:
         FactoredSecondMomentUpdate,
         LionUpdate,
         LocalAdamUpdate,
+        LwFUpdate,
         MeanNormUpdate,
         NaturalGradientUpdate,
         OrthoAdamUpdate,
         QuantizedStateUpdate,
+        ReplayUpdate,
         RiemannianOrthogonalUpdate,
         RoleSplitUpdate,
         ScheduleFreeUpdate,
@@ -569,6 +571,8 @@ def test_update_primitives_have_ontology_classes() -> None:
         "primitive.parameter_update.synaptic_intelligence": (
             SynapticIntelligenceUpdate
         ),
+        "primitive.parameter_update.lwf": LwFUpdate,
+        "primitive.parameter_update.replay": ReplayUpdate,
         "primitive.parameter_update.cascade_synapse": CascadeSynapsePlasticity,
         "primitive.parameter_update.bayesian_online": BayesianOnlineUpdate,
         "primitive.parameter_update.adafactor": FactoredSecondMomentUpdate,
@@ -769,6 +773,8 @@ ALL_ONTOLOGY_MAPS: dict[str, dict[str, str]] = {
         "primitive.parameter_update.synaptic_intelligence": (
             "SynapticIntelligenceUpdate"
         ),
+        "primitive.parameter_update.lwf": "LwFUpdate",
+        "primitive.parameter_update.replay": "ReplayUpdate",
         "primitive.parameter_update.cascade_synapse": "CascadeSynapseUpdate",
         "primitive.parameter_update.bayesian_online": "BayesianOnlineUpdate",
         "primitive.parameter_update.adafactor": "FactoredSecondMomentUpdate",

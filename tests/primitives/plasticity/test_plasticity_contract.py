@@ -19,7 +19,7 @@ SPECS = axis_specs("plasticity")
 IDS = [spec.id for spec in SPECS]
 
 #: Laws that return their input plastic state unchanged.
-NO_OP = ("primitive.plasticity.null", "primitive.plasticity.substrate_coupled")
+NO_OP = ("primitive.plasticity.null",)
 
 
 def _psi(spec, seed: int = 0) -> dict[str, torch.Tensor]:
@@ -54,8 +54,8 @@ def test_step_preserves_every_state_tensor_it_names(spec) -> None:
                 assert output[key].shape == tensor.shape, (spec.id, key)
 
 
-def test_no_op_laws_return_an_empty_state() -> None:
-    """A law with no plastic state returns an empty mapping."""
+def test_the_null_law_returns_an_empty_state() -> None:
+    """The null law has no plastic state and returns an empty mapping."""
     for spec_id in NO_OP:
         spec = next(spec for spec in SPECS if spec.id == spec_id)
         assert _psi(spec) == {}, spec_id

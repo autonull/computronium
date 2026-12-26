@@ -491,6 +491,7 @@ def _payload(  # ruff: ignore[too-many-locals]
             }
         case "plasticity":
             from computronium.harness import seeded_rng
+            from computronium.ontology.substrate import substrate_from_config
             from computronium.state import CompositeState
 
             with seeded_rng(seed):
@@ -503,6 +504,10 @@ def _payload(  # ruff: ignore[too-many-locals]
             )
             logits = _randn((MICRO_BATCH, MICRO_OUTPUT_DIM), seed, device, 3)
             targets = _classes((MICRO_BATCH,), seed, device)
+            substrate = substrate_from_config(cell.substrate)
+            sigma = {
+                "theta": substrate.quantize_weights(_randn((4, 4), seed, device, 4))
+            }
             joint = CompositeState(
                 activity={
                     "x": state,
@@ -511,7 +516,7 @@ def _payload(  # ruff: ignore[too-many-locals]
                     "target": targets,
                 },
                 plastic=psi,
-                substrate={},
+                substrate=sigma,
             )
             return {
                 "plasticity": plasticity,

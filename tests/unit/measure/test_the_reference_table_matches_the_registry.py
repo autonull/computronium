@@ -55,7 +55,7 @@ def test_one_reference_row_per_available_primitive() -> None:
     }
     rows = _rows()
 
-    assert len(rows) == len(expected) == 75
+    assert len(rows) == len(expected) == 79
     assert {
         f"primitive.{ID_SEGMENT[axis]}.{name}" for axis, name, *_ in rows
     } == expected
@@ -75,10 +75,10 @@ def test_every_reference_row_matches_the_registry() -> None:
         assert legal.isdigit(), primitive_id
 
 
-def test_an_unavailable_primitive_is_named_but_has_no_row() -> None:
+def test_the_formerly_parked_plasticity_laws_have_reference_rows() -> None:
     reference = REFERENCE.read_text(encoding="utf-8")
     names = {row[1] for row in _rows()}
 
     for name in ("rule_state", "substrate_coupled"):
         assert name in reference
-        assert name not in names
+        assert name in names

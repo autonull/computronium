@@ -1,6 +1,44 @@
 {
   "axes": {
     "credit": {
+      "diffusion_estimator": {
+        "accepted_params": [
+          "beta",
+          "credit_norm",
+          "estimator_samples"
+        ],
+        "availability_predicate": null,
+        "available": true,
+        "bias_reference": "smoothed_objective",
+        "description": "Implicit stationary-mean estimator for a diffusion settle",
+        "estimator_kind": "implicit_mean",
+        "override_scope": "coordinate",
+        "prior": null,
+        "reads_tokens": false,
+        "target_kind": "any",
+        "token_capable": true,
+        "topology_params": [
+          {
+            "availability": null,
+            "axis_kind": "categorical",
+            "default": null,
+            "domain": {
+              "hi": null,
+              "lo": null,
+              "members": [
+                "'unknown'"
+              ],
+              "scale": "linear"
+            },
+            "has_default": false,
+            "name": "estimator_samples",
+            "override_scope": "coordinate",
+            "primary": false,
+            "prior": null
+          }
+        ],
+        "unavailable_reason": null
+      },
       "eligibility_prop": {
         "accepted_params": [
           "credit_norm",
@@ -478,6 +516,43 @@
         ],
         "unavailable_reason": null
       },
+      "settle_aware_estimator": {
+        "accepted_params": [
+          "credit_norm",
+          "estimator_samples"
+        ],
+        "availability_predicate": null,
+        "available": true,
+        "bias_reference": "unbiased_pathwise",
+        "description": "Unbiased forward-mode estimator at the settled free output",
+        "estimator_kind": "settle_aware",
+        "override_scope": "coordinate",
+        "prior": null,
+        "reads_tokens": false,
+        "target_kind": "any",
+        "token_capable": true,
+        "topology_params": [
+          {
+            "availability": null,
+            "axis_kind": "categorical",
+            "default": null,
+            "domain": {
+              "hi": null,
+              "lo": null,
+              "members": [
+                "'unknown'"
+              ],
+              "scale": "linear"
+            },
+            "has_default": false,
+            "name": "estimator_samples",
+            "override_scope": "coordinate",
+            "primary": false,
+            "prior": null
+          }
+        ],
+        "unavailable_reason": null
+      },
       "surrogate": {
         "accepted_params": [
           "credit_norm"
@@ -742,6 +817,7 @@
           "max_steps",
           "momentum",
           "step_size",
+          "temperature",
           "track_free_energy_per_iter"
         ],
         "availability_predicate": null,
@@ -919,8 +995,11 @@
       "lazy": {
         "accepted_params": [
           "beta",
+          "compiled",
+          "compiled_chunk_size",
           "convergence_start",
           "convergence_threshold",
+          "max_energy",
           "max_steps",
           "step_size",
           "track_free_energy_per_iter"
@@ -1332,7 +1411,6 @@
       "conv": {
         "accepted_params": [
           "conv_channels",
-          "hidden_dim",
           "in_channels",
           "init_scale",
           "init_scheme",
@@ -2340,7 +2418,7 @@
           "num_operators"
         ],
         "availability_predicate": null,
-        "available": false,
+        "available": true,
         "bias_reference": "unspecified",
         "description": "Rule-state plasticity (Z3)",
         "estimator_kind": "unspecified",
@@ -2367,14 +2445,14 @@
             "prior": null
           }
         ],
-        "unavailable_reason": "RuleStatePlasticity has no modulate(): the standard train step evolves psi but never applies the selected operator, so the post-step geometry is bit-identical to null (TODO92 \u00a73.9, one-step parameter fingerprint)."
+        "unavailable_reason": null
       },
       "substrate_coupled": {
         "accepted_params": [
           "kwargs"
         ],
         "availability_predicate": null,
-        "available": false,
+        "available": true,
         "bias_reference": "unspecified",
         "description": "Physical substrate-coupled plasticity",
         "estimator_kind": "unspecified",
@@ -2384,7 +2462,7 @@
         "target_kind": "any",
         "token_capable": true,
         "topology_params": [],
-        "unavailable_reason": "SubstrateCoupledPlasticity is a no-op at the plasticity protocol level (psi = sigma; the substrate owns state evolution), so the standard step is bit-identical to null (TODO92 \u00a73.9, one-step parameter fingerprint)."
+        "unavailable_reason": null
       },
       "temporal_psi": {
         "accepted_params": [
@@ -3062,6 +3140,64 @@
         ],
         "unavailable_reason": null
       },
+      "lwf": {
+        "accepted_params": [
+          "grad_clip",
+          "lwf_lambda",
+          "lwf_temperature",
+          "momentum",
+          "step_size"
+        ],
+        "availability_predicate": null,
+        "available": true,
+        "bias_reference": "unspecified",
+        "description": "Learning without Forgetting: previous-model distillation",
+        "estimator_kind": "unspecified",
+        "override_scope": "coordinate",
+        "prior": null,
+        "reads_tokens": false,
+        "target_kind": "any",
+        "token_capable": true,
+        "topology_params": [
+          {
+            "availability": null,
+            "axis_kind": "categorical",
+            "default": null,
+            "domain": {
+              "hi": null,
+              "lo": null,
+              "members": [
+                "'unknown'"
+              ],
+              "scale": "linear"
+            },
+            "has_default": false,
+            "name": "lwf_temperature",
+            "override_scope": "coordinate",
+            "primary": false,
+            "prior": null
+          },
+          {
+            "availability": null,
+            "axis_kind": "categorical",
+            "default": null,
+            "domain": {
+              "hi": null,
+              "lo": null,
+              "members": [
+                "'unknown'"
+              ],
+              "scale": "linear"
+            },
+            "has_default": false,
+            "name": "lwf_lambda",
+            "override_scope": "coordinate",
+            "primary": false,
+            "prior": null
+          }
+        ],
+        "unavailable_reason": null
+      },
       "mean_norm": {
         "accepted_params": [
           "ewc_lambda",
@@ -3323,6 +3459,64 @@
         ],
         "unavailable_reason": null
       },
+      "replay": {
+        "accepted_params": [
+          "grad_clip",
+          "momentum",
+          "replay_batch_size",
+          "replay_capacity",
+          "step_size"
+        ],
+        "availability_predicate": null,
+        "available": true,
+        "bias_reference": "unspecified",
+        "description": "Experience replay: saved samples from earlier sub-tasks",
+        "estimator_kind": "unspecified",
+        "override_scope": "coordinate",
+        "prior": null,
+        "reads_tokens": false,
+        "target_kind": "any",
+        "token_capable": true,
+        "topology_params": [
+          {
+            "availability": null,
+            "axis_kind": "categorical",
+            "default": null,
+            "domain": {
+              "hi": null,
+              "lo": null,
+              "members": [
+                "'unknown'"
+              ],
+              "scale": "linear"
+            },
+            "has_default": false,
+            "name": "replay_capacity",
+            "override_scope": "coordinate",
+            "primary": false,
+            "prior": null
+          },
+          {
+            "availability": null,
+            "axis_kind": "categorical",
+            "default": null,
+            "domain": {
+              "hi": null,
+              "lo": null,
+              "members": [
+                "'unknown'"
+              ],
+              "scale": "linear"
+            },
+            "has_default": false,
+            "name": "replay_batch_size",
+            "override_scope": "coordinate",
+            "primary": false,
+            "prior": null
+          }
+        ],
+        "unavailable_reason": null
+      },
       "riemannian_orthogonal": {
         "accepted_params": [
           "ewc_lambda",
@@ -3536,6 +3730,12 @@
     }
   },
   "comp_flags": {
+    "capabilities": [
+      "format",
+      "out",
+      "results_dir",
+      "tasks"
+    ],
     "doctor": [
       "results_dir"
     ],
@@ -3544,6 +3744,7 @@
       "batch",
       "batch_limit",
       "batch_size",
+      "continual_tasks",
       "device",
       "epochs",
       "fidelity",
@@ -3576,16 +3777,19 @@
       "batch_limit",
       "batch_size",
       "confirm_seeds",
+      "continual_tasks",
       "device",
       "epochs",
       "every_option",
       "fidelity",
       "kind",
       "margin",
+      "no_reference",
       "one_axis",
       "param_budget",
       "proposed_by",
       "question",
+      "remeasure",
       "results_dir",
       "seeds",
       "systems",
@@ -3607,10 +3811,12 @@
       "gate",
       "host",
       "out",
+      "plan",
       "port",
       "results_dir",
       "serve",
-      "tasks"
+      "tasks",
+      "version"
     ],
     "search": [
       "batch",
@@ -3636,6 +3842,23 @@
     "credit": {
       "config_class": "computronium.ontology.credit.CreditAssignmentConfig",
       "factories": {
+        "diffusion_estimator": [
+          {
+            "default": "0.5",
+            "has_default": true,
+            "name": "beta"
+          },
+          {
+            "default": "8",
+            "has_default": true,
+            "name": "estimator_samples"
+          },
+          {
+            "default": "'none'",
+            "has_default": true,
+            "name": "credit_norm"
+          }
+        ],
         "eligibility_prop": [
           {
             "default": "0.9",
@@ -3947,6 +4170,18 @@
             "name": "credit_norm"
           }
         ],
+        "settle_aware_estimator": [
+          {
+            "default": "8",
+            "has_default": true,
+            "name": "estimator_samples"
+          },
+          {
+            "default": "'none'",
+            "has_default": true,
+            "name": "credit_norm"
+          }
+        ],
         "surrogate": [
           {
             "default": "'none'",
@@ -4184,6 +4419,11 @@
             "default": "False",
             "has_default": true,
             "name": "track_free_energy_per_iter"
+          },
+          {
+            "default": "1.0",
+            "has_default": true,
+            "name": "temperature"
           }
         ],
         "energy_minimization": [
@@ -4362,6 +4602,21 @@
             "default": "False",
             "has_default": true,
             "name": "track_free_energy_per_iter"
+          },
+          {
+            "default": "True",
+            "has_default": true,
+            "name": "compiled"
+          },
+          {
+            "default": "5",
+            "has_default": true,
+            "name": "compiled_chunk_size"
+          },
+          {
+            "default": "1000000.0",
+            "has_default": true,
+            "name": "max_energy"
           }
         ],
         "pc_alm": [
@@ -5480,6 +5735,33 @@
             "name": "grad_clip"
           }
         ],
+        "lwf": [
+          {
+            "default": "0.01",
+            "has_default": true,
+            "name": "step_size"
+          },
+          {
+            "default": "0.9",
+            "has_default": true,
+            "name": "momentum"
+          },
+          {
+            "default": "2.0",
+            "has_default": true,
+            "name": "lwf_temperature"
+          },
+          {
+            "default": "1.0",
+            "has_default": true,
+            "name": "lwf_lambda"
+          },
+          {
+            "default": "1.0",
+            "has_default": true,
+            "name": "grad_clip"
+          }
+        ],
         "mean_norm": [
           {
             "default": "0.001",
@@ -5638,6 +5920,33 @@
             "default": "256",
             "has_default": true,
             "name": "quant_block"
+          },
+          {
+            "default": "1.0",
+            "has_default": true,
+            "name": "grad_clip"
+          }
+        ],
+        "replay": [
+          {
+            "default": "0.01",
+            "has_default": true,
+            "name": "step_size"
+          },
+          {
+            "default": "0.9",
+            "has_default": true,
+            "name": "momentum"
+          },
+          {
+            "default": "512",
+            "has_default": true,
+            "name": "replay_capacity"
+          },
+          {
+            "default": "32",
+            "has_default": true,
+            "name": "replay_batch_size"
           },
           {
             "default": "1.0",
@@ -5807,6 +6116,28 @@
   },
   "pairings": {
     "credit|update": {
+      "diffusion_estimator": {
+        "adafactor": "illegal",
+        "adam": "illegal",
+        "bayesian_online": "illegal",
+        "cascade_synapse": "illegal",
+        "elastic_consolidation": "illegal",
+        "euclidean": "illegal",
+        "lion": "illegal",
+        "local_adam": "illegal",
+        "lwf": "illegal",
+        "mean_norm": "illegal",
+        "muon": "illegal",
+        "natural_gradient": "illegal",
+        "ortho_adam": "illegal",
+        "quantized_adam": "illegal",
+        "replay": "illegal",
+        "riemannian_orthogonal": "illegal",
+        "role_split": "illegal",
+        "schedule_free": "illegal",
+        "spectral_constrained": "illegal",
+        "synaptic_intelligence": "illegal"
+      },
       "eligibility_prop": {
         "adafactor": "illegal",
         "adam": "illegal",
@@ -5816,11 +6147,13 @@
         "euclidean": "illegal",
         "lion": "illegal",
         "local_adam": "illegal",
+        "lwf": "illegal",
         "mean_norm": "illegal",
         "muon": "illegal",
         "natural_gradient": "illegal",
         "ortho_adam": "illegal",
         "quantized_adam": "illegal",
+        "replay": "illegal",
         "riemannian_orthogonal": "illegal",
         "role_split": "illegal",
         "schedule_free": "illegal",
@@ -5836,11 +6169,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -5856,11 +6191,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -5876,11 +6213,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -5896,11 +6235,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -5916,11 +6257,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -5936,11 +6279,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -5956,11 +6301,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -5976,11 +6323,13 @@
         "euclidean": "illegal",
         "lion": "illegal",
         "local_adam": "illegal",
+        "lwf": "illegal",
         "mean_norm": "illegal",
         "muon": "illegal",
         "natural_gradient": "illegal",
         "ortho_adam": "illegal",
         "quantized_adam": "illegal",
+        "replay": "illegal",
         "riemannian_orthogonal": "illegal",
         "role_split": "illegal",
         "schedule_free": "illegal",
@@ -5996,11 +6345,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -6016,11 +6367,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -6036,11 +6389,13 @@
         "euclidean": "illegal",
         "lion": "illegal",
         "local_adam": "illegal",
+        "lwf": "illegal",
         "mean_norm": "illegal",
         "muon": "illegal",
         "natural_gradient": "illegal",
         "ortho_adam": "illegal",
         "quantized_adam": "illegal",
+        "replay": "illegal",
         "riemannian_orthogonal": "illegal",
         "role_split": "illegal",
         "schedule_free": "illegal",
@@ -6056,16 +6411,40 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
         "spectral_constrained": "ok",
         "synaptic_intelligence": "ok"
+      },
+      "settle_aware_estimator": {
+        "adafactor": "illegal",
+        "adam": "illegal",
+        "bayesian_online": "illegal",
+        "cascade_synapse": "illegal",
+        "elastic_consolidation": "illegal",
+        "euclidean": "illegal",
+        "lion": "illegal",
+        "local_adam": "illegal",
+        "lwf": "illegal",
+        "mean_norm": "illegal",
+        "muon": "illegal",
+        "natural_gradient": "illegal",
+        "ortho_adam": "illegal",
+        "quantized_adam": "illegal",
+        "replay": "illegal",
+        "riemannian_orthogonal": "illegal",
+        "role_split": "illegal",
+        "schedule_free": "illegal",
+        "spectral_constrained": "illegal",
+        "synaptic_intelligence": "illegal"
       },
       "surrogate": {
         "adafactor": "illegal",
@@ -6076,11 +6455,13 @@
         "euclidean": "illegal",
         "lion": "illegal",
         "local_adam": "illegal",
+        "lwf": "illegal",
         "mean_norm": "illegal",
         "muon": "illegal",
         "natural_gradient": "illegal",
         "ortho_adam": "illegal",
         "quantized_adam": "illegal",
+        "replay": "illegal",
         "riemannian_orthogonal": "illegal",
         "role_split": "illegal",
         "schedule_free": "illegal",
@@ -6096,11 +6477,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -6116,11 +6499,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -6136,11 +6521,13 @@
         "euclidean": "illegal",
         "lion": "illegal",
         "local_adam": "illegal",
+        "lwf": "illegal",
         "mean_norm": "illegal",
         "muon": "illegal",
         "natural_gradient": "illegal",
         "ortho_adam": "illegal",
         "quantized_adam": "illegal",
+        "replay": "illegal",
         "riemannian_orthogonal": "illegal",
         "role_split": "illegal",
         "schedule_free": "illegal",
@@ -6156,11 +6543,13 @@
         "euclidean": "illegal",
         "lion": "illegal",
         "local_adam": "illegal",
+        "lwf": "illegal",
         "mean_norm": "illegal",
         "muon": "illegal",
         "natural_gradient": "illegal",
         "ortho_adam": "illegal",
         "quantized_adam": "illegal",
+        "replay": "illegal",
         "riemannian_orthogonal": "illegal",
         "role_split": "illegal",
         "schedule_free": "illegal",
@@ -6176,11 +6565,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -6190,6 +6581,7 @@
     },
     "dynamics|credit": {
       "diffusion": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
         "forward_tangent": "illegal",
         "gradient": "illegal",
@@ -6203,6 +6595,7 @@
         "random_projections": "illegal",
         "rtrl_reference": "illegal",
         "score_function": "illegal",
+        "settle_aware_estimator": "illegal",
         "surrogate": "illegal",
         "target_inversion": "illegal",
         "temporal_trace": "illegal",
@@ -6211,8 +6604,9 @@
         "zeroth_order": "illegal"
       },
       "energy_minimization": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
-        "forward_tangent": "ok",
+        "forward_tangent": "illegal",
         "gradient": "ok",
         "homeostatic": "ok",
         "hybrid": "ok",
@@ -6223,15 +6617,17 @@
         "pepita": "ok",
         "random_projections": "ok",
         "rtrl_reference": "illegal",
-        "score_function": "ok",
+        "score_function": "illegal",
+        "settle_aware_estimator": "ok",
         "surrogate": "illegal",
         "target_inversion": "ok",
         "temporal_trace": "ok",
         "thermodynamic_contrast": "ok",
         "unbiased_rtrl": "illegal",
-        "zeroth_order": "ok"
+        "zeroth_order": "illegal"
       },
       "error_predictive_coding": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
         "forward_tangent": "illegal",
         "gradient": "illegal",
@@ -6245,6 +6641,7 @@
         "random_projections": "illegal",
         "rtrl_reference": "illegal",
         "score_function": "illegal",
+        "settle_aware_estimator": "illegal",
         "surrogate": "illegal",
         "target_inversion": "ok",
         "temporal_trace": "illegal",
@@ -6253,6 +6650,7 @@
         "zeroth_order": "illegal"
       },
       "instantaneous": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
         "forward_tangent": "ok",
         "gradient": "ok",
@@ -6266,6 +6664,7 @@
         "random_projections": "ok",
         "rtrl_reference": "illegal",
         "score_function": "ok",
+        "settle_aware_estimator": "illegal",
         "surrogate": "illegal",
         "target_inversion": "ok",
         "temporal_trace": "ok",
@@ -6274,8 +6673,9 @@
         "zeroth_order": "ok"
       },
       "lazy": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
-        "forward_tangent": "ok",
+        "forward_tangent": "illegal",
         "gradient": "ok",
         "homeostatic": "ok",
         "hybrid": "ok",
@@ -6286,15 +6686,17 @@
         "pepita": "ok",
         "random_projections": "ok",
         "rtrl_reference": "illegal",
-        "score_function": "ok",
+        "score_function": "illegal",
+        "settle_aware_estimator": "ok",
         "surrogate": "illegal",
         "target_inversion": "ok",
         "temporal_trace": "ok",
         "thermodynamic_contrast": "ok",
         "unbiased_rtrl": "illegal",
-        "zeroth_order": "ok"
+        "zeroth_order": "illegal"
       },
       "pc_alm": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
         "forward_tangent": "illegal",
         "gradient": "illegal",
@@ -6308,6 +6710,7 @@
         "random_projections": "illegal",
         "rtrl_reference": "illegal",
         "score_function": "illegal",
+        "settle_aware_estimator": "illegal",
         "surrogate": "illegal",
         "target_inversion": "illegal",
         "temporal_trace": "illegal",
@@ -6316,6 +6719,7 @@
         "zeroth_order": "illegal"
       },
       "predictive_settling": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
         "forward_tangent": "illegal",
         "gradient": "illegal",
@@ -6329,6 +6733,7 @@
         "random_projections": "illegal",
         "rtrl_reference": "illegal",
         "score_function": "illegal",
+        "settle_aware_estimator": "illegal",
         "surrogate": "illegal",
         "target_inversion": "ok",
         "temporal_trace": "illegal",
@@ -6337,6 +6742,7 @@
         "zeroth_order": "illegal"
       },
       "spike_integration": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
         "forward_tangent": "illegal",
         "gradient": "illegal",
@@ -6350,6 +6756,7 @@
         "random_projections": "illegal",
         "rtrl_reference": "illegal",
         "score_function": "illegal",
+        "settle_aware_estimator": "illegal",
         "surrogate": "illegal",
         "target_inversion": "ok",
         "temporal_trace": "ok",
@@ -6450,11 +6857,13 @@
         "euclidean": "illegal",
         "lion": "illegal",
         "local_adam": "illegal",
+        "lwf": "illegal",
         "mean_norm": "illegal",
         "muon": "illegal",
         "natural_gradient": "illegal",
         "ortho_adam": "illegal",
         "quantized_adam": "illegal",
+        "replay": "illegal",
         "riemannian_orthogonal": "illegal",
         "role_split": "illegal",
         "schedule_free": "illegal",
@@ -6470,11 +6879,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -6490,11 +6901,13 @@
         "euclidean": "illegal",
         "lion": "illegal",
         "local_adam": "illegal",
+        "lwf": "illegal",
         "mean_norm": "illegal",
         "muon": "illegal",
         "natural_gradient": "illegal",
         "ortho_adam": "illegal",
         "quantized_adam": "illegal",
+        "replay": "illegal",
         "riemannian_orthogonal": "illegal",
         "role_split": "illegal",
         "schedule_free": "illegal",
@@ -6510,11 +6923,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -6530,11 +6945,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -6550,11 +6967,13 @@
         "euclidean": "illegal",
         "lion": "illegal",
         "local_adam": "illegal",
+        "lwf": "illegal",
         "mean_norm": "illegal",
         "muon": "illegal",
         "natural_gradient": "illegal",
         "ortho_adam": "illegal",
         "quantized_adam": "illegal",
+        "replay": "illegal",
         "riemannian_orthogonal": "illegal",
         "role_split": "illegal",
         "schedule_free": "illegal",
@@ -6570,11 +6989,13 @@
         "euclidean": "illegal",
         "lion": "illegal",
         "local_adam": "illegal",
+        "lwf": "illegal",
         "mean_norm": "illegal",
         "muon": "illegal",
         "natural_gradient": "illegal",
         "ortho_adam": "illegal",
         "quantized_adam": "illegal",
+        "replay": "illegal",
         "riemannian_orthogonal": "illegal",
         "role_split": "illegal",
         "schedule_free": "illegal",
@@ -6590,11 +7011,13 @@
         "euclidean": "illegal",
         "lion": "illegal",
         "local_adam": "illegal",
+        "lwf": "illegal",
         "mean_norm": "illegal",
         "muon": "illegal",
         "natural_gradient": "illegal",
         "ortho_adam": "illegal",
         "quantized_adam": "illegal",
+        "replay": "illegal",
         "riemannian_orthogonal": "illegal",
         "role_split": "illegal",
         "schedule_free": "illegal",
@@ -6604,6 +7027,7 @@
     },
     "geometry|credit": {
       "attention": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
         "forward_tangent": "ok",
         "gradient": "ok",
@@ -6617,6 +7041,7 @@
         "random_projections": "illegal",
         "rtrl_reference": "illegal",
         "score_function": "ok",
+        "settle_aware_estimator": "illegal",
         "surrogate": "illegal",
         "target_inversion": "ok",
         "temporal_trace": "ok",
@@ -6625,6 +7050,7 @@
         "zeroth_order": "ok"
       },
       "causal_transformer": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
         "forward_tangent": "ok",
         "gradient": "ok",
@@ -6638,6 +7064,7 @@
         "random_projections": "ok",
         "rtrl_reference": "illegal",
         "score_function": "ok",
+        "settle_aware_estimator": "illegal",
         "surrogate": "illegal",
         "target_inversion": "illegal",
         "temporal_trace": "illegal",
@@ -6646,6 +7073,7 @@
         "zeroth_order": "ok"
       },
       "conv": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
         "forward_tangent": "ok",
         "gradient": "ok",
@@ -6659,6 +7087,7 @@
         "random_projections": "illegal",
         "rtrl_reference": "illegal",
         "score_function": "ok",
+        "settle_aware_estimator": "illegal",
         "surrogate": "illegal",
         "target_inversion": "ok",
         "temporal_trace": "ok",
@@ -6667,6 +7096,7 @@
         "zeroth_order": "ok"
       },
       "feedforward": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
         "forward_tangent": "ok",
         "gradient": "ok",
@@ -6680,6 +7110,7 @@
         "random_projections": "ok",
         "rtrl_reference": "illegal",
         "score_function": "ok",
+        "settle_aware_estimator": "illegal",
         "surrogate": "illegal",
         "target_inversion": "ok",
         "temporal_trace": "ok",
@@ -6688,6 +7119,7 @@
         "zeroth_order": "ok"
       },
       "graph": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
         "forward_tangent": "ok",
         "gradient": "ok",
@@ -6701,6 +7133,7 @@
         "random_projections": "ok",
         "rtrl_reference": "illegal",
         "score_function": "ok",
+        "settle_aware_estimator": "illegal",
         "surrogate": "illegal",
         "target_inversion": "ok",
         "temporal_trace": "ok",
@@ -6709,6 +7142,7 @@
         "zeroth_order": "ok"
       },
       "nca": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
         "forward_tangent": "ok",
         "gradient": "ok",
@@ -6722,6 +7156,7 @@
         "random_projections": "ok",
         "rtrl_reference": "illegal",
         "score_function": "ok",
+        "settle_aware_estimator": "illegal",
         "surrogate": "illegal",
         "target_inversion": "ok",
         "temporal_trace": "ok",
@@ -6730,6 +7165,7 @@
         "zeroth_order": "ok"
       },
       "ntm": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
         "forward_tangent": "ok",
         "gradient": "ok",
@@ -6743,6 +7179,7 @@
         "random_projections": "illegal",
         "rtrl_reference": "illegal",
         "score_function": "ok",
+        "settle_aware_estimator": "illegal",
         "surrogate": "illegal",
         "target_inversion": "ok",
         "temporal_trace": "ok",
@@ -6751,6 +7188,7 @@
         "zeroth_order": "ok"
       },
       "recurrent": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
         "forward_tangent": "ok",
         "gradient": "ok",
@@ -6764,6 +7202,7 @@
         "random_projections": "ok",
         "rtrl_reference": "illegal",
         "score_function": "ok",
+        "settle_aware_estimator": "illegal",
         "surrogate": "illegal",
         "target_inversion": "ok",
         "temporal_trace": "ok",
@@ -6772,6 +7211,7 @@
         "zeroth_order": "ok"
       },
       "routing": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
         "forward_tangent": "ok",
         "gradient": "ok",
@@ -6785,6 +7225,7 @@
         "random_projections": "illegal",
         "rtrl_reference": "illegal",
         "score_function": "ok",
+        "settle_aware_estimator": "illegal",
         "surrogate": "ok",
         "target_inversion": "ok",
         "temporal_trace": "ok",
@@ -6793,6 +7234,7 @@
         "zeroth_order": "ok"
       },
       "spatial_lattice": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
         "forward_tangent": "ok",
         "gradient": "ok",
@@ -6806,6 +7248,7 @@
         "random_projections": "illegal",
         "rtrl_reference": "illegal",
         "score_function": "ok",
+        "settle_aware_estimator": "illegal",
         "surrogate": "illegal",
         "target_inversion": "ok",
         "temporal_trace": "ok",
@@ -6814,6 +7257,7 @@
         "zeroth_order": "ok"
       },
       "tile": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
         "forward_tangent": "ok",
         "gradient": "ok",
@@ -6827,6 +7271,7 @@
         "random_projections": "ok",
         "rtrl_reference": "illegal",
         "score_function": "ok",
+        "settle_aware_estimator": "illegal",
         "surrogate": "illegal",
         "target_inversion": "ok",
         "temporal_trace": "ok",
@@ -6835,6 +7280,7 @@
         "zeroth_order": "ok"
       },
       "tile_mesh": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
         "forward_tangent": "ok",
         "gradient": "ok",
@@ -6848,6 +7294,7 @@
         "random_projections": "ok",
         "rtrl_reference": "illegal",
         "score_function": "ok",
+        "settle_aware_estimator": "illegal",
         "surrogate": "illegal",
         "target_inversion": "ok",
         "temporal_trace": "ok",
@@ -7110,11 +7557,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -7130,11 +7579,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -7150,11 +7601,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -7170,11 +7623,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -7190,11 +7645,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -7210,11 +7667,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -7230,11 +7689,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -7250,11 +7711,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -7270,11 +7733,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -7290,11 +7755,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -7310,11 +7777,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -7330,11 +7799,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -7344,6 +7815,7 @@
     },
     "plasticity|credit": {
       "closed_form_ridge": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
         "forward_tangent": "ok",
         "gradient": "ok",
@@ -7357,6 +7829,7 @@
         "random_projections": "ok",
         "rtrl_reference": "illegal",
         "score_function": "ok",
+        "settle_aware_estimator": "illegal",
         "surrogate": "illegal",
         "target_inversion": "ok",
         "temporal_trace": "ok",
@@ -7365,6 +7838,7 @@
         "zeroth_order": "ok"
       },
       "conflict_adaptive": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
         "forward_tangent": "ok",
         "gradient": "illegal",
@@ -7378,6 +7852,7 @@
         "random_projections": "ok",
         "rtrl_reference": "illegal",
         "score_function": "ok",
+        "settle_aware_estimator": "illegal",
         "surrogate": "illegal",
         "target_inversion": "ok",
         "temporal_trace": "ok",
@@ -7386,6 +7861,7 @@
         "zeroth_order": "ok"
       },
       "fast_weights": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
         "forward_tangent": "ok",
         "gradient": "ok",
@@ -7399,6 +7875,7 @@
         "random_projections": "ok",
         "rtrl_reference": "illegal",
         "score_function": "ok",
+        "settle_aware_estimator": "illegal",
         "surrogate": "illegal",
         "target_inversion": "ok",
         "temporal_trace": "ok",
@@ -7407,6 +7884,7 @@
         "zeroth_order": "ok"
       },
       "null": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
         "forward_tangent": "ok",
         "gradient": "ok",
@@ -7420,6 +7898,7 @@
         "random_projections": "ok",
         "rtrl_reference": "illegal",
         "score_function": "ok",
+        "settle_aware_estimator": "illegal",
         "surrogate": "illegal",
         "target_inversion": "ok",
         "temporal_trace": "ok",
@@ -7428,6 +7907,7 @@
         "zeroth_order": "ok"
       },
       "routing": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
         "forward_tangent": "ok",
         "gradient": "ok",
@@ -7441,6 +7921,7 @@
         "random_projections": "ok",
         "rtrl_reference": "illegal",
         "score_function": "ok",
+        "settle_aware_estimator": "illegal",
         "surrogate": "illegal",
         "target_inversion": "ok",
         "temporal_trace": "ok",
@@ -7449,6 +7930,7 @@
         "zeroth_order": "ok"
       },
       "rule_state": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
         "forward_tangent": "ok",
         "gradient": "ok",
@@ -7462,6 +7944,7 @@
         "random_projections": "ok",
         "rtrl_reference": "illegal",
         "score_function": "ok",
+        "settle_aware_estimator": "illegal",
         "surrogate": "illegal",
         "target_inversion": "ok",
         "temporal_trace": "ok",
@@ -7470,6 +7953,7 @@
         "zeroth_order": "ok"
       },
       "substrate_coupled": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
         "forward_tangent": "ok",
         "gradient": "ok",
@@ -7483,6 +7967,7 @@
         "random_projections": "ok",
         "rtrl_reference": "illegal",
         "score_function": "ok",
+        "settle_aware_estimator": "illegal",
         "surrogate": "illegal",
         "target_inversion": "ok",
         "temporal_trace": "ok",
@@ -7491,6 +7976,7 @@
         "zeroth_order": "ok"
       },
       "temporal_psi": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
         "forward_tangent": "ok",
         "gradient": "illegal",
@@ -7504,6 +7990,7 @@
         "random_projections": "ok",
         "rtrl_reference": "illegal",
         "score_function": "ok",
+        "settle_aware_estimator": "illegal",
         "surrogate": "illegal",
         "target_inversion": "ok",
         "temporal_trace": "ok",
@@ -7522,11 +8009,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -7542,11 +8031,13 @@
         "euclidean": "illegal",
         "lion": "illegal",
         "local_adam": "illegal",
+        "lwf": "illegal",
         "mean_norm": "illegal",
         "muon": "illegal",
         "natural_gradient": "illegal",
         "ortho_adam": "illegal",
         "quantized_adam": "illegal",
+        "replay": "illegal",
         "riemannian_orthogonal": "illegal",
         "role_split": "illegal",
         "schedule_free": "illegal",
@@ -7562,11 +8053,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -7582,11 +8075,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -7602,11 +8097,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -7622,11 +8119,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -7642,11 +8141,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -7662,11 +8163,13 @@
         "euclidean": "illegal",
         "lion": "illegal",
         "local_adam": "illegal",
+        "lwf": "illegal",
         "mean_norm": "illegal",
         "muon": "illegal",
         "natural_gradient": "illegal",
         "ortho_adam": "illegal",
         "quantized_adam": "illegal",
+        "replay": "illegal",
         "riemannian_orthogonal": "illegal",
         "role_split": "illegal",
         "schedule_free": "illegal",
@@ -7676,6 +8179,7 @@
     },
     "substrate|credit": {
       "analog": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
         "forward_tangent": "ok",
         "gradient": "ok",
@@ -7689,6 +8193,7 @@
         "random_projections": "ok",
         "rtrl_reference": "illegal",
         "score_function": "ok",
+        "settle_aware_estimator": "illegal",
         "surrogate": "illegal",
         "target_inversion": "ok",
         "temporal_trace": "ok",
@@ -7697,6 +8202,7 @@
         "zeroth_order": "ok"
       },
       "complex": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
         "forward_tangent": "ok",
         "gradient": "ok",
@@ -7710,6 +8216,7 @@
         "random_projections": "ok",
         "rtrl_reference": "illegal",
         "score_function": "ok",
+        "settle_aware_estimator": "illegal",
         "surrogate": "illegal",
         "target_inversion": "ok",
         "temporal_trace": "ok",
@@ -7718,6 +8225,7 @@
         "zeroth_order": "ok"
       },
       "digital": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
         "forward_tangent": "ok",
         "gradient": "ok",
@@ -7731,6 +8239,7 @@
         "random_projections": "ok",
         "rtrl_reference": "illegal",
         "score_function": "ok",
+        "settle_aware_estimator": "illegal",
         "surrogate": "illegal",
         "target_inversion": "ok",
         "temporal_trace": "ok",
@@ -7739,6 +8248,7 @@
         "zeroth_order": "ok"
       },
       "memristive": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
         "forward_tangent": "ok",
         "gradient": "ok",
@@ -7752,6 +8262,7 @@
         "random_projections": "ok",
         "rtrl_reference": "illegal",
         "score_function": "ok",
+        "settle_aware_estimator": "illegal",
         "surrogate": "illegal",
         "target_inversion": "ok",
         "temporal_trace": "ok",
@@ -7760,6 +8271,7 @@
         "zeroth_order": "ok"
       },
       "neuromorphic": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
         "forward_tangent": "illegal",
         "gradient": "illegal",
@@ -7773,6 +8285,7 @@
         "random_projections": "illegal",
         "rtrl_reference": "illegal",
         "score_function": "illegal",
+        "settle_aware_estimator": "illegal",
         "surrogate": "illegal",
         "target_inversion": "illegal",
         "temporal_trace": "illegal",
@@ -7781,6 +8294,7 @@
         "zeroth_order": "illegal"
       },
       "noisy": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
         "forward_tangent": "ok",
         "gradient": "ok",
@@ -7794,6 +8308,7 @@
         "random_projections": "ok",
         "rtrl_reference": "illegal",
         "score_function": "ok",
+        "settle_aware_estimator": "illegal",
         "surrogate": "illegal",
         "target_inversion": "ok",
         "temporal_trace": "ok",
@@ -7802,6 +8317,7 @@
         "zeroth_order": "ok"
       },
       "optical": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
         "forward_tangent": "ok",
         "gradient": "ok",
@@ -7815,6 +8331,7 @@
         "random_projections": "ok",
         "rtrl_reference": "illegal",
         "score_function": "ok",
+        "settle_aware_estimator": "illegal",
         "surrogate": "illegal",
         "target_inversion": "ok",
         "temporal_trace": "ok",
@@ -7823,6 +8340,7 @@
         "zeroth_order": "ok"
       },
       "quantum": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
         "forward_tangent": "ok",
         "gradient": "ok",
@@ -7836,6 +8354,7 @@
         "random_projections": "ok",
         "rtrl_reference": "illegal",
         "score_function": "ok",
+        "settle_aware_estimator": "illegal",
         "surrogate": "illegal",
         "target_inversion": "ok",
         "temporal_trace": "ok",
@@ -7844,6 +8363,7 @@
         "zeroth_order": "ok"
       },
       "sparse": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
         "forward_tangent": "ok",
         "gradient": "ok",
@@ -7857,6 +8377,7 @@
         "random_projections": "ok",
         "rtrl_reference": "illegal",
         "score_function": "ok",
+        "settle_aware_estimator": "illegal",
         "surrogate": "illegal",
         "target_inversion": "ok",
         "temporal_trace": "ok",
@@ -7865,6 +8386,7 @@
         "zeroth_order": "ok"
       },
       "ternary": {
+        "diffusion_estimator": "illegal",
         "eligibility_prop": "illegal",
         "forward_tangent": "ok",
         "gradient": "ok",
@@ -7878,6 +8400,7 @@
         "random_projections": "ok",
         "rtrl_reference": "illegal",
         "score_function": "ok",
+        "settle_aware_estimator": "illegal",
         "surrogate": "illegal",
         "target_inversion": "ok",
         "temporal_trace": "ok",
@@ -8242,11 +8765,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -8262,11 +8787,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -8282,11 +8809,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -8302,11 +8831,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -8322,11 +8853,13 @@
         "euclidean": "illegal",
         "lion": "illegal",
         "local_adam": "illegal",
+        "lwf": "illegal",
         "mean_norm": "illegal",
         "muon": "illegal",
         "natural_gradient": "illegal",
         "ortho_adam": "illegal",
         "quantized_adam": "illegal",
+        "replay": "illegal",
         "riemannian_orthogonal": "illegal",
         "role_split": "illegal",
         "schedule_free": "illegal",
@@ -8342,11 +8875,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -8362,11 +8897,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -8382,11 +8919,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -8402,11 +8941,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -8422,11 +8963,13 @@
         "euclidean": "ok",
         "lion": "ok",
         "local_adam": "ok",
+        "lwf": "ok",
         "mean_norm": "ok",
         "muon": "ok",
         "natural_gradient": "ok",
         "ortho_adam": "ok",
         "quantized_adam": "ok",
+        "replay": "ok",
         "riemannian_orthogonal": "ok",
         "role_split": "ok",
         "schedule_free": "ok",
@@ -8436,6 +8979,33 @@
     }
   },
   "primitives": {
+    "primitive.credit_assignment.diffusion_estimator": {
+      "available": true,
+      "axis": "credit",
+      "capability_card": "Implicit stationary mean; temperature-independent",
+      "config_factory": "computronium.ontology.credit.CreditAssignmentConfig.diffusion_estimator",
+      "equations": "",
+      "invariants": [
+        "deterministic under fixed seed",
+        "state remains finite"
+      ],
+      "invariants_notes": "",
+      "kernel_entrypoint": null,
+      "kernel_status": "absent",
+      "kernel_status_reason": "No acceleration maths in layer; implicit stationary-mean solve is O(n^3)",
+      "kernel_technology": null,
+      "name": "Diffusion Estimator",
+      "ontology_class": "computronium.ontology.credit.DiffusionEstimatorCredit",
+      "reference_entrypoint": "computronium.primitives.cases.step",
+      "summary": "Implicit stationary-mean estimator for a diffusion settle.",
+      "supported_backends": [
+        "reference"
+      ],
+      "tags": [],
+      "task_families": [
+        "vision"
+      ]
+    },
     "primitive.credit_assignment.eligibility_prop": {
       "available": true,
       "axis": "credit",
@@ -8818,6 +9388,34 @@
         "vision",
         "sequence",
         "tabular"
+      ]
+    },
+    "primitive.credit_assignment.settle_aware_estimator": {
+      "available": true,
+      "axis": "credit",
+      "capability_card": "Settled-output gradient; O(1) memory in the settle horizon",
+      "config_factory": "computronium.ontology.credit.CreditAssignmentConfig.settle_aware_estimator",
+      "equations": "",
+      "invariants": [
+        "deterministic under fixed seed",
+        "state remains finite"
+      ],
+      "invariants_notes": "",
+      "kernel_entrypoint": null,
+      "kernel_status": "absent",
+      "kernel_status_reason": "No acceleration maths in layer; JVP-based settle-aware estimator not implemented",
+      "kernel_technology": null,
+      "name": "Settle Aware Estimator",
+      "ontology_class": "computronium.ontology.credit.SettleAwareEstimatorCredit",
+      "reference_entrypoint": "computronium.primitives.cases.step",
+      "summary": "Settle-aware forward-mode estimator at the settled output.",
+      "supported_backends": [
+        "reference"
+      ],
+      "tags": [],
+      "task_families": [
+        "vision",
+        "sequence"
       ]
     },
     "primitive.credit_assignment.surrogate": {
@@ -9605,6 +10203,34 @@
         "continual"
       ]
     },
+    "primitive.parameter_update.lwf": {
+      "available": true,
+      "axis": "update",
+      "capability_card": "Previous-model distillation; protects old classes",
+      "config_factory": "computronium.ontology.update.ParameterUpdateConfig.lwf",
+      "equations": "",
+      "invariants": [
+        "previous-model distillation loss",
+        "deterministic under fixed seed",
+        "state remains finite"
+      ],
+      "invariants_notes": "",
+      "kernel_entrypoint": null,
+      "kernel_status": "absent",
+      "kernel_status_reason": "LwF; distillation is a KL term, not a custom kernel",
+      "kernel_technology": null,
+      "name": "Lwf",
+      "ontology_class": "computronium.ontology.update.LwFUpdate",
+      "reference_entrypoint": "computronium.primitives.cases.step",
+      "summary": "Learning without Forgetting distillation update.",
+      "supported_backends": [
+        "reference"
+      ],
+      "tags": [],
+      "task_families": [
+        "continual"
+      ]
+    },
     "primitive.parameter_update.mean_norm": {
       "available": true,
       "axis": "update",
@@ -9758,6 +10384,34 @@
         "neuromorphic",
         "vision",
         "sequence"
+      ]
+    },
+    "primitive.parameter_update.replay": {
+      "available": true,
+      "axis": "update",
+      "capability_card": "Saved samples; interleaved across sub-tasks",
+      "config_factory": "computronium.ontology.update.ParameterUpdateConfig.replay",
+      "equations": "",
+      "invariants": [
+        "replay buffer sampling",
+        "deterministic under fixed seed",
+        "state remains finite"
+      ],
+      "invariants_notes": "",
+      "kernel_entrypoint": null,
+      "kernel_status": "absent",
+      "kernel_status_reason": "Replay; buffer storage is control flow, not math kernel",
+      "kernel_technology": null,
+      "name": "Replay",
+      "ontology_class": "computronium.ontology.update.ReplayUpdate",
+      "reference_entrypoint": "computronium.primitives.cases.step",
+      "summary": "Experience replay update.",
+      "supported_backends": [
+        "reference"
+      ],
+      "tags": [],
+      "task_families": [
+        "continual"
       ]
     },
     "primitive.parameter_update.riemannian_orthogonal": {
@@ -10855,9 +11509,9 @@
     "graph_classification": {
       "bar": {
         "direction": "maximize",
-        "floor": 0.6579,
+        "floor": 0.675,
         "metric_key": "val_acc",
-        "value": 0.6579
+        "value": 0.675
       },
       "learning_floor": 1,
       "primary_objective": "'validation_accuracy'",
@@ -10950,6 +11604,17 @@
       "learning_floor": 1,
       "primary_objective": "'validation_loss'",
       "resolution": null
+    },
+    "permuted_mnist": {
+      "bar": {
+        "direction": "maximize",
+        "floor": 0.1,
+        "metric_key": "val_acc",
+        "value": 0.11897366596101028
+      },
+      "learning_floor": 1,
+      "primary_objective": "'validation_accuracy'",
+      "resolution": 1000
     },
     "proteins": {
       "bar": {

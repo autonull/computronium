@@ -54,10 +54,18 @@ def _flat(x: Tensor) -> Tensor:
     return x.reshape(x.size(0), -1) if x.dim() > 2 else x
 
 
-def label_augmented(x: Tensor, y: Tensor, label_dim: int) -> Tensor:
-    """``[x | one_hot(y)]`` over a flat row, as the credit's contract reads it."""
+def label_augmented(
+    x: Tensor, y: Tensor, label_dim: int, *, batch: Tensor | None = None
+) -> Tensor:
+    """``[x | one_hot(y)]`` over a flat row, as the credit's contract reads it.
+
+    A batched graph carries one label per graph but one row per node; ``batch``
+    maps each node row to its graph so the label broadcasts to the node rows.
+    """
     flat = _flat(x)
     labels = y.reshape(-1)
+    if batch is not None:
+        labels = labels[batch.to(labels.device)]
     if labels.numel() != flat.size(0):
         msg = (
             f"label channel needs one label per row: {labels.numel()} labels "
@@ -117,8 +125,9 @@ class LabelChannelSystem:
 
     def train_step(self, x: Tensor, y: Tensor, **graph_kwargs: Any) -> dict[str, float]:
         """Train on the true-label-augmented stream (the credit's contract)."""
+        batch = graph_kwargs.get("batch")
         return self._inner.train_step(
-            label_augmented(x, y, self.label_dim), y, **graph_kwargs
+            label_augmented(x, y, self.label_dim, batch=batch), y, **graph_kwargs
         )
 
     def forward(self, x: Tensor, *args: Any, **kwargs: Any) -> Tensor:
@@ -131,12 +140,21 @@ class LabelChannelSystem:
 
     def _sweep(self, x: Tensor, *args: Any, **kwargs: Any) -> Tensor:
         flat = _flat(x)
-        rows, classes = flat.size(0), self.output_dim
+        classes = self.output_dim
         candidates = torch.arange(classes, device=flat.device)
+        batch = kwargs.get("batch")
+        if batch is not None:
+            rows = int(batch.max().item()) + 1
+            candidates_per_row = candidates.repeat_interleave(flat.size(0))
+            batch = torch.cat([batch + i * rows for i in range(classes)])
+            kwargs = {**kwargs, "batch": batch}
+        else:
+            rows = flat.size(0)
+            candidates_per_row = candidates.repeat_interleave(rows)
         # One forward for the whole sweep: the candidate axis rides the batch
         # axis, so inference costs one pass of C·B rows rather than C passes.
         z = label_augmented(
-            flat.repeat(classes, 1), candidates.repeat_interleave(rows), self.label_dim
+            flat.repeat(classes, 1), candidates_per_row, self.label_dim, batch=batch
         )
         logits = self._inner.forward(z, *args, **kwargs)
         scores = logits.reshape(classes, rows, classes)[candidates, :, candidates]

@@ -214,9 +214,9 @@ Entry Points → Tasks & Data → Experiment Kernel → 6-Axis Ontology → Syst
 | Panel | Key Contents |
 |-------|--------------|
 | **🚪 Entry Points** | 8 subcommands, 144 Python API symbols, 1 demos + 21 gallery figures |
-| **🎯 Tasks & Data** | 11 domains, 35 tasks |
+| **🎯 Tasks & Data** | 11 domains, 36 tasks |
 | **🧪 Measure** | `measure`, `search` and `loop` over the six-axis space into ExperimentBatch files; 6 declared knobs, 63 objectives (54 measured); one result row per attempt, a time limit per worker, claims computed by scanning the files |
-| **🧬 6-Axis Ontology** | 10 substrates, 12 geometries, 8 dynamics, 6 plasticities, 21 credits, 18 updates = 75 primitives |
+| **🧬 6-Axis Ontology** | 10 substrates, 12 geometries, 8 dynamics, 8 plasticities, 21 credits, 20 updates = 79 primitives |
 | **🏗️ System & Composition** | 6-axis config × SystemTrainerConfig (36 fields), `compose_joint_system` factory |
 | **⚡ Training Loop** | Epoch history: train_acc, train_energy, train_loss, val_acc, val_loss + evaluator adds param_count, walltime_s |
 | **💾 ExperimentBatches** | SQLite files written by `measure`, code-version guarded, one result row per attempt; Record schema v3 with 19 fields; claims scan every file |
@@ -837,7 +837,7 @@ not a claim about anyone else's motives.
 - **Equal treatment of arms.** `docs/FAIRNESS_CONTRACT.md` (F-1…F-6,
   append-only) fixes data, budget, stopping rule, seeds and reporting. All
   comparisons are reported unfiltered, or a correction is named.
-- **Declared deviations.** 48 concrete credit,
+- **Declared deviations.** 50 concrete credit,
   update and plasticity primitives ship an `AlgorithmIdentityCard` with its paper
   citation and a *Deviations* column (`docs/IDENTITY_CARDS.md`, generated;
   `--strict` is a gate). The defensible statement is "independent
@@ -1215,7 +1215,7 @@ P2P workers run as modules (`p2p_worker.py` — the P2P layer is algorithm-agnos
 
 ## 🚀 Shared Acceleration Layer (`computronium/acceleration/` — Registry & Dispatch)
 
-The acceleration layer now provides a **unified registry** of **98 implementations** (75 primitives + 21 algorithms) across all 6 ontology axes, with a common `ImplementationSpec` metadata structure enabling automated tooling.
+The acceleration layer now provides a **unified registry** of **100 implementations** (79 primitives + 21 algorithms) across all 6 ontology axes, with a common `ImplementationSpec` metadata structure enabling automated tooling.
 
 ### Registry Structure
 
@@ -1224,11 +1224,11 @@ The acceleration layer now provides a **unified registry** of **98 implementatio
 | **Substrate** | 10 | — | 10 |
 | **Geometry** | 12 | — | 12 |
 | **StateDynamics** | 8 | — | 8 |
-| **Plasticity** | 6 | — | 6 |
+| **Plasticity** | 8 | — | 8 |
 | **CreditAssignment** | 21 | — | 21 |
-| **ParameterUpdate** | 18 | — | 18 |
+| **ParameterUpdate** | 20 | — | 20 |
 | **Algorithms** | — | 21 | 21 |
-| **Total** | **75** | **21** | **98** |
+| **Total** | **79** | **21** | **100** |
 
 Each `ImplementationSpec` carries:
 - **Identity**: `id`, `name`, `axis`, `kind` (primitive/algorithm)
@@ -1265,9 +1265,9 @@ from computronium.acceleration.registry import (
     get,
 )
 
-all_specs()  # → tuple[ImplementationSpec, ...] (all 98)
+all_specs()  # → tuple[ImplementationSpec, ...] (all 100)
 algorithms()  # → 21 algorithm specs
-primitives()  # → 75 primitive specs
+primitives()  # → 79 primitive specs
 get("primitive.credit_assignment.random_projections")
 ```
 
@@ -1405,7 +1405,7 @@ part of the workflow and do not run against the current ladder.
 
 ### 🧪 Registry Integrity Locks (Extended Verification Framework)
 
-These locks protect the 98-spec registry from silent drift — extending TODO32's `test_dynamics_wiring_lock.py` doctrine.
+These locks protect the 100-spec registry from silent drift — extending TODO32's `test_dynamics_wiring_lock.py` doctrine.
 
 | Lock | File | Purpose |
 |------|------|---------|
