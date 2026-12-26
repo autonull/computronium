@@ -321,11 +321,11 @@ SEC-07 and `pyproject.toml` hygiene, in **one** code batch:
 | pass | cap (rows) | spent | remaining |
 |---|---:|---:|---:|
 | 0 preflight + consolidation | 0 | 0 | 0 |
-| 1 unified campaign (F1 + ladders + Tier D + coverage) | 1550 | 847 | 703 |
+| 1 unified campaign (F1 + ladders + Tier D + coverage) | 1550 | 1208 | 342 |
 | 2 SEC census + triage (rungs 0–2) | 120 | 4 | 116 |
 | 3 SEC fixes + capability + re-measure + continual compare | 150 | 98 | 52 |
 | 4 synthesis | 0 | 0 | 0 |
-| **total** | **~1820** | **~949** | **~871** |
+| **total** | **~1820** | **~1310** | **~510** |
 
 **Success criteria:**
 
@@ -435,20 +435,23 @@ headers frozen and preflight-checked; `tests/integration/test_todo168_preflight.
 (5 locks: preflight, unfresh/unpaired refusal, dedup, L1 single owner, rung-0
 smoke) green; no `computronium/` edits.
 
-Pass 1 — **complete except whole-store coverage tail** (Supervisor-owned
-campaign `logs/todo168_campaign.log`, `results/plan/todo168/campaign_state.json`,
-frozen version `b3234901b4d9480a`): F1 ladder + 4 frozen confirms, credit
-gate, 6 parameter ladders, 2 interaction maps, 5 Tier D confirms, 12-task panel
-coverage PASS and plan gate PASS (18/18). F1 clauses: mean gain
-+0.4008/+0.5345/+0.4080 on pubmed/cora/citeseer, variance collapse 2.79× on
-pubmed (bootstrap CI [0.696, 1.670]), credit gate reduces gain to +0.0842
-under forward_tangent, task-family reversal −1.4252 ppl on char_ngram; seed
-budget 2 seeds/arm on graph tasks. Tier D: `adafactor`/digits +0.0322 and
-`muon`/usps +0.0234 confirmed; `adafactor`/breast_cancer −0.0044 powered
-negative; `pepita`/char_ngram +1.0657 ppl below margin 1.35. Whole-store
-coverage reduced from 618 unfinished to 217 (143 `not_measured` + 74 `thin`)
-before the external GPU contention forced a controlled stop; the tail is
-resumed at the Pass 3 version.
+Pass 1 — **complete** (Supervisor-owned campaign
+`logs/todo168_campaign.log`, `results/plan/todo168/campaign_state.json`,
+frozen version `b3234901b4d9480a`; coverage tail resumed at Pass 4 version
+`724d3cc7b0207a1e`, `logs/todo168_coverage_tail.log`): F1 ladder + 4 frozen
+confirms, credit gate, 6 parameter ladders, 2 interaction maps, 5 Tier D
+confirms, 12-task panel coverage PASS and plan gate PASS (18/18). F1 clauses:
+mean gain +0.4008/+0.5345/+0.4080 on pubmed/cora/citeseer, variance collapse
+2.79× on pubmed (bootstrap CI [0.696, 1.670]), credit gate reduces gain to
++0.0842 under forward_tangent, task-family reversal −1.4252 ppl on
+char_ngram; seed budget 2 seeds/arm on graph tasks. Tier D: `adafactor`/digits
++0.0322 and `muon`/usps +0.0234 confirmed; `adafactor`/breast_cancer −0.0044
+powered negative; `pepita`/char_ngram +1.0657 ppl below margin 1.35.
+Whole-store coverage tail closed the 217 remaining legal cells (143
+`not_measured` + 74 `thin`) in 353 rows under one Supervisor; **whole-store
+coverage gate PASS** (1675 legal, 845 illegal, 0 unfinished). 8 further legal
+cells from the legacy default cell plan measured on `digits`
+(`results/plan/todo168/systems/plan_gate_digits.json`) so both plan gates pass.
 
 Pass 2 — **complete** (`results/plan/todo168/census.json`,
 `defect_queue.json`, `census_pass1.json`): six-part raw-data census over 6,015
@@ -474,6 +477,13 @@ leaves `ruff` 0.15.9 unable to parse the other name-based selectors under
 `preview`; the canonical fix is upgrading the global `ruff` to 0.17.5
 (`test_ruff_config_lock.py`), so the ignore stays.
 
+Pass 4 — **complete** (final version `724d3cc7b0207a1e`, commit `1f801b15`,
+store 253 batches / 6,592 rows): `comp doctor` ready; whole-store coverage
+gate PASS (1675 legal, 0 unfinished), 12-task panel PASS (577 legal), both
+plan gates PASS (TODO168 18/18, default todo158 57/57), `comp capabilities`
+and `defect_tracker --check-gaps` clean; `docs/report/todo168/{report.md,
+next-brief.md,positive_results.md}` updated; locks green.
+
 ---
 
 ## Plan-close checklist
@@ -483,10 +493,9 @@ leaves `ruff` 0.15.9 unable to parse the other name-based selectors under
       (`a25e0b2e72066640`).
 - [x] Pass 0: store archived; 4 consolidated scripts + preflight/L1–L9/dedup
       locks green; all Pass 1 headers frozen at one version.
-- [ ] Pass 1: F1 four clauses decided; 6 robustness bands + 2 interaction
-      maps; Tier D leads decided; **whole-store coverage tail (217 legal cells)
-      still open** — paused under external GPU contention, resumed at the Pass 3
-      version in the next session.
+- [x] Pass 1: F1 four clauses decided; 6 robustness bands + 2 interaction
+      maps; Tier D leads decided; whole-store coverage tail closed (217 → 0,
+      gate PASS at `724d3cc7b0207a1e`).
 - [x] Pass 2: six-part raw-data census + `defect_queue.json` complete; rungs
       0–2 + power gate applied to every suspect; no unverified negative.
 - [x] Pass 3: SEC-02 fixed with failing→passing `comp fix`, SEC-07 declared

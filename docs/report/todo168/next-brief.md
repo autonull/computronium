@@ -1,6 +1,7 @@
 # TODO168 Next Brief
 
-**Handoff code version:** `a25e0b2e72066640` (CUDA, torch 2.15.0+cu132)
+**Handoff code version:** `724d3cc7b0207a1e` (commit `1f801b15`, CUDA,
+torch 2.15.0+cu132)
 **Store:** `results/exp/`; **Plan:** `TODO168.md`; **Report:** `docs/report/todo168/report.md`
 
 ## What is settled
@@ -21,11 +22,10 @@
 
 ## Highest-value next work
 
-1. **Finish the whole-store coverage tail** (143 `not_measured` + 74 `thin`
-   legal cells, mostly slow vision/sequence and continual
-   pairs) under a single `Supervisor` at `a25e0b2e72066640`. GPU contention
-   from external jobs made `workers=4` run at ~3–9 rows/min; use a quiet
-   window and `--workers 4`.
+1. **Whole-store coverage tail closed** at `724d3cc7b0207a1e`: 217 → 0 legal
+   cells in 353 rows under one `Supervisor`; whole-store gate PASS (1675 legal
+   pairs), 12-task panel PASS (577), both plan gates PASS
+   (`logs/todo168_coverage_tail.log`).
 2. **Frozen-n continual compare decided** at `a25e0b2e72066640`
    (`results/plan/todo168/continual_compare.md`): EWC reproduces on
    `split_mnist` (+0.2604 forgetting, +0.1312 mean_final_acc); SI is a powered

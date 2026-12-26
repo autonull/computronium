@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-25
 **Source:** `docs/report/todo168/preliminary_analysis.md`,
-`docs/report/todo167/report.md`, `results/exp/`
+`docs/report/todo167/report.md`, `docs/report/todo168/report.md`, `results/exp/`
 **Reading rule:** Tier A results are pre-registered claims; Tier B are strongly
 powered exploratory effects with stated confounds; Tier C are reusable rules
 and infrastructure wins; Tier D are ranked leads awaiting confirmation.
@@ -22,10 +22,20 @@ and infrastructure wins; Tier D are ranked leads awaiting confirmation.
 | A5 | `update=adam` vs `euclidean` | `digits`, val_acc ↑ | **+0.013–0.023** (TODO166) | 5 | 0.01 |
 | A6 | `update=schedule_free` vs `euclidean` | `char_ngram`, val_ppl ↓ | **+1.37–2.20** (TODO166) | 10 | 1.35 |
 | A7 | `update=adam` vs `euclidean` | `char_ngram`, val_ppl ↓ | **+1.48–2.27** (TODO166) | 15 | 1.35 |
+| A8 | `schedule_free + gradient` vs `euclidean + gradient`, `geometry=graph`, matched LR | `pubmed`, val_acc ↑ | **+0.4008** [0.3407, 0.4653]; 2.79× variance collapse (log ratio 1.0267 [0.6963, 1.6704]) | 12 | 0.01 |
+| A8 | same | `cora`, val_acc ↑ | **+0.5345** [0.4747, 0.5898] | 12 | 0.01 |
+| A8 | same | `citeseer`, val_acc ↑ | **+0.4080** [0.3654, 0.4528] | 10 | 0.01 |
+| A9 | `adafactor` vs `euclidean` | `digits`, val_acc ↑ | **+0.0322** | 10 | 0.01 |
+| A9 | `muon` vs `euclidean` | `usps`, val_acc ↑ | **+0.0234** | 10 | 0.01 |
 
 A3's explicit trade-off: last-task `val_acc` 0.8009 vs 0.9781. Use EWC when
 retention across class-incremental binary tasks matters more than peak final
-task accuracy.
+task accuracy. A3 reproduces at the Pass 3 version (`+0.2604` avg_forgetting
+improvement, `+0.1312` mean_final_acc, `mde <= 0.01`; SI is a powered negative
+on both continual tasks). A8's four falsifiable clauses (mean gain, variance
+collapse, `forward_tangent` credit gate reducing the gain to +0.0842,
+`char_ngram` reversal −1.4252 ppl) are pre-registered in
+`results/plan/todo168/preregistration.json`; seed budget is 2 seeds per arm.
 
 ## Tier B — Strongly powered exploratory positives
 
@@ -42,8 +52,10 @@ task accuracy.
 **B1 boundary conditions (part of the result, not a caveat to hide):** the
 gain requires exact `gradient` credit — with `forward_tangent` on PubMed it is
 −0.0028 [−0.0066, +0.0010] (n=10); on `char_ngram` it reverses to −2.09 ppl
-(n=15). schedule_free used tuned step sizes (0.00316/0.001) vs euclidean
-0.01; a matched-LR ladder is the single next experiment to make B1 a claim.
+(n=15). The matched-LR ladder and frozen confirms in TODO168 promote B1 to
+Tier A8 while retaining both boundary conditions; `adafactor`/breast_cancer
+(−0.0044, mde 0.007) is a powered negative and `pepita`/char_ngram (+1.0657 ppl
+< 1.35 margin) does not clear its margin.
 
 ## Tier C — Reusable design rules and infrastructure wins
 
@@ -65,21 +77,28 @@ gain requires exact `gradient` credit — with `forward_tangent` on PubMed it is
 5. **Compiled lazy settle**: 331 → 84 ms/step (~4×), parity 7e-7, 10/10
    unattributed cells re-measured `ok`. Store-wide `unattributed` and
    `blocked` are now 0.
-6. **Coverage and capability completeness**: plan gate 16/16 cells, 12-task
-   coverage gate PASS (577 legal pairs, 0 unfinished, 223→0),
+6. **Coverage and capability completeness**: TODO168 plan gate 18/18 cells,
+   12-task coverage gate PASS (577 legal pairs, 0 unfinished, 223→0),
    capabilities 70/70 legal primitives measured (64 viable, 10 kernel-verified).
+7. **Robustness bands**: 6 log-spaced 5-point parameter ladders + 2
+   two-dimensional maps on `update.step_size`, `geometry.hidden_dim`,
+   `geometry.num_layers`, `dynamics.convergence_threshold`,
+   `substrate.noise_level`, `update.ewc_lambda`; all 30 nulls pass
+   `mde <= 0.01`.
+8. **SEC-02 fix**: SI adaptive damping `ε + ρ·mean(Δ²)` plus finite
+   `Ω ∈ [0, 1/ξ]` removes the non-finite loss at Δ≈0 (`comp fix`
+   failing→passing); `LwFLoss` and `ReplayBuffer` now declare
+   `CAPABILITY_FLAGS` (SEC-07).
 
-## Tier D — Ranked positive leads (n < 5, worth confirming)
+## Tier D — Remaining ranked positive leads (n < 5, worth confirming)
 
 | lead | where | observed gain | n |
 |---|---|---:|---:|
-| `credit=pepita` | `char_ngram`, val_ppl ↓ | +0.8808 [0.6189, 1.1425] | 3 |
-| `update=adafactor` | `digits`, val_acc ↑ | +0.0685 (9/11 tasks positive) | 3 |
-| `update=adafactor` | `breast_cancer`, val_acc ↑ | +0.0409 [0.0003, 0.0816] | 3 |
+| `credit=pepita` | `char_ngram`, val_ppl ↓ | +0.8808 [0.6189, 1.1425] (confirm +1.0657 ppl < 1.35 margin) | 3 |
 | `geometry=recurrent` | `char_ngram`, val_ppl ↓ | +0.8836 [-0.1596, 1.9269] | 3 |
-| `update=muon` | `usps`, `memristor_simulation`, `sequential_mnist` | +0.0304 / +0.0182 / +0.0165 | 1 each |
+| `update=muon` | `memristor_simulation`, `sequential_mnist` | +0.0182 / +0.0165 | 1 each |
 | `update=ortho_adam` | `spiking_mnist`, val_acc ↑ | +0.0161 | 1 |
 
-Confirming B1 (matched LR ladder, ~80 rows) and the top two Tier D leads
-(~40 rows) is the cheapest path from a positive preliminary report to a
-second wave of pre-registered claims.
+`adafactor`/digits, `muon`/usps and `schedule_free + gradient`/graph are
+confirmed above (Tier A8–A9); `adafactor`/breast_cancer is a powered negative
+and `ortho_adam`/spiking_mnist was watchdog-cut (unattributed).

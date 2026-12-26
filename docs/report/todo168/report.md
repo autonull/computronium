@@ -4,6 +4,7 @@
 **Frozen measurement version (Passes 1–2):** `b3234901b4d9480a` (commit `66f4a987`)
 **Final code version (Pass 3):** `a25e0b2e72066640` (same commit, declared
 capability flags + SI stability + continual hooks)
+**Final version (Pass 4 / coverage tail):** `724d3cc7b0207a1e` (commit `1f801b15`)
 **Device:** cuda (Python 3.14.7, torch 2.15.0+cu132)
 **Results dir:** `results/exp/`; **Plan:** `TODO168.md`;
 **Artifacts:** `results/plan/todo168/{preregistration.json,defect_queue.json,census.json,campaign_state.json}`
@@ -94,10 +95,14 @@ matched step sizes.
 
 - 12-task panel coverage gate **PASS** (577 legal pairs, 0 unfinished);
   plan gate **PASS** (18/18 cells).
-- Whole-store coverage reduced from 618 unfinished to 217 (143 `not_measured`
-  + 74 `thin`) before external GPU contention forced a controlled stop; the
-  tail is resumed at the Pass 3 version (see
-  `results/plan/todo168/campaign_state.json`).
+- Whole-store coverage tail closed the remaining 217 legal cells (143
+  `not_measured` + 74 `thin`) in 353 rows at `724d3cc7b0207a1e` under one
+  `Supervisor` (`logs/todo168_coverage_tail.log`): **whole-store coverage gate
+  PASS** (1675 legal pairs, 845 illegal, 0 unfinished); 12-task panel PASS
+  (577 legal); TODO168 plan gate PASS (18/18). 8 further legal cells from the
+  legacy default plan measured on `digits`
+  (`results/plan/todo168/systems/plan_gate_digits.json`), so the default
+  `comp report --gate plan` also passes (57/57).
 
 ## Pass 2 — SEC census and triage
 
@@ -155,6 +160,13 @@ measurement (SEC-07 gap).
 
 ## Pass 4 — gates and close
 
-- `comp doctor` exit 0 at `2c6f1d0841498eda`.
-- Plan gate PASS; 12-task panel coverage PASS.
-- Defect tracker and hygiene: see `TODO168.md` progress section.
+- `comp doctor` ready at `724d3cc7b0207a1e` (commit `1f801b15`, CUDA,
+  torch 2.15.0+cu132); store 253 batches / 6,592 rows.
+- Whole-store coverage gate PASS (1675 legal, 0 unfinished); 12-task panel
+  PASS (577 legal); TODO168 plan gate PASS (18/18); default plan gate PASS
+  (57/57).
+- `comp capabilities` and `scripts/defect_tracker.py --check-gaps` clean;
+  `tests/integration/test_todo168_preflight.py`,
+  `test_todo168_sec07.py`, `test_todo168_dedup.py`,
+  `tests/unit/test_ruff_config_lock.py` green (10 passed).
+- Hygiene and full ledger: see `TODO168.md` progress section.
