@@ -11619,9 +11619,9 @@
     "proteins": {
       "bar": {
         "direction": "maximize",
-        "floor": 0.5964,
+        "floor": 0.6009,
         "metric_key": "val_acc",
-        "value": 0.5964
+        "value": 0.6009
       },
       "learning_floor": 1,
       "primary_objective": "'validation_accuracy'",

@@ -1,42 +1,28 @@
-#!/usr/bin/env python3
-"""Single generator for the TODO169 preregistration, defect queue and boxes.
-
-Every box comes from ``reference_system`` / ``coordinate_for`` / ``arm``; every
-confirm seed list comes from ``fresh_seed_lists`` and is disjoint from the
-existing store and from every other list. ``--phase pass0`` freezes the headers
-whose margins are known before Pass 1; ``--phase pass1`` regenerates the plan
-at the new code version and adds the deferred C2/C3/C4/C5 headers after Pass 1.
-"""
+"""TODO169 declarative plan spec: capabilities, C1 family and LEAD-D."""
 
 from __future__ import annotations
 
-import argparse
-import json
 import math
 import statistics
-import sys
-from dataclasses import dataclass, replace
-from datetime import UTC, datetime
-from pathlib import Path
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
-from computronium.measure.batch import current_code_version, scan_batches
-from computronium.measure.claims import fresh_seed_lists, margin_for
+from computronium.experiment.schema.coordinate import Coordinate
+from computronium.measure.claims import margin_for, paired_stats
 from computronium.measure.systems import (
     arm,
     coordinate_for,
     reference_system,
     ruler_for,
 )
+from scripts.analyze import _pairs
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-    from computronium.experiment.schema.coordinate import Coordinate
-    from computronium.measure.batch import BatchSnapshot
+    from scripts.plan import PlanBuilder
 
+PLAN_ID = "todo169"
 CONTINUAL_TASKS = ("split_mnist", "permuted_mnist")
 CONTINUAL_ARMS = (
     "lwf",
@@ -58,125 +44,12 @@ CAP06_LADDER = (0.001, 0.01, 0.1)
 CAP03_LADDER = (0.001, 0.00316, 0.01)
 
 
-@dataclass(frozen=True, slots=True)
-class _VirtualRow:
-    task: str
-    system_hash: str
-    seed: int
-
-
-class _SeedAllocator:
-    """Disjoint fresh seed lists across passes, using ``fresh_seed_lists``."""
-
-    def __init__(self, snapshots: Sequence[BatchSnapshot]) -> None:
-        self._base = list(snapshots)
-        self._virtual: list[_VirtualRow] = []
-
-    def allocate(
-        self,
-        task: str,
-        hashes: Sequence[str],
-        *,
-        per_list: int = 5,
-        n_lists: int = 2,
-    ) -> list[list[int]]:
-        snapshots = [*self._base, _VirtualRows(self._virtual)]
-        lists = fresh_seed_lists(
-            snapshots,  # type: ignore[arg-type]
-            hashes,
-            task,
-            n_lists=n_lists,
-            per_list=per_list,
-        )
-        for h in hashes:
-            for one in lists:
-                self._virtual.extend(_VirtualRow(task, h, seed) for seed in one)
-        return lists
-
-
-@dataclass(frozen=True, slots=True)
-class _VirtualRows:
-    results: Sequence[_VirtualRow]
-
-
 def _as_dict(system: Coordinate) -> dict[str, object]:
     return dict(system.to_dict())
 
 
-def _legal(system: Coordinate, task: str) -> Coordinate | None:
-    from computronium.measure.systems import refusal_for
-
-    return None if refusal_for(system, task, device="cuda") is not None else system
-
-
-def _stage(
-    stage_id: str,
-    task: str,
-    systems: Sequence[Coordinate],
-    out: Path,
-    *,
-    kind: str = "explore",
-    seeds: Sequence[int] = (0, 1),
-    confirm_seeds: Sequence[Sequence[int]] | None = None,
-    margin: float | None = None,
-    hypothesis: str = "",
-    note: str = "",
-    epochs: int = 10,
-    continual_tasks: int = 0,
-) -> dict[str, object]:
-    path = out / "systems" / f"{stage_id}.json"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps({"systems": [_as_dict(s) for s in systems], "task": task}, indent=2)
-        + "\n",
-        encoding="utf-8",
-    )
-    return {
-        "id": stage_id,
-        "task": task,
-        "kind": kind,
-        "systems": [_as_dict(s) for s in systems],
-        "systems_file": str(path),
-        "seeds": list(seeds),
-        "confirm_seeds": [list(one) for one in confirm_seeds]
-        if confirm_seeds
-        else None,
-        "margin": margin,
-        "hypothesis_id": hypothesis or stage_id,
-        "note": note,
-        "epochs": epochs,
-        "continual_tasks": continual_tasks,
-        "fidelity": "L1",
-        "device": "cuda",
-        "batch": f"todo169-{stage_id}",
-    }
-
-
-def _add(
-    stages: list[dict[str, object]],
-    skipped: list[dict[str, object]],
-    stage_id: str,
-    task: str,
-    systems: Sequence[Coordinate],
-    out: Path,
-    **kwargs: object,
-) -> dict[str, object] | None:
-    legal = [s for s in systems if _legal(s, task) is not None]
-    for s in systems:
-        if _legal(s, task) is None:
-            skipped.append({"stage": stage_id, "task": task, "system": _as_dict(s)})
-    if not legal:
-        return None
-    stage = _stage(stage_id, task, legal, out, **kwargs)  # type: ignore[arg-type]
-    stages.append(stage)
-    return stage
-
-
 def _pepita_power_gate(rows: Sequence[Mapping[str, object]]) -> dict[str, object]:
     """Measure the existing pepita paired MDE before spending new seeds."""
-    from computronium.measure.claims import paired_stats
-    from scripts.analyze import _pairs
-
     task = "char_ngram"
     group = [r for r in rows if r["task"] == task]
     ref = reference_system(task, device="cuda")
@@ -203,8 +76,6 @@ def _n_max(
     rows: Sequence[Mapping[str, object]], task: str, value: str
 ) -> tuple[int, int]:
     """Preregistered n_max = clamp(ceil(7.85*(s/m)^2), 5, 50) and per-list size."""
-    from scripts.analyze import _pairs
-
     m = C6_MARGIN
     ref = reference_system(task, device="cuda")
     treat = arm(ref, "update", value)
@@ -216,7 +87,7 @@ def _n_max(
     return n_max, max(3, math.ceil(n_max / 2))
 
 
-def _defect_seed() -> list[dict[str, object]]:
+def defect_seed() -> list[dict[str, object]]:
     return [
         {
             "id": "CAP-03",
@@ -291,7 +162,7 @@ def _defect_seed() -> list[dict[str, object]]:
     ]
 
 
-def _contrasts(
+def contrasts(
     rows: Sequence[Mapping[str, object]],
     *,
     graph_bar: float,
@@ -362,54 +233,18 @@ def _contrasts(
     }
 
 
-def build(
-    out: Path,
-    results_dir: Path,
-    *,
-    phase: str = "pass0",
-    fresh_confirm: Sequence[str] = (),
-) -> dict[str, object]:
-    snapshots = scan_batches(results_dir)
-    from scripts.analyze import load
-
-    rows = list(load(results_dir, unique=False))
-    allocator = _SeedAllocator(snapshots)
-    stages: list[dict[str, object]] = []
-    skipped: list[dict[str, object]] = []
-    version = current_code_version()
-    prior = out / "preregistration.json"
-    previous: dict[str, object] = (
-        json.loads(prior.read_text(encoding="utf-8")) if prior.exists() else {}
-    )
-    prior_stages = {
-        str(s["id"]): s
-        for s in previous.get("stages", [])  # type: ignore[union-attr]
-    }
-    prior_confirms = previous.get("confirm_stages", [])  # type: ignore[union-attr]
-
-    def _seeds(
-        stage_id: str, task: str, hashes: Sequence[str], per_list: int
-    ) -> list[list[int]]:
-        if any(stage_id.startswith(prefix) for prefix in fresh_confirm):
-            return allocator.allocate(task, hashes, per_list=per_list)
-        if stage_id in prior_stages:
-            frozen = prior_stages[stage_id]["confirm_seeds"]  # type: ignore[index]
-            if frozen:
-                return [list(one) for one in frozen]  # type: ignore[union-attr]
-        return allocator.allocate(task, hashes, per_list=per_list)
+def build(builder: PlanBuilder) -> dict[str, object]:
+    rows = builder.rows
 
     # Rung 0-2: CAP-06 plasticity primitives (one epoch then knob ladder).
     cap06_task = "split_mnist"
     ref = reference_system(cap06_task, device="cuda")
     null = arm(ref, "plasticity", "null")
     cap06_rung1 = [arm(ref, "plasticity", v) for v in PLASTICITY_ARMS] + [null]
-    _add(
-        stages,
-        skipped,
+    builder.add(
         "rung1_cap06_plasticity",
         cap06_task,
         cap06_rung1,
-        out,
         seeds=(0,),
         epochs=1,
         hypothesis="CAP-06-rung1",
@@ -423,13 +258,10 @@ def build(
             cap06_ladder.append(
                 replace(base, params={**base.params, "update.step_size": step})
             )
-    _add(
-        stages,
-        skipped,
+    builder.add(
         "rung2_cap06_ladder",
         cap06_task,
         cap06_ladder,
-        out,
         seeds=(0, 1),
         hypothesis="CAP-06-rung2",
         note="3-point step_size ladder on rule_state and substrate_coupled",
@@ -440,13 +272,10 @@ def build(
         ref = reference_system(task, device="cuda")
         eu = arm(ref, "update", "euclidean")
         rung1 = [arm(ref, "update", v) for v in ("lwf", "replay")] + [eu]
-        _add(
-            stages,
-            skipped,
+        builder.add(
             f"rung1_cap07_{task}",
             task,
             rung1,
-            out,
             seeds=(0,),
             epochs=1,
             hypothesis="CAP-07-rung1",
@@ -460,13 +289,10 @@ def build(
                 ladder.append(
                     replace(base, params={**base.params, "update.step_size": step})
                 )
-        _add(
-            stages,
-            skipped,
+        builder.add(
             f"rung2_cap07_{task}",
             task,
             ladder,
-            out,
             seeds=(0, 1),
             hypothesis="CAP-07-rung2",
             note="3-point step_size ladder on lwf and replay",
@@ -479,14 +305,11 @@ def build(
         ref = coordinate_for(axes, task, device="cuda")
         arms = [arm(ref, "update", v) for v in CONTINUAL_ARMS] + [ref]
         hashes = [s.cell_key() for s in arms]
-        seeds = _seeds(f"c1_family_{task}", task, hashes, 5)
-        _add(
-            stages,
-            skipped,
+        seeds = builder.seeds(f"c1_family_{task}", task, hashes, 5)
+        builder.add(
             f"c1_family_{task}",
             task,
             arms,
-            out,
             kind="confirm",
             confirm_seeds=seeds,
             margin=C1_MARGIN,
@@ -501,14 +324,11 @@ def build(
         treat = arm(ref, "update", value)
         _, per_list = _n_max(rows, task, value)
         hashes = [treat.cell_key(), ref.cell_key()]
-        seeds = _seeds(f"c6_lead_d_{value}_{task}", task, hashes, per_list)
-        _add(
-            stages,
-            skipped,
+        seeds = builder.seeds(f"c6_lead_d_{value}_{task}", task, hashes, per_list)
+        builder.add(
             f"c6_lead_d_{value}_{task}",
             task,
             [treat, ref],
-            out,
             kind="confirm",
             confirm_seeds=seeds,
             margin=C6_MARGIN,
@@ -523,13 +343,10 @@ def build(
         ladder = [si]
         for lam in SI_LADDER:
             ladder.append(replace(si, params={**si.params, "update.si_lambda": lam}))
-        _add(
-            stages,
-            skipped,
+        builder.add(
             f"tune_si_lambda_{task}",
             task,
             ladder,
-            out,
             seeds=(0, 1),
             hypothesis="TUNE-SI-ladder",
             note="3-point si_lambda ladder, 2 paired seeds; exploration only",
@@ -540,7 +357,7 @@ def build(
     si_lambda: float | None = None
     graph_bar = float(ruler_for("graph_classification")[2] or 0.0)
     graph_majority = 25 / 38
-    if phase == "pass1":
+    if builder.phase == "pass1":
         # CAP-03 rung 0-2 on the learnable graph label channel.
         gref = reference_system("graph_classification", device="cuda")
         graph_bar = float(ruler_for("graph_classification")[2] or 0.0)
@@ -549,13 +366,10 @@ def build(
             graph_ladder.append(
                 replace(gref, params={**gref.params, "update.step_size": step})
             )
-        _add(
-            stages,
-            skipped,
+        builder.add(
             "rung2_cap03_graph_classification",
             "graph_classification",
             graph_ladder,
-            out,
             seeds=(0, 1),
             hypothesis="CAP-03-rung2",
             note="rung 2: 3-point step_size ladder on learnable graph labels",
@@ -563,27 +377,21 @@ def build(
         # C2 direction pilot + confirm; C3 positive control.
         sf = arm(gref, "update", "schedule_free")
         sf = replace(sf, params={**gref.params})
-        _add(
-            stages,
-            skipped,
+        builder.add(
             "c2_f1_graph_pilot",
             "graph_classification",
             [sf, gref],
-            out,
             seeds=(0, 1),
             hypothesis="C2-F1-extension-pilot",
             note="direction pilot for F1 graph_classification extension",
         )
         hashes = [sf.cell_key(), gref.cell_key()]
-        _add(
-            stages,
-            skipped,
+        builder.add(
             "c2_f1_graph_confirm",
             "graph_classification",
             [sf, gref],
-            out,
             kind="confirm",
-            confirm_seeds=_seeds(
+            confirm_seeds=builder.seeds(
                 "c2_f1_graph_confirm", "graph_classification", hashes, 5
             ),
             margin=max(margin_for("graph_classification"), 0.01),
@@ -595,15 +403,12 @@ def build(
             arm(gref, "update", "adafactor"),
             params={**gref.params, "update.step_size": 0.05},
         )
-        _add(
-            stages,
-            skipped,
+        builder.add(
             "c3_cap03_positive_control",
             "graph_classification",
             [positive, gref],
-            out,
             kind="confirm",
-            confirm_seeds=_seeds(
+            confirm_seeds=builder.seeds(
                 "c3_cap03_positive_control",
                 "graph_classification",
                 [positive.cell_key(), gref.cell_key()],
@@ -617,15 +422,12 @@ def build(
         pref = reference_system(c4_task, device="cuda")
         pnull = arm(pref, "plasticity", "null")
         c4_arms = [arm(pref, "plasticity", v) for v in PLASTICITY_ARMS] + [pnull]
-        _add(
-            stages,
-            skipped,
+        builder.add(
             "c4_plasticity_evidence",
             c4_task,
             c4_arms,
-            out,
             kind="confirm",
-            confirm_seeds=_seeds(
+            confirm_seeds=builder.seeds(
                 "c4_plasticity_evidence",
                 c4_task,
                 [s.cell_key() for s in c4_arms],
@@ -643,15 +445,12 @@ def build(
             best = replace(
                 default, params={**default.params, "update.si_lambda": si_lambda}
             )
-            _add(
-                stages,
-                skipped,
+            builder.add(
                 f"c5_si_lambda_{task}",
                 task,
                 [best, default],
-                out,
                 kind="confirm",
-                confirm_seeds=_seeds(
+                confirm_seeds=builder.seeds(
                     f"c5_si_lambda_{task}",
                     task,
                     [best.cell_key(), default.cell_key()],
@@ -663,68 +462,22 @@ def build(
                 continual_tasks=5,
             )
 
-    confirms = [s["id"] for s in stages if s["kind"] == "confirm"]
-    budget = {
-        "pass0": 0,
-        "pass1": 0,
-        "pass2": 550,
-        "pass3": 60,
-        "pass4": 0,
-        "total": 610,
-    }
-    preregistration: dict[str, object] = {
-        "created": datetime.now(UTC).isoformat(),
-        "phase": phase,
-        "code_version": version,
-        "results_dir": str(results_dir),
-        "epochs": 10,
-        "fidelity": "L1",
-        "device": "cuda",
-        "budget": budget,
-        "preregistered_contrasts": _contrasts(
+    return {
+        "budget": {
+            "pass0": 0,
+            "pass1": 0,
+            "pass2": 550,
+            "pass3": 60,
+            "pass4": 0,
+            "total": 610,
+        },
+        "coverage": {"gate": "coverage", "results_budget": 5000, "workers": 4},
+        "defect_queue": defect_seed(),
+        "preregistered_contrasts": contrasts(
             rows,
             graph_bar=graph_bar,
             graph_majority=graph_majority,
             si_lambda=si_lambda,
             c4_task=c4_task,
         ),
-        "stages": stages,
-        "confirm_stages": confirms,
-        "carried_confirm_stages": [c for c in prior_confirms if c in confirms],
-        "skipped_illegal": skipped,
-        "coverage": {"gate": "coverage", "results_budget": 5000, "workers": 4},
-        "defect_queue": _defect_seed(),
-        "prior_phase_confirms": list(prior_confirms),
     }
-    out.mkdir(parents=True, exist_ok=True)
-    (out / "preregistration.json").write_text(
-        json.dumps(preregistration, indent=2) + "\n", encoding="utf-8"
-    )
-    (out / "defect_queue.json").write_text(
-        json.dumps({"suspects": _defect_seed()}, indent=2) + "\n", encoding="utf-8"
-    )
-    print(
-        f"plan[{phase}]: {len(stages)} stages ({len(confirms)} confirms), "
-        f"{len(skipped)} illegal skipped, version {version[:12]}"
-    )
-    return preregistration
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Generate the TODO169 plan")
-    parser.add_argument("--out", type=Path, default=Path("results/plan/todo169"))
-    parser.add_argument("--results-dir", type=Path, default=Path("results/exp"))
-    parser.add_argument("--phase", choices=("pass0", "pass1"), default="pass0")
-    parser.add_argument("--fresh-confirm", default="", help="comma stage-id prefixes")
-    args = parser.parse_args()
-    prefixes = tuple(p for p in args.fresh_confirm.split(",") if p)
-    build(
-        args.out,
-        args.results_dir,
-        phase=args.phase,
-        fresh_confirm=prefixes,
-    )
-
-
-if __name__ == "__main__":
-    main()

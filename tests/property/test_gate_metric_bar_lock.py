@@ -56,7 +56,7 @@ def test_the_ruler_is_the_task_s_chance_rate_not_the_domain_target() -> None:
         "maximize",
         0.1,
     )
-    assert proteins.value == pytest.approx(0.5964)
+    assert proteins.value == pytest.approx(0.6009)
     assert pendulum.value == pytest.approx(-1200.0)
 
 

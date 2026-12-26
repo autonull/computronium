@@ -19,13 +19,17 @@ pytestmark = pytest.mark.timeout(300)
 
 
 def test_campaign_and_analyzer_are_generic() -> None:
-    from scripts import analyze, campaign
+    from scripts import analyze, campaign, contrasts, plan, preflight
 
     assert not hasattr(campaign, "_ladder_best_step")
     assert not hasattr(campaign, "_select_candidates")
     assert not hasattr(analyze, "TODO168")
     assert callable(campaign.run)
+    assert callable(campaign._gate_passes)
     assert callable(analyze.census)
+    assert callable(plan.build)
+    assert callable(contrasts.evaluate)
+    assert callable(preflight.audit)
 
 
 def test_confirm_headers_are_frozen_and_paired() -> None:

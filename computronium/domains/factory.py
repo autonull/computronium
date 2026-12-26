@@ -346,7 +346,7 @@ _GRAPH_TRAIN_FRACTION = 0.8
 # dataset property, so the dataset also fixes measurement resolution: MUTAG's
 # 38 evaluation graphs are 0.026 per graph (majority baseline 0.658), which is
 # why a ">0.70" MUTAG claim cannot be told apart from noise. PROTEINS (1113
-# graphs, 60/40 class balance) holds out 222 graphs — 0.005 per graph.
+# graphs, 60/40 class balance) holds out 223 graphs — 0.00448 per graph.
 GRAPH_CLASSIFICATION_DATASETS: dict[str, str] = {
     "graph_classification": "MUTAG",
     "proteins": "PROTEINS",

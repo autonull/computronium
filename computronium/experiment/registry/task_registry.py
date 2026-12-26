@@ -1208,13 +1208,14 @@ TASK_ENRICHMENTS: dict[str, TaskSpecEnriched] = {
         7,
     ),
     # R1: a second, larger TU set. MUTAG holds out 38 graphs (0.026/graph,
-    # majority 0.658), so no cell there can carry a ">0.70" claim; PROTEINS
-    # holds out 222 (0.005/graph, majority 0.596).
+    # majority 25/38), so no cell there can carry a ">0.70" claim; PROTEINS
+    # holds out 223 (0.00448/graph, majority 133/223 = 0.596413). The bar sits
+    # at 0.6009, one resolvable graph strictly above that majority baseline.
     "proteins": _graph_classification_spec(
         "proteins",
         "Graph classification — PROTEINS (1113 graphs)",
         ("graph", "graph_classification", "tu"),
-        0.5964,
+        0.6009,
         3,
     ),
     "breast_cancer": TaskSpecEnriched(

@@ -104,6 +104,7 @@ def test_lazy_chunk_matches_eager_sweeps() -> None:
 @pytest.mark.timeout(300)
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA not available")
 def test_compiled_lazy_matches_eager_on_cuda() -> None:
+    torch.manual_seed(0)
     x = torch.randn(4, 16, device="cuda")
     acts = []
     for compiled in (False, True):

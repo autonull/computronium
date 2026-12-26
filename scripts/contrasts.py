@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Evaluate TODO169 frozen confirm headers on paired fresh seeds.
+"""Evaluate frozen confirm headers and render reproducible Tier A/B/C/D tables.
 
 Pairing respects the frozen schedule: a continual confirm (whose stage declares
 ``continual_tasks``) is compared only on rows carrying ``avg_forgetting``, so
@@ -121,13 +121,120 @@ def evaluate(plan_dir: Path, results_dir: Path, *, version: str) -> dict[str, ob
     return {"version": version, "contrasts": out}
 
 
+def _fmt(value: object) -> str:
+    if value is None:
+        return "—"
+    if isinstance(value, float):
+        return f"{value:+.4f}" if abs(value) >= 1e-4 else f"{value:.5f}"
+    return str(value)
+
+
+def _tier_rows(
+    contrasts: Mapping[str, object], verdicts: frozenset[str]
+) -> list[list[str]]:
+    rows: list[list[str]] = []
+    for sid, entry in contrasts.items():  # type: ignore[union-attr]
+        data = dict(entry)  # type: ignore[arg-type]
+        for label, arm in data["arms"].items():  # type: ignore[union-attr]
+            arm_data = dict(arm)  # type: ignore[arg-type]
+            if arm_data["verdict"] not in verdicts:
+                continue
+            for ruler, stats in arm_data["rulers"].items():  # type: ignore[union-attr]
+                s = dict(stats)  # type: ignore[arg-type]
+                rows.append([
+                    str(data["task"]),
+                    str(sid),
+                    label,
+                    ruler,
+                    _fmt(s["effect"]),
+                    f"[{_fmt(s['lo'])}, {_fmt(s['hi'])}]",
+                    _fmt(s["mde"]),
+                    _fmt(data["margin"]),
+                    int(s["n"]),  # type: ignore[arg-type]
+                    str(arm_data["verdict"]),
+                ])
+    return sorted(rows)
+
+
+def report(plan_dir: Path, *, out: Path | None = None) -> str:
+    """Render Markdown Tier A/B/C/D tables from the plan's evidence files."""
+    contrasts = json.loads((plan_dir / "contrasts.json").read_text(encoding="utf-8"))
+    census = json.loads((plan_dir / "census.json").read_text(encoding="utf-8"))
+    defects = json.loads((plan_dir / "defect_queue.json").read_text(encoding="utf-8"))
+    entries = contrasts.get("contrasts", {})
+    head = (
+        "| task | stage | arm | ruler | effect | CI | mde | margin | n | verdict |\n"
+        "|---|---|---|---|---:|---|---:|---:|---:|---|"
+    )
+    tiers = [
+        ("A — powered passes", frozenset({"PASS"})),
+        ("B — powered negatives", frozenset({"POWERED-NEGATIVE"})),
+        ("C — unattributed / underpowered", frozenset({"UNATTRIBUTED"})),
+    ]
+    sections: list[str] = [
+        "# Generated contrast tables",
+        "",
+        f"**Code version:** `{contrasts.get('version', 'unknown')}`",
+        "",
+    ]
+    for title, verdicts in tiers:
+        body = _tier_rows(entries, verdicts)
+        sections += [
+            f"## Tier {title}",
+            "",
+            head if body else "_No rows._",
+            *(["| " + " | ".join(map(str, r)) + " |" for r in body] if body else []),
+            "",
+        ]
+    outcome = census.get("outcome_census", {})
+    status = outcome.get("status", {})
+    sections += [
+        "## Tier D — defect queue and census",
+        "",
+        "| id | class | task | symptom | failing test | status |",
+        "|---|---|---|---|---|---|",
+    ]
+    for defect in defects.get("suspects", []):
+        sections.append(
+            "| {id} | {classification} | {task} | {symptom} | {failing_test_path} | {status} |".format(**{
+                k: str(defect.get(k, "—"))
+                for k in (
+                    "id",
+                    "classification",
+                    "task",
+                    "symptom",
+                    "failing_test_path",
+                    "status",
+                )
+            })
+        )
+    sections += [
+        "",
+        "Census status: " + ", ".join(f"{k}={v}" for k, v in sorted(status.items())),
+        "",
+    ]
+    text = "\n".join(sections)
+    target = out or plan_dir / "report_tables.md"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text, encoding="utf-8")
+    return text
+
+
 def main() -> None:
+    argv = sys.argv[1:]
+    if argv and argv[0] == "report":
+        parser = argparse.ArgumentParser(description="Render Tier A/B/C/D tables")
+        parser.add_argument("--plan", type=Path, required=True)
+        parser.add_argument("--out", type=Path, default=None)
+        args = parser.parse_args(argv[1:])
+        report(args.plan, out=args.out)
+        return
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--plan", type=Path, default=Path("results/plan/todo169"))
     parser.add_argument("--results-dir", type=Path, default=Path("results/exp"))
     parser.add_argument("--version", required=True)
     parser.add_argument("--out", type=Path, default=None)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     payload = evaluate(args.plan, args.results_dir, version=args.version)
     text = json.dumps(payload, indent=2, default=str)
     if args.out:

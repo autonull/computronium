@@ -3824,8 +3824,12 @@ class LazyStateDynamics(_SettleTelemetry):
 
         max_steps = self.config.max_steps
         chunk = max(1, min(self.config.compiled_chunk_size, max_steps))
+        chunks = math.ceil(max_steps / chunk)
         steps = 0
-        while steps < max_steps:
+        previous: list[Tensor] = []
+
+        def _advance(_chunk_idx: int) -> None:
+            nonlocal acts, previous, steps
             run = min(chunk, max_steps - steps)
             acts, previous = _compiled_lazy_settle_chunk(
                 acts,
@@ -3840,9 +3844,11 @@ class LazyStateDynamics(_SettleTelemetry):
                 self.config.max_energy,
             )
             steps += run
+
+        def _observe(_chunk_idx: int) -> bool:
             sweep = steps - 1
             if sweep < self.config.convergence_start:
-                continue
+                return False
             self._activation_cache[sweep] = [a.clone() for a in acts]
             deltas = torch.stack([
                 torch.dist(acts[k], previous[k], p=float("inf"))
@@ -3850,7 +3856,10 @@ class LazyStateDynamics(_SettleTelemetry):
             ])
             if deltas.max().item() < self.config.convergence_threshold:
                 self._mark_converged(sweep)
-                break
+                return True
+            return False
+
+        run_settle_loop(_advance, max_steps=chunks, after_step=_observe)
         self._settle_steps_used = steps
         return acts
 
