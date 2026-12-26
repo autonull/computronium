@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Analyze the TODO168 experiment store over unique design points.
+"""Analyze the experiment store over unique design points.
 
 Every inference command deduplicates raw rows on
 ``(task, version, epochs, fidelity, seed, system_hash)`` first: repeated

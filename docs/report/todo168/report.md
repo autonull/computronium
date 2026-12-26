@@ -49,7 +49,7 @@ capability flags + SI stability + continual hooks)
 - Store archived: `results/archive/todo167/results-exp-20261225.tar.gz`.
 - 8 scratch scripts removed; 4 consolidated scripts added:
   `scripts/todo168_plan.py`, `scripts/freeze_confirm.py`,
-  `scripts/todo168_analyze.py`, `scripts/todo168_campaign.py`.
+  `scripts/analyze.py`, `scripts/campaign.py`.
 - `preregistration.json` declares 38 stages, 9 frozen confirm headers
   preflight-checked against the store before the first seed; 0 illegal boxes.
 - Locks: `tests/integration/test_todo168_preflight.py` (5 tests) green;
@@ -85,7 +85,7 @@ matched step sizes.
 
 - 6 knobs × 5 log-spaced points × 2 paired seeds × 3 tasks (plus two 2-D
   grids); robustness bands and map means in
-  `scripts/todo168_analyze.py robustness` output.
+  `scripts/analyze.py robustness` output.
 - Tier D frozen confirms (5+5 fresh paired seeds):
   `adafactor`/digits +0.0322; `adafactor`/breast_cancer −0.0044 (powered
   negative, mde 0.007); `pepita`/char_ngram +1.0657 ppl (< 1.35 margin);

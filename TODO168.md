@@ -53,12 +53,12 @@ gate. TODO168 makes that mistake structurally impossible:
    one lock, one version, automatic resume.
 4. **Resourceful — unify and repurpose**:
    - `computronium/measure/loop.Supervisor` owns the campaign; our
-     `scripts/todo168_campaign.py` supplies only stage decisions (argv,
+     `scripts/campaign.py` supplies only stage decisions (argv,
      tasks, budget), so launch guarantees L1–L9 are inherited, not rewritten.
    - `scripts/todo167_freeze_confirm.py` → generalized
      `scripts/freeze_confirm.py` with claim-gate preflight (old deleted).
    - `scripts/probes/todo168_*.py` (6 files) → one
-     `scripts/todo168_analyze.py` with `load / effects / signals / curves /
+     `scripts/analyze.py` with `load / effects / signals / curves /
      power / census` subcommands and a dedup invariant (probes deleted).
    - `scripts/todo167_continual_systems.py` → absorbed by
      `scripts/todo168_plan.py`.
@@ -145,7 +145,7 @@ cell; the treatment's `reads` must name its knob; positive control gate.
 (process-group kill, `PYTHONUNBUFFERED=1`); a long run needs a named claim,
 box, frozen `n_max`, and stop rule.
 
-**Launch contract (L1–L9)**: `scripts/todo168_campaign.py` uses
+**Launch contract (L1–L9)**: `scripts/campaign.py` uses
 `Supervisor(results_dir)` for lock ownership, child group kill, doctor
 preflight, unbuffered output, and budget refusal; every launch-path lock
 (`test_a_second_supervisor_is_refused`, `test_a_fake_child_runs_and_a_sleeping_child_is_killed`,
@@ -204,11 +204,11 @@ the F1 graph/credit/task-family scope; accepting a negative before triage.
     `two_fresh_disjoint_lists`, `tuning_within_factor`, or
     `reference_above_pass_mark` (checked via `computronium.measure.claims`
     before a single seed runs). Lock test with unfresh/unpaired fixtures.
-  - `scripts/todo168_analyze.py`: `load / census / effects / signals / curves
+  - `scripts/analyze.py`: `load / census / effects / signals / curves
     / power` subcommands; enforces unique
     `(task, version, epochs, fidelity, seed, system_hash)` design points;
     lock test on `noisy`/`spiral` proving deduplicated n=1.
-  - `scripts/todo168_campaign.py`: `Supervisor`-owned priority queue of
+  - `scripts/campaign.py`: `Supervisor`-owned priority queue of
     `comp measure` calls + `comp loop --gate coverage`; `stored_ok_keys` for
     resume and `current_code_version` guard; writes
     `results/plan/todo168/campaign_state.json`.
@@ -219,7 +219,7 @@ the F1 graph/credit/task-family scope; accepting a negative before triage.
 
 ### Pass 1 — unified background campaign (one version, one lock, one log)
 
-`nohup uv run scripts/todo168_campaign.py > logs/todo168_campaign.log 2>&1 &`
+`nohup uv run scripts/campaign.py > logs/todo168_campaign.log 2>&1 &`
 
 Priority order (each stage consumes `preregistration.json`, skips rows
 already `ok` at the frozen version, and uses `2 × measured pilot` watchdogs):
@@ -257,7 +257,7 @@ lock.
 
 ### Pass 2 — SEC census + triage (the defect hunt)
 
-- `uv run scripts/todo168_analyze.py census` produces the binding six-part
+- `uv run scripts/analyze.py census` produces the binding six-part
   raw-data census over all Pass 1 rows, including every failed status and
   every cell below its task's pass bar.
 - For each suspect (backlog SEC-01…SEC-08 plus every new failure/low cell):
@@ -405,9 +405,9 @@ uv run scripts/todo168_plan.py --out results/plan/todo168
 uv run scripts/freeze_confirm.py --plan results/plan/todo168 --results-dir results/exp
 uv run pytest tests/integration/test_todo168_preflight.py -q
 # Pass 1 (single Supervisor-owned background lane)
-nohup uv run scripts/todo168_campaign.py > logs/todo168_campaign.log 2>&1 &
+nohup uv run scripts/campaign.py > logs/todo168_campaign.log 2>&1 &
 # Pass 2 (SEC census + triage)
-uv run scripts/todo168_analyze.py census
+uv run scripts/analyze.py census
 uv run comp fix --test tests/integration/test_todo168_sec01.py \
   --systems results/plan/todo168/sec_probe.json --task graph_classification
 # Pass 3 (fix verification)
@@ -429,7 +429,7 @@ Pass 0 — **complete** (code version `b3234901b4d9480a`, CUDA, torch 2.15.0+cu1
 `comp doctor` exit 0; store archived to
 `results/archive/todo167/results-exp-20261225.tar.gz`; 8 scratch scripts
 consolidated into `scripts/todo168_plan.py`, `scripts/freeze_confirm.py`,
-`scripts/todo168_analyze.py`, `scripts/todo168_campaign.py`; 38 stages
+`scripts/analyze.py`, `scripts/campaign.py`; 38 stages
 preregistered in `results/plan/todo168/preregistration.json`; 9 confirm
 headers frozen and preflight-checked; `tests/integration/test_todo168_preflight.py`
 (5 locks: preflight, unfresh/unpaired refusal, dedup, L1 single owner, rung-0

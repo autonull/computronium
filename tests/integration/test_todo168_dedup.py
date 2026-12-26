@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from computronium.measure.batch import ExperimentBatch, Result
-from scripts.todo168_analyze import load
+from scripts.analyze import load
 
 if TYPE_CHECKING:
     from pathlib import Path

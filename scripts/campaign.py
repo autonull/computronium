@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Supervisor-owned TODO168 Pass 1 campaign: one lock, one version, one log.
+"""Generic Supervisor-owned campaign: one lock, one version, one log.
 
 Consumes ``preregistration.json`` and frozen ``confirm_headers``; skips rows
 already ``ok`` at the frozen version; runs ``run_loop(..., supervise=False)``
@@ -24,12 +24,11 @@ from computronium.measure.batch import (
     stored_ok_keys,
 )
 from computronium.measure.loop import Supervisor, doctor_failures, run_loop
-from computronium.measure.systems import ruler_for
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-LOG = logging.getLogger("todo168.campaign")
+LOG = logging.getLogger("campaign")
 
 
 def _save(state: Mapping[str, object], path: Path) -> None:
@@ -59,7 +58,7 @@ def _argv(stage: Mapping[str, object], results_dir: Path) -> list[str]:
         "--question",
         str(stage.get("hypothesis_id", stage["id"])),
         "--proposed-by",
-        "todo168",
+        "campaign",
     ]
     if stage["kind"] == "confirm":
         lists = ";".join(
@@ -87,46 +86,8 @@ def _count_rows(results_dir: Path) -> int:
     return sum(len(snap.results) for snap in scan_batches(results_dir))
 
 
-def _ladder_best_step(results_dir: Path, plan: Mapping[str, object]) -> dict[str, str]:
-    """Pick each F1 task's best step size from the ladder direction pilot."""
-    from computronium.measure.claims import paired_stats
-    from computronium.measure.systems import reference_system
-    from scripts.todo168_analyze import _pairs, load
-
-    rows = load(results_dir, version=str(plan["code_version"]))
-    selected: dict[str, str] = {}
-    for task in ("pubmed", "cora"):
-        group = [
-            r
-            for r in rows
-            if r["task"] == task and r["status"] == "ok" and r["score"] is not None
-        ]
-        ref = reference_system(task, device="cuda")
-        metric, direction, _bar = ruler_for(task)
-        _ = metric, direction
-        best_step, best_effect = None, float("-inf")
-        for step in (0.001, 0.00316, 0.01):
-            from dataclasses import replace
-
-            sf = replace(
-                ref,
-                update="schedule_free",
-                params={**ref.params, "update.step_size": step},
-            )
-            eu = replace(ref, params={**ref.params, "update.step_size": step})
-            stats = paired_stats(_pairs(group, sf.to_dict(), eu.to_dict()))
-            effect = stats["effect"] or float("-inf")
-            if effect > best_effect:
-                best_effect, best_step = effect, step
-        if best_step is not None:
-            selected[task] = f"f1_best_{best_step}_{task}"
-    return selected
-
-
 def _stage_budget(stage: Mapping[str, object], results_dir: Path) -> float:
-    """Watchdog: 2x the measured pilot cost for this task, capped."""
-    from computronium.measure.batch import scan_batches
-
+    """Watchdog: 2x the measured pilot cost for the planned rows, capped."""
     task = str(stage["task"])
     times = [
         r.walltime_s
@@ -135,28 +96,8 @@ def _stage_budget(stage: Mapping[str, object], results_dir: Path) -> float:
         if r.task == task and r.status == "ok" and r.walltime_s > 0
     ]
     pilot = sorted(times)[len(times) // 2] if times else 60.0
-    return min(1800.0, max(300.0, 2.0 * pilot * 4.0))
-
-
-def _select_candidates(
-    state: dict[str, object],
-    stages: list[dict[str, object]],
-    results_dir: Path,
-    plan: Mapping[str, object],
-    state_path: Path,
-) -> None:
-    if state.get("selected"):
-        return
-    selected = _ladder_best_step(results_dir, plan)
-    state["selected"] = selected
-    _save(state, state_path)
-    print(f"campaign: F1 best-point candidates {selected}", flush=True)
-    wanted = [
-        stage
-        for stage in stages
-        if stage.get("candidate") and stage["id"] in selected.values()
-    ]
-    stages.extend(wanted)
+    planned = max(1, len(_expected_keys(stage)))
+    return min(3600.0, max(300.0, 2.0 * pilot * planned))
 
 
 def run(plan_dir: Path, results_dir: Path, *, cap: int = 1550) -> int:
@@ -176,7 +117,6 @@ def run(plan_dir: Path, results_dir: Path, *, cap: int = 1550) -> int:
             "version": version,
             "status": "running",
             "completed": [],
-            "selected": {},
             "spent": 0,
         }
         _save(state, state_path)
@@ -186,8 +126,6 @@ def run(plan_dir: Path, results_dir: Path, *, cap: int = 1550) -> int:
         try:
             for stage in stages:
                 sid = str(stage["id"])
-                if stage.get("candidate"):
-                    continue
                 if sid in state["completed"]:
                     continue
                 if current_code_version() != version:
@@ -197,11 +135,6 @@ def run(plan_dir: Path, results_dir: Path, *, cap: int = 1550) -> int:
                     print(f"campaign: {sid} already stored; skip", flush=True)
                     state["completed"].append(sid)  # type: ignore[union-attr]
                     _save(state, state_path)
-                    if (
-                        sid in {"f1_ladder_pubmed", "f1_ladder_cora"}
-                        and "f1_ladder_cora" in state["completed"]
-                    ):
-                        _select_candidates(state, stages, results_dir, plan, state_path)
                     continue
                 deadline = _stage_budget(stage, results_dir)
                 print(
@@ -217,11 +150,6 @@ def run(plan_dir: Path, results_dir: Path, *, cap: int = 1550) -> int:
                 if state["spent"] > cap:
                     print(f"campaign: row cap {cap} reached; stop", flush=True)
                     break
-                if (
-                    sid in {"f1_ladder_pubmed", "f1_ladder_cora"}
-                    and "f1_ladder_cora" in state["completed"]
-                ):
-                    _select_candidates(state, stages, results_dir, plan, state_path)
             if state["spent"] <= cap:
                 print("campaign: whole-store coverage stage", flush=True)
                 coverage = run_loop(
@@ -284,10 +212,10 @@ def _expected_keys(stage: Mapping[str, object]) -> list[str]:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="TODO168 Supervisor-owned campaign")
-    parser.add_argument("--plan", type=Path, default=Path("results/plan/todo168"))
+    parser = argparse.ArgumentParser(description="Supervisor-owned campaign")
+    parser.add_argument("--plan", type=Path, default=Path("results/plan/todo169"))
     parser.add_argument("--results-dir", type=Path, default=Path("results/exp"))
-    parser.add_argument("--cap", type=int, default=1550)
+    parser.add_argument("--cap", type=int, default=550)
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     run(args.plan, args.results_dir, cap=args.cap)

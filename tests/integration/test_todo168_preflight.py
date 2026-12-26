@@ -16,8 +16,8 @@ from computronium.measure.batch import (
 )
 from computronium.measure.loop import SecondSupervisorError, Supervisor, doctor_failures
 from computronium.measure.systems import reference_system
+from scripts.analyze import load
 from scripts.freeze_confirm import HeaderRefusedError, check_header
-from scripts.todo168_analyze import load
 
 PLAN = Path("results/plan/todo168")
 STORE = Path("results/exp")

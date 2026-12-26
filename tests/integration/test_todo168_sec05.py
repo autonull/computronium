@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import Counter
 
 from computronium.measure.batch import scan_batches
-from scripts.todo168_analyze import census, load
+from scripts.analyze import census, load
 
 
 def test_failed_statuses_are_censused() -> None:
